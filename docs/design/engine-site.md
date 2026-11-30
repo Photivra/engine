@@ -496,7 +496,7 @@ Closing the #709 gaps in design terms: site-only Markdown uses repository-relati
 | `workflow_run` of the npm publish workflow, `completed` | `github.event.workflow_run.head_sha`, only after checking that the conclusion is `success`, the event is `push` and the run's repository is this one | Yes |
 | `push` to `main` touching site content (`site/**`, `docs/**`, `README.md`, `CHANGELOG.md`, `LICENSE`, `NOTICE`, `THIRD_PARTY.md`, `NODE_SUPPORT.md`, `package.json`, `llms.txt`) | The pushed commit | Only if the publication guard passes |
 | `workflow_dispatch` | `main` | Only if the publication guard passes |
-| `schedule`, 00:23 UTC on January 1 (#815) | `main` | Only if the publication guard passes |
+| `schedule`, 00:23 UTC on January 1 (#815) | `main`, with its full history and tags | Only if the site's sources (the `pull_request` paths) match the latest release tag and the publication guard passes; a mismatch fails the run and lists the files, and the owner runs the workflow by hand |
 
 - **The site does not gate the npm release** (owner decision): it deploys after a publish has succeeded. If the site build fails then, the package is out, the previous site stays up, the run is red, and the fix is deployed from `main`.
 - **The Pages check is not required** on pull requests, since the workflow is path-filtered (#709, gap 5).
@@ -504,13 +504,14 @@ Closing the #709 gaps in design terms: site-only Markdown uses repository-relati
 - **No preview deployment.** Nothing unreleased is published anywhere.
 - The `github-pages` environment allows deployments from `main` and from `v*` tags only (owner task).
 
-**Build job, in order:** check out; pin the build date (`SITE_BUILD_DATE`, the UTC date, which sets the copyright range for both builds and the checks); Node as the publish workflow pins it, with the support-policy guard; install and build the engine at the root (for the examples); `npm ci --ignore-scripts --prefix site`; the deploy decision (14.3; after the site install, because the guard uses the site's Markdown parser); the generator's unit tests; the site build (pages, examples, search page, then the Tailwind CLI, then hashing); the same build into a second directory and a byte comparison; each check of section 15 as its own step; upload the artifact.
+**Build job, in order:** check out; pin the build date (`SITE_BUILD_DATE`, the UTC date, which sets the copyright range for both builds and the checks); Node as the publish workflow pins it; for a scheduled run only, the release-match check (`site/release-match.mjs`); the support-policy guard; install and build the engine at the root (for the examples); `npm ci --ignore-scripts --prefix site`; the deploy decision (14.3; after the site install, because the guard uses the site's Markdown parser); the generator's unit tests; the site build (pages, examples, search page, then the Tailwind CLI, then hashing); the same build into a second directory and a byte comparison; each check of section 15 as its own step; upload the artifact.
 
 ### 14.3 The publication guard
 
 The site describes the version in `package.json` and prints its install command. Between the merge of a release's pull request and its publication, `main` holds a version that is not on npm yet, and the changelog's newest heading says so ("unreleased" or "prepared"). A deployment from `main` in that window would tell readers to install a version that does not exist.
 
 - **Rule:** a `push`, manual or scheduled run deploys only if the newest changelog section's version equals `package.json`'s version and its status begins with "published". Otherwise the run builds and checks, deploys nothing, and its summary says why.
+- **The scheduled January 1 run** (#815) also needs the site's sources on `main` to match the latest release tag (`site/release-match.mjs`, run before the build). A difference fails the run, lists the files and deploys nothing; the owner checks the changes and runs the workflow by hand, which skips that comparison but not this guard.
 - **The release itself** is deployed by the `workflow_run` trigger, where the successful publish is the proof. At that commit the changelog heading still reads as prepared, so that build is told the published version by the workflow and shows that one version's status as "Published", with no date. The date appears when the publication record lands on `main` and the changelog states it; that push passes the guard and redeploys.
 - The guard reads only the repository. It makes no call to the npm registry.
 

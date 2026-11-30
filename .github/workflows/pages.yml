@@ -3,8 +3,10 @@ name: Pages
 # The engine documentation site (docs/design/engine-site.md, section 14; build plan in #669). Builds and checks the site
 # from site/; deploys it to GitHub Pages after a successful npm publish, and from main behind the publication guard.
 # Pull requests build and check without deploying. This workflow is path-filtered and is not a required check.
-# Each January 1 a scheduled run rebuilds main so the footer's year range reaches the new year (#815); it is a manual
-# run in all but name: the same checks, the same publication guard and the same github-pages environment.
+# Each January 1 a scheduled run rebuilds main so the footer's year range reaches the new year (#815), with the same
+# checks, publication guard and github-pages environment as a manual run. It deploys only when the site's sources on main
+# match the latest release tag (site/release-match.mjs); otherwise it fails and names the files, and the owner checks
+# them and runs the workflow by hand (a manual run skips that comparison).
 on:
   pull_request:
     paths:
@@ -77,6 +79,8 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.head_sha || '' }}
+          # The scheduled run compares main with the latest release tag, so it needs the tags and their history.
+          fetch-depth: ${{ github.event_name == 'schedule' && '0' || '1' }}
           persist-credentials: false
       - name: Pin the build date
         # One UTC date for both builds and every check of this run, so the footer's year range cannot change between them
@@ -86,6 +90,11 @@ jobs:
         uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
         with:
           node-version: "24"
+      - name: "Scheduled run: the site's sources match the latest release tag"
+        # The January 1 run only moves the year on. If main's site sources (the pull_request paths above) differ from the
+        # newest vX.Y.Z tag, it fails here, lists the files and deploys nothing; check them and run the workflow by hand.
+        if: github.event_name == 'schedule'
+        run: node site/release-match.mjs
       - name: Verify Node.js support policy
         run: |
           node --test .github/test-node-lts-policy.mjs
