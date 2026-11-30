@@ -3,6 +3,8 @@ name: Pages
 # The engine documentation site (docs/design/engine-site.md, section 14; build plan in #669). Builds and checks the site
 # from site/; deploys it to GitHub Pages after a successful npm publish, and from main behind the publication guard.
 # Pull requests build and check without deploying. This workflow is path-filtered and is not a required check.
+# Each January 1 a scheduled run rebuilds main so the footer's year range reaches the new year (#815); it is a manual
+# run in all but name: the same checks, the same publication guard and the same github-pages environment.
 on:
   pull_request:
     paths:
@@ -38,6 +40,10 @@ on:
       - "llms.txt"
       - "scripts/lib/anchors.mjs"
       - ".github/workflows/pages.yml"
+  # January 1, 00:23 UTC (off the top of the hour, when scheduled runs queue longest): the footer's year range ends at
+  # the build date's year (site/lib/copyright.mjs), so a rebuild moves it on with no code change or version bump. Runs on main.
+  schedule:
+    - cron: "23 0 1 1 *"
   # After the npm publish workflow: the site goes out when, and only when, the package has.
   workflow_run:
     workflows: ["Publish npm"]
@@ -72,6 +78,10 @@ jobs:
         with:
           ref: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.head_sha || '' }}
           persist-credentials: false
+      - name: Pin the build date
+        # One UTC date for both builds and every check of this run, so the footer's year range cannot change between them
+        # (site/lib/copyright.mjs reads SITE_BUILD_DATE).
+        run: echo "SITE_BUILD_DATE=$(date -u +%Y-%m-%d)" >> "$GITHUB_ENV"
       - name: Use Node.js
         uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
         with:
@@ -91,8 +101,8 @@ jobs:
         env:
           EVENT: ${{ github.event_name }}
         # Pull requests never deploy. A publish run deploys: its success is the proof, and the build shows that version as
-        # published. A push to main or a manual run deploys only if the changelog's newest section is package.json's
-        # version marked published (site/guard.mjs, design 14.3). This step runs after "Install the site tools" because
+        # published. A push to main, a manual run or the January 1 scheduled run deploys only if the changelog's newest
+        # section is package.json's version marked published (site/guard.mjs, design 14.3). This step runs after "Install the site tools" because
         # site/guard.mjs reads the changelog with the site's Markdown parser (marked), and before "Build the site", which
         # reads SITE_PUBLISHED_VERSION.
         run: |
@@ -157,7 +167,7 @@ jobs:
     name: deploy to GitHub Pages
     needs: build
     # Deploys only once the owner has set up Pages and set the repository variable PAGES_DEPLOY to "true"
-    # (docs/DEVELOPERS.md, "Documentation site"); a manual run deploys only from main.
+    # (docs/DEVELOPERS.md, "Documentation site"); a manual or scheduled run deploys only from main.
     if: >-
       needs.build.outputs.deploy == 'true' && vars.PAGES_DEPLOY == 'true' &&
       (github.ref == 'refs/heads/main' || github.event_name == 'workflow_run')

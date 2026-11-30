@@ -3,6 +3,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import process from "node:process";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 import { headings } from "../../scripts/lib/anchors.mjs";
@@ -11,7 +12,8 @@ import { LinkMap } from "../lib/links.mjs";
 import { splitChangelog, publicationGuard, statusLine } from "../lib/changelog.mjs";
 import { parseCitation, parseNotice, readSources } from "../lib/sources.mjs";
 import { firstSentence, cut, longDate } from "../lib/html.mjs";
-import { buildPages } from "../lib/pages.mjs";
+import { buildPages, softwareSourceCode } from "../lib/pages.mjs";
+import { FIRST_COPYRIGHT_YEAR, buildDate, copyrightYears } from "../lib/copyright.mjs";
 import { codeBlock } from "../lib/examples.mjs";
 
 const root = fileURLToPath(new URL("../../", import.meta.url));
@@ -84,8 +86,43 @@ test("sources: CITATION.cff, NOTICE and llms.txt are read, not retyped", () => {
   assert.equal(notice.holder, "Shackelford Creative, LLC");
   assert.match(notice.trademark, /^Photivra trade names/u);
   assert.throws(() => parseNotice("no copyright here"), /Copyright/);
+  // A later release's NOTICE gives a range; the site still reads the first year and the holder.
+  const ranged = parseNotice(read("NOTICE").replace(/^(Copyright )(\d{4})/mu, "$1$2–2027"));
+  assert.equal(ranged.year, "2026");
+  assert.equal(ranged.holder, "Shackelford Creative, LLC");
   const sources = readSources(root);
   assert.equal(sources.version, JSON.parse(read("package.json")).version);
+});
+
+test("the footer's year range: 2026 alone in 2026, an en-dash range from 2027, the year taken in UTC (#815)", () => {
+  assert.equal(FIRST_COPYRIGHT_YEAR, 2026);
+  assert.equal(copyrightYears(new Date("2026-01-01T00:00:00Z")).text, "2026");
+  assert.equal(copyrightYears(new Date("2026-12-31T23:59:59Z")).text, "2026");
+  assert.deepEqual(copyrightYears(new Date("2027-01-01T00:00:00Z")), { first: 2026, last: 2027, text: "2026–2027" });
+  assert.equal(copyrightYears(new Date("2031-06-15T12:00:00Z")).text, "2026–2031");
+  // 23:30 on December 31 at UTC−05:00 is already January 1 in UTC.
+  assert.equal(copyrightYears(new Date("2026-12-31T23:30:00-05:00")).text, "2026–2027");
+  assert.throws(() => copyrightYears(new Date("2025-12-31T23:59:59Z")), /before the first copyright year/);
+  assert.equal(buildDate("2027-01-01").getUTCFullYear(), 2027);
+  assert.equal(buildDate("2027-01-01T00:17:00Z").getUTCFullYear(), 2027);
+  assert.ok(Math.abs(buildDate("").getTime() - Date.now()) < 60_000);
+  assert.throws(() => buildDate("January 1"), /SITE_BUILD_DATE/);
+  assert.throws(() => buildDate("2027-13-45"), /SITE_BUILD_DATE/);
+});
+
+test("the year range reaches the footer and the structured data from one helper (#815)", () => {
+  const saved = process.env.SITE_BUILD_DATE;
+  try {
+    process.env.SITE_BUILD_DATE = "2027-01-01";
+    const sources = readSources(root);
+    assert.equal(sources.copyright.text, "2026–2027");
+    assert.equal(softwareSourceCode(config, sources).copyrightYear, 2026);
+    process.env.SITE_BUILD_DATE = "2026-11-30";
+    assert.equal(readSources(root).copyright.text, "2026");
+  } finally {
+    if (saved === undefined) delete process.env.SITE_BUILD_DATE;
+    else process.env.SITE_BUILD_DATE = saved;
+  }
 });
 
 test("text helpers cut at word boundaries", () => {
