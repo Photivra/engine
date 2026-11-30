@@ -5,9 +5,9 @@ name: Pages
 # Pull requests build and check without deploying. This workflow is path-filtered and is not a required check.
 # Each January 1 a scheduled run rebuilds main so the footer's year range reaches the new year (#815), with the same
 # checks, publication guard and github-pages environment as a manual run. It deploys only when main builds the same site as
-# the live one (the newest successful github-pages deployment's commit, built in the same run with the same date) apart
-# from the copyright years and build stamps (site/live-match.mjs); otherwise it fails and lists the pages and files, and
-# the owner checks them and runs the workflow by hand (a manual run skips that comparison).
+# the live one (the newest successful github-pages deployment's commit, which the live footer must name, built in the
+# same run with the same date) apart from the two commits' build stamps (site/live-match.mjs); otherwise it fails and
+# lists the pages and files, and the owner checks them and runs the workflow by hand (a manual run skips that comparison).
 on:
   pull_request:
     paths:
@@ -94,8 +94,9 @@ jobs:
         with:
           node-version: "24"
       - name: "Scheduled run: find the live site's commit"
-        # The newest successful github-pages deployment (deployments: read). An API error fails the run (one retry of a
-        # transient error); nothing is deployed.
+        # The newest successful github-pages deployment (deployments: read), checked against the commit the live home
+        # page's footer names (one request to the project's own site). Any error, or a mismatch, fails the run (one retry
+        # of a transient error); nothing is deployed.
         id: live
         if: github.event_name == 'schedule'
         env:
@@ -145,12 +146,18 @@ jobs:
           diff -r _site "$RUNNER_TEMP/site-again"
       - name: "Scheduled run: main builds the same site as the live one"
         # The live commit is built here with its own engine and generator and the same SITE_BUILD_DATE, and compared with
-        # _site. Only the copyright years and the build stamps (commit, commit date) may differ; any other difference fails
-        # the run and lists the pages and files, so nothing is deployed. Check them and run the workflow by hand.
+        # _site. Only the two commits' build stamps (hash, and commit date in lastmod and dateModified) may differ; any
+        # other difference, the footer's years included, fails the run and lists the pages and files, so nothing is
+        # deployed. Check them and run the workflow by hand. When the live site is already main's commit, there is
+        # nothing to compare.
         if: github.event_name == 'schedule'
         env:
           LIVE_SHA: ${{ steps.live.outputs.sha }}
         run: |
+          if [ "$LIVE_SHA" = "$GITHUB_SHA" ]; then
+            echo "Live match: the live site was built from main's commit $GITHUB_SHA; no rebuild to compare." | tee -a "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
           git fetch --no-tags --depth=1 origin "$LIVE_SHA"
           git worktree add --detach "$RUNNER_TEMP/live" "$LIVE_SHA"
           (
