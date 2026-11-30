@@ -4,6 +4,7 @@ import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import process from "node:process";
+import { FIRST_COPYRIGHT_YEAR, buildDate, copyrightYears } from "./copyright.mjs";
 
 /** A small reader for the subset of YAML that CITATION.cff uses: top-level scalars, lists of scalars and lists of maps. */
 export function parseCitation(text) {
@@ -38,9 +39,12 @@ function unquote(value) {
   return match ? match[1].replace(/\\"/gu, "\"") : value;
 }
 
-/** Holder, year and the sentences the footer and structured data use, from NOTICE. */
+/**
+ * Holder, first year and the sentences the footer and structured data use, from NOTICE. Its first line may give one year
+ * or a range of years (a later release's NOTICE); the site's own range comes from ./copyright.mjs.
+ */
 export function parseNotice(text) {
-  const copyright = text.match(/^Copyright (\d{4}) (.+)$/mu);
+  const copyright = text.match(/^Copyright (\d{4})(?:[\u2013-]\d{4})? (.+)$/mu);
   if (!copyright) throw new Error("NOTICE: no \"Copyright <year> <holder>\" line");
   const prose = text.split(/\n{2,}/u).map((paragraph) => paragraph.replace(/\s+/gu, " ").trim());
   const sentence = (pattern, name) => {
@@ -82,6 +86,10 @@ export function readSources(root) {
   const repository = pkg.repository.url.replace(/^git\+/u, "").replace(/\.git$/u, "");
   const commit = process.env.SITE_COMMIT ?? git(root, ["rev-parse", "HEAD"]);
   const commitDate = process.env.SITE_COMMIT_DATE ?? git(root, ["log", "-1", "--format=%cs", commit]);
+  if (Number(notice.year) !== FIRST_COPYRIGHT_YEAR) {
+    throw new Error(`NOTICE: the first copyright year is ${notice.year}; site/lib/copyright.mjs says ${FIRST_COPYRIGHT_YEAR}`);
+  }
+  const copyright = copyrightYears(buildDate());
   const nodeMinimum = pkg.engines?.node?.match(/^>=(\d+)\.(\d+)\.\d+$/u);
   if (!nodeMinimum) throw new Error(`package.json: engines.node ${JSON.stringify(pkg.engines?.node)} is not of the form >=x.y.z`);
   if (llms.node !== `Node ${nodeMinimum[1]}.${nodeMinimum[2]} or later`) {
@@ -102,6 +110,7 @@ export function readSources(root) {
     commit,
     shortCommit: commit.slice(0, 7),
     commitDate,
+    copyright,
     publishedVersion: process.env.SITE_PUBLISHED_VERSION || undefined
   };
 }
