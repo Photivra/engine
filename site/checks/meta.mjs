@@ -59,7 +59,8 @@ export function checkMeta(pages, site) {
     // Footer: holder and license from NOTICE and package.json, the years from the build date; the version from package.json.
     const footer = inner(html, /<footer class="site">/u, "</footer>") ?? "";
     const footerText = textOf(footer);
-    if (!footerText.includes(`Copyright ${sources.copyright.text} ${sources.notice.holder}.`)) findings.fail(`${where}: the footer's copyright is not "Copyright ${sources.copyright.text} ${sources.notice.holder}."`);
+    const copyrightLine = `\u00a9 ${sources.copyright.text} ${sources.notice.holder}.`;
+    if (!footerText.includes(copyrightLine)) findings.fail(`${where}: the footer's copyright is not "${copyrightLine}"`);
     if (!footerText.includes(`Source code under the ${sources.notice.licenseName}.`) || sources.license !== "Apache-2.0") findings.fail(`${where}: the footer's license differs from NOTICE or package.json`);
     if (!footerText.includes(sources.notice.trademark) || !footerText.includes(sources.notice.dng)) findings.fail(`${where}: the footer's notices differ from NOTICE`);
     if (!footerText.includes(`${sources.packageName} ${sources.version}. This site was built from the public source at commit ${sources.shortCommit}.`)) findings.fail(`${where}: the footer's version or commit is not package.json's and the build's`);

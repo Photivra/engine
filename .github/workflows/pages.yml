@@ -4,9 +4,10 @@ name: Pages
 # from site/; deploys it to GitHub Pages after a successful npm publish, and from main behind the publication guard.
 # Pull requests build and check without deploying. This workflow is path-filtered and is not a required check.
 # Each January 1 a scheduled run rebuilds main so the footer's year range reaches the new year (#815), with the same
-# checks, publication guard and github-pages environment as a manual run. It deploys only when the site's sources on main
-# match the latest release tag (site/release-match.mjs); otherwise it fails and names the files, and the owner checks
-# them and runs the workflow by hand (a manual run skips that comparison).
+# checks, publication guard and github-pages environment as a manual run. It deploys only when main builds the same site as
+# the live one (the newest successful github-pages deployment's commit, built in the same run with the same date) apart
+# from the copyright years and build stamps (site/live-match.mjs); otherwise it fails and lists the pages and files, and
+# the owner checks them and runs the workflow by hand (a manual run skips that comparison).
 on:
   pull_request:
     paths:
@@ -72,6 +73,10 @@ jobs:
        github.event.workflow_run.head_repository.full_name == github.repository)
     runs-on: ubuntu-latest
     timeout-minutes: 40
+    permissions:
+      contents: read
+      # The scheduled run reads the github-pages deployments to find the live site's commit.
+      deployments: read
     outputs:
       deploy: ${{ steps.decide.outputs.deploy }}
     steps:
@@ -79,8 +84,6 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.head_sha || '' }}
-          # The scheduled run compares main with the latest release tag, so it needs the tags and their history.
-          fetch-depth: ${{ github.event_name == 'schedule' && '0' || '1' }}
           persist-credentials: false
       - name: Pin the build date
         # One UTC date for both builds and every check of this run, so the footer's year range cannot change between them
@@ -90,11 +93,14 @@ jobs:
         uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
         with:
           node-version: "24"
-      - name: "Scheduled run: the site's sources match the latest release tag"
-        # The January 1 run only moves the year on. If main's site sources (the pull_request paths above) differ from the
-        # newest vX.Y.Z tag, it fails here, lists the files and deploys nothing; check them and run the workflow by hand.
+      - name: "Scheduled run: find the live site's commit"
+        # The newest successful github-pages deployment (deployments: read). An API error fails the run (one retry of a
+        # transient error); nothing is deployed.
+        id: live
         if: github.event_name == 'schedule'
-        run: node site/release-match.mjs
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: node site/live-match.mjs live-commit
       - name: Verify Node.js support policy
         run: |
           node --test .github/test-node-lts-policy.mjs
@@ -137,6 +143,24 @@ jobs:
         run: |
           node site/build.mjs --out "$RUNNER_TEMP/site-again"
           diff -r _site "$RUNNER_TEMP/site-again"
+      - name: "Scheduled run: main builds the same site as the live one"
+        # The live commit is built here with its own engine and generator and the same SITE_BUILD_DATE, and compared with
+        # _site. Only the copyright years and the build stamps (commit, commit date) may differ; any other difference fails
+        # the run and lists the pages and files, so nothing is deployed. Check them and run the workflow by hand.
+        if: github.event_name == 'schedule'
+        env:
+          LIVE_SHA: ${{ steps.live.outputs.sha }}
+        run: |
+          git fetch --no-tags --depth=1 origin "$LIVE_SHA"
+          git worktree add --detach "$RUNNER_TEMP/live" "$LIVE_SHA"
+          (
+            cd "$RUNNER_TEMP/live"
+            npm ci --ignore-scripts
+            npm run build
+            npm ci --ignore-scripts --prefix site
+            node site/build.mjs --out "$RUNNER_TEMP/live-site"
+          )
+          node site/live-match.mjs compare "$RUNNER_TEMP/live-site" _site "$LIVE_SHA" "$GITHUB_SHA"
       - name: "Check: the site's promises"
         run: node site/checks/requests.mjs _site
       - name: "Check: links"

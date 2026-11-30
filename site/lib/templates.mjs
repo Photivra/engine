@@ -79,7 +79,7 @@ function footer(site) {
   return `<footer class="site"><div class="wrap">
 <ul>${links}</ul>
 <p>${escapeHtml(sources.packageName)} ${escapeHtml(sources.version)}. This site was built from the public source at commit <a href="${escapeHtml(`${sources.repository}/commit/${sources.commit}`)}">${escapeHtml(sources.shortCommit)}</a>. ${escapeHtml(site.config.footer.privacy)}</p>
-<p>Copyright ${escapeHtml(sources.copyright.text)} ${escapeHtml(sources.notice.holder)}. Source code under the <a href="/license/">${escapeHtml(sources.notice.licenseName)}</a>. ${escapeHtml(sources.notice.trademark)} ${escapeHtml(sources.notice.dng)}</p>
+<p>\u00a9 ${escapeHtml(sources.copyright.text)} ${escapeHtml(sources.notice.holder)}. Source code under the <a href="/license/">${escapeHtml(sources.notice.licenseName)}</a>. ${escapeHtml(sources.notice.trademark)} ${escapeHtml(sources.notice.dng)}</p>
 </div></footer>`;
 }
 

@@ -14,7 +14,6 @@ import { parseCitation, parseNotice, readSources } from "../lib/sources.mjs";
 import { firstSentence, cut, longDate } from "../lib/html.mjs";
 import { buildPages, softwareSourceCode } from "../lib/pages.mjs";
 import { FIRST_COPYRIGHT_YEAR, buildDate, copyrightYears } from "../lib/copyright.mjs";
-import { SITE_SOURCES, isSiteSource, latestReleaseTag, releaseMatch } from "../release-match.mjs";
 import { codeBlock } from "../lib/examples.mjs";
 
 const root = fileURLToPath(new URL("../../", import.meta.url));
@@ -153,25 +152,4 @@ test("every page has a unique title and description, and the page list covers th
   const descriptions = pages.filter((p) => p.description).map((p) => p.description);
   assert.equal(new Set(descriptions).size, descriptions.length, "descriptions are unique");
   for (const description of descriptions) assert.ok(description.length <= 160, description);
-});
-
-test("release match: the scheduled run compares the site's sources with the newest release tag (#815)", () => {
-  assert.equal(latestReleaseTag(["v2.9.0", "v2.29.0", "v2.28.1", "v10.0.0-rc.1", "nope", "v2.3.0"]), "v2.29.0");
-  assert.equal(latestReleaseTag(["v1.0.0", "v1.10.0", "v1.9.9"]), "v1.10.0");
-  assert.equal(latestReleaseTag(["main"]), undefined);
-  assert.ok(isSiteSource("site/lib/copyright.mjs") && isSiteSource("src/index.ts") && isSiteSource("CHANGELOG.md"));
-  assert.ok(!isSiteSource("test/a.test.ts") && !isSiteSource(".github/workflows/pages.yml") && !isSiteSource("sitemap/x") && !isSiteSource("README.md.bak"));
-  const same = releaseMatch("v2.29.0", ["test/a.test.ts", ".github/workflows/ci.yml"]);
-  assert.equal(same.match, true);
-  assert.deepEqual(same.differing, []);
-  const differ = releaseMatch("v2.29.0", ["docs/USAGE.md", "test/a.test.ts", "CHANGELOG.md", "docs/USAGE.md"]);
-  assert.equal(differ.match, false);
-  assert.deepEqual(differ.differing, ["CHANGELOG.md", "docs/USAGE.md"]);
-  assert.match(differ.message, /differ from v2\.29\.0 in 2 files:\n- CHANGELOG\.md\n- docs\/USAGE\.md\n/u);
-  assert.match(differ.message, /run the Pages workflow by hand/u);
-  // The list is the pull_request paths of pages.yml, without the workflow file itself.
-  const workflow = read(".github/workflows/pages.yml");
-  const block = workflow.slice(workflow.indexOf("  pull_request:"), workflow.indexOf("  push:"));
-  const paths = [...block.matchAll(/^ {6}- "([^"]+)"$/gmu)].map((m) => m[1]).filter((path) => path !== ".github/workflows/pages.yml");
-  assert.deepEqual([...SITE_SOURCES].sort(), paths.sort());
 });
