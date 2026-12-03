@@ -504,6 +504,10 @@ TypeScript types are not validation for untrusted data.
 - Scientific range and domain validation stays in the calculation modules.
 - Public `CalculationResult<T>` envelopes reject non-finite numeric output.
 
+## How this is built
+
+Photivra is built with the help of large language models (LLMs). Much of the code, tests and documentation is written with an AI coding agent (Claude Code), working from the instructions in [AGENTS.md](https://github.com/Photivra/engine/blob/main/AGENTS.md); commits it helped write carry a `Co-Authored-By` trailer. Every change goes through a pull request and the same checks as any other contribution (tests, coverage, licence, identity and documentation gates) before it is merged, and scientific models cite their published sources. An AI-assisted result is held to the same evidence standard as any other: it is not trusted because a model produced it.
+
 ## Citation
 
 GitHub can generate citation text from [CITATION.cff](https://github.com/Photivra/engine/blob/main/CITATION.cff). Use that metadata when citing Photivra in research, technical documentation or reproducible analyses.
