@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- **Documentation only; no package, API, output or bundle change.** The README has a "How this is built" section: large
+  language models help build Photivra, much of the code, tests and documentation is written with an AI coding agent
+  (Claude Code) working from `AGENTS.md`, and every change still goes through a pull request and the repository's checks.
+
 ## 2.29.0 — published November 23, 2026
 
 A minor release: layered chart scenes through a lens (projection, distortion, vignetting, a catalogue lens), under mixed light,
