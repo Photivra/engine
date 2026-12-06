@@ -257,7 +257,7 @@ describe("Full color development of an imported DNG (2.24.0)", () => {
     // #795: the default white balance (Planckian 6500 K) read back from AsShotNeutral through the DNG's color matrix. The read-back is
     // deterministic (the rationals keep 1e-9) and lands 2.1 K low (the cause was not examined); 0.1 % (6.5 K, 0.15 mired) is three
     // times that and fails a default 0.2 mired or more away, where ±50 K passed one 1.2 mired away.
-    expect(Math.abs(dev.whiteBalance.correlatedColorTemperatureKelvin / 6500 - 1)).toBeLessThan(1e-3);
+    expect(Math.abs((dev.whiteBalance.correlatedColorTemperatureKelvin ?? Number.NaN) / 6500 - 1)).toBeLessThan(1e-3);
     expect(interior(srgb, dev.samples)).toEqual({ mean: 0, max: 0 });
   }, scaledTimeout(60_000));
 
