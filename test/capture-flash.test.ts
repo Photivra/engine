@@ -35,7 +35,7 @@ describe("flash (#639)", () => {
       [{ output: { luxSeconds: 10 } } as never, /takes guideNumberM/],
       [{ output: { guideNumberM: -1 } }, /guideNumberM must be positive/],
       [{ output: { guideNumberM: 16 }, powerFraction: 1.5 }, /powerFraction must be positive, up to 1/],
-      [{ output: { guideNumberM: 16 }, position: { xM: 0, yM: 0, heightM: 0 } }, /flash.position.heightM must be positive/],
+      [{ output: { guideNumberM: 16 }, position: { xM: 0, yM: 0, heightM: 0 } }, /flash.position.heightM must be at least 1 mm/],
       [{ output: { guideNumberM: 16 }, zoom: 24 } as never, /Unknown illumination.flash field: zoom/]
     ];
     for (const [flash, message] of cases) {

@@ -34,7 +34,8 @@ describe("mixed illumination (#550)", () => {
     const bad: [unknown, RegExp][] = [
       [{ sources: [{ illuminant: DAY, illuminanceLux: 100 }] }, /two or more sources, a point source or a flash/],
       [{ sources: [{ illuminant: DAY, illuminanceLux: 100 }], blend: { kind: "radial", radius: 1 }, points: [FLASH] }, /blend needs two or more sources/],
-      [{ points: [{ ...FLASH, position: { xM: 0, yM: 0, heightM: 0 } }] }, /heightM must be positive/],
+      [{ points: [{ ...FLASH, position: { xM: 0, yM: 0, heightM: 0 } }] }, /heightM must be at least 1 mm/],
+      [{ points: [{ ...FLASH, position: { xM: 0, yM: 0, heightM: 1e4 + 1 } }] }, /heightM must be positive, up to 10000/],
       [{ points: [{ ...FLASH, intensity: { candela: 10, illuminanceLux: 10, distanceM: 1 } }] }, /not both/],
       [{ points: [{ ...FLASH, intensity: { illuminanceLux: 10 } }] }, /distanceM must be positive/],
       [{ points: [] }, /1 to 8 point sources/],
@@ -51,6 +52,22 @@ describe("mixed illumination (#550)", () => {
     for (const [illumination, message] of bad) await expect(simulateCapture({ ...GREY, illumination: illumination as MixedIllumination })).rejects.toThrow(message);
     await expect(simulateCapture({ ...GREY, illumination: GRADIENT, illuminanceLux: 1000 })).rejects.toThrow(/replaces illuminant/);
     await expect(simulateCapture({ ...GREY, scene: { kind: "radiance-function", sceneId: "glow", evaluate: () => 0.01 }, illumination: GRADIENT })).rejects.toThrow(InvalidConfigurationError);
+  });
+
+  it("holds both intensity forms to 1e9 cd and a point source's height to at least 1 mm, at validation (#790)", () => {
+    const resolve = (point: object): unknown => resolveMixedIllumination({ points: [{ ...FLASH, ...point }] }, resolveCaptureIlluminant);
+    // 1e7 lux at 10 m is 1e9 cd, the candela form's limit; 1e7 lux at 1e4 m (1e15 cd) rendered before.
+    expect(() => resolve({ intensity: { illuminanceLux: 1e7, distanceM: 10 } })).not.toThrow();
+    expect(() => resolve({ intensity: { illuminanceLux: 1e7, distanceM: 1e4 } }))
+      .toThrow(new InvalidConfigurationError("illumination.points[0].intensity (illuminanceLux × distanceM²) must be positive, up to 1000000000."));
+    expect(() => resolve({ intensity: { candela: 1e9 + 1 } })).toThrow(new InvalidConfigurationError("illumination.points[0].intensity.candela must be positive, up to 1000000000."));
+    // 1e-300 m passed and failed late with a non-finite exposure; 1 mm is the smallest height.
+    for (const heightM of [1e-300, 0.000999, -1, Number.NaN]) {
+      expect(() => resolve({ position: { xM: 0, yM: 0, heightM } })).toThrow(new InvalidConfigurationError("illumination.points[0].position.heightM must be at least 1 mm."));
+    }
+    expect(() => resolve({ position: { xM: 0, yM: 0, heightM: 1e-3 } })).not.toThrow();
+    expect(() => resolveMixedIllumination({ flash: { output: { candelaSeconds: 10 }, position: { xM: 0, yM: 0, heightM: 1e-300 } } }, resolveCaptureIlluminant))
+      .toThrow(new InvalidConfigurationError("illumination.flash.position.heightM must be at least 1 mm."));
   });
 
   it("a uniform blend equals the single illuminant", async () => {
