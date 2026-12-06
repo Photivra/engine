@@ -107,7 +107,8 @@ describe("calculateFreezeShutterSpeed (#616)", () => {
     expect(r.projectionDistanceMm).toBeCloseTo(imageDistance, 10);
     expect(r.imageSpeedMmPerSecond).toBeCloseTo(10 * imageDistance / 20, 10);
     expect(r.shutterSeconds).toBeCloseTo(0.004 * 20 / (10 * imageDistance), 15);
-    expect(1 / r.shutterSeconds).toBeCloseTo(25252.5, 0);
+    // #795: s′ = 20000/99 mm exactly, so 1/t = v·s′/(b·d) = 2,500,000/99 s⁻¹; the float64 arithmetic is good to about 1e-11 here.
+    expect(1 / r.shutterSeconds).toBeCloseTo(2_500_000 / 99, 6);
     // No dial value is that short.
     expect(r.dialShutterSeconds).toBeNull();
     // At that time the projected blur is exactly the limit.

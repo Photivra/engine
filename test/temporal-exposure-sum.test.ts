@@ -88,6 +88,32 @@ describe("accelerated temporal exposure sum", () => {
         .sumTemporalExposure(v);
       expect(banded.values).toEqual(out.values);
     });
+  it("splits a narrow, tall grid with 256 nodes into bands whose row weights fit the band budget (#793)", async () => {
+    // One column, 16,384 rows (the dimension limit), 256 nodes: the row weights are 256 × 16,384 × 4 B = 16 MiB, while the source rows of
+    // the whole grid take 64 KiB. With a 1 MiB band budget the weights decide the band: 1,024 rows, 16 bands. (The input limits cap the
+    // weights at 16 MiB, the backend's minimum binding limit, so before #793 a band broke the budget but not a binding limit.)
+    const height = 16_384, displacements = Array.from({ length: 512 }, (_, i) => (i % 2 === 0 ? 0 : ((i >> 1) % 5) - 2));
+    const v = input(1, height, displacements, (k, y) => (1 + ((k + y) % 7)) / 1792);
+    const { gpu, controls } = createFakeGpu();
+    const out = await (await createImageKernelAccelerator({ backend: "webgpu-f32", fallback: "fail", gpu, maximumBandBytes: 1024 * 1024 })).sumTemporalExposure(v);
+    expect(controls.dispatches).toBe(16);
+    expect(controls.largestStorageBinding).toBeLessThanOrEqual(1024 * 1024);
+    expectWithin(out.values, calculateTemporalExposureSum(v).values, out.execution.errorBound as ImageKernelRelativeErrorBound);
+  });
+  it("the fake device refuses a storage binding over its limit, as WebGPU does (#793)", async () => {
+    const { gpu } = createFakeGpu({ maxStorageBufferBindingSize: 16 * 1024 * 1024 });
+    const device = await (await (gpu as GPU).requestAdapter())!.requestDevice();
+    const STORAGE = 0x0080;
+    for (const [size, error] of [[16 * 1024 * 1024, false], [16 * 1024 * 1024 + 16, true]] as const) {
+      device.pushErrorScope("validation");
+      const buffer = device.createBuffer({ label: "binding", size, usage: STORAGE });
+      const group = device.createBindGroup({ layout: {} as GPUBindGroupLayout, entries: [{ binding: 0, resource: { buffer } }] });
+      const pass = device.createCommandEncoder().beginComputePass();
+      pass.setBindGroup(0, group);
+      expect(group).toBeDefined();
+      expect(await device.popErrorScope() !== null).toBe(error);
+    }
+  });
   it("bound covers row and bilinear weights below 2^-126 (host rounding to zero, subnormals, GPU flush)", async () => {
     const a = await createImageKernelAccelerator({ backend: "webgpu-f32", fallback: "fail", gpu: createFakeGpu().gpu });
     const big = new Float64Array(8).fill(2 ** 100), cases: [TemporalExposureSumInput, number][] = [

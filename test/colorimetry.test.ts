@@ -171,7 +171,8 @@ describe("illuminants and correlated colour temperature", () => {
     expect(a.value.chromaticity!.y).toBeCloseTo(onLocus.y, 12);
     for (const locus of [{ kind: "planck-integration" as const, colorMatchingFunctions: ANALYTIC, quadratureNodes: NODES_1NM }, { kind: "planck-analytic-cmf" as const }]) {
       const cct = calculateCorrelatedColorTemperature({ chromaticity: a.value.chromaticity!, locus });
-      expect(cct.value.correlatedColorTemperatureKelvin).toBeCloseTo(tA, 0);
+      // #795: the locus point itself, so only the search's convergence (a step under 1e-10 of T) separates the two: 1e-9 relative is 3 µK.
+      expect(Math.abs(cct.value.correlatedColorTemperatureKelvin / tA - 1)).toBeLessThan(1e-9);
       expect(Math.abs(cct.value.duv)).toBeLessThan(1e-9);
     }
   });

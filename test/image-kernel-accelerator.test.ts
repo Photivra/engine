@@ -377,6 +377,23 @@ describe("webgpu-f32 host path (in-process float32 emulation of the WGSL kernels
     expect(await reason(f.accelerator.convolveIrradiance(input))).toBe("disposed");
     expect(f.accelerator.state).toBe("disposed");
   });
+  it("reports a buffer the device could not allocate as out-of-memory, in the operation's scope or its band's (#792)", async () => {
+    // The allocation's error goes to an out-of-memory scope or is uncaptured; the invalid buffer then fails the pass's validation.
+    const input = convolutionCorpus(16, 16, 1, 8, 8, 3);
+    for (const label of ["photivra-psf-kernels", "photivra-irradiance-band", "photivra-irradiance-result", "photivra-readback-0"]) {
+      const f = await fake();
+      f.controls.failAllocation = (name): boolean => name === label;
+      expect(await reason(f.accelerator.convolveIrradiance(input)), label).toBe("out-of-memory");
+      expect(f.controls.created, label).toBe(f.controls.destroyed);
+      // The failed allocation leaves no trace on the device: the next operation without one succeeds.
+      f.controls.failAllocation = undefined;
+      expect(await reason(f.accelerator.convolveIrradiance(input)), label).toBe("resolved");
+    }
+    // A genuine validation error with every allocation in place stays gpu-validation.
+    const f = await fake();
+    f.controls.failNextScope = "validation";
+    expect(await reason(f.accelerator.convolveIrradiance(input))).toBe("gpu-validation");
+  });
   it("rejects bands beyond device limits", async () => {
     const { accelerator } = await fake({ maxStorageBufferBindingSize: 16 * 1024 * 1024 });
     const huge = convolutionCorpus(16_384, 2, 32, 16_384, 2, 1, 32);
