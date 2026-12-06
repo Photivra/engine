@@ -1,0 +1,207 @@
+// SPDX-License-Identifier: Apache-2.0
+/**
+ * #809: a lens record. Every catalogue entry written as a record and passed back resolves as its id does (the same lens, the same PSF,
+ * the same focus error and framing); records round-trip through JSON; out-of-range and inconsistent fields are refused by name; the
+ * record's resolution does not bundle the catalogue's data. The capture, display-view, GPU and layered paths take the record through the
+ * facade wiring (group W, 2.30.0), which adds their pixel tests.
+ */
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
+import { describe, expect, it } from "vitest";
+import { rolldown } from "rolldown";
+import { calculateChartFraming, calculateSubjectDistanceForFraming, InvalidConfigurationError, InvalidScientificInputError, resolveSensorProfile } from "../src/index.js";
+import { GENERIC_LENS_CATALOGUE, GENERIC_LENS_EVIDENCE, GENERIC_LENS_IDS, GENERIC_LENS_RECORD_RANGES, parseGenericLensRecord, resolveGenericLens, resolveGenericLensFromRecord,
+  resolveGenericLensRecord, simulateGenericLensFocusError, type GenericLensRecord, type ResolvedGenericLens } from "../src/equipment/generic-lens-catalogue.js";
+import { createGenericLensPsfProfile } from "../src/optics/generic-lens-psf.js";
+import { scaledTimeout as testTimeout } from "./helpers/test-timeout.js";
+
+const FULL_FRAME = { widthMm: 36, heightMm: 24 }, APS_C = { widthMm: 23.5, heightMm: 15.6 };
+const PHONE_PROFILE = resolveSensorProfile("phone-50mp-stacked"), PHONE = { widthMm: PHONE_PROFILE.sensorWidthMm, heightMm: PHONE_PROFILE.sensorHeightMm };
+const EVIDENCE = [{ sourceOrigin: "photivra" as const, sourceReference: "test:generic-lens-record", reuseStatus: "photivra-owned" as const }];
+const areaOf = (id: string): { widthMm: number; heightMm: number }[] => (id.endsWith("-phone") ? [PHONE] : [FULL_FRAME, APS_C]);
+/** A caller's record resolves to the id's lens with the model evidence only and its own first limitation; everything else is equal. */
+const asCatalogue = (lens: ResolvedGenericLens): ResolvedGenericLens => ({ ...lens, evidence: GENERIC_LENS_EVIDENCE, limitations: lens.limitations.map((line, i) => (i === 0 ? "-" : line)) });
+const sameLens = (fromRecord: ResolvedGenericLens, fromId: ResolvedGenericLens): void => {
+  expect(fromRecord.evidence).toEqual(GENERIC_LENS_EVIDENCE.slice(1));
+  expect(fromRecord.limitations[0]).toMatch(/caller's lens record/u);
+  expect(asCatalogue(fromRecord)).toStrictEqual(asCatalogue(fromId));
+};
+const settingsOf = (lens: ResolvedGenericLens): { fNumber?: number; focusDistanceM?: number }[] => [{}, { fNumber: lens.narrowestFNumber },
+  { fNumber: Math.min(lens.narrowestFNumber, lens.widestFNumber * 2), focusDistanceM: lens.minimumFocusDistanceM * 1.5 }, { focusDistanceM: lens.minimumFocusDistanceM }];
+
+describe("lens records (#809)", () => {
+  it("resolve every catalogue lens written as a record exactly as its id, on each sensor, f-number and focus", () => {
+    expect(GENERIC_LENS_IDS).toHaveLength(33);
+    for (const id of GENERIC_LENS_IDS) {
+      const record = resolveGenericLensRecord(id);
+      expect(Object.keys(record).sort()).toEqual(["bokeh", "equivalentFocalLengthMm", "fisheyeImage", "kind", "lensId", "maximumMagnification", "name", "narrowestFNumber", "note",
+        "projection", "set", "summary", "values", "widestFNumber"]);
+      expect(parseGenericLensRecord(record)).toBe(record);
+      for (const activeImagingArea of areaOf(id)) {
+        for (const settings of settingsOf(resolveGenericLens({ lensId: id, activeImagingArea }))) {
+          const fromId = resolveGenericLens({ lensId: id, activeImagingArea, ...settings });
+          sameLens(resolveGenericLens({ record, activeImagingArea, ...settings }), fromId);
+          expect(resolveGenericLensFromRecord({ record, activeImagingArea, ...settings })).toStrictEqual(resolveGenericLens({ record, activeImagingArea, ...settings }));
+        }
+      }
+    }
+  });
+
+  it("carry the catalogue's values, bokeh rule and cat's eye", () => {
+    const pro = resolveGenericLensRecord("pv-35-1.2-pro"), consumer = resolveGenericLensRecord("pv-85-1.8"), fisheye = resolveGenericLensRecord("pv-8-3.5-fisheye-pro");
+    expect(pro.bokeh).toEqual({ blades: { count: 9, curvature: 0.7, circularAtOrBelowFNumber: 1.2 }, catsEye: true });
+    expect(consumer.bokeh).toEqual({ blades: { count: 7, curvature: 0.3, circularAtOrBelowFNumber: 1.8 }, catsEye: false });
+    expect(fisheye).toMatchObject({ kind: "fisheye", projection: "fisheye-equisolid-angle", fisheyeImage: "circular", bokeh: { catsEye: false } });
+    expect(resolveGenericLensRecord("pv-50-1.8").fisheyeImage).toBeNull();
+    // The signed corner distortion: barrel −, pincushion +.
+    expect(resolveGenericLensRecord("pv-10-3.2-pro").values.distortionMagnitude).toBeCloseTo(-0.025, 15);
+    expect(consumer.values.distortionMagnitude).toBeGreaterThan(0);
+    // The catalogue's data is not changed by building a record from it.
+    expect(GENERIC_LENS_CATALOGUE.find((e) => e.lensId === "pv-50-1.8")!.adjustments).toEqual({ distortion: -0.3, spherical: 0.7, coma: 0.7, astigmatism: 0.7, fieldCurvature: 0.7,
+      axialColor: 0.8, lateralColor: 0.6, vignetting: 0.8 });
+  });
+
+  it("round-trip through JSON and give the same lens and the same PSF", () => {
+    for (const id of ["pv-50-1.2-pro", "pv-15-2.8-fisheye-pro", "pv-100-2.8-macro-pro", "pv-16-2.8", "pv-77-2.8-phone"]) {
+      const record = JSON.parse(JSON.stringify(resolveGenericLensRecord(id))) as GenericLensRecord, area = areaOf(id)[0]!;
+      expect(record).toEqual(resolveGenericLensRecord(id));
+      const settings = { fNumber: resolveGenericLensRecord(id).widestFNumber, focusDistanceM: 3 };
+      const fromRecord = resolveGenericLens({ record, activeImagingArea: area, ...settings }), fromId = resolveGenericLens({ lensId: id, activeImagingArea: area, ...settings });
+      sameLens(fromRecord, fromId);
+      const frameHalfMm = { x: area.widthMm / 2, y: area.heightMm / 2 }, field = { fieldHalfExtentMm: { x: frameHalfMm.x + 0.2, y: frameHalfMm.y + 0.2 }, frameHalfMm, evidence: EVIDENCE };
+      const pitch = id.endsWith("-phone") ? 2 : 6;
+      expect(createGenericLensPsfProfile({ lens: fromRecord, focusDistanceM: 3, sitePitchMicrometers: pitch, ...field }))
+        .toStrictEqual(createGenericLensPsfProfile({ lens: fromId, focusDistanceM: 3, sitePitchMicrometers: pitch, ...field }));
+    }
+  }, testTimeout(120_000));
+
+  it("give the same focus error and framing as the id", () => {
+    for (const id of ["pv-50-1.8", "pv-100-2.8-macro-pro", "pv-8-3.5-fisheye-pro"]) {
+      const record = resolveGenericLensRecord(id), common = { activeImagingArea: FULL_FRAME, fNumber: record.widestFNumber, focusDistanceM: 2, seed: 7, shotIndex: 3 };
+      expect(simulateGenericLensFocusError({ record, ...common })).toStrictEqual(simulateGenericLensFocusError({ lensId: id, ...common }));
+      for (const breathing of [false, true]) {
+        const input = { sensor: FULL_FRAME, chart: { widthM: 0.6 } };
+        expect(calculateSubjectDistanceForFraming({ ...input, catalogue: { record, breathing } })).toStrictEqual(calculateSubjectDistanceForFraming({ ...input, catalogue: { kind: id, breathing } }));
+        expect(calculateChartFraming({ ...input, subjectDistanceM: 1.5, catalogue: { record, breathing } }))
+          .toStrictEqual(calculateChartFraming({ ...input, subjectDistanceM: 1.5, catalogue: { kind: id, breathing } }));
+      }
+    }
+  });
+
+  it("change the lens when a value changes, and resolve a caller's own lens", () => {
+    const base = resolveGenericLensRecord("pv-50-1.8");
+    const own: GenericLensRecord = { ...base, lensId: "my-lens-58", name: "My 58 mm f/1.4", equivalentFocalLengthMm: 58, widestFNumber: 1.4, narrowestFNumber: 16,
+      values: { ...base.values, comaWaves: 1.6, distortionMagnitude: 0.02, breathingFraction: 0.1 }, bokeh: { blades: { count: 6, curvature: 0, circularAtOrBelowFNumber: 1.4 }, catsEye: true },
+      note: "A caller's lens.", summary: "Coma wide open; pincushion" };
+    const lens = resolveGenericLensFromRecord({ record: own, activeImagingArea: FULL_FRAME, focusDistanceM: 1 });
+    expect(lens).toMatchObject({ lensId: "my-lens-58", name: "My 58 mm f/1.4", focalLengthMm: 58, widestFNumber: 1.4, fNumbers: [1.4, 1.6, 1.8, 2, 2.2, 2.5, 2.8, 3.2, 3.5, 4, 4.5, 5, 5.6, 6.3, 7.1, 8, 9, 10, 11, 13, 14, 16] });
+    expect(lens.character.aberrations.comaWaves).toBeCloseTo(1.6 * lens.character.closeFocusGain, 14);
+    expect(lens.character.distortion.corner).toBe(0.02);
+    expect(lens.character.bokeh.blades).toEqual({ count: 6, firstBladeEdgeAngleDegrees: 0, curvature: 0, circularAtOrBelowFNumber: 1.4 });
+    expect(lens.character.bokeh.catsEye?.apertures).toHaveLength(1);
+    expect(lens.character.breathing.atMinimumFocus).toBe(0.1);
+    // The range checks of the resolution apply to a record as to an id.
+    expect(() => resolveGenericLensFromRecord({ record: own, activeImagingArea: FULL_FRAME, fNumber: 1.2 })).toThrow(InvalidScientificInputError);
+    expect(() => resolveGenericLensFromRecord({ record: own, activeImagingArea: FULL_FRAME, focusDistanceM: 0.2 })).toThrow(/closer than the My 58 mm f\/1.4 minimum focus distance/u);
+  });
+
+  it("refuse an out-of-range value naming the field and its range", () => {
+    const base = resolveGenericLensRecord("pv-24-1.4-pro");
+    const at = (path: string, value: unknown): GenericLensRecord => {
+      const copy = JSON.parse(JSON.stringify(base)) as Record<string, unknown>, keys = path.split(".");
+      let node = copy;
+      for (const key of keys.slice(0, -1)) node = node[key] as Record<string, unknown>;
+      node[keys.at(-1)!] = value;
+      return copy as unknown as GenericLensRecord;
+    };
+    for (const [path, [minimum, maximum]] of Object.entries(GENERIC_LENS_RECORD_RANGES)) {
+      const span = maximum - minimum, message = "lens.catalogue.record." + path + " must be a number from " + minimum + " to " + maximum + ".";
+      for (const value of [maximum + span / 100, minimum - span / 100, Number.NaN, "1"]) {
+        expect(() => parseGenericLensRecord(at(path, value), "lens.catalogue.record"), path + " = " + String(value)).toThrow(new InvalidConfigurationError(message));
+      }
+      // Each bound itself is in range for the field's own check (the cross-field checks may still refuse the record).
+      for (const value of [minimum, maximum]) {
+        try { parseGenericLensRecord(at(path, value)); } catch (error) { expect(String(error)).not.toMatch(new RegExp("record\\." + path.replace(/\./gu, "\\.") + " must be a number", "u")); }
+      }
+    }
+    const refused: [GenericLensRecord, RegExp][] = [
+      [{ ...base, extra: 1 } as GenericLensRecord, /Unknown record field: extra\./u],
+      [{ ...base, values: { ...base.values, extra: 1 } } as GenericLensRecord, /Unknown record\.values field: extra\./u],
+      [without(base, "summary"), /record\.summary is required\./u],
+      [{ ...base, values: without(base.values, "ghostFraction") }, /record\.values\.ghostFraction is required\./u],
+      [{ ...base, lensId: "has space" }, /record\.lensId is invalid\./u],
+      [{ ...base, lensId: "x".repeat(101) }, /record\.lensId is invalid\./u],
+      [{ ...base, summary: "x".repeat(41) }, /record\.summary is invalid\./u],
+      [{ ...base, set: "cine" as never }, /record\.set must be professional or consumer or phone\./u],
+      [{ ...base, projection: "fisheye-stereographic" as never }, /record\.projection must be rectilinear or fisheye-equisolid-angle\./u],
+      [at("bokeh.blades.count", 7.5), /record\.bokeh\.blades\.count must be a whole number\./u],
+      [{ ...base, widestFNumber: 8, narrowestFNumber: 4 }, /record\.widestFNumber must not exceed narrowestFNumber\./u],
+      [{ ...base, kind: "fisheye" }, /kind "fisheye" and a fisheyeImage go exactly with the fisheye projection/u],
+      [{ ...base, fisheyeImage: "circular" }, /kind "fisheye" and a fisheyeImage go exactly with the fisheye projection/u],
+      [{ ...resolveGenericLensRecord("pv-15-2.8-fisheye-pro"), fisheyeImage: null }, /kind "fisheye" and a fisheyeImage go exactly with the fisheye projection/u],
+      [{ ...base, values: { ...base.values, naturalVignettingStops: 1.5, opticalVignettingStops: 1.2 } }, /naturalVignettingStops \+ opticalVignettingStops must not exceed 2\.5/u],
+      [{ ...resolveGenericLensRecord("pv-15-2.8-fisheye-pro"), bokeh: { blades: base.bokeh.blades, catsEye: true } }, /record\.bokeh\.catsEye applies to rectilinear lenses only\./u],
+      [null as unknown as GenericLensRecord, /record/u]
+    ];
+    for (const [record, message] of refused) {
+      expect(() => parseGenericLensRecord(record), String(message)).toThrow(InvalidConfigurationError);
+      expect(() => parseGenericLensRecord(record), String(message)).toThrow(message);
+    }
+    // resolveGenericLens takes exactly one of an id and a record; its record is checked the same way.
+    expect(() => resolveGenericLens({ lensId: "pv-50-1.8", record: base, activeImagingArea: FULL_FRAME })).toThrow(/exactly one lens/u);
+    expect(() => resolveGenericLens({ activeImagingArea: FULL_FRAME })).toThrow(/exactly one lens/u);
+    expect(() => resolveGenericLens({ record: at("values.comaWaves", 3), activeImagingArea: FULL_FRAME })).toThrow("record.values.comaWaves must be a number from 0 to 2.");
+    expect(() => calculateChartFraming({ sensor: FULL_FRAME, chart: { widthM: 1 }, subjectDistanceM: 2, catalogue: { record: at("maximumMagnification", 2) } }))
+      .toThrow("catalogue.record.maximumMagnification must be a number from 0.01 to 1.");
+  });
+
+  it("render the range's extremes: a PSF builds with every aberration and color term at its maximum, at minimum focus", () => {
+    const base = recordAtRangeLimits();
+    // The largest transforms are at f/0.7 (1 and 2 µm); one full-frame case at f/1.4.
+    for (const [pitch, area, widest] of [[1, PHONE, 0.7], [2, FULL_FRAME, 0.7], [6, FULL_FRAME, 1.4]] as const) {
+      const record = { ...base, widestFNumber: widest, bokeh: { ...base.bokeh, blades: { ...base.bokeh.blades, circularAtOrBelowFNumber: widest } } };
+      const focusDistanceM = resolveGenericLensFromRecord({ record, activeImagingArea: area }).minimumFocusDistanceM;
+      const lens = resolveGenericLensFromRecord({ record, activeImagingArea: area, focusDistanceM }), frameHalfMm = { x: area.widthMm / 2, y: area.heightMm / 2 };
+      const psf = createGenericLensPsfProfile({ lens, focusDistanceM, sitePitchMicrometers: pitch, fieldHalfExtentMm: { x: frameHalfMm.x + 0.1, y: frameHalfMm.y + 0.1 }, frameHalfMm, evidence: EVIDENCE });
+      expect(psf.transformSize.maximum).toBeLessThanOrEqual(2048);
+      expect(psf.profile.nodes.every((n) => n.kernel.normalizedIntensity.every((v) => Number.isFinite(v) && v >= 0))).toBe(true);
+      // The vignetting stays positive and the distortion monotonic to the profiles' reach.
+      const { vignetting, distortion } = lens.character, reach = distortion.profile.maximumNormalizedRadius, c = vignetting.profile.coefficients;
+      const e = (r: number): number => 1 + c.r2 * r * r + c.r4 * r ** 4;
+      expect(e(vignetting.profile.maximumNormalizedRadius)).toBeGreaterThan(0);
+      expect(1 + 3 * distortion.corner * reach * reach).toBeGreaterThan(0);
+    }
+  }, testTimeout(240_000));
+
+  it("resolve without bundling the catalogue's data", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "photivra-lens-record-"));
+    try {
+      const entry = join(dir, "entry.mjs");
+      writeFileSync(entry, `import { resolveGenericLensFromRecord } from ${JSON.stringify(resolve("src/equipment/generic-lens-record.ts"))};\nglobalThis.keep = resolveGenericLensFromRecord;\n`);
+      const build = await rolldown({ input: entry, logLevel: "silent", resolve: { extensionAlias: { ".js": [".ts", ".js"] } } });
+      const { output } = await build.generate({ format: "esm", minify: true });
+      await build.close();
+      const modules = output.flatMap((c) => (c.type === "chunk" ? Object.keys(c.modules) : [])).map((id) => id.replace(/\\/gu, "/").replace(/^.*\/src\//u, ""));
+      expect(modules).toContain("equipment/generic-lens-record.ts");
+      expect(modules.filter((id) => /generic-lens-catalogue/u.test(id))).toEqual([]);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  }, testTimeout(120_000));
+});
+
+/** A copy of a record without one field. */
+function without<T extends object>(value: T, key: keyof T): T {
+  const copy = { ...value };
+  delete copy[key];
+  return copy;
+}
+
+/** A rectilinear record with every aberration and color term, the close-focus factor, the (barrel) distortion and the vignetting at the range's limits. */
+function recordAtRangeLimits(): GenericLensRecord {
+  const base = resolveGenericLensRecord("pv-24-1.4-pro"), r = GENERIC_LENS_RECORD_RANGES;
+  return { ...base, values: { ...base.values, sphericalWaves: r["values.sphericalWaves"][1], comaWaves: r["values.comaWaves"][1], astigmatismWaves: r["values.astigmatismWaves"][1],
+    fieldCurvatureWaves: r["values.fieldCurvatureWaves"][1], axialColorWaves: r["values.axialColorWaves"][1], lateralColorFraction: r["values.lateralColorFraction"][1],
+    distortionMagnitude: r["values.distortionMagnitude"][0], naturalVignettingStops: 1.5, opticalVignettingStops: 1, closeFocusFactor: r["values.closeFocusFactor"][1] } };
+}

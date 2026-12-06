@@ -29,7 +29,7 @@
 import type { CalculationResult } from "../core/calculation-result.js";
 import { InvalidConfigurationError } from "../core/configuration-error.js";
 import { requireInputKeys, requireInputObject } from "../core/record-validation.js";
-import { resolveGenericLens } from "../equipment/generic-lens-catalogue.js";
+import { resolveCatalogueLens } from "../equipment/generic-lens-catalogue.js";
 import { genericLensDispersion } from "../equipment/generic-lens-dispersion.js";
 import { detailLimitOf, idealLensFocalLength, parseDetailLimitSettings, type DetailLimitWavefront } from "./detail-limit-ideal.js";
 
@@ -177,8 +177,8 @@ export function calculateDetailLimit(input: CalculateDetailLimitInput): Calculat
   } else if (lens.kind === "catalogue") {
     requireInputKeys(lens, "lens", ["kind", "lensId"]);
     const { focusDistanceM, fieldPosition, wavelengthNm } = settings;
-    const resolved = resolveGenericLens({ lensId: lens.lensId, activeImagingArea: { widthMm: input.sensor.widthMm, heightMm: input.sensor.heightMm },
-      fNumber: input.fNumber, ...(focusDistanceM === null ? {} : { focusDistanceM }) });
+    // #809: the id-only path (no record parser in this bundle).
+    const resolved = resolveCatalogueLens(lens.lensId, input.sensor, input.fNumber, focusDistanceM ?? undefined);
     focalLengthMm = resolved.focalLengthMm;
     // Waves at 550 nm (the catalogue's design wavelength) → waves at λ: OPD is fixed, so scale by 550/λ.
     const a = resolved.character.aberrations, H = fieldPosition, scale = 550 / wavelengthNm;

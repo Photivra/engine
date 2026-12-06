@@ -342,6 +342,51 @@ It is an approximation: a generic lens, single effective channel wavelengths whe
 
 `simulateGenericLensFocusError({ lensId, activeImagingArea, fNumber, focusDistanceM, seed, shotIndex?, circleOfConfusionMm? })` returns a seeded autofocus error for one shot: the image-side error z·σ·2Nc, with z a standard normal draw from (seed, shot index) (the MurmurHash3 stream seed, xorshift32 and Box–Muller generators of the capture's sensor noise, so a seed gives the same error every time), σ the lens's focus scatter as a fraction of the depth of focus, and c the circle of confusion (default: the diagonal / 1500). The thin-lens image distance moves by it and the focus distance is read back, held between the minimum focus distance and 1000 m. It is off unless called; `simulateCapture`'s `lens.focusScatter: { seed, shotIndex? }` (with `lens.catalogue`) applies it to the focus distance and records it in the `lens.focusScatter` assumption; it shows only with `lens.defocus`. Since 2.28.0 (#687) a missing `focusDistanceM` fails with `InvalidScientificInputError`, and a circle of confusion so large that the error or the depth of focus is not finite fails with `InvalidScientificResultError`; before, they returned NaN or Infinity.
 
+## Lens records
+
+From 2.30.0 (#809) a lens can be a record (`GenericLensRecord`) instead of a catalogue id: the basics (`lensId`, `name`, `set`, `kind`,
+`equivalentFocalLengthMm`, `widestFNumber`, `narrowestFNumber`, `maximumMagnification`, `projection`, `fisheyeImage`), the character
+values at the widest aperture and infinity focus (`values`: the `GenericLensCharacterValues` fields, with `distortionMagnitude` the
+signed corner k1, negative for barrel) and the bokeh (`bokeh.blades`: `count`, `curvature`, `circularAtOrBelowFNumber`; `bokeh.catsEye`:
+whether the lens has the catalogue's cat's eye, rectilinear lenses only), plus `note` and `summary`. Every field is required.
+
+- `resolveGenericLensRecord(id)` writes a catalogue lens as a record: its set's baseline times its adjustments, and its set's bokeh rule
+  (9 blades at 0.7 for the professional set, 7 at 0.3 otherwise; the cat's eye on the f/2-or-faster rectilinear lenses of at most 50 mm
+  equivalent). Passed back, it gives the same `ResolvedGenericLens` as the id on every sensor, f-number and focus, apart from two fields
+  that say the values are the caller's: `evidence` keeps only the two model references, and the first `limitations` line says it is a
+  caller's record. An id resolves through its record, so a catalogue lens and a caller's lens take one code path.
+- `parseGenericLensRecord(record, path?)` checks a record as `sensor.profile` is checked: every field present, no unknown field, each
+  value in its range (`GENERIC_LENS_RECORD_RANGES`, below), a whole blade count, the widest f-number no larger than the narrowest,
+  `kind` "fisheye" and a `fisheyeImage` exactly with the fisheye projection, at most 2.5 stops of natural and optical vignetting together,
+  and a cat's eye only on a rectilinear lens. A refusal is an `InvalidConfigurationError` that names the field (and its range).
+- `resolveGenericLens` and `simulateGenericLensFocusError` take `record` in place of `lensId` (exactly one of them), and the framing
+  functions take `catalogue: { record, breathing? }` in place of `{ kind, breathing? }`. `resolveGenericLensFromRecord` resolves a record
+  without the catalogue's data: a bundle that calls only it does not carry the 33 entries or the set baselines.
+
+| Field | Range | Catalogue |
+| --- | --- | --- |
+| `equivalentFocalLengthMm` | 1–4000 | 8–1200 |
+| `widestFNumber`, `narrowestFNumber` | 0.7–32 | f/1.2–f/32 |
+| `maximumMagnification` | 0.01–1 | 0.15 or 1 |
+| `values.sphericalWaves`, `comaWaves`, `astigmatismWaves`, `fieldCurvatureWaves`, `axialColorWaves` | 0–2 waves | at most 1.2 |
+| `values.lateralColorFraction` | 0–0.001 | at most 0.0006 |
+| `values.distortionMagnitude` (signed) | −0.1 to 0.1 | −0.045 to 0.018 |
+| `values.naturalVignettingStops`, `opticalVignettingStops` | 0–2.5 each, 2.5 together | at most 2.16 together |
+| `values.veilingGlareFraction`, `ghostFraction` | 0–1 | at most 0.036 |
+| `values.breathingFraction` | −0.5 to 0.5 | −0.08 to 0 |
+| `values.focusScatterDepthOfFocusFraction` | 0–5 | at most 0.3 |
+| `values.closeFocusFactor` | 0–1 | at most 0.5 |
+| `bokeh.blades.count` | 3–32, whole | 7 or 9 |
+| `bokeh.blades.curvature` | 0–1 | 0.3 or 0.7 |
+| `bokeh.blades.circularAtOrBelowFNumber` | 0.5–128 | the widest f-number |
+
+The ranges are design bounds, not measurements. Each holds every catalogue lens with room to spare and keeps the models valid: the
+vignetting stays positive and the distortion monotonic out to the profiles' reach (1.25 half-diagonals), the breathing scale stays
+positive, and the PSF builder's transform stays within its 2048 limit with every aberration and color term at its maximum at minimum
+focus, checked at 1, 2 and 6 µm and f/0.7 and f/1.4 (`test/generic-lens-record.test.ts`). Large values on fine pitches leave energy
+outside the PSF's 12-site window, as the slow consumer telephotos already do (up to 59 % for PV 800 9 wide open at 2 µm); it is put back by
+renormalization and reported, as for every catalogue lens.
+
 ## Correction profiles
 
 `createGenericLensCorrectionProfile({ lensId, activeImagingArea, state })` builds the lens's generic correction profile for one exact camera state (`OpticalProfileState`, with the catalogue id as `lensId` and the lens's focal length on that sensor): the lens's radial distortion as a correction map, a per-channel lateral-colour scale 1 + L·D̄_c, with `channelDispersion` the channels' effective dispersion (`calculateChannelEffectiveDispersion`, #589) or by default D at effective channel wavelengths of 610, 540 and 465 nm (`GENERIC_LENS_CORRECTION_CHANNEL_WAVELENGTHS_NM`, a generic approximation), and the relative-illumination gain at the state's aperture (strength 1). It is applied after capture with `resolveLensCorrectionPlan` and `calculateLensCorrectedCapture` (docs/DIGITAL_OPTICS_FOUNDATION.md), whose costs #552 measured: corner resolution, corner noise, and longitudinal colour left in place. Consumer lenses rely on it more: their uncorrected distortion and vignetting are larger. `simulateCapture` does not apply it.
