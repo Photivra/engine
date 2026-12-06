@@ -503,6 +503,16 @@ export interface SimulateCaptureLensCatalogueRecord {
    * in its evidence and first limitation (the `lens.catalogue` assumption says the lens is the caller's). docs/LENS_CATALOGUE.md, "Lens records".
    */
   record?: GenericLensRecord;
+  /**
+   * #810, with `kind`: character values in place of the lens's own, merged over its record (`resolveGenericLensRecord(kind)`) and checked
+   * with it (ranges `GENERIC_LENS_RECORD_RANGES`; refusals name `lens.catalogue.values.<field>`). `distortionMagnitude` is the signed corner
+   * k1. Each value renders on every path the lens's own does (docs/LENS_CATALOGUE.md, "A request's values"); a `ghostFraction` other than
+   * the lens's own is refused (ghosts are not rendered). `veilingGlareFraction` renders with `flare`, `breathingFraction` with `breathing`,
+   * `focusScatterDepthOfFocusFraction` with `lens.focusScatter`; otherwise they are reported as not rendered, as the lens's own are.
+   */
+  values?: GenericLensValues["values"];
+  /** #810, with `kind`: blades (`count`, `curvature`, `circularAtOrBelowFNumber`) and the cat's eye in place of the lens's own; they render with `lens.defocus` and on layered scenes. */
+  bokeh?: GenericLensValues["bokeh"];
   fast?: boolean;
   /**
    * #632, opt-in: render the lens's veiling glare: E′ = (1 − g)·E + g·Ē, g its veiling-glare fraction and Ē the frame's mean image

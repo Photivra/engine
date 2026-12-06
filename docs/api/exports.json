@@ -8149,12 +8149,12 @@
     },
     {
       "name": "resolveGenericLensFromRecord",
-      "source": "src/equipment/generic-lens-record-check.ts",
+      "source": "src/equipment/generic-lens-record.ts",
       "kind": "runtime"
     },
     {
       "name": "ResolveGenericLensFromRecordInput",
-      "source": "src/equipment/generic-lens-record-check.ts",
+      "source": "src/equipment/generic-lens-record.ts",
       "kind": "type"
     },
     {
@@ -8164,7 +8164,7 @@
     },
     {
       "name": "resolveGenericLensRecord",
-      "source": "src/equipment/generic-lens-record-check.ts",
+      "source": "src/equipment/generic-lens-catalogue-record.ts",
       "kind": "runtime"
     },
     {
