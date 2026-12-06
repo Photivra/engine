@@ -1,24 +1,28 @@
 // SPDX-License-Identifier: Apache-2.0
 import { describe, expect, it } from "vitest";
-import { createNativeEnvironmentRawTask, type NativeEnvironmentRawTile } from "../src/index.js";
+import { createNativeEnvironmentRawTask, simulateEnvironmentSensorRawFrame, type NativeEnvironmentRawTile } from "../src/index.js";
 import { createNativeEnvironmentRawTaskWithCadence } from "../src/capture/native-environment-raw.js";
 import { nativeEnvironmentWorkload } from "./helpers/native-environment-workloads.js";
+import { frameInput } from "./helpers/environment-raw-fixture.js";
 
 type Environment = Record<string, unknown> & { temporalIntegrationId: string };
 const environments = (tile: NativeEnvironmentRawTile): Environment[] => tile.sites.map(site => site.environment as unknown as Environment);
 
-/** Runs a one-site-tile workload whose native site `index` is rewritten by `mutate`; resolves to the error message or the RAW codes. */
-async function runWithSite(index: number, mutate: (environment: Environment) => void): Promise<string | number[]> {
+/** Runs a one-site-tile workload whose every site is passed to `mutate` with its native index; resolves to the error message or the RAW codes. */
+async function runWith(mutate: (environment: Environment, index: number) => void): Promise<string | number[]> {
   const { input, provider } = nativeEnvironmentWorkload("psf-radial-field");
   const task = createNativeEnvironmentRawTask({ ...input, raw: { ...input.raw, tileWidth: 1 } }, { ...provider,
     readTile: async (request, signal): Promise<NativeEnvironmentRawTile> => {
       const tile = await provider.readTile(request, signal);
-      for (const environment of environments(tile)) if (environment.temporalIntegrationId.endsWith(":native:"+index)) mutate(environment);
+      for (const environment of environments(tile)) mutate(environment, Number(environment.temporalIntegrationId.split(":native:")[1]));
       return tile;
     } });
   try { await task.run(); } catch (error) { return (error as Error).message; }
   return Array.from(task.takeOutput().raw.codes);
 }
+/** Runs a one-site-tile workload whose native site `index` is rewritten by `mutate`; resolves to the error message or the RAW codes. */
+const runWithSite = (index: number, mutate: (environment: Environment) => void): Promise<string | number[]> =>
+  runWith((environment, i) => { if (i === index) mutate(environment); });
 
 describe("native environment shared-state admission (2.0 performance)", () => {
   it("rejects a later site whose shared state differs, with the same error as the serialized comparison", async () => {
@@ -44,6 +48,28 @@ describe("native environment shared-state admission (2.0 performance)", () => {
     expect(await runWithSite(2, e => { (e.optics as Record<string, unknown>).frontOfLensFilters = undefined; })).toEqual(reference);
     expect(await runWithSite(3, e => { const evidence = (e.fieldThroughput as { evidence: unknown[] & { note?: string } }).evidence; evidence.note = "kept"; }))
       .toEqual(reference);
+  });
+});
+
+describe("lensFieldMapping is part of the shared state on both producers (#779)", () => {
+  const mapping = (k1: number): Record<string, unknown> => ({ projectionModel: "rectilinear", radiometricAreaCorrection: "inverse-distortion-jacobian",
+    distortion: { kind: "radial", profile: { normalizationRadiusMm: 25, maximumNormalizedRadius: 1, coefficients: { k1, k2: 0, k3: 0 } } } });
+  /** The bounded producer on the same fixture (psf-radial-field uses frameInput(false, true)), with each site's mapping from `perSite`. */
+  const bounded = (perSite: (index: number) => Record<string, unknown> | undefined): string => {
+    const input = frameInput(false, true);
+    input.sites.forEach((site, i) => { const m = perSite(i); if (m) (site.environment as unknown as Environment).lensFieldMapping = m; });
+    try { simulateEnvironmentSensorRawFrame(input); } catch (error) { return (error as Error).message; }
+    return "accepted";
+  };
+  it("refuses sites with different mappings on both, and accepts one mapping shared by every site on both", async () => {
+    // One site differs from the others (a mapping where the rest have none, or a different mapping): both producers refuse.
+    expect(bounded(i => i === 2 ? mapping(-0.1) : undefined)).toMatch(/must match the committed capture/);
+    expect(await runWithSite(2, e => { e.lensFieldMapping = mapping(-0.1); })).toBe("Native event requires one shared source/optical/motion state.");
+    expect(bounded(i => mapping(i === 1 ? -0.2 : -0.1))).toMatch(/must match the committed capture/);
+    expect(await runWith((e, i) => { e.lensFieldMapping = mapping(i === 1 ? -0.2 : -0.1); })).toBe("Native event requires one shared source/optical/motion state.");
+    // The same mapping on every site: both accept.
+    expect(bounded(() => mapping(-0.1))).toBe("accepted");
+    expect(Array.isArray(await runWith(e => { e.lensFieldMapping = mapping(-0.1); }))).toBe(true);
   });
 });
 

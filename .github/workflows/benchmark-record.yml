@@ -1,0 +1,130 @@
+name: Benchmark record
+
+# Records one repository benchmark script on a GitHub-hosted runner (#766), so a release's benchmark records can be made
+# without a local machine. Manual dispatch only. The job builds the dispatched ref ("head") and, when base-ref is given, that
+# ref too ("base"), then runs scripts/record-benchmark-pair.mjs: each round runs the script once per build, the order
+# alternating between rounds. The JSON record, with the runner's machine fields, is uploaded as an artifact. Records are
+# compared only with records of the same machine kind; docs/DEVELOPERS.md, "Benchmark records", says how.
+on:
+  workflow_dispatch:
+    inputs:
+      script:
+        description: "Benchmark script, for example scripts/benchmark-catalogue-capture.mjs"
+        required: true
+        type: string
+      args:
+        description: "Arguments for the script, separated by spaces"
+        required: false
+        default: ""
+        type: string
+      env:
+        description: "Environment for the script, KEY=VALUE separated by spaces (for example WIDTHS=48,192 REPEATS=3)"
+        required: false
+        default: ""
+        type: string
+      node-flags:
+        description: "Node flags for the script, for example --expose-gc"
+        required: false
+        default: ""
+        type: string
+      base-ref:
+        description: "Branch, tag or commit to compare against; empty records the dispatched ref alone"
+        required: false
+        default: ""
+        type: string
+      pairing:
+        description: "alternate: this workflow pairs the builds round by round. script: the script pairs them itself (base checkout at ../base, for example figure-batch pair)"
+        required: false
+        default: alternate
+        type: choice
+        options:
+          - alternate
+          - script
+      rounds:
+        description: "Timed rounds (each runs every build once)"
+        required: false
+        default: "10"
+        type: string
+      warmup:
+        description: "Warm-up rounds, recorded but left out of the summary"
+        required: false
+        default: "1"
+        type: string
+      runner:
+        description: "Runner label; records are compared only within one machine kind"
+        required: false
+        default: ubuntu-latest
+        type: choice
+        options:
+          - ubuntu-latest
+          - ubuntu-24.04-arm
+          - macos-latest
+
+permissions:
+  contents: read
+
+concurrency:
+  group: benchmark-record-${{ github.ref }}-${{ inputs.script }}
+  cancel-in-progress: false
+
+jobs:
+  record:
+    name: record ${{ inputs.script }}
+    runs-on: ${{ inputs.runner }}
+    timeout-minutes: 360
+    steps:
+      - name: Checkout the dispatched ref (head)
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          path: head
+          persist-credentials: false
+      - name: Checkout the base ref
+        if: inputs.base-ref != ''
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          path: base
+          ref: ${{ inputs.base-ref }}
+          persist-credentials: false
+      - name: Use Node.js
+        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7
+        with:
+          node-version: "lts/*"
+      - name: Verify Node.js support policy
+        working-directory: head
+        run: |
+          node --test .github/test-node-lts-policy.mjs
+          node .github/node-lts-policy.mjs
+      - name: Install and build head
+        working-directory: head
+        run: |
+          npm ci --ignore-scripts
+          npm run build
+      - name: Install and build base
+        if: inputs.base-ref != ''
+        working-directory: base
+        run: |
+          npm ci --ignore-scripts
+          npm run build
+      # The inputs reach the recorder through the environment only, never through the shell text, and it checks each one.
+      - name: Record
+        working-directory: head
+        env:
+          BENCH_SCRIPT: ${{ inputs.script }}
+          BENCH_ARGS: ${{ inputs.args }}
+          BENCH_ENV: ${{ inputs.env }}
+          BENCH_NODE_FLAGS: ${{ inputs.node-flags }}
+          BENCH_ROUNDS: ${{ inputs.rounds }}
+          BENCH_WARMUP: ${{ inputs.warmup }}
+          BENCH_HEAD_REF: ${{ github.ref_name }}
+          BENCH_BASE_REF: ${{ inputs.base-ref }}
+          BENCH_BASE_DIR: ${{ inputs.base-ref != '' && inputs.pairing == 'alternate' && '../base' || '' }}
+          BENCH_OUT: ${{ runner.temp }}/benchmark-record.json
+        run: node scripts/record-benchmark-pair.mjs
+      - name: Upload the record
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: benchmark-record-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/benchmark-record.json
+          if-no-files-found: warn
+          retention-days: 90

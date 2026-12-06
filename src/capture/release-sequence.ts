@@ -170,7 +170,12 @@ export interface ResolvedReleaseSequence {
 export interface CancelReleaseSequenceInput {
   sequence:
     ResolvedReleaseSequence;
+  /** Frames whose exposure ended at or before `cancelledAtSeconds` (#778). */
   completedFrameCount: number;
+  /**
+   * Cancel time on the sequence's clock (#778): not before `releaseRequestTimeSeconds`, not before the exposure end of
+   * frame `completedFrameCount − 1`, and before the exposure end of frame `completedFrameCount`.
+   */
   cancelledAtSeconds: number;
 }
 
@@ -1159,6 +1164,17 @@ export function createCancelledReleaseSequence(
       input.cancelledAtSeconds,
       "cancelledAtSeconds"
     );
+  // #778: the cancel time and the completed count must both be true of the schedule. A frame is completed when its
+  // exposure has ended at or before the cancel time.
+  const frames = input.sequence.frames, next = frames[count], last = frames[count - 1];
+  if (last !== undefined) requireInputObject(last, "sequence.frames[" + (count - 1) + "]");
+  if (next !== undefined) requireInputObject(next, "sequence.frames[" + count + "]");
+  if (cancelledAt < input.sequence.releaseRequestTimeSeconds || (last !== undefined && cancelledAt < last.exposureEndTimeSeconds) ||
+      (next !== undefined && cancelledAt >= next.exposureEndTimeSeconds)) {
+    throw new InvalidScientificInputError(
+      "cancelledAtSeconds must not be before the release request or the end of the last completed frame, and must be before the end of the next frame."
+    );
+  }
 
   const result:
     CancelledReleaseSequence = {

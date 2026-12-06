@@ -59,7 +59,8 @@ export interface IlluminationLensCorrection extends CorrectionComponentIdentity 
    * multiplied into the irradiance (det J = (1 + k1ρ_i² + k2ρ_i⁴ + k3ρ_i⁶)(1 + 3k1ρ_i² + 5k2ρ_i⁴ + 7k3ρ_i⁶) at the ideal point ρ_i that
    * the lens images to the sensor point). With it, the relative illumination corrected is E(ρ_s)/det J(ρ_i), evaluated at the
    * capture's sensor (source) point, so strength 1 flattens a flat field. It holds whether or not the distortion itself is corrected.
-   * Without it the gain is 1/E alone, as before.
+   * Without it the gain is 1/E alone, as before, evaluated at the corrected output point, so E is then given in corrected
+   * output coordinates (#780; see `calculatePeripheralIlluminationCorrection`).
    */
   distortionAreaFactor?: RadialDistortionProfile;
 }
@@ -185,6 +186,15 @@ export function resolveLensCorrectionPlan(input: {
  * the photon or SNR (signal-to-noise ratio) history of the capture. The gain is T^(−strength), T the relative illumination at
  * `imagePointMm`: E(ρ) of the component's profile, divided by det J(ρ_i) when the component has a `distortionAreaFactor` (#584;
  * then `imagePointMm` is the capture's sensor point, where the capture applied both).
+ *
+ * Without `distortionAreaFactor` (#780), `imagePointMm` is the point where the gain is applied: in
+ * `calculateLensCorrectedCapture`, the corrected output pixel's center, after any geometry correction. ρ is that point's radius
+ * over the profile's normalization radius, so E(ρ) must be measured in corrected output coordinates. The reason: such a component
+ * carries no description of the capture's geometry, so the executor cannot map an output pixel back to the sensor point where
+ * the falloff happened, and it does not reuse an upstream field position. When distortion is not corrected, output and sensor
+ * coordinates are the same. When it is, a profile measured in sensor coordinates is read at the corrected radius instead of
+ * the sensor radius the falloff fell on, so a flat field is left with the ratio E(ρ_sensor)/E(ρ_output), and the distortion's
+ * own area factor stays uncorrected; give E in output coordinates, or use `distortionAreaFactor` with E in sensor coordinates.
  */
 export function calculatePeripheralIlluminationCorrection(input: {
   component: IlluminationLensCorrection; imagePointMm: LensFieldPointMm;

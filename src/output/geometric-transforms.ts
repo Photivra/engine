@@ -135,15 +135,26 @@ function multiply(a: GeometricJacobian, b: GeometricJacobian): GeometricJacobian
     a[2]*b[0]+a[3]*b[2], a[2]*b[1]+a[3]*b[3]];
 }
 function determinant(m: GeometricJacobian): number { return m[0]*m[3]-m[1]*m[2]; }
+/**
+ * #781: the limit is on conditioning, not scale. For a 2 × 2 matrix with singular values σ₁ ≥ σ₂, the squared Frobenius
+ * norm is σ₁² + σ₂² and |det| = σ₁σ₂ (both invariant under the rotations of the singular value decomposition), so
+ * ‖M‖F² / |det| = κ + 1/κ with κ = σ₁/σ₂ the 2-norm condition number. Refusing |det| ≤ 1e-12 · ‖M‖F² refuses κ above
+ * about 1e12 at any uniform scale, and a zero matrix.
+ */
 function inverse(m: GeometricJacobian): GeometricJacobian {
   const d = determinant(m);
-  if (!Number.isFinite(d) || Math.abs(d) < 1e-12) throw new InvalidScientificInputError("Singular or ill-conditioned affine map.");
+  if (!Number.isFinite(d) || !(Math.abs(d) > 1e-12*(m[0]*m[0]+m[1]*m[1]+m[2]*m[2]+m[3]*m[3]))) {
+    throw new InvalidScientificInputError("Singular or ill-conditioned affine map.");
+  }
   return [m[3]/d, -m[1]/d, -m[2]/d, m[0]/d];
 }
 function affine(p: LensFieldPointMm, m: GeometricJacobian, o: LensFieldPointMm): LensFieldPointMm {
   return { x: m[0]*p.x+m[1]*p.y+o.x, y: m[2]*p.x+m[3]*p.y+o.y };
 }
-/** Strictly parses transform data. Unknown kinds or fields and profiles that cannot be inverted are rejected. */
+/**
+ * Strictly parses transform data. Unknown kinds or fields and profiles that cannot be inverted are rejected. An affine
+ * matrix is refused when its condition number exceeds about 1e12 (singular or ill-conditioned), at any uniform scale.
+ */
 export function parseDigitalGeometricTransform(value: unknown): DigitalGeometricTransform {
   const r = record(value, ["id", "version", "domain", "purpose", "kind", "matrix", "offsetMm", "profile",
     "destinationProjection", "sourceProjection"]);

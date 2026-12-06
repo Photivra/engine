@@ -16,6 +16,7 @@ import {
   type SceneRadianceEvaluationResult,
   type SceneRadianceTemporalSamplingNode
 } from "../src/index.js";
+import { parseBoundarySchedule as parseExposureWindowBoundary } from "../src/sensor/exposure-window.js";
 import { probeSubObjects } from "./helpers/sub-object-probe.js";
 
 const evidence = (
@@ -1126,5 +1127,31 @@ describe("timing constructors refuse what the next step always refuses (sensor-2
     const zeroSkew = structuredClone(rollingProfile()) as unknown as { readout: { spatialSamplingSkewSeconds: { value: number } } };
     zeroSkew.readout.spatialSamplingSkewSeconds.value = 0;
     expect(() => parseCaptureModeTimingProfile(zeroSkew)).toThrow("readout.spatialSamplingSkewSeconds.value");
+  });
+});
+
+describe("a resolved boundary schedule round-trips through both boundary parsers (#774)", () => {
+  it("accepts unitVectorNative when it matches the direction and refuses it otherwise, in both parsers", () => {
+    const windows = resolveTiming(rollingProfile(), [centerPoint]).exposureWindows;
+    const resolvedOpening = windows.opening.schedule;
+    expect(resolvedOpening.kind).toBe("uniform-linear-native-scan");
+    expect("unitVectorNative" in resolvedOpening).toBe(true);
+    const withResolved = { ...structuredClone(rollingProfile()), opening: structuredClone(resolvedOpening), closing: structuredClone(windows.closing.schedule) };
+    // Both parsers accept the resolved schedule and return the input schedule, without the derived field.
+    const parsed = parseCaptureModeTimingProfile(withResolved);
+    expect(parsed.opening).toEqual(rollingProfile().opening);
+    expect(parseExposureWindowBoundary(structuredClone(resolvedOpening), "opening")).toEqual(rollingProfile().opening);
+    // A unit vector that disagrees with the direction is refused by both, with the same message.
+    const wrong = { ...structuredClone(resolvedOpening), unitVectorNative: { x: 1, y: 0 } };
+    expect(() => parseCaptureModeTimingProfile({ ...withResolved, opening: wrong })).toThrow("opening.unitVectorNative must match directionNative.");
+    expect(() => parseExposureWindowBoundary(wrong, "opening")).toThrow("opening.unitVectorNative must match directionNative.");
+    // A simultaneous boundary must not carry one in either parser.
+    const simultaneous = { kind: "simultaneous", unitVectorNative: { x: 0, y: 1 } };
+    expect(() => parseCaptureModeTimingProfile({ ...structuredClone(globalProfile()), opening: simultaneous })).toThrow("opening simultaneous schedule must not include scan-only fields.");
+    expect(() => parseExposureWindowBoundary(simultaneous, "opening")).toThrow("opening.unitVectorNative must be omitted for a simultaneous boundary.");
+    // A resolved simultaneous boundary carries no unitVectorNative and passes both.
+    const resolvedGlobal = resolveTiming(globalProfile(), [centerPoint]).exposureWindows.opening.schedule;
+    expect(parseCaptureModeTimingProfile({ ...structuredClone(globalProfile()), opening: structuredClone(resolvedGlobal) }).opening).toEqual({ kind: "simultaneous" });
+    expect(parseExposureWindowBoundary(structuredClone(resolvedGlobal), "opening")).toEqual({ kind: "simultaneous" });
   });
 });

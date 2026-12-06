@@ -82,8 +82,11 @@ export interface NativeEnvironmentRawTask extends Omit<NativeRawTask,"takeOutput
   readonly providerEvaluationCount: number;
   takeOutput(): NativeEnvironmentRawOutput;
 }
-/** Site-environment fields that one native event shares across every site (same set as the optical-stage binding). */
-const SHARED_STATE_KEYS = ["sceneBindings","optics","motion","psf","pupil","fieldThroughput"] as const;
+/**
+ * Site-environment fields that one native event shares across every site: the optical-stage binding's set plus
+ * lensFieldMapping (#779), so this check is the same as simulateEnvironmentSensorRawFrame's.
+ */
+const SHARED_STATE_KEYS = ["sceneBindings","optics","motion","psf","pupil","fieldThroughput","lensFieldMapping"] as const;
 type SiteEnvironment = SimulateEnvironmentSensorRawFrameInput["sites"][number]["environment"];
 /** The frame's first accepted shared state: its canonical string and its engine-owned (cloned) values. */
 interface SharedStateReference {
@@ -252,9 +255,11 @@ export function createNativeEnvironmentRawTaskWithCadence(input:NativeEnvironmen
         let state:string;
         if(reference!==undefined&&adoptSharedState(e,reference,verified))state=reference.canonical;
         else{
-          state=canonical({sceneBindings:e.sceneBindings,optics:e.optics,motion:e.motion,psf:e.psf,pupil:e.pupil,fieldThroughput:e.fieldThroughput});
+          // The canonical text sorts its keys, so the record built from SHARED_STATE_KEYS serializes as the literal did.
+          const values=SHARED_STATE_KEYS.map(key=>(e as unknown as Record<string,unknown>)[key]);
+          state=canonical(Object.fromEntries(SHARED_STATE_KEYS.map((key,i)=>[key,values[i]])));
           shared??=state;if(partition)partition.shared??=shared;if(state!==shared)throw new InvalidConfigurationError("Native event requires one shared source/optical/motion state.");
-          reference??={canonical:state,values:SHARED_STATE_KEYS.map(key=>(e as unknown as Record<string,unknown>)[key]),cleanArrays:new WeakSet()};
+          reference??={canonical:state,values,cleanArrays:new WeakSet()};
         }
         // A site matching a verified template gets a lean plan (identical requests and limit checks; see
         // native-environment-lean.ts). A template candidate keeps full query records for its self-check.
