@@ -32,6 +32,7 @@
 
 import { markInternalNativeTileReader, markInternalSceneRadianceEvaluator, registerInternalRadianceAccess } from "../core/internal-radiance-evaluator.js";
 import { InvalidConfigurationError } from "../core/configuration-error.js";
+import { formatDistance, type DistanceErrorDetails } from "../core/distance-text.js";
 import { InvalidScientificResultError } from "../core/validation.js";
 import { requireInputObject } from "../core/record-validation.js";
 import { ENGINE_API_VERSION } from "../core/version.js";
@@ -1193,7 +1194,8 @@ const XYZ_TO_CAMERA = [[EQE_SCALE.red / EQE_SCALE.green, 0, 0], [0, 1, 0], [0, 0
 export const DARK_CURRENT_ELECTRONS_PER_SECOND = 1;
 const OPERATING_TEMPERATURE_C = 20;
 
-export function fail(message: string): never { throw new InvalidConfigurationError(message); }
+/** Throws the facade's InvalidConfigurationError; #820: with `details` when the message states a distance. */
+export function fail(message: string, details?: DistanceErrorDetails): never { throw Object.assign(new InvalidConfigurationError(message), details && { details }); }
 /** Where `output.metadata` goes in each file format (reported in the `output.metadata` assumption). */
 const TEXT_METADATA_LAYOUT = /* @__PURE__ */ Object.freeze({
   jpeg: "XMP packet in APP1 (dc:description, xmp:CreatorTool, dc:rights, exif:UserComment), plus a COM segment holding the comment",
@@ -2158,17 +2160,20 @@ export async function runCapture(options: SimulateCaptureOptions, run: CaptureRu
   if (subjectDistanceM * 1000 < focalLengthMm * 2) fail("subjectDistanceM must be at least twice the focal length.");
   let focusDistanceM = positive(pick(lensOptions, "focusDistanceM", "lens.focusDistanceM", subjectDistanceM, "Focused on the scene plane."), "lens.focusDistanceM");
   if (focusDistanceM * 1000 <= focalLengthMm) fail("lens.focusDistanceM must exceed the focal length.");
-  if (prime && (subjectDistanceM < prime.minimumFocusDistanceM || focusDistanceM < prime.minimumFocusDistanceM))
-    fail("The " + prime.lensId + " focuses no closer than " + prime.minimumFocusDistanceM + " m (max(0.10 m, f·(1 + 1/0.15))); subjectDistanceM and lens.focusDistanceM must be at least that.");
+  // #820: a refused distance in the unit rule's text and as data (the option that is too close, its value and the limit).
+  const closeFocus = (name: string, limitM: number, magnification: number): void => {
+    const subject = subjectDistanceM < limitM;
+    if (subject || focusDistanceM < limitM) fail("The " + name + " focuses no closer than " + formatDistance(limitM) + " (max(100 mm, f·(1 + 1/" + magnification +
+      "))); subjectDistanceM and lens.focusDistanceM must be at least that.", { option: subject ? "subjectDistanceM" : "lens.focusDistanceM", valueM: subject ? subjectDistanceM : focusDistanceM, limitM });
+  };
+  if (prime) closeFocus(prime.lensId, prime.minimumFocusDistanceM, 0.15);
   // #632: focus breathing at the requested focus as the plane distance the renderers read: a ray at tan θ meets the plane where a thin-lens ray at
   // (1 + Δ)·tan θ would, so the frame spans 1 + Δ times the plane (scene coordinates and every other use of the subject distance unchanged).
   // #632: the opt-in kit holds the opt-in optics' reports.
   if (catalogueFlare || catalogueBreathing) await optInKit.load();
   const breathing = catalogueBreathing && !idealReference, breathingScale = breathing ? lensKit!.genericLensBreathingScale(catalogue!, focusDistanceM) : 1;
   const planeDistanceM = breathing ? subjectDistanceM * breathingScale : subjectDistanceM;
-  if (catalogue && (subjectDistanceM < catalogue.minimumFocusDistanceM || focusDistanceM < catalogue.minimumFocusDistanceM))
-    fail("The " + catalogue.name + " focuses no closer than " + catalogue.minimumFocusDistanceM + " m (max(0.10 m, f·(1 + 1/" + catalogue.maximumMagnification +
-      "))); subjectDistanceM and lens.focusDistanceM must be at least that.");
+  if (catalogue) closeFocus(catalogue.name, catalogue.minimumFocusDistanceM, catalogue.maximumMagnification);
   let pupil: { radialSamples: number; angularSamples: number } | undefined;
   if (lensOptions.pupilSampling === undefined) assume("lens.pupilSampling", "default", null, lensOptions.defocus === undefined ?
     "No pupil sampling: each scene query follows the central (chief) ray, so defocus and depth of field are not rendered. Enable lens.pupilSampling for an ideal circular pupil." :
@@ -3033,7 +3038,7 @@ export async function runCapture(options: SimulateCaptureOptions, run: CaptureRu
         ...(scatterOptions.shotIndex === undefined ? {} : { shotIndex: scatterOptions.shotIndex as number }) });
       assume("lens.focusScatter", "model", { ...sample },
         "Seeded autofocus error (an approximation of focus consistency): image-side error z·σ·2Nc with z a standard normal draw from the seed and shot index, σ = " + sample.depthOfFocusFraction +
-        " of the depth of focus 2·N·c (c = the frame diagonal / 1500), read back through the thin lens. The focus distance " + sample.intendedFocusDistanceM + " m becomes " + sample.focusDistanceM + " m" +
+        " of the depth of focus 2·N·c (c = the frame diagonal / 1500), read back through the thin lens. The focus distance " + formatDistance(sample.intendedFocusDistanceM) + " becomes " + formatDistance(sample.focusDistanceM) +
         (lensOptions.defocus === undefined ? "; without lens.defocus the capture renders no defocus, so the image does not change." : "."));
       focusDistanceM = sample.focusDistanceM;
     }

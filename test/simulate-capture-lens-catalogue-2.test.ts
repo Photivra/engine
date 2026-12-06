@@ -139,9 +139,9 @@ describe("simulateCapture lens.catalogue options (#549)", () => {
       await expect(simulateCapture({ ...base, lens: lens as never })).rejects.toThrow(InvalidConfigurationError);
     }
     await expect(simulateCapture({ ...base, lens: { catalogue: "pv-50-1.8", fNumber: 1.4 } })).rejects.toThrow(/outside the PV 50 1.8 range/);
-    // On a whole full frame the 50 mm focuses no closer than 0.05·(1 + 1/0.15) = 0.383 m.
+    // On a whole full frame the 50 mm focuses no closer than 0.05·(1 + 1/0.15) = 0.383 m (#820: written 383 mm).
     await expect(simulateCapture({ ...base, output: { width: 24, height: 16 }, sensor: { pixelPitchMicrometers: 1500 }, subjectDistanceM: 0.3, lens: { catalogue: "pv-50-1.8", fNumber: 2 } }))
-      .rejects.toThrow(/focuses no closer than 0.383/);
+      .rejects.toThrow(/focuses no closer than 383 mm/);
     // #569: the display view renders catalogue lenses (test/display-view-lens-catalogue.test.ts) and refuses what the capture refuses.
     await expect(simulateDisplayView({ ...base, lens: { catalogue: "pv-50-1.8", fNumber: 1.4 } }, { width: 12, height: 8 })).rejects.toThrow(/outside the PV 50 1.8 range/);
   });
