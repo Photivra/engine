@@ -12,7 +12,7 @@ export default tseslint.config(
     // The documentation site's generator, checks and tools (#669) run in Node.
     files: ["site/**/*.mjs"],
     languageOptions: {
-      globals: { Buffer: "readonly", URL: "readonly", URLSearchParams: "readonly", WebSocket: "readonly", console: "readonly", fetch: "readonly",
+      globals: { AbortSignal: "readonly", Buffer: "readonly", URL: "readonly", URLSearchParams: "readonly", WebSocket: "readonly", console: "readonly", fetch: "readonly",
         process: "readonly", setTimeout: "readonly", clearTimeout: "readonly" }
     }
   },

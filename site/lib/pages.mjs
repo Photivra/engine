@@ -546,7 +546,7 @@ export function softwareSourceCode(config, sources) {
     keywords: citation.keywords,
     author: citation.authors.map((author) => ({ "@type": "Person", givenName: author["given-names"], familyName: author["family-names"], name: `${author["given-names"]} ${author["family-names"]}` })),
     copyrightHolder: { "@type": "Organization", name: notice.holder },
-    copyrightYear: Number(notice.year),
+    copyrightYear: sources.copyright.first,
     url: `${config.origin}/`,
     dateModified: sources.commitDate
   };
