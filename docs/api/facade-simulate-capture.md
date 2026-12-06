@@ -486,7 +486,8 @@ export interface SimulateCaptureFastReport {
 
 ## SimulateCaptureLensCatalogueRecord
 
-`lens.catalogue` as a record (#568): the lens id as `kind` and the `fast` override (see {@link SimulateCaptureOptions.fast}).
+`lens.catalogue` as a record (#568): the lens id as `kind`, or (#809) a whole lens as `record`, and the `fast` override (see
+{@link SimulateCaptureOptions.fast}).
 Fast: the tabulated fast method (#568), and with `lens.defocus` the lens's bokeh without its cat's eye (#567; fast wides and
 normals only), whose field-varying PSF needs a finer fast grid (measured 2.2–3.4× slower); with camera rotation under
 `motion.shutter: "rolling"`, the per-tap PSF points instead of the lattice reading (#588). Exact: the per-site PSF with the
@@ -494,7 +495,14 @@ cat's eye, read on the lattice. Blades and spherical aberration always apply (th
 
 ```ts
 export interface SimulateCaptureLensCatalogueRecord {
-  kind: string;
+  /** A catalogue lens id (`GENERIC_LENS_IDS`). Exactly one of `kind` and `record`. */
+  kind?: string;
+  /**
+   * #809: a lens record in place of `kind` ({@link GenericLensRecord}, checked as `parseGenericLensRecord` checks it; refusals name
+   * `lens.catalogue.record.<field>`). `resolveGenericLensRecord(id)` passed here renders as the id does; a caller's record differs only
+   * in its evidence and first limitation (the `lens.catalogue` assumption says the lens is the caller's). docs/LENS_CATALOGUE.md, "Lens records".
+   */
+  record?: GenericLensRecord;
   fast?: boolean;
   /**
    * #632, opt-in: render the lens's veiling glare: E′ = (1 − g)·E + g·Ē, g its veiling-glare fraction and Ē the frame's mean image
@@ -921,7 +929,10 @@ export interface SimulateCaptureOptions {
   fast?: boolean;
   /** Aborting cancels the running task; the promise rejects with a domain error and returns no partial image. */
   signal?: AbortSignal;
-  /** Called after each committed RAW, development, detail or JPEG tile (see {@link SimulateCaptureProgress}). Cannot change output. */
+  /**
+   * Called after each committed RAW, development, detail or JPEG tile (see {@link SimulateCaptureProgress}). Cannot change output.
+   * Not called once `signal` is aborted (#784), although the capture runs on to its next yield before it rejects.
+   */
   onProgress?: (progress: SimulateCaptureProgress) => void;
 }
 ```
@@ -1091,7 +1102,8 @@ export interface SimulateCaptureResult {
      * SHA-256 of the canonical scene description, recorded as the capture source digest. Caller spectra (a
      * `spectrum` or `daylight` illuminant, chart reflectance spectra) are part of the description: tabulated
      * data exactly, function spectra sampled at 1 nm over 380-780 nm, plus the daylight basis datasetId.
-     * The body of a caller scene's evaluate function is not hashed.
+     * The body of a caller scene's evaluate function is not hashed. It identifies the static scene: `motion.subject` (#785) is not
+     * part of it, so a capture with a moving subject reports the digest of the same scene at rest.
      */
     sourceSha256: string;
   };
@@ -1216,6 +1228,8 @@ grid as `simulateCapture(options)` would use, rendered with no camera effects (n
 distortion, vignetting, anti-aliasing filter, mosaic or demosaic, noise, dark signal or motion), at the capture's
 own exposure and developed with its white balance, colour matrices, tone curve and encoding (the
 `reference.exposure` assumption). Deterministic and cheap: no RAW is simulated. Formats srgb-8, srgb-16 and png.
+The reference renders neither a catalogue lens's flare nor its focus breathing (#783): with `lens.catalogue.breathing: true`
+the capture's field of view is scaled by 1 + Δ and the reference's is not, so their framing differs (docs/LENS_CATALOGUE.md).
 The result is labelled `kind: "ideal-reference"`; it is not a capture.
 
 ```ts
