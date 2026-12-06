@@ -287,15 +287,9 @@ Focus lock does not engage AE lock, move a metering spot, change WB, or change a
 
 ### Event times
 
-Each state records `lastEventTimeSeconds`, the time of the last event that produced a new state. Every event
-(a manual focus change, a target observation's `observedAtSeconds`, a lock or unlock) must not be earlier than the
-`lastEventTimeSeconds` of the state it is given, or it fails with "Focus-control event time must not move backward."
+Each state records `lastEventTimeSeconds`, the time of the last event that produced a new state. Every event (a manual focus change, a target observation's `observedAtSeconds`, a lock or unlock) must not be earlier than the `lastEventTimeSeconds` of the state it is given, or it fails with "Focus-control event time must not move backward."
 
-Only applied events set the clock. An event the controller ignores returns the given state unchanged, with its
-`lastEventTimeSeconds`: a `single-af` `update` after acquisition, any target observation while focus is locked
-(`targetObservationApplied: false` in both), and a lock or unlock that matches the current lock setting. A later
-event is therefore checked against the last applied event, not against an ignored one, and may carry an earlier
-time than an ignored event did.
+Only applied events set the clock. An event the controller ignores returns the given state unchanged, with its `lastEventTimeSeconds`: a `single-af` `update` after acquisition, any target observation while focus is locked (`targetObservationApplied: false` in both), and a lock or unlock that matches the current lock setting. A later event is therefore checked against the last applied event, not against an ignored one, and may carry an earlier time than an ignored event did.
 
 ### Focus vs release priority
 
@@ -4775,11 +4769,7 @@ White-balance bracketing is not forced to mean several physical exposures. Varyi
 
 Use `createCancelledReleaseSequence()` to record explicitly which frames were completed and which were left out, without changing the scheduled source sequence.
 
-The cancel time and the completed count are checked against the schedule (#778). A frame is completed when its
-exposure has ended at or before `cancelledAtSeconds`, so `cancelledAtSeconds` must not be before
-`releaseRequestTimeSeconds`, must not be before the `exposureEndTimeSeconds` of frame `completedFrameCount − 1`, and
-must be before the `exposureEndTimeSeconds` of frame `completedFrameCount` (when there is one). Other combinations
-fail with a domain error.
+The cancel time and the completed count are checked against the schedule (#778). A frame is completed when its exposure has ended at or before `cancelledAtSeconds`, so `cancelledAtSeconds` must not be before `releaseRequestTimeSeconds`, must not be before the `exposureEndTimeSeconds` of frame `completedFrameCount − 1`, and must be before the `exposureEndTimeSeconds` of frame `completedFrameCount` (when there is one). Other combinations fail with a domain error.
 
 ## Generic equipment exposure capabilities
 
