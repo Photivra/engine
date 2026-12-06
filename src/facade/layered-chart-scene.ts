@@ -50,8 +50,27 @@ export interface LayeredChartCard {
   height: number;
   /** The card's print, resolved in the card's own frame (aspect height / width). */
   scene: ChartScene;
-  /** Prints the card's distance in millimetres (seven-segment digits) in its top-right corner. Default false. */
+  /**
+   * Prints the card's distance in its top-right corner, in the style of seven-segment digits, dark on a light plate. Default false.
+   * From 2.30.0 (#813) with its unit: whole millimeters and "mm" under 1 m (tenths under 10 mm), meters and "m" from 1 m with three
+   * significant figures, and more decimals (up to three) where the scene's labeled cards would otherwise print the same text.
+   */
   depthLabel?: boolean;
+  /**
+   * From 2.30.0 (#816): prints a dark border (reflectance 0.05, the label's ink) along the card's four edges, 2 % of its shorter
+   * side wide, over the chart and the label. Default false; the preset's cards have it unless `border: false`.
+   */
+  border?: boolean;
+  /**
+   * From 2.30.0 (#819), derived, on the preset's cards: the characters the depth label prints. A scene ignores it (the label is drawn
+   * from `distanceM` and the scene's other labeled cards).
+   */
+  depthLabelText?: string;
+  /**
+   * From 2.30.0 (#819), derived, on the preset's cards: the center of the card's Siemens star in frame units (u, v as the card's
+   * center), where a distortion-free rectilinear capture renders it. A scene ignores it.
+   */
+  starCenter?: { u: number; v: number };
 }
 
 /** Point lights on the back plane: a seeded, jittered grid over the frame. */
@@ -154,26 +173,27 @@ export function resolveLayeredChartScene(input: { scene: LayeredChartScene; aspe
   if (!Array.isArray(cards) || cards.length < 1 || cards.length > LAYERED_CHART_LIMITS.maximumCards)
     fail("scene.cards must list 1 to " + LAYERED_CHART_LIMITS.maximumCards + " cards.");
   const surfaces: ResolvedLayeredSurface[] = [];
-  // The labeled cards' distances: a label's text depends on its neighbours' (layered-chart-preset.ts); drawn when a print is first sampled.
+  // The labeled cards' distances: a label's text depends on its neighbors' (layered-chart-preset.ts); drawn when a print is first sampled.
   const labeled = (cards as LayeredChartCard[]).filter((c) => c.depthLabel === true).map((c) => c.distanceM);
   let last = 0;
   (cards as unknown[]).forEach((raw, index) => {
     const name = "scene.cards[" + index + "]";
-    const card = allow(raw, name, ["distanceM", "centerU", "centerV", "width", "height", "scene", "depthLabel"]);
+    const card = allow(raw, name, ["distanceM", "centerU", "centerV", "width", "height", "scene", "depthLabel", "border", "depthLabelText", "starCenter"]);
     const distanceM = finite(card.distanceM, name + ".distanceM", 0, 1e6, true);
     if (!(distanceM > last)) fail("scene.cards must be listed nearest first at strictly increasing distances (" + name + ").");
     last = distanceM;
     const centerU = finite(card.centerU, name + ".centerU", -4, 4), centerV = finite(card.centerV, name + ".centerV", -4, 4);
     const width = finite(card.width, name + ".width", 0, 8, true), height = finite(card.height, name + ".height", 0, 8, true);
-    if (card.depthLabel !== undefined && typeof card.depthLabel !== "boolean") fail(name + ".depthLabel must be a boolean.");
+    for (const key of ["depthLabel", "border"]) if (card[key] !== undefined && typeof card[key] !== "boolean") fail(name + "." + key + " must be a boolean.");
     const cardAspect = height / width, chart = resolveChartScene({ scene: card.scene as ChartScene, aspect: cardAspect }), half = width / 2;
-    const label = card.depthLabel === true, base = chart.materials.length;
-    const materials = label ? [...chart.materials, { kind: "neutral" as const, reflectance: LABEL_PLATE }, { kind: "neutral" as const, reflectance: LABEL_INK }] : chart.materials;
+    const label = card.depthLabel === true, border = card.border === true, base = chart.materials.length;
+    // The prints' materials after the chart's: the label's plate, then the ink the label and the border share.
+    const materials = [...chart.materials, ...(label ? [{ kind: "neutral" as const, reflectance: LABEL_PLATE }] : []), ...(label || border ? [{ kind: "neutral" as const, reflectance: LABEL_INK }] : [])];
     let overlay: ((u: number, v: number) => number) | undefined;
     const materialAt = (u: number, v: number): number => {
       const cu = (u - centerU) / half, cv = (v - centerV) / half;
-      if (label) {
-        const k = (overlay ??= (layeredCardPrint() ?? unloaded()).layeredCardOverlay({ cardAspect, labeledDistancesM: labeled, distanceM }))(cu, cv);
+      if (label || border) {
+        const k = (overlay ??= (layeredCardPrint() ?? unloaded()).layeredCardOverlay({ cardAspect, labeledDistancesM: labeled, distanceM, border }))(cu, cv);
         if (k >= 0) return base + k;
       }
       return chart.materialAt(cu, cv);

@@ -14,7 +14,8 @@ import { scaledTimeout } from "./helpers/test-timeout.js";
 import { calculateIlluminantIrradianceScale, resolveCaptureIlluminant } from "../src/facade/scene-radiance.js";
 import { LAYERED_CHART_LIMITS, LAYERED_CHART_PRESET_SCALES, LAYERED_CHART_PRESET_STEP_RATIO, calculateLayeredChartKernelRadii, layeredChartDepths, layeredSurfaceScene, resolveLayeredChartPreset, resolveLayeredChartScene,
   type LayeredChartScene } from "../src/facade/layered-chart-scene.js";
-import { calculateLayeredChartPresetFocusLimit } from "../src/facade/layered-chart-preset.js";
+import { calculateLayeredChartPresetFocusLimit, layeredDepthLabelTexts } from "../src/facade/layered-chart-preset.js";
+import { calculateLayeredChartSurfaceAt } from "../src/facade/layered-chart-query.js";
 
 const aspect = 2 / 3;
 const card = (distanceM: number, extra: Record<string, unknown> = {}): LayeredChartScene["cards"][number] =>
@@ -267,6 +268,149 @@ describe("layered chart preset: the closest focus distance for a nearest card (#
     expect(() => calculateLayeredChartPresetFocusLimit({ ...base, focusDistanceM: -1 })).toThrow(/focusDistanceM/);
     expect(() => calculateLayeredChartPresetFocusLimit({ ...base, extra: 1 } as never)).toThrow(/unknown field "extra"/);
     expect(() => calculateLayeredChartPresetFocusLimit({ ...base, scale: "large", cards: 9, nearestCardDistanceM: 999_999 })).toThrow(/beyond 1e6 m/);
+  });
+});
+
+describe("layered chart preset: labels with units, borders, label text and star center (#813, #816, #819)", () => {
+  beforeAll(async () => { await prepareLayeredChartScenes(); });
+  const lens = { focalLengthMm: 50 };
+
+  it("prints millimeters under 1 m and meters from 1 m, with decimals to tell the cards apart (#813)", () => {
+    expect(layeredDepthLabelTexts([0.388])).toEqual(["388 mm"]);
+    expect(layeredDepthLabelTexts([0.0095, 0.05])).toEqual(["9.5 mm", "50 mm"]);
+    expect(layeredDepthLabelTexts([0.9994, 0.9996])).toEqual(["999 mm", "1.00 m"]);
+    expect(layeredDepthLabelTexts([0.5, 1, 2])).toEqual(["500 mm", "1.00 m", "2.00 m"]);
+    expect(layeredDepthLabelTexts([5.25, 12.34, 123.4])).toEqual(["5.25 m", "12.3 m", "123 m"]);
+    // Neighbors that three significant figures print alike take the fewest extra decimals that tell them apart.
+    expect(layeredDepthLabelTexts([1.0212, 1.0248])).toEqual(["1.021 m", "1.025 m"]);
+    expect(layeredDepthLabelTexts([150.2, 150.6, 151.4])).toEqual(["150.2 m", "150.6 m", "151.4 m"]);
+    expect(layeredDepthLabelTexts([1000.0001, 1000.0002])).toEqual(["1000.000 m", "1000.000 m"]);
+    // The tabletop preset at 1 m.
+    expect(resolveLayeredChartPreset({ scale: "tabletop", focusDistanceM: 1, lens }).cards.map((c) => c.depthLabelText)).toEqual(["976 mm", "990 mm", "1.00 m", "1.01 m", "1.02 m"]);
+  });
+
+  /** The label as the test draws it from a text, independently of the engine's layout: the same glyph cells, sizes and inset. */
+  function expectedLabel(text: string, a: number): (u: number, v: number) => number {
+    const segments: Record<string, number[]> = { a: [0.08, 0.84, 0.52, 1], b: [0.44, 0.5, 0.6, 1], c: [0.44, 0, 0.6, 0.5], d: [0.08, 0, 0.52, 0.16], e: [0, 0, 0.16, 0.5], f: [0, 0.5, 0.16, 1],
+      g: [0.08, 0.42, 0.52, 0.58] };
+    const digits = ["abcdef", "bc", "abged", "abgcd", "fgbc", "afgcd", "afgedc", "abc", "abcdefg", "abcdfg"];
+    const glyphs: { w: number; r: number[][] }[] = [...text].map((c) => c === "." ? { w: 0.16, r: [[0, 0, 0.16, 0.16]] } : c === "m" ? { w: 0.92, r: [[0, 0.42, 0.92, 0.58], [0, 0, 0.16, 0.58], [0.38, 0, 0.54, 0.58], [0.76, 0, 0.92, 0.58]] } :
+      c === " " ? { w: 0.18, r: [] } : { w: 0.6, r: [...digits[+c]!].map((k) => segments[k]!) });
+    const units = glyphs.reduce((t, g) => t + g.w, 0) + 0.22 * (glyphs.length - 1), inset = 0.08 * a, h = Math.min(0.24 * a, (2 - 2 * inset) / units);
+    const u0 = 1 - inset - units * h, v0 = a - inset - h, pad = 0.15 * h;
+    return (u, v) => {
+      if (u < u0 - pad || u > 1 - inset + pad || v < v0 - pad || v > a - inset + pad) return -1;
+      let x0 = 0;
+      const x = (u - u0) / h, y = (v - v0) / h;
+      for (const g of glyphs) { for (const [a0, b0, a1, b1] of g.r as [number, number, number, number][]) if (x - x0 >= a0 && x - x0 <= a1 && y >= b0 && y <= b1) return 1; x0 += g.w + 0.22; }
+      return 0;
+    };
+  }
+
+  it("draws exactly the characters depthLabelText reports, at every scale, for neighbors that need extra decimals (#813, #819)", () => {
+    const cases = [{ scale: "macro" as const, focusDistanceM: 0.1 }, { scale: "tabletop" as const, focusDistanceM: 1 }, { scale: "large" as const, focusDistanceM: 5 },
+      { scale: "large" as const, focusDistanceM: 150, spacing: { firstStepM: 0.0004 } }, { scale: "macro" as const, focusDistanceM: 0.2, cards: 9 }];
+    for (const c of cases) {
+      const preset = resolveLayeredChartPreset({ cards: 5, ...c, lens, border: false });
+      const scene = resolveLayeredChartScene({ scene: preset, aspect });
+      if (c.spacing) expect(preset.cards.every((k) => /^1(49|50)\.\d{3} m$/u.test(k.depthLabelText))).toBe(true);
+      preset.cards.forEach((card, k) => {
+        const a = card.height / card.width, half = card.width / 2, surface = scene.surfaces[k]!, base = surface.materials.length - 2;
+        const expected = expectedLabel(card.depthLabelText, a);
+        let ink = 0;
+        for (let j = 0; j <= 60; j++) for (let i = 0; i <= 300; i++) {
+          // Off the glyphs' exact edges (where the card's frame mapping can round either way).
+          const u = -1 + 2 * (i + 0.3137) / 300, v = a - 0.4 * a * (j + 0.2718) / 60, want = expected(u, v);
+          const got = surface.materialAt(card.centerU + u * half, card.centerV + v * half);
+          if ((want < 0 ? got < base : got - base === want) === false) throw new Error(JSON.stringify({ text: card.depthLabelText, u, v, want, got: got - base }));
+          ink += want === 1 ? 1 : 0;
+        }
+        expect(ink).toBeGreaterThan(50);
+      });
+    }
+  });
+
+  it("keeps the plate inside the card and its border at 9 cards with the longest labels, over frame aspects (#813, #816)", () => {
+    for (const frameAspect of [0.1, 2 / 3, 1, 3]) for (const focusDistanceM of [0.3, 999_000]) {
+      const preset = resolveLayeredChartPreset({ scale: "large", cards: 9, focusDistanceM, lens, aspect: frameAspect, spacing: { firstStepM: 0.0001, stepRatio: 1 }, pointLights: false });
+      const scene = resolveLayeredChartScene({ scene: preset, aspect: frameAspect });
+      preset.cards.forEach((card, k) => {
+        const a = card.height / card.width, half = card.width / 2, surface = scene.surfaces[k]!, plate = surface.materials.length - 2, b = 0.04 * Math.min(1, a);
+        let plates = 0;
+        for (let j = 0; j <= 200; j++) for (let i = 0; i <= 200; i++) {
+          const u = -1 + 2 * i / 200, v = -a + 2 * a * j / 200;
+          if (surface.materialAt(card.centerU + u * half, card.centerV + v * half) !== plate) continue;
+          plates++;
+          expect(Math.abs(u) < 1 - b && Math.abs(v) < a - b).toBe(true);
+        }
+        expect(plates).toBeGreaterThan(0);
+      });
+    }
+  });
+
+  it("prints a border on the preset's cards by default, off with border: false, and none on scenes that do not ask (#816)", () => {
+    const preset = resolveLayeredChartPreset({ scale: "tabletop", cards: 3, focusDistanceM: 1, lens });
+    expect(preset.cards.every((c) => c.border === true)).toBe(true);
+    expect(resolveLayeredChartPreset({ scale: "tabletop", cards: 3, focusDistanceM: 1, lens, border: false }).cards.every((c) => c.border === undefined)).toBe(true);
+    expect(() => resolveLayeredChartPreset({ scale: "tabletop", focusDistanceM: 1, lens, border: 1 as never })).toThrow(/border must be a boolean/);
+    expect(() => resolveLayeredChartScene({ aspect, scene: { kind: "layered-chart", cards: [card(1, { border: "yes" })] } })).toThrow(/border must be a boolean/);
+    const scene = resolveLayeredChartScene({ scene: preset, aspect }), c = preset.cards[1]!, s = scene.surfaces[1]!, ink = s.materials.length - 1;
+    expect(s.materials[ink]).toEqual({ kind: "neutral", reflectance: 0.05 });
+    const a = c.height / c.width, half = c.width / 2, b = 0.04 * Math.min(1, a), at = (u: number, v: number): number => s.materialAt(c.centerU + u * half, c.centerV + v * half);
+    for (const t of [-0.9, -0.3, 0, 0.5]) {
+      expect([at(-1 + b / 2, t * a), at(1 - b / 2, t * a), at(t, -a + b / 2), at(t, a - b / 2)]).toEqual([ink, ink, ink, ink]);
+      expect(at(-1 + 1.5 * b, t * a)).not.toBe(ink);
+    }
+    // A card the scene does not border: its materials and print as before.
+    const plain = resolveLayeredChartScene({ aspect, scene: { kind: "layered-chart", cards: [card(1), card(2)] } }).surfaces[0]!;
+    expect(plain.materials).toEqual([{ kind: "neutral", reflectance: 0.4 }]);
+    expect(plain.materialAt(-0.25 + 0.001, 0)).toBe(0);
+    // A border without a label adds only the ink.
+    const bordered = resolveLayeredChartScene({ aspect, scene: { kind: "layered-chart", cards: [card(1, { border: true }), card(2)] } }).surfaces[0]!;
+    expect(bordered.materials).toEqual([{ kind: "neutral", reflectance: 0.4 }, { kind: "neutral", reflectance: 0.05 }]);
+    expect([bordered.materialAt(-0.25 + 0.001, 0), bordered.materialAt(0, 0)]).toEqual([1, 0]);
+    // The surface under a border point is still the card.
+    expect(calculateLayeredChartSurfaceAt({ scene: preset, aspect, u: c.centerU + (1 - b / 2) * half, v: c.centerV })).toMatchObject({ kind: "card", index: 1 });
+  });
+
+  it("renders a focused card's border darker than its face (#816)", async () => {
+    const W = 576, H = 384, preset = resolveLayeredChartPreset({ scale: "tabletop", cards: 3, focusDistanceM: 1, lens, aspect: H / W, pointLights: false });
+    const result = await simulateCapture({ scene: preset, subjectDistanceM: 1, lens: { ideal: { focalLengthMm: 50 }, fNumber: 8, focusDistanceM: 1 },
+      sensor: { pixelPitchMicrometers: 6, spectralStepNanometers: 40 }, output: { width: W, height: H }, exposure: { mode: "manual", shutterSeconds: 1 / 250, iso: 100 } });
+    const c = preset.cards[1]!, a = c.height / c.width, half = c.width / 2, b = 0.04 * Math.min(1, a), samples = result.image.samples, channels = samples.length / (W * H);
+    const pixel = (u: number, v: number): number => {
+      const x = Math.floor((u + 1) / 2 * W), y = Math.floor((H / W - v) / (2 * H / W) * H);
+      let sum = 0;
+      for (let k = 0; k < channels; k++) sum += samples[(y * W + x) * channels + k]!;
+      return sum;
+    };
+    // The right border's darkest pixel against the face just inside it, below the label and right of the star (the border is
+    // about 3.5 pixels wide here).
+    const v = c.centerV - 0.6 * a * half, edge = c.centerU + half, step = 2 / W;
+    const border = Math.min(...[0.5, 1.5, 2.5].map((k) => pixel(edge - k * step, v))), face = pixel(c.centerU + (1 - 6 * b) * half, v);
+    expect(face).toBeLessThan(3 * 250);
+    expect(border).toBeLessThan(0.3 * face);
+  }, scaledTimeout(120_000));
+
+  it("reports each card's star center where the print's star is centered (#819)", () => {
+    for (const scale of ["macro", "tabletop", "large"] as const) for (const cards of [1, 5, 9]) {
+      const focusDistanceM = { macro: 0.1, tabletop: 1, large: 5 }[scale], preset = resolveLayeredChartPreset({ scale, cards, focusDistanceM, lens });
+      const scene = resolveLayeredChartScene({ scene: preset, aspect });
+      preset.cards.forEach((card, k) => {
+        const { u, v } = card.starCenter, s = scene.surfaces[k]!, r = 0.5 * 0.9 * 1.1 * card.width / 2;
+        // A Siemens star of 36 cycles is symmetric through its center: points opposite each other show the same sector.
+        for (let i = 0; i < 400; i++) {
+          const angle = 2 * Math.PI * (i + 0.37) / 400, rho = r * (0.05 + 0.9 * ((i * 0.618) % 1)), du = rho * Math.cos(angle), dv = rho * Math.sin(angle);
+          expect(s.materialAt(u + du, v + dv)).toBe(s.materialAt(u - du, v - dv));
+        }
+        // ...and a small circle around the center crosses all 72 sectors.
+        let changes = 0;
+        for (let i = 0; i < 720; i++) changes += s.materialAt(u + 0.02 * r * Math.cos(2 * Math.PI * i / 720), v + 0.02 * r * Math.sin(2 * Math.PI * i / 720)) !==
+          s.materialAt(u + 0.02 * r * Math.cos(2 * Math.PI * (i + 1) / 720), v + 0.02 * r * Math.sin(2 * Math.PI * (i + 1) / 720)) ? 1 : 0;
+        expect(changes).toBe(72);
+        if (k === cards - 1) expect(calculateLayeredChartSurfaceAt({ scene: preset, aspect, u, v })).toMatchObject({ kind: "card", index: k });
+      });
+    }
   });
 });
 

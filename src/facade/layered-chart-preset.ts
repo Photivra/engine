@@ -28,42 +28,82 @@ function allow(record: unknown, name: string, keys: readonly string[]): Record<s
 // Card prints -------------------------------------------------------------------------------------------------------------------
 
 /**
- * Internal: the depth label's text of each labeled card of a scene, in the order given (distances in metres): the distance in
- * whole millimetres.
+ * From 2.30.0 (#813): the depth label's text of each labeled card of a scene, in the order given (distances in meters). Under 1 m:
+ * whole millimeters and "mm" (tenths under 10 mm); from 1 m: meters and "m", with three significant figures (whole meters from
+ * 100 m) and, where the cards would otherwise print the same text, the fewest extra decimals (up to three) at which they differ.
  */
 export function layeredDepthLabelTexts(distancesM: readonly number[]): string[] {
-  return distancesM.map((d) => String(Math.round(d * 1000)));
-}
-
-/** Depth label geometry in the card's frame: digits of height 0.12 × the card's height, 4 % inset from the top-right corner. */
-function depthLabel(text: string, cardAspect: number): { text: string; u0: number; v0: number; height: number; plate: LayeredFrameRectangle } {
-  const height = 0.24 * cardAspect, units = text.length * NUMERAL_ADVANCE - (NUMERAL_ADVANCE - NUMERAL_WIDTH), inset = 0.04 * 2 * cardAspect;
-  const width = units * height, u1 = 1 - inset, v1 = cardAspect - inset, pad = 0.15 * height;
-  return { text, u0: u1 - width, v0: v1 - height, height, plate: { u0: u1 - width - pad, v0: v1 - height - pad, u1: u1 + pad, v1: v1 + pad } };
-}
-function numeralInk(label: { text: string; u0: number; v0: number; height: number }, u: number, v: number): boolean {
-  const x = (u - label.u0) / label.height, y = (v - label.v0) / label.height;
-  if (y < 0 || y > 1 || x < 0) return false;
-  const k = Math.floor(x / NUMERAL_ADVANCE);
-  if (k >= label.text.length) return false;
-  const cx = x - k * NUMERAL_ADVANCE;
-  for (const s of DIGIT_SEGMENTS[label.text.charCodeAt(k) - 48]!) {
-    const [x0, y0, x1, y1] = SEGMENTS[s]!;
-    if (cx >= x0 && cx <= x1 && y >= y0 && y <= y1) return true;
+  const meters = (d: number): boolean => Math.round(d * 1000) >= 1000;
+  // Three significant figures: 2 decimals under 10 m, 1 under 100 m, 0 from 100 m (judged on the rounded text).
+  const figures = (d: number): number => +d.toFixed(2) < 10 ? 2 : +d.toFixed(1) < 100 ? 1 : 0;
+  const text = (d: number, extra: number): string => {
+    if (meters(d)) return d.toFixed(Math.max(figures(d), extra)) + " m";
+    const tenths = Math.round(d * 1e4) / 10;
+    return (tenths < 10 ? tenths.toFixed(1) : String(Math.round(d * 1000))) + " mm";
+  };
+  let texts: string[] = [];
+  for (let extra = 0; extra <= 3; extra++) {
+    texts = distancesM.map((d) => text(d, extra));
+    const printed = texts.filter((_, k) => meters(distancesM[k]!));
+    if (new Set(printed).size === printed.length) break;
   }
-  return false;
+  return texts;
 }
 
 /**
- * Internal: the print a layered scene draws over the chart of the card at `distanceM`, in the card's own frame (u = ±1 at its left
- * and right edges, v = ±cardAspect): −1 where the chart shows, 0 on the depth label's plate, 1 on its ink. `labeledDistancesM`:
- * the distances of the scene's labeled cards, nearest first (the card's among them when it is labeled).
+ * The label's glyphs in the seven-segment style of the chart numerals (`SEGMENTS`, a 0.6 × 1 cell, stroke 0.16, gap 0.22): the
+ * digits, a period, a space and a lower-case "m" of three stems under a bar at the height of the middle segment.
  */
-export function layeredCardOverlay(input: { cardAspect: number; labeledDistancesM: readonly number[]; distanceM: number }): (u: number, v: number) => number {
-  const index = input.labeledDistancesM.indexOf(input.distanceM);
-  if (index < 0) return () => -1;
-  const label = depthLabel(layeredDepthLabelTexts(input.labeledDistancesM)[index]!, input.cardAspect), plate = label.plate;
-  return (u, v) => u >= plate.u0 && u <= plate.u1 && v >= plate.v0 && v <= plate.v1 ? (numeralInk(label, u, v) ? 1 : 0) : -1;
+const GLYPH_GAP = NUMERAL_ADVANCE - NUMERAL_WIDTH;
+function glyph(c: string): { width: number; rects: readonly (readonly [number, number, number, number])[] } {
+  const code = c.charCodeAt(0) - 48;
+  if (code >= 0 && code <= 9) return { width: NUMERAL_WIDTH, rects: [...DIGIT_SEGMENTS[code]!].map((k) => SEGMENTS[k]!) };
+  if (c === ".") return { width: 0.16, rects: [[0, 0, 0.16, 0.16]] };
+  if (c === "m") return { width: 0.92, rects: [[0, 0.42, 0.92, 0.58], [0, 0, 0.16, 0.58], [0.38, 0, 0.54, 0.58], [0.76, 0, 0.92, 0.58]] };
+  return { width: 0.18, rects: [] };
+}
+
+/**
+ * Depth label geometry in the card's frame: glyphs of height 0.12 × the card's height (smaller if the text would not fit the
+ * card's width), 4 % inset from the top-right corner, on a plate 0.15 × the glyph height wider on every side.
+ */
+function depthLabel(text: string, cardAspect: number): { glyphs: { x: number; rects: readonly (readonly [number, number, number, number])[] }[]; u0: number; v0: number; height: number;
+  plate: LayeredFrameRectangle } {
+  const glyphs: { x: number; rects: readonly (readonly [number, number, number, number])[] }[] = [];
+  let units = -GLYPH_GAP;
+  for (const c of text) { const g = glyph(c); glyphs.push({ x: units + GLYPH_GAP, rects: g.rects }); units += g.width + GLYPH_GAP; }
+  const inset = 0.04 * 2 * cardAspect, height = Math.min(0.24 * cardAspect, (2 - 2 * inset) / units);
+  const width = units * height, u1 = 1 - inset, v1 = cardAspect - inset, pad = 0.15 * height;
+  return { glyphs, u0: u1 - width, v0: v1 - height, height, plate: { u0: u1 - width - pad, v0: v1 - height - pad, u1: u1 + pad, v1: v1 + pad } };
+}
+function labelInk(label: ReturnType<typeof depthLabel>, u: number, v: number): boolean {
+  const x = (u - label.u0) / label.height, y = (v - label.v0) / label.height;
+  if (y < 0 || y > 1 || x < 0) return false;
+  for (const g of label.glyphs) for (const [x0, y0, x1, y1] of g.rects) if (x - g.x >= x0 && x - g.x <= x1 && y >= y0 && y <= y1) return true;
+  return false;
+}
+
+/** From 2.30.0 (#816): the border's width, a share of the card's shorter side. */
+const BORDER_SHARE = 0.02;
+
+/**
+ * Internal: the prints a layered scene draws over the chart of the card at `distanceM`, in the card's own frame (u = ±1 at its left
+ * and right edges, v = ±cardAspect): −1 where the chart shows, else the print's material after the chart's: with a label, 0 on its
+ * plate and 1 on its ink; the border (#816, inside the card, within 2 % of its shorter side of an edge) takes the ink, before the
+ * label and the chart. `labeledDistancesM`: the distances of the scene's labeled cards, nearest first (the card's among them when
+ * it is labeled).
+ */
+export function layeredCardOverlay(input: { cardAspect: number; labeledDistancesM: readonly number[]; distanceM: number; border: boolean }): (u: number, v: number) => number {
+  const { cardAspect: a } = input, index = input.labeledDistancesM.indexOf(input.distanceM);
+  const label = index < 0 ? undefined : depthLabel(layeredDepthLabelTexts(input.labeledDistancesM)[index]!, a), ink = label ? 1 : 0;
+  const b = input.border ? BORDER_SHARE * 2 * Math.min(1, a) : 0;
+  return (u, v) => {
+    const x = Math.abs(u), y = Math.abs(v);
+    if (b > 0 && x <= 1 && y <= a && (x >= 1 - b || y >= a - b)) return ink;
+    if (!label) return -1;
+    const plate = label.plate;
+    return u >= plate.u0 && u <= plate.u1 && v >= plate.v0 && v <= plate.v1 ? (labelInk(label, u, v) ? 1 : 0) : -1;
+  };
 }
 
 /** Internal: what the scene module reads of this module once it is loaded (`setLayeredCardPrint`). */
@@ -80,7 +120,7 @@ export const LAYERED_CHART_PRESET_STEP_RATIO = 1.5;
 
 /** From 2.30.0 (#812): the preset's depth spacing, `resolveLayeredChartPreset`'s `spacing`. */
 export interface LayeredChartPresetSpacing {
-  /** The first depth step behind the focus plane, metres, above 0. Default: the scale's ({@link LAYERED_CHART_PRESET_SCALES}). */
+  /** The first depth step behind the focus plane, meters, above 0. Default: the scale's ({@link LAYERED_CHART_PRESET_SCALES}). */
   firstStepM?: number;
   /** Growth of each further step, 1 (equal steps) to 100. Default {@link LAYERED_CHART_PRESET_STEP_RATIO}. */
   stepRatio?: number;
@@ -133,6 +173,16 @@ function presetDistances(s: number, input: PresetDepths): { distances: number[];
   return { distances, backPlaneDistanceM };
 }
 
+/** From 2.30.0 (#819): a preset card, with the derived fields a scene ignores. */
+export interface LayeredChartPresetCard extends LayeredChartCard {
+  depthLabelText: string;
+  starCenter: { u: number; v: number };
+}
+/** The preset's scene. */
+export interface LayeredChartPresetScene extends LayeredChartScene {
+  cards: LayeredChartPresetCard[];
+}
+
 /**
  * The staircase preset: `cards` cards (default 5, 1 to 9) with one at the focus distance, the rest stepping back and to the right,
  * each overlapping the one behind it, and a back plane with a grid of point lights two steps beyond the farthest card (the next two
@@ -152,24 +202,30 @@ function presetDistances(s: number, input: PresetDepths): { distances: number[];
  * Refused, naming the option: a first step that is not above 0, a ratio under 1, a nearest card within 1.01 focal lengths, steps so
  * small that two surfaces fall at one distance, and a back plane beyond 1e6 m.
  *
- * Each card shows a Siemens star and its depth label. The lights' intensity, 0.05 cd per square metre of distance, gives every
+ * Each card shows a Siemens star and its depth label (from 2.30.0 with its unit, #813) and, from 2.30.0 (#816), a dark border along
+ * its edges that shows where it overlaps the next, unless `border: false`. From 2.30.0 (#819) each card also reports
+ * `depthLabelText`, the characters its label prints, and `starCenter`, its star's center in frame units (where a distortion-free
+ * rectilinear capture renders it); `resolveLayeredChartScene` ignores both. The lights' intensity, 0.05 cd per square meter of distance, gives every
  * scale the same illuminance at the lens (a starting value, to be revisited once the presets can be looked at).
  */
-export function resolveLayeredChartPreset(input: PresetDepthInput & { focusDistanceM: number; aspect?: number; pointLights?: boolean }): LayeredChartScene {
-  const record = allow(input, "resolveLayeredChartPreset input", ["scale", "cards", "focusDistanceM", "lens", "aspect", "pointLights", "spacing"]);
+export function resolveLayeredChartPreset(input: PresetDepthInput & { focusDistanceM: number; aspect?: number; pointLights?: boolean; border?: boolean }): LayeredChartPresetScene {
+  const record = allow(input, "resolveLayeredChartPreset input", ["scale", "cards", "focusDistanceM", "lens", "aspect", "pointLights", "spacing", "border"]);
   const depths = presetDepthInput(record);
   const s = finite(record.focusDistanceM, "focusDistanceM", 0, 1e6, true);
   const aspect = record.aspect === undefined ? 2 / 3 : finite(record.aspect, "aspect", 0.1, 10);
-  if (record.pointLights !== undefined && typeof record.pointLights !== "boolean") fail("pointLights must be a boolean.");
+  for (const key of ["pointLights", "border"]) if (record[key] !== undefined && typeof record[key] !== "boolean") fail(key + " must be a boolean.");
   const { distances, backPlaneDistanceM: backPlaneDistance } = presetDistances(s, depths), n = depths.n;
   // Staircase: nearest card at the bottom left, each farther card up and to the right, overlapping it.
   const width = Math.min(0.9, 3 / (n + 2)), height = Math.min(1.2 * width, 2 * aspect * 0.6), margin = 0.05;
   const spanU = 2 - width - 2 * margin, spanV = 2 * aspect - height - 2 * margin;
-  const cards: LayeredChartCard[] = distances.map((distanceM, k) => {
-    const t = n === 1 ? 0.5 : k / (n - 1), cardAspect = height / width;
-    return { distanceM, centerU: -1 + margin + width / 2 + t * spanU, centerV: -aspect + margin + height / 2 + t * spanV, width, height, depthLabel: true,
-      scene: { preset: "composite", background: { preset: "uniform", reflectance: 0.6 },
-        elements: [{ scene: { preset: "siemens-star" }, centerU: 0.35, centerV: 0.1 * cardAspect, width: 1.1, height: 1.1, mask: "ellipse" }] } };
+  // #819: the labels' texts from the function the scene draws them with (every card is labeled), the star's center from its placement.
+  const texts = layeredDepthLabelTexts(distances), cardAspect = height / width, starU = 0.35, starV = 0.1 * cardAspect;
+  const cards: LayeredChartPresetCard[] = distances.map((distanceM, k) => {
+    const t = n === 1 ? 0.5 : k / (n - 1), centerU = -1 + margin + width / 2 + t * spanU, centerV = -aspect + margin + height / 2 + t * spanV;
+    return { distanceM, centerU, centerV, width, height, depthLabel: true,
+      ...(record.border === false ? {} : { border: true }), scene: { preset: "composite", background: { preset: "uniform", reflectance: 0.6 },
+        elements: [{ scene: { preset: "siemens-star" }, centerU: starU, centerV: starV, width: 1.1, height: 1.1, mask: "ellipse" }] },
+      depthLabelText: texts[k]!, starCenter: { u: centerU + starU * width / 2, v: centerV + starV * width / 2 } };
   });
   return { kind: "layered-chart", cards,
     backPlane: { distanceM: backPlaneDistance, reflectance: 0.05, ...(record.pointLights === false ? {} :
@@ -179,9 +235,9 @@ export function resolveLayeredChartPreset(input: PresetDepthInput & { focusDista
 /** From 2.30.0 (#818): the preset's depth range at one focus distance. */
 export interface LayeredChartPresetDepthRange {
   focusDistanceM: number;
-  /** The nearest card's distance, metres. */
+  /** The nearest card's distance, meters. */
   nearestCardDistanceM: number;
-  /** The farthest card's distance, metres. */
+  /** The farthest card's distance, meters. */
   farthestCardDistanceM: number;
   backPlaneDistanceM: number;
 }

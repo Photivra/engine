@@ -79,7 +79,7 @@ pixel sees no scene (90° and beyond, or outside a fisheye's image circle). It d
 scene: {
   kind: "layered-chart";
   cards: { distanceM: number; centerU: number; centerV: number; width: number; height: number;
-           scene: ChartScene; depthLabel?: boolean }[];
+           scene: ChartScene; depthLabel?: boolean; border?: boolean }[];
   backPlane?: { distanceM: number; reflectance?: ChartReflectance;
                 pointLights?: { seed: number; columns: number; rows: number; jitter?: number;
                                 luminousIntensityCandela: number; spectrum?: CaptureIlluminant } };
@@ -90,8 +90,14 @@ scene: {
   from the lens** (u = ±1 at the frame's left and right edges, v up): a frame unit is the same angle at every depth, so a
   farther card covers more metres for the same frame units. A card's `scene` is any chart preset, resolved in the card's
   own frame (u = ±1 at its left and right edges, aspect = height / width), as a composite element is. Cards are opaque.
-  `depthLabel: true` prints the card's distance in millimetres (seven-segment digits, dark on a light plate) in its top-right
-  corner.
+  `depthLabel: true` prints the card's distance with its unit (seven-segment-style glyphs, dark on a light plate) in its
+  top-right corner (2.30.0, #813): whole millimeters and `mm` under 1 m (tenths under 10 mm), meters and `m` from 1 m with
+  three significant figures (whole meters from 100 m), and, where two labeled cards of the scene would print the same text,
+  the fewest extra decimals (up to three) that tell them apart. The glyphs shrink if the text would not fit the card's width.
+  `border: true` (2.30.0, #816) prints a dark border (reflectance 0.05, the label's ink) along the card's four edges, 2 % of
+  its shorter side wide, over the chart and the label; it is part of the card's print, so it takes the card's distance,
+  defocus and light. A card's print is drawn by code loaded with `prepareLayeredChartScenes()` (a chunk of its own, shared
+  with the preset).
 - **The back plane** is an unbounded surface beyond the farthest card, neutral or spectral (default reflectance 0.18), lit
   by the scene's illuminant like the cards.
 - **The far surface** (the back plane, or the farthest card without one) has no edge: its print continues beyond its
@@ -285,9 +291,10 @@ of the pupil on its own.
 
 ## Presets
 
-`resolveLayeredChartPreset({ scale, cards?, focusDistanceM, lens, aspect?, pointLights?, spacing? })` lays out a staircase: `cards`
+`resolveLayeredChartPreset({ scale, cards?, focusDistanceM, lens, aspect?, pointLights?, spacing?, border? })` lays out a staircase: `cards`
 cards (default 5) with one at the focus distance, each farther card up and to the right of the one in front and overlapping
-it, each showing a Siemens star and its depth label, and a back plane with a 12-column grid of point lights two steps beyond
+it, each showing a Siemens star and its depth label inside a dark border (`border: false` leaves the border out; 2.30.0,
+#816, which changed the preset's pictures for every caller, as the label's unit did), and a back plane with a 12-column grid of point lights two steps beyond
 the farthest card (the steps continue the geometric series behind the focus plane: the back plane is at the distance the
 series would give a card two places farther back).
 
@@ -304,6 +311,9 @@ series would give a card two places farther back).
   radius for a lens, aperture and pixel pitch before rendering. Refused, naming the option: a first step that is not above
   0, a ratio under 1, a nearest card within 1 % of the focal length, steps so small that two surfaces fall at one
   distance, and a back plane beyond 1e6 m.
+- **What each card shows** (2.30.0, #819): every preset card also carries `depthLabelText`, the characters its label
+  prints ("976 mm", "1.01 m"), and `starCenter`, the center of its Siemens star in frame units, where a distortion-free
+  rectilinear capture renders it. Both are derived from the code that draws them; a scene ignores them as input.
 - **The closest focus distance** (2.30.0, #818): `calculateLayeredChartPresetFocusLimit({ scale, cards?, lens, spacing?,
   nearestCardDistanceM, focusDistanceM? })` returns `minimumFocusDistanceM`, the smallest focus distance at which the preset
   with the same inputs puts its nearest card at or beyond `nearestCardDistanceM` (a lens's minimum focus distance, say), and
