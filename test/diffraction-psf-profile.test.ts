@@ -183,6 +183,14 @@ describe("createDiffractionLimitedPsfProfile", () => {
       expect(() => createDiffractionLimitedPsfProfile({ ...base, ...patch } as never)).toThrow(message);
     }
   });
+
+  it("refuses a hole in wavelengthsNm by its entry, not with a convergence message (#770)", () => {
+    // eslint-disable-next-line no-sparse-arrays
+    for (const [wavelengthsNm, entry] of [[new Array(1), 0], [[450, , 650], 1]] as [unknown[], number][]) {
+      expect(() => createDiffractionLimitedPsfProfile({ ...base, wavelengthsNm } as never))
+        .toThrow(new InvalidConfigurationError(`wavelengthsNm[${entry}] must be a positive finite number.`));
+    }
+  });
 });
 
 describe("β bound (#686): finite, positive inputs that would never return are refused at once", () => {
