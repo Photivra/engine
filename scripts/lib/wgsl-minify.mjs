@@ -33,6 +33,11 @@
  * order are unchanged. `wgslTokens()` gives that token stream for tests.
  */
 
+import { readFileSync, readdirSync } from "node:fs";
+import { createRequire } from "node:module";
+import { join } from "node:path";
+import { fileURLToPath, URL } from "node:url";
+
 const TAG = /\/\*\s*wgsl\s*\*\/\s*`/gu;
 
 /**
@@ -180,19 +185,22 @@ function joinLines(lines) {
 
 /**
  * Minifies every `/* wgsl *\/`-tagged template literal in `source`. Returns the new source and a report of the
- * literals found, minified and kept (with the static texts before and after, for tests).
+ * literals found, minified and kept (with the static texts before and after, for tests). (2.30.0, #658) With `renames` (the map
+ * {@link wgslRenames} gives), the shaders' own names are renamed first; `minified` is then the renamed text, minified or kept.
  */
-export function minifyWgslTemplates(source) {
+export function minifyWgslTemplates(source, renames) {
   const literals = [];
   let out = "", last = 0;
   TAG.lastIndex = 0;
   for (let match; (match = TAG.exec(source));) {
     const open = match.index + match[0].length - 1;
-    const { chunks, expressions, end } = readTemplate(source, open);
+    const { chunks: written, expressions, end } = readTemplate(source, open);
+    const chunks = renames ? renameChunks(written, renames) : written;
     const body = minifyTemplateBody(chunks, expressions);
     const original = source.slice(open + 1, end - 1);
-    literals.push({ offset: open, original, minified: body ?? original, kept: body === null, expressions });
-    out += source.slice(last, open + 1) + (body ?? original);
+    const renamed = chunks === written ? original : chunks.map((chunk, k) => k < expressions.length ? chunk + "${" + expressions[k] + "}" : chunk).join("");
+    literals.push({ offset: open, original, minified: body ?? renamed, kept: body === null, expressions });
+    out += source.slice(last, open + 1) + (body ?? renamed);
     last = end - 1;
     TAG.lastIndex = end;
   }
@@ -234,15 +242,265 @@ export function wgslTokens(body) {
   return tokens;
 }
 
-/** A Vite/Vitest plugin that applies {@link minifyWgslTemplates} to `src/` TypeScript, so tests run the shipped shader text. */
+/**
+ * A Vite/Vitest plugin that applies {@link minifyWgslTemplates} to `src/` TypeScript, with (2.30.0, #658) the renames of
+ * {@link wgslRenames}, so tests and bundles run the shipped shader text.
+ */
 export function wgslMinifyPlugin() {
+  let renames;
   return {
     name: "photivra-wgsl-minify",
     enforce: "pre",
     transform(code, id) {
       if (!/[\\/]src[\\/].*\.ts$/u.test(id) || !code.includes("wgsl")) return null;
-      const { code: next, literals } = minifyWgslTemplates(code);
+      renames ??= wgslRenames();
+      const { code: next, literals } = minifyWgslTemplates(code, renames);
       return literals.length === 0 ? null : { code: next, map: null };
     }
   };
+}
+
+/*
+ * (2.30.0, #658) One global rename of the shaders' own names. Every name a `/* wgsl *\/` literal of `src/` declares (a function,
+ * struct, alias, constant, variable or parameter) gets one shorter name, the same in every literal, so shaders that the engine
+ * assembles from several literals stay consistent. The rename is one-to-one and every new name is fresh: it is no word of any
+ * literal, no word kept below and no WGSL keyword, reserved word or predeclared name. So renaming changes no scope and no
+ * reference, and the shipped tokens map back to the source's tokens exactly through the inverse map (the tests check that).
+ * A name is kept as written when the text it is in can be read or built by code rather than by WGSL:
+ * - every identifier-shaped word in an untagged string, template or regular expression of `src/` (code may build, search or
+ *   edit shader text with it, as the engine's text anchors do), and the anchors themselves ({@link WGSL_TEXT_ANCHOR_WORDS});
+ * - a word glued to an interpolation (`d_mul_${path}`), and every name that a glued word, or the end of a string next to a `+`
+ *   or an interpolation in `src/gpu/` (where the engine builds its shader text), could begin or end: `"d_mul_" + path` builds
+ *   `d_mul_dekker` at run time;
+ * - a swizzle (`.xy`, `.rgba`) and a field of a built-in result structure (`.fract`, `.old_value`) after `.`, and every word
+ *   after `@` (an attribute). Other words after `.` are the fields of the engine's own structures and are renamed with their
+ *   declarations, like every other occurrence of the name;
+ * - every word of a literal that cannot be read safely (a backslash in shader code, an interpolation inside a comment).
+ * WGSL's keywords, reserved words and predeclared names (types, built-in functions and values, enumerants) are never renamed,
+ * so a shader that names a local like a built-in cannot rename the built-in in another shader.
+ */
+
+/** WGSL keywords, reserved words (WGSL §15) and predeclared names (types, built-in functions, built-in values, enumerants, attributes). */
+const WGSL_WORDS = new Set(`alias break case const const_assert continue continuing default diagnostic discard else enable false fn for if let loop
+  override requires return struct switch true var while
+  NULL Self abstract active alignas alignof as asm asm_fragment async attribute auto await become cast catch class co_await co_return co_yield
+  coherent column_major common compile compile_fragment concept const_cast consteval constexpr constinit crate debugger decltype delete demote
+  demote_to_helper do dynamic_cast enum explicit export extends extern external fallthrough filter final finally friend from fxgroup get goto
+  groupshared highp impl implements import inline instanceof interface layout lowp macro macro_rules match mediump meta mod module move mut
+  mutable namespace new nil noexcept noinline nointerpolation non_coherent noncoherent noperspective null nullptr of operator package packoffset
+  partition pass patch pixelfragment precise precision premerge priv protected pub public readonly ref regardless register reinterpret_cast
+  require resource restrict self set shared signed sizeof smooth snorm static static_assert static_cast std subroutine super target template
+  this thread_local throw trait try type typedef typeid typename typeof union unless unorm unsafe unsized use using varying virtual volatile wgsl
+  where with writeonly yield
+  bool f16 f32 i32 u32 vec2 vec3 vec4 mat2x2 mat2x3 mat2x4 mat3x2 mat3x3 mat3x4 mat4x2 mat4x3 mat4x4 atomic array ptr sampler sampler_comparison
+  texture_1d texture_2d texture_2d_array texture_3d texture_cube texture_cube_array texture_multisampled_2d texture_depth_multisampled_2d
+  texture_external texture_storage_1d texture_storage_2d texture_storage_2d_array texture_storage_3d texture_depth_2d texture_depth_2d_array
+  texture_depth_cube texture_depth_cube_array
+  vec2i vec3i vec4i vec2u vec3u vec4u vec2f vec3f vec4f vec2h vec3h vec4h mat2x2f mat2x3f mat2x4f mat3x2f mat3x3f mat3x4f mat4x2f mat4x3f
+  mat4x4f mat2x2h mat2x3h mat2x4h mat3x2h mat3x3h mat3x4h mat4x2h mat4x3h mat4x4h
+  read write read_write function private workgroup uniform storage handle
+  rgba8unorm rgba8snorm rgba8uint rgba8sint rgba16unorm rgba16snorm rgba16uint rgba16sint rgba16float rg8unorm rg8snorm rg8uint rg8sint
+  rg16unorm rg16snorm rg16uint rg16sint rg16float r32uint r32sint r32float rg32uint rg32sint rg32float rgba32uint rgba32sint rgba32float
+  bgra8unorm r8unorm r8snorm r8uint r8sint r16unorm r16snorm r16uint r16sint r16float rgb10a2unorm rgb10a2uint rg11b10ufloat
+  perspective linear flat center centroid sample first either
+  vertex_index instance_index position front_facing frag_depth sample_index sample_mask local_invocation_id local_invocation_index
+  global_invocation_id workgroup_id num_workgroups subgroup_invocation_id subgroup_size subgroup_id num_subgroups primitive_index clip_distances
+  error warning info off derivative_uniformity subgroup_uniformity dual_source_blending subgroups
+  readonly_and_readwrite_storage_textures packed_4x8_integer_dot_product unrestricted_pointer_parameters pointer_composite_access
+  align binding blend_src builtin compute fragment group id interpolate invariant location must_use size vertex workgroup_size
+  bitcast all any select arrayLength abs acos acosh asin asinh atan atanh atan2 ceil clamp cos cosh countLeadingZeros countOneBits
+  countTrailingZeros cross degrees determinant distance dot dot4U8Packed dot4I8Packed exp exp2 extractBits faceForward firstLeadingBit
+  firstTrailingBit floor fma fract frexp insertBits inverseSqrt ldexp length log log2 max min mix modf normalize pow quantizeToF16 radians
+  reflect refract reverseBits round saturate sign sin sinh smoothstep sqrt step tan tanh transpose trunc dpdx dpdxCoarse dpdxFine dpdy
+  dpdyCoarse dpdyFine fwidth fwidthCoarse fwidthFine textureDimensions textureGather textureGatherCompare textureLoad textureNumLayers
+  textureNumLevels textureNumSamples textureSample textureSampleBias textureSampleCompare textureSampleCompareLevel textureSampleGrad
+  textureSampleLevel textureSampleBaseClampToEdge textureStore textureBarrier atomicLoad atomicStore atomicAdd atomicSub atomicMax atomicMin
+  atomicAnd atomicOr atomicXor atomicExchange atomicCompareExchangeWeak pack4x8snorm pack4x8unorm pack4xI8 pack4xU8 pack4xI8Clamp
+  pack4xU8Clamp pack2x16snorm pack2x16unorm pack2x16float unpack4x8snorm unpack4x8unorm unpack4xI8 unpack4xU8 unpack2x16snorm
+  unpack2x16unorm unpack2x16float storageBarrier workgroupBarrier workgroupUniformLoad subgroupAdd subgroupAll subgroupAnd subgroupAny
+  subgroupBallot subgroupBroadcast subgroupBroadcastFirst subgroupElect subgroupExclusiveAdd subgroupExclusiveMul subgroupInclusiveAdd
+  subgroupInclusiveMul subgroupMax subgroupMin subgroupMul subgroupOr subgroupShuffle subgroupShuffleDown subgroupShuffleUp subgroupShuffleXor
+  subgroupXor quadBroadcast quadSwapDiagonal quadSwapX quadSwapY`.split(/\s+/u));
+
+/**
+ * The words the engine edits its own shader text by (the anchors of test/wgsl-minify.test.ts): `params.`, `aux[`, `flagged`,
+ * `fn material(`, `margin(`, `d_mul_PRODUCT_PATH` and `BARRIER_ZERO`. They are also in the strings and regular expressions that
+ * use them; this list keeps them even if that code changes.
+ */
+export const WGSL_TEXT_ANCHOR_WORDS = Object.freeze(["params", "aux", "flagged", "material", "margin", "d_mul_PRODUCT_PATH", "BARRIER_ZERO"]);
+
+const IDENTIFIER = /[A-Za-z_][A-Za-z0-9_]*/gu;
+const DECLARING = new Set(["fn", "let", "var", "const", "struct", "alias", "override"]);
+const NUMBER_SUFFIX = /^[fhiu]$/u;
+/** Members WGSL defines: swizzles (WGSL §8.5.1) and the fields of `frexp`, `modf` and `atomicCompareExchangeWeak` results. */
+const BUILT_IN_MEMBER = /^(?:[xyzw]{1,4}|[rgba]{1,4}|fract|whole|exp|old_value|exchanged)$/u;
+
+/**
+ * Shader text with its comments (block comments nest) replaced by spaces, keeping every newline and every interpolation
+ * sentinel, so offsets are unchanged; null when a sentinel is inside a comment.
+ */
+function blankComments(text) {
+  let out = "", depth = 0;
+  for (let i = 0; i < text.length;) {
+    if (depth > 0 || text.startsWith("//", i) || text.startsWith("/*", i)) {
+      if (depth === 0 && text.startsWith("//", i)) {
+        for (; i < text.length && text[i] !== "\n"; i++) { if (text[i] === "\uE000") return null; out += " "; }
+        continue;
+      }
+      if (text.startsWith("/*", i)) { depth++; out += "  "; i += 2; continue; }
+      if (text.startsWith("*/", i)) { depth--; out += "  "; i += 2; continue; }
+      if (text[i] === "\uE000") return null;
+      out += text[i] === "\n" ? "\n" : " ";
+      i++;
+      continue;
+    }
+    out += text[i];
+    i++;
+  }
+  return out;
+}
+
+/**
+ * The identifiers of one literal's shader code (its static chunks joined by an interpolation sentinel), each with its offset,
+ * whether WGSL names it (an attribute after `@`, a swizzle or built-in field after `.`), whether it touches an interpolation
+ * (start or end), and whether it is declared there. Null when
+ * the literal cannot be read safely: a sentinel character in its text, an interpolation inside a comment or a backslash in code.
+ */
+function literalIdentifiers(chunks) {
+  if (chunks.some((chunk) => chunk.includes("\uE000"))) return null;
+  const joined = chunks.join("\uE000");
+  const code = blankComments(joined);
+  if (code === null || code.includes("\\")) return null;
+  const tokens = [];
+  for (let i = 0; i < code.length;) {
+    const c = code[i];
+    if (c === " " || c === "\t" || c === "\r" || c === "\n") { i++; continue; }
+    WORD.lastIndex = i;
+    const word = WORD.exec(code);
+    const text = word ? word[0] : c;
+    tokens.push({ text, index: i });
+    i += text.length;
+  }
+  const out = [];
+  tokens.forEach(({ text, index }, k) => {
+    if (!/^[A-Za-z_]/u.test(text)) return;
+    const before = tokens[k - 1]?.text ?? "", after = tokens[k + 1]?.text ?? "";
+    const gluedStart = code[index - 1] === "\uE000", gluedEnd = code[index + text.length] === "\uE000";
+    // `var<storage, read> name`: the name follows the template list that opened right after `var`.
+    let afterVarTemplate = false;
+    if (before === ">") for (let j = k - 2; j >= 0 && j > k - 8; j--) if (tokens[j].text === "<") { afterVarTemplate = tokens[j - 1]?.text === "var"; break; }
+    out.push({ text, index, builtIn: before === "@" || (before === "." && BUILT_IN_MEMBER.test(text)), gluedStart, gluedEnd,
+      declared: DECLARING.has(before) || after === ":" || afterVarTemplate });
+  });
+  return { joined, identifiers: out };
+}
+
+/** The static chunks of one literal with the renamed names replaced (the same chunks when nothing is renamed). */
+function renameChunks(chunks, renames) {
+  const read = literalIdentifiers(chunks);
+  if (read === null) return chunks;
+  let text = "", at = 0;
+  for (const { text: name, index, builtIn, gluedStart, gluedEnd } of read.identifiers) {
+    const to = builtIn || gluedStart || gluedEnd ? undefined : renames.get(name);
+    if (to === undefined) continue;
+    text += read.joined.slice(at, index) + to;
+    at = index + name.length;
+  }
+  return at === 0 ? chunks : (text + read.joined.slice(at)).split("\uE000");
+}
+
+const ROOT = fileURLToPath(new URL("../..", import.meta.url));
+const plans = new Map();
+
+/**
+ * The renames of every `/* wgsl *\/` literal of `<root>/src` (the repository by default): a map from each renamed name to its new
+ * name. One pre-scan, memoized per root, shared by the Vitest and bundle plugin ({@link wgslMinifyPlugin}), the build
+ * (scripts/minify-wgsl-dist.mjs) and the WebGPU suite's page server (test/webgpu/chromium.ts), so all three ship the same text.
+ */
+export function wgslRenames(root = ROOT) {
+  let renames = plans.get(root);
+  if (renames === undefined) {
+    const walk = (directory) => readdirSync(directory, { withFileTypes: true }).flatMap((entry) =>
+      entry.isDirectory() ? walk(join(directory, entry.name)) : entry.name.endsWith(".ts") ? [join(directory, entry.name)] : []);
+    const files = walk(join(root, "src")).sort().map((path) => ({ path, source: readFileSync(path, "utf8") }));
+    renames = planWgslRenames(files, createRequire(join(root, "package.json"))("typescript"));
+    plans.set(root, renames);
+  }
+  return renames;
+}
+
+/** {@link wgslRenames} for given files (`{ path, source }`) and the TypeScript module that reads their strings. */
+function planWgslRenames(files, ts) {
+  const kept = new Set([...WGSL_WORDS, ...WGSL_TEXT_ANCHOR_WORDS]), seen = new Set(), uses = new Map(), declared = new Set();
+  const prefixes = new Set(), suffixes = new Set();
+  const keepWords = (text) => { for (const word of text.match(IDENTIFIER) ?? []) kept.add(word); };
+  const fragment = (text, atEnd) => {
+    const word = atEnd ? /[A-Za-z0-9_]+$/u.exec(text) : /^[A-Za-z0-9_]+/u.exec(text);
+    if (word && !(!atEnd && NUMBER_SUFFIX.test(word[0]))) (atEnd ? prefixes : suffixes).add(word[0]);
+  };
+  for (const { path, source } of files) {
+    const builds = /[\\/]src[\\/]gpu[\\/]/u.test(path), tagged = new Set();
+    if (source.includes("wgsl")) {
+      TAG.lastIndex = 0;
+      for (let match; (match = TAG.exec(source));) {
+        const open = match.index + match[0].length - 1;
+        const { chunks, end } = readTemplate(source, open);
+        tagged.add(open);
+        TAG.lastIndex = end;
+        for (const word of source.slice(open, end).match(IDENTIFIER) ?? []) seen.add(word);
+        const read = literalIdentifiers(chunks);
+        if (read === null) { keepWords(chunks.join(" ")); continue; }
+        for (const { text, builtIn, gluedStart, gluedEnd, declared: declares } of read.identifiers) {
+          if (builtIn || gluedStart || gluedEnd) kept.add(text);
+          if (gluedEnd) prefixes.add(text);
+          if (gluedStart && !NUMBER_SUFFIX.test(text)) suffixes.add(text);
+          uses.set(text, (uses.get(text) ?? 0) + 1);
+          if (declares) declared.add(text);
+        }
+      }
+    }
+    // Every word of an untagged string, template or regular expression, and the ends of strings next to an interpolation or a `+`.
+    const file = ts.createSourceFile(path, source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS);
+    const visit = (node) => {
+      if ((ts.isTemplateExpression(node) || ts.isNoSubstitutionTemplateLiteral(node)) && tagged.has(node.getStart(file))) {
+        if (ts.isTemplateExpression(node)) for (const span of node.templateSpans) visit(span.expression);
+        return;
+      }
+      if (ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node)) {
+        keepWords(node.text);
+        const parent = node.parent;
+        if (builds && parent && ts.isBinaryExpression(parent) && parent.operatorToken.kind === ts.SyntaxKind.PlusToken) fragment(node.text, parent.left === node);
+      } else if (node.kind === ts.SyntaxKind.TemplateHead || node.kind === ts.SyntaxKind.TemplateMiddle || node.kind === ts.SyntaxKind.TemplateTail) {
+        keepWords(node.text);
+        if (builds && node.kind !== ts.SyntaxKind.TemplateTail) fragment(node.text, true);
+        if (builds && node.kind !== ts.SyntaxKind.TemplateHead) fragment(node.text, false);
+      } else if (node.kind === ts.SyntaxKind.RegularExpressionLiteral) {
+        keepWords(node.getText(file).replace(/\\[A-Za-z]/gu, " "));
+      }
+      ts.forEachChild(node, visit);
+    };
+    visit(file);
+  }
+  const composed = (name) => [...prefixes].some((p) => name.length > p.length && name.startsWith(p)) ||
+    [...suffixes].some((s) => name.length > s.length && name.endsWith(s));
+  const names = [...declared].filter((name) => !kept.has(name) && !composed(name));
+  // The most text first: the most used and longest names take the shortest new names.
+  names.sort((a, b) => uses.get(b) * b.length - uses.get(a) * a.length || (a < b ? -1 : 1));
+  const taken = new Set([...seen, ...kept]);
+  const LETTERS = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ", REST = LETTERS + "0123456789_";
+  function* fresh() {
+    for (const a of LETTERS) yield a;
+    for (const a of LETTERS) for (const b of REST) yield a + b;
+    for (const a of LETTERS) for (const b of REST) for (const c of REST) yield a + b + c;
+  }
+  const pool = fresh(), renames = new Map();
+  let next = pool.next().value;
+  for (const name of names) {
+    while (next !== undefined && taken.has(next)) next = pool.next().value;
+    if (next === undefined || next.length >= name.length) continue;
+    renames.set(name, next);
+    taken.add(next);
+    next = pool.next().value;
+  }
+  return renames;
 }

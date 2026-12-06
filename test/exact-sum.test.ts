@@ -3,6 +3,7 @@
 import { describe, expect, it } from "vitest";
 import { ExactSum } from "./helpers/exact-sum-emulation.js";
 import { EXACT_SUM_WGSL } from "../src/gpu/wgsl-exact-sum.js";
+import { wgslSourceText } from "./helpers/wgsl-text.js";
 
 const f = Math.fround;
 /** The exact sum of float32 values (as a BigInt in units of 2^-200, every term here a multiple of it), and that sum as a double. */
@@ -38,6 +39,7 @@ describe("integer sum of the display view kernels (2.21.0)", () => {
     sum.reset(1); expect(sum.round()).toBe(0);
   });
   it("declares each helper once", () => {
-    for (const name of ["exact_exponent", "exact_add", "exact_round"]) expect(EXACT_SUM_WGSL.match(new RegExp(`fn ${name}\\(`, "gu"))).toHaveLength(1);
+    // 2.30.0 (#658): with the source's names (the shipped shader's shorter names mapped back).
+    for (const name of ["exact_exponent", "exact_add", "exact_round"]) expect(wgslSourceText(EXACT_SUM_WGSL).match(new RegExp(`fn ${name}\\(`, "gu"))).toHaveLength(1);
   });
 });
