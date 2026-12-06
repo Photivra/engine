@@ -142,7 +142,9 @@ describe("lens.catalogue lateral color in RAW, against the lens model (#589)", (
     // Measured: at most 0.0045 sites over 7,328 nodes (the long telephotos at 1.5 µm, energy held at the window's edge).
     expect(checked).toBeGreaterThan(7_000);
     expect(worst).toBeLessThan(0.005);
-  }, scaledTimeout(60_000));
+    // 14 s locally without coverage; 241 s under coverage on PR #827's run 47707101108, past the 240 s (60 s x 4) limit,
+    // while it shared its runner with a 314 s GPU emulation file. The same budget as the test above.
+  }, scaledTimeout(120_000));
 });
 
 describe("calculateChannelEffectiveDispersion and the correction profile's channelDispersion (#589)", () => {
