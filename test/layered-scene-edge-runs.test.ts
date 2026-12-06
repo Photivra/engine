@@ -137,9 +137,9 @@ describe("layered edge sums: the bounds (#749)", () => {
     const disc = createDefocusDiscSiteKernel(1024)!;
     expect(disc.radius).toBe(512);
     expect(() => createLayeredSceneLattice(input({ radius: 512, weights: disc.weights }))).not.toThrow();
-    expect(() => createLayeredSceneLattice(input(zeros(513)))).toThrow("Layered scene: a surface's blur needs a kernel radius of 513 sites; at card edges the layered sum takes at most 512. Reduce the defocus or the f-number's aperture.");
+    expect(() => createLayeredSceneLattice(input(zeros(513)))).toThrow("Layered scene: invalid kernel.");
     expect(() => createLayeredSceneLattice(input(zeros(128, true)))).not.toThrow();
-    expect(() => createLayeredSceneLattice(input(zeros(129, true)))).toThrow("Layered scene: a surface's blur needs a kernel radius of 129 sites; at card edges the layered sum takes at most 128 for a shaped kernel. Reduce the defocus or the f-number's aperture.");
+    expect(() => createLayeredSceneLattice(input(zeros(129, true)))).toThrow("Layered scene: invalid kernel.");
   });
 
   it("renders a disc of radius 512 at a card edge as the direct sum does", () => {

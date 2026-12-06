@@ -29,6 +29,10 @@
  * Re-recorded for 2.30.0 group L (#813, #816, rule 11 of the 2.30.0 plan): the benchmark cases render the tabletop preset, whose
  * depth labels now print their unit ("1.00 m") and whose cards print a border; all eight cases' images, expected values and RAW
  * codes move with those pixels. The module locks do not use the preset and keep their bits.
+ * Re-recorded for 2.30.0 group P1 (#807): a single-surface site applies its defocus kernel by runs (the same sum regrouped), and
+ * the sum S is kept in tiles of 8 points (was 32). Measured against 2f1892f: the module locks' lattice values and site signals
+ * keep their bits and only their counters move (the tiles); the benchmark cases' images and RAW codes keep their bits, and card
+ * 0's expected values move within 1.9e-14 relative at f/2 and 2.9e-15 at f/8 (card 2 keeps its bits).
  * Record with RECORD_LAYERED_SEAM_HASHES=1 (prints them; asserts nothing).
  */
 import { createHash, type Hash } from "node:crypto";
@@ -141,39 +145,39 @@ const MODULE_LOCKS: readonly ModuleLock[] = [
   // box offsets, diffraction, full
   { lattice: "f411b00d30358596a956b747216d8c24da371cfc2073b8b979fd47a3d38e51d0",
     signal: "fc7b1bd4d50a8f4d2f3e71e919eae1ca9dd930841f0357619983e4d0d50bcdf0",
-    counters: '{"afterSites":{"edgeSites":1385,"delegatedSites":151,"lookups":78812,"edgePoints":3176},"edgePoints":3176,"lookups":73728,"surfaceTiles":[72,2304],"sumTiles":[36,552]}' },
+    counters: '{"afterSites":{"edgeSites":1385,"delegatedSites":151,"lookups":54236,"edgePoints":3176},"edgePoints":3176,"lookups":49152,"surfaceTiles":[48,1536],"sumTiles":[192,1472]}' },
   // box offsets, diffraction, fast
   { lattice: "06c556c7bee740d42432d8d8418af33ee002505c9e6785f11c06aead480e6d6e",
     signal: "c162c10aad5e825c30d4403e6dd513237d5015f168d0e98c2130156ed25b4cb8",
-    counters: '{"afterSites":{"edgeSites":1385,"delegatedSites":151,"lookups":78812,"edgePoints":3176},"edgePoints":3176,"lookups":73728,"surfaceTiles":[72,2304],"sumTiles":[36,552]}' },
+    counters: '{"afterSites":{"edgeSites":1385,"delegatedSites":151,"lookups":54236,"edgePoints":3176},"edgePoints":3176,"lookups":49152,"surfaceTiles":[48,1536],"sumTiles":[192,1472]}' },
   // the layered sum's own path (no single-plane input), full
   { lattice: "e3dbf08546cfd9ca6496ff9dcb9894949624fb486cae431efe05e521ca1b88c5",
     signal: "73b4f2e2b39d5f0b95537ad8abb2b7a6e6c91e3473689caaba221656d16359df",
-    counters: '{"afterSites":{"edgeSites":1120,"delegatedSites":0,"lookups":15360,"edgePoints":619},"edgePoints":619,"lookups":18432,"surfaceTiles":[18,576],"sumTiles":[9,120]}' },
+    counters: '{"afterSites":{"edgeSites":1120,"delegatedSites":0,"lookups":12288,"edgePoints":619},"edgePoints":619,"lookups":12288,"surfaceTiles":[12,384],"sumTiles":[42,280]}' },
   // field zones (cat's eye)
   { lattice: "c4c1079cfa207f98dbd380046d6b08aee111404abc8f800d86c98cca1db48faf",
     signal: "41753a8c33bbb044f2c241bebab1d343b89bdd47f94f58561ea49d4289d26f77",
-    counters: '{"afterSites":{"edgeSites":1120,"delegatedSites":0,"lookups":14336,"edgePoints":793},"edgePoints":793,"lookups":17408,"surfaceTiles":[17,544],"sumTiles":[9,120]}' },
+    counters: '{"afterSites":{"edgeSites":1120,"delegatedSites":0,"lookups":11264,"edgePoints":793},"edgePoints":793,"lookups":12288,"surfaceTiles":[12,384],"sumTiles":[42,280]}' },
   // a radiance back plane, box offsets (#746: the pilot is the surface and its material, −1 on the radiance plane)
   { lattice: "4823332758a689fa6e588abfd019d5ba4c5b1199193050c5ebbf147c891de481",
     signal: "a8c654efcbfd2bfbf97e4c6343b6c002db1fa96b32eb5eb5ffe3135e5600215a",
-    counters: '{"afterSites":{"edgeSites":936,"delegatedSites":184,"lookups":121384,"edgePoints":2356},"edgePoints":2356,"lookups":196608,"surfaceTiles":[72,2304],"sumTiles":[36,480]}' },
+    counters: '{"afterSites":{"edgeSites":936,"delegatedSites":184,"lookups":96808,"edgePoints":2356},"edgePoints":2356,"lookups":122880,"surfaceTiles":[48,1536],"sumTiles":[168,1120]}' },
   // both cards in front of the focus plane, small tiles
   { lattice: "3b041bace3e577187f39c772aed776c79533b072f295982277e8014978216639",
     signal: "010865cd6a8107b0069ccb1621f15bcec519cb5af570a73e7b5b9242b0772cd8",
-    counters: '{"afterSites":{"edgeSites":1271,"delegatedSites":49,"lookups":1332379,"edgePoints":11514},"edgePoints":25443,"lookups":2867200,"surfaceTiles":[2800,89600],"sumTiles":[2211,2799]}' },
+    counters: '{"afterSites":{"edgeSites":1271,"delegatedSites":49,"lookups":306331,"edgePoints":1011},"edgePoints":2022,"lookups":609280,"surfaceTiles":[595,19040],"sumTiles":[83,572]}' },
   // an in-focus card behind rho -34, full (the row clamp)
   { lattice: "f89c1f42f66e5bfc4aa37e73b135d3b5a8144212baa1492f65aa00015079a2a6",
     signal: "65f9af8de380e5da94ab64fe7972e31f0db7e5ab559c2bb34e1d8167bde4db38",
-    counters: '{"afterSites":{"edgeSites":384,"delegatedSites":0,"lookups":9216,"edgePoints":512},"edgePoints":1792,"lookups":11264,"surfaceTiles":[11,352],"sumTiles":[4,56]}' },
+    counters: '{"afterSites":{"edgeSites":384,"delegatedSites":0,"lookups":7168,"edgePoints":384},"edgePoints":1120,"lookups":9216,"surfaceTiles":[9,288],"sumTiles":[20,140]}' },
   // a kernel two sites wider than its disc
   { lattice: "8f31f1ea2711fed3309e2fb3bb4dad36b040799605ce9616c3441ea87f833872",
     signal: "30895f8b282a2210f335c0b05f1849c0d2f7fbcdd9cf38dc24d19217abe4cc5f",
-    counters: '{"afterSites":{"edgeSites":1120,"delegatedSites":0,"lookups":11264,"edgePoints":842},"edgePoints":842,"lookups":18432,"surfaceTiles":[18,576],"sumTiles":[9,120]}' },
+    counters: '{"afterSites":{"edgeSites":1120,"delegatedSites":0,"lookups":9216,"edgePoints":818},"edgePoints":842,"lookups":12288,"surfaceTiles":[12,384],"sumTiles":[42,280]}' },
   // a null kernel with rho -2.6
   { lattice: "afd2384888c671b232a4547caf70ca5d46cfdd991112a4cf461b38e0e0b73d94",
     signal: "a6113343b2ec68323e316b57b20f1acc1ab39d9cc3bf01ec6f35ae608ef0560d",
-    counters: '{"afterSites":{"edgeSites":1120,"delegatedSites":0,"lookups":11264,"edgePoints":696},"edgePoints":696,"lookups":18432,"surfaceTiles":[18,576],"sumTiles":[9,120]}' }
+    counters: '{"afterSites":{"edgeSites":1120,"delegatedSites":0,"lookups":9216,"edgePoints":696},"edgePoints":696,"lookups":12288,"surfaceTiles":[12,384],"sumTiles":[42,280]}' }
 ];
 
 describe("layered sum seams (L0): module-level values keep their bits", () => {
@@ -195,10 +199,10 @@ const BENCHMARK_LOCKS: Readonly<Record<string, BenchmarkLock>> = {
   "card 2 f/2 full": { view: "52f406d9f5f970311e4d056408831fc66b8c4e5d0dd8214c9168f4ccf1dbd200", viewInternals: "f05641fbe114cae4d167fe5fe75e2042bd390cedea915996557cfaf12027a283", capture: "eec9920c50a5ad112d4a4ff3f1cd01e1f29bb8919e478bd72cb4ee7e6695d44c" },
   "card 2 f/8 fast": { view: "81981666414a15f5ebc15a062b73ff3b3b00eb6c039f0a93527baf3714c8b3ca", viewInternals: "9921426bb344ac587c5346be7030bd0d039868b49c5265b3385a9279308ab6c5", capture: "aeeae4048bb7ba1e146f710ae1052816176e7e3090f34a158ed5a819480dd2ee" },
   "card 2 f/8 full": { view: "81981666414a15f5ebc15a062b73ff3b3b00eb6c039f0a93527baf3714c8b3ca", viewInternals: "9921426bb344ac587c5346be7030bd0d039868b49c5265b3385a9279308ab6c5", capture: "aeeae4048bb7ba1e146f710ae1052816176e7e3090f34a158ed5a819480dd2ee" },
-  "card 0 f/2 fast": { view: "f36969e447ba242233d39c4908182a2c63f836f51b934c36d9c84250ef1e15a9", viewInternals: "6099e0d69b6166dc5526a24c6c45843c2abe979b3de81d8f492206e453bac41e", capture: "43f0db9cb07c31021d865d180e6645380db7f0aa1216d02814fc61215609e20a" },
-  "card 0 f/2 full": { view: "109d1d9e0ccae4f49aa39b26eebc01b2f63e4574a6e1ca9c0d92de91f17fb649", viewInternals: "6b6f3af26110936908f6d9c1abafbf1450fd620bfcf43b71381944015d5442dc", capture: "0e0f80352e7279b5d0d9eb092b9ed6b9a8d88d38a3307226de0550681e739b73" },
-  "card 0 f/8 fast": { view: "5a994528699deb3d869b754343b7fad7f2e8c35240e97477c250f99de7c84ac7", viewInternals: "125ce00c90e338703164b55aec1b862fb6bab032ad12d843fec4dd794417240a", capture: "ae72a82ccaa5686e429169590acbbfb22608906eac29199bf8e62a75cb67913d" },
-  "card 0 f/8 full": { view: "02001eeaadb82131af64e0a0eb7bf67b03c6739b561aa308a6003431399f9b44", viewInternals: "cbe71e248ea1fe78035228f219a4dc269837fb58710f4b38934cdc1b4ea220cb", capture: "a239a91b2131aa2b62b8bee438f1b73ad0388590e8d4734008854dbf443b139b" }
+  "card 0 f/2 fast": { view: "f36969e447ba242233d39c4908182a2c63f836f51b934c36d9c84250ef1e15a9", viewInternals: "5745f57d3ac41229cf169365a8412c8ba63a5f37297c38d31ee7668118c8c3fd", capture: "43f0db9cb07c31021d865d180e6645380db7f0aa1216d02814fc61215609e20a" },
+  "card 0 f/2 full": { view: "109d1d9e0ccae4f49aa39b26eebc01b2f63e4574a6e1ca9c0d92de91f17fb649", viewInternals: "e0adfd80d3c2d4bcb5cd409e98bc9d262f47ac94925eb65070cac8daeb11570b", capture: "0e0f80352e7279b5d0d9eb092b9ed6b9a8d88d38a3307226de0550681e739b73" },
+  "card 0 f/8 fast": { view: "5a994528699deb3d869b754343b7fad7f2e8c35240e97477c250f99de7c84ac7", viewInternals: "d69d062fb123e953ca2e1d61932e443a5fd69da772d8a6e4d8bdadcf252cb0e3", capture: "ae72a82ccaa5686e429169590acbbfb22608906eac29199bf8e62a75cb67913d" },
+  "card 0 f/8 full": { view: "02001eeaadb82131af64e0a0eb7bf67b03c6739b561aa308a6003431399f9b44", viewInternals: "af10fbfea7c1600053607b1751c34ceda7c35a7695d52911c313e5c610c74f00", capture: "a239a91b2131aa2b62b8bee438f1b73ad0388590e8d4734008854dbf443b139b" }
 };
 
 describe("layered sum seams (L0): the cases of scripts/benchmark-layered-scenes.mjs keep their bits", () => {
@@ -344,9 +348,9 @@ describe("layered sum seams (L0): the module interfaces", () => {
     for (let y = 0; y < f.H; y++) for (let x = 0; x < f.W; x++) expect(two.site(x, y)).toBe(one.site(x, y));
     expect(two.edgeSites).toBeGreaterThan(50);
     const gap = { ...input, kernelGroups: input.layers.map((l) => [{ nodes: { from: 0, to: 1 }, kernel: kernelOf(l) }, { nodes: { from: 2, to: N }, kernel: kernelOf(l) }]) };
-    expect(() => createLayeredSceneLattice(gap)).toThrow(/kernel groups/);
+    expect(() => createLayeredSceneLattice(gap)).toThrow("Layered scene: invalid kernel.");
     const wide = { ...input, kernelGroups: input.layers.map((l) => [{ nodes: { from: 0, to: N }, kernel: { ...kernelOf(l), radius: kernelOf(l).radius + 1 } }]) };
-    expect(() => createLayeredSceneLattice(wide)).toThrow(/kernel groups/);
+    expect(() => createLayeredSceneLattice(wide)).toThrow("Layered scene: invalid kernel.");
   });
 });
 

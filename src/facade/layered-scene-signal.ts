@@ -42,6 +42,12 @@
  * against its own channel response when it is read. Every value depends only on its lattice point, so regions and parts
  * equal the whole view bit for bit and tiles dropped and recomputed have the same bits.
  *
+ * Cost (2.30.0, #807; docs/LAYERED_SCENES.md). A whole-frame view at 384 or 768 px reads nearly every native site, so its cost is that
+ * of the frame: the sites that see one surface (most of them) take that surface's single-plane input by runs (about O(R) per site), and
+ * the edge sites take the sum, about O(R) kernel rows per lattice point and surface in bands about 2R sites wide along each card edge.
+ * The sum is filled in tiles of 8 lattice points a side, so a cluster of sites the view reads (a sampled real pixel and its demosaic
+ * neighbors) computes few points it does not read.
+ *
  * Modules (2.29.0, group L0: a split without a change of bits, pinned by test/layered-scene-seams.test.ts). Each holds one
  * part of the sum and states the interface the later layered groups extend:
  * - `layered-lattice-geometry.ts`: lattice groups (opaque lattice-frame handles), a lattice point's frame point and field
@@ -114,8 +120,9 @@ export interface LayeredSceneLayer {
   /** The cat's eye: field zones whose kernels (radius `kernel.radius`) replace `kernel` per lattice point. */
   zones?: SiteKernelFieldZones;
   /**
-   * The surface's single-plane expected-signal input (its scene, each node's diffraction kernel convolved with its disc, or
-   * unit taps in focus: always with `kernels`, so it reads the lattice formula), for the sites that see this surface only.
+   * The surface's single-plane expected-signal input (its scene and always `kernels`, so it reads the lattice formula), for the sites
+   * that see this surface only: each node's diffraction kernel (or a unit tap) and, out of focus, the surface's kernel as runs after the
+   * in-focus signal (`largeKernel` with `inFocusPerTap`; #807, 2.30.0: the combined taps of 2.29.0, the same sum regrouped).
    * Omitted (or with `zones`): those sites take the layered sum too.
    */
   signalInput?: DisplayViewExpectedSignalInput;
@@ -194,12 +201,19 @@ export interface LayeredSceneLattice {
 }
 
 const fail = (message: string): never => { throw new InvalidConfigurationError(message); };
+/** The lattice's input breaks an invariant the facade keeps (an internal error: the input is built by `layered-scene-setup.ts`). */
+const BAD = "Layered scene: invalid input.";
 /**
  * Tile side of a still lattice, and (#746) of a moving camera's: a frame per instant multiplies the tiles a row reads by the
  * midpoints, so smaller tiles keep each frame's allocation to the rows it reads. The surface tiles' row sums take blocks of a
  * quarter of a tile row (`spectral-lattice-tiles.ts`, `createSpectralLatticeRowSumTiles`).
  */
 const STILL_TILE = 32, MOVING_TILE = 8;
+/**
+ * #807 (2.30.0): tile side of the sum S, still or moving. The display view reads sites in small clusters (a sampled real pixel and its
+ * demosaic neighbors), so a row of S is filled 8 points at a time rather than 32 (each value depends only on its point: the same bits).
+ */
+const SUM_TILE = 8;
 const GROUP_TOLERANCE = 1e-9;
 /**
  * Slot spacing of the per-surface tile keys: group handle generation·L + slot (L = this) has key (generation·K + k)·L + slot for
@@ -212,23 +226,21 @@ const ZONE_KERNELS_KEPT = 64;
 /** Internal: builds the layered sum (see the module comment). Fails for an invalid layer list or a kernel that is too large. */
 export function createLayeredSceneLattice(input: LayeredSceneLatticeInput): LayeredSceneLattice {
   const { nativeWidth: W, nativeHeight: H, wavelengthsNm, layers } = input, N = wavelengthsNm.length;
-  if (!(Number.isInteger(W) && W > 0 && Number.isInteger(H) && H > 0 && input.outputWidth > 0)) fail("Layered scene: invalid raster.");
-  if (!Array.isArray(layers) || layers.length < 1) fail("Layered scene: at least one surface is required.");
+  if (!(Number.isInteger(W) && W > 0 && Number.isInteger(H) && H > 0 && input.outputWidth > 0)) fail(BAD);
+  if (!Array.isArray(layers) || layers.length < 1) fail(BAD);
   const K = layers.length;
   layers.forEach((layer, k) => {
-    if ((layer.rect === null) !== (k === K - 1)) fail("Layered scene: the last surface, and only it, is the far surface (rect null).");
-    if (!Number.isFinite(layer.blurRadiusSites)) fail("Layered scene: blur radii must be finite.");
+    if ((layer.rect === null) !== (k === K - 1)) fail(BAD);
+    if (!Number.isFinite(layer.blurRadiusSites)) fail(BAD);
     checkLayeredSurfaceKernel(layer, K);
-    if (layer.scene.kind === "materials" && layer.scene.whiteRadiance.length !== N) fail("Layered scene: white radiance must match the spectral nodes.");
+    if (layer.scene.kind === "materials" && layer.scene.whiteRadiance.length !== N) fail(BAD);
   });
   const samples = input.occlusionSamples;
-  if (!Number.isInteger(samples) || samples < 1 || samples > 32) fail("Layered scene: occlusionSamples must be an integer from 1 to 32.");
+  if (!Number.isInteger(samples) || samples < 1 || samples > 32) fail(BAD);
   const diffraction = input.diffraction, Rd = diffraction ? diffraction.radius : 0, zones = diffraction?.zones;
   const kernelsValid = (perNode: readonly Float64Array[]): boolean => perNode.length === N && perNode.every((k) => k.length === (2 * Rd + 1) ** 2);
-  if (diffraction && !kernelsValid(diffraction.perNode)) fail("Layered scene: one diffraction kernel per node, (2R + 1)² taps.");
-  const badZones = "Layered scene: invalid diffraction zones.";
-  if (zones && !(Number.isInteger(zones.size) && zones.size > 0 && Number.isInteger(zones.columns) && zones.columns > 0 && Number.isInteger(zones.rows) && zones.rows > 0 &&
-    typeof zones.kernelsOf === "function")) fail(badZones);
+  if (diffraction && !kernelsValid(diffraction.perNode)) fail(BAD);
+  if (zones && !([zones.size, zones.columns, zones.rows].every((v) => Number.isInteger(v) && v > 0) && typeof zones.kernelsOf === "function")) fail(BAD);
   const kernelGroups = input.kernelGroups ?? layeredKernelGroups(layers, W, H, N);
   checkLayeredKernelGroups(kernelGroups, layers, N);
   const geometry = createLayeredLatticeGeometry(input), radiance = createLayeredSurfaceRadiance(input);
@@ -253,7 +265,7 @@ export function createLayeredSceneLattice(input: LayeredSceneLatticeInput): Laye
       if (factor !== 1) for (let n = 0; n < N; n++) out[at + n] = out[at + n]! * factor;
     }
   } });
-  const floorDiv = (a: number): number => Math.floor(a / TILE);
+  const floorDiv = (a: number): number => Math.floor(a / TILE), sumDiv = (a: number): number => Math.floor(a / SUM_TILE);
   /**
    * Surface k's radiance at lattice point (p, q) of a group: the tile array and the offset of its first node. A still lattice fills
    * a tile whole when it is first read; #746: a moving camera's tiles row by row, since a rolling shutter's row frame reads only
@@ -274,7 +286,7 @@ export function createLayeredSceneLattice(input: LayeredSceneLatticeInput): Laye
   } };
   const visibility = createLayeredVisibility({ geometry, occlusionSamples: samples });
   const edgeSum = createLayeredEdgeSum({ geometry, visibility, surfaces, kernelGroups, capacityBytes: capacity });
-  const sumTiles = createSpectralLatticeTiles({ tile: TILE, nodes: N, capacityBytes: Math.max(capacity / 2, TILE * TILE * N * 8 + TILE), fill(group, x0, y0, width, height, out) {
+  const sumTiles = createSpectralLatticeTiles({ tile: SUM_TILE, nodes: N, capacityBytes: Math.max(capacity / 2, SUM_TILE * SUM_TILE * N * 8 + SUM_TILE), fill(group, x0, y0, width, height, out) {
     edgeSum.sumRows(group, x0, y0, width, height, out);
   } });
   const chief: LayeredFramePoint = { u: 0, v: 0, factor: 1 };
@@ -287,23 +299,23 @@ export function createLayeredSceneLattice(input: LayeredSceneLatticeInput): Laye
     let kernels = zoneKernels.get(zone);
     if (kernels) { zoneKernels.delete(zone); zoneKernels.set(zone, kernels); return kernels; }
     kernels = zones.kernelsOf(zone);
-    if (!kernelsValid(kernels)) fail(badZones);
+    if (!kernelsValid(kernels)) fail(BAD);
     zoneKernels.set(zone, kernels);
     if (zoneKernels.size > ZONE_KERNELS_KEPT) zoneKernels.delete(zoneKernels.keys().next().value!);
     return kernels;
   }
   function spectrumAt(group: number, p: number, q: number, out: Float64Array): void {
     if (!diffraction) {
-      const tx = floorDiv(p), ty = floorDiv(q), row = q - ty * TILE, tile = sumTiles.rows(group, tx, ty, row, row + 1), o = (row * TILE + p - tx * TILE) * N;
+      const tx = sumDiv(p), ty = sumDiv(q), row = q - ty * SUM_TILE, tile = sumTiles.rows(group, tx, ty, row, row + 1), o = (row * SUM_TILE + p - tx * SUM_TILE) * N;
       for (let n = 0; n < N; n++) out[n] = tile[o + n]!;
       return;
     }
     const perNode = kernelsAt(p, q);
     out.fill(0);
     for (let sv = -Rd, s = 0; sv <= Rd; sv++) {
-      const qq = q - sv, ty = floorDiv(qq), row = qq - ty * TILE;
+      const qq = q - sv, ty = sumDiv(qq), row = qq - ty * SUM_TILE;
       for (let su = -Rd; su <= Rd; su++, s++) {
-        const pp = p - su, tx = floorDiv(pp), tile = sumTiles.rows(group, tx, ty, row, row + 1), o = (row * TILE + pp - tx * TILE) * N;
+        const pp = p - su, tx = sumDiv(pp), tile = sumTiles.rows(group, tx, ty, row, row + 1), o = (row * SUM_TILE + pp - tx * SUM_TILE) * N;
         for (let n = 0; n < N; n++) out[n] = out[n]! + perNode[n]![s]! * tile[o + n]!;
       }
     }
@@ -360,9 +372,8 @@ export function createLayeredSceneSignal(input: LayeredSceneSignalInput, lattice
   readonly edgeSites: number; readonly delegatedSites: number; readonly lattice: LayeredSceneLattice; readonly rowFramesBuilt: number } {
   const { offsets, electronsPerRadiance: A, channelAt, layers } = input, N = input.wavelengthsNm.length, H = input.nativeHeight, g = 2 / input.outputWidth;
   const geometry = lattice.parts.geometry, moving = geometry.timeDependent, rolling = moving && input.instantsOfRow !== undefined;
-  const badMotion = "Layered scene: invalid temporal midpoints.";
   const validInstants = (instants: readonly number[]): readonly number[] => {
-    if (!Array.isArray(instants) || instants.length < 1 || !instants.every((t) => Number.isFinite(t))) fail(badMotion);
+    if (!Array.isArray(instants) || instants.length < 1 || !instants.every((t) => Number.isFinite(t))) fail(BAD);
     return instants;
   };
   // Offsets by fractional shift, as the expected signal groups them (buildTables): the shifts in the order they first appear.
@@ -392,7 +403,8 @@ export function createLayeredSceneSignal(input: LayeredSceneSignalInput, lattice
   let rowFramesBuilt = 0, rowFramesKept = 1;
   if (rolling) {
     const perFrame = S * validInstants(input.instantsOfRow!(0)).length;
-    if (perFrame > ROW_FRAME_GROUPS) fail("Layered scene: a row reads more than " + ROW_FRAME_GROUPS + " lattice frames.");
+    // Reachable from a request (sensor.temporalSampleCount × the pixel aperture's distinct shifts), so it names what to change.
+    if (perFrame > ROW_FRAME_GROUPS) fail("scene.kind \"layered-chart\": a rolling shutter's row reads more than " + ROW_FRAME_GROUPS + " lattice frames. Use fewer midpoints (sensor.temporalSampleCount).");
     rowFramesKept = Math.max(1, Math.min(ROW_FRAMES_KEPT, Math.floor(ROW_FRAME_GROUPS / perFrame)));
   }
   /** The lattice frames native row y reads (its own instants). */
@@ -412,7 +424,7 @@ export function createLayeredSceneSignal(input: LayeredSceneSignalInput, lattice
   }
   const delegates: (DisplayViewExpectedSignal | undefined)[] = layers.map(() => undefined);
   const delegateWindow: (boolean)[] = layers.map(() => false);
-  layers.forEach((l) => { if (l.signalInput && !l.signalInput.kernels) fail("Layered scene: a surface's single-plane input must carry kernels (the lattice formula)."); });
+  layers.forEach((l) => { if (l.signalInput && !l.signalInput.kernels) fail(BAD); });
   let window = { x0: 0, y0: 0, x1: 0, y1: 0 }, cache = new Float64Array(0), cacheWidth = 0, edgeSites = 0, delegatedSites = 0;
   const spectrum = new Float64Array(N);
   /** A surface's single-plane signal (a still camera only: the single-plane input has no motion, so a moving camera's sites all take the sum). */
@@ -479,7 +491,7 @@ export function createLayeredSceneSignal(input: LayeredSceneSignalInput, lattice
     tracksMaterial: false,
     get cachesSites(): boolean { return cache.length > 0; },
     marksReads: false,
-    markReads(): void { fail("Layered scene: markReads is not available."); },
+    markReads(): void { fail(BAD); },
     get edgeSites(): number { return edgeSites; },
     get delegatedSites(): number { return delegatedSites; },
     get rowFramesBuilt(): number { return rowFramesBuilt; },
