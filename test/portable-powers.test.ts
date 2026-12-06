@@ -14,7 +14,7 @@ import { describe, expect, it } from "vitest";
  * product of such, a bitwise or shift expression, or Math.floor, Math.ceil, Math.round or Math.trunc of anything.
  *
  * A new entry fails the test. Where the result must be the same on every engine, use src/core/portable-math.ts
- * (portableExp2, portableExp10, portablePow, portableExp) or an exact form (an integer power times Math.SQRT2, for
+ * (portableExp2, portablePow, portableExp) or an exact form (an integer power times Math.SQRT2, for
  * example). Otherwise add the expression to RECORDED with the reason in the commit.
  *
  * RECORDED: the uses present when the check was added (2.30.0). They are not all reviewed: many exponents are integers at run
