@@ -8,7 +8,9 @@
  * Updates package.json and the package-lock.json root fields (through `npm version`),
  * ENGINE_API_VERSION in src/core/version.ts, CITATION.cff, the current-release mentions
  * in README.md and docs/DEVELOPERS.md, the copyright years of NOTICE's second line and the LICENSE appendix line
- * (the range from the first year to this year in UTC, #815), and regenerates docs/api. It never touches
+ * (the range from the first year to the year of the version's CHANGELOG.md heading, or this year in UTC when the heading
+ * has no date yet, #815), and regenerates docs/api. Run again for the version package.json already has, it rewrites
+ * only those copyright years (a release prepared in December and published in January). It never touches
  * POC_SIMULATION_API_VERSION or any schema/model version, and never tags or publishes.
  * Release records, changelog entries and publication dates stay manual review items.
  */
@@ -16,7 +18,7 @@ import process from "node:process";
 import console from "node:console";
 import { execFileSync } from "node:child_process";
 import { readFileSync, writeFileSync } from "node:fs";
-import { withCopyrightYears } from "./lib/copyright-years.mjs";
+import { releaseYear, withCopyrightYears } from "./lib/copyright-years.mjs";
 
 const usage = "Usage: npm run release:prepare -- <major.minor.patch>";
 const args = process.argv.slice(2);
@@ -26,7 +28,19 @@ if (!/^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/u.test(next)) {
   throw new Error(`Expected a stable major.minor.patch version, received "${next}". ${usage}`);
 }
 const current = JSON.parse(readFileSync("package.json", "utf8")).version;
-if (next === current) throw new Error(`package.json is already at ${current}.`);
+
+// #815: the package is not rebuilt yearly, so each release carries the copyright range to its own year: the year
+// docs:check reads from the version's changelog heading, so the two cannot disagree around January 1.
+const year = releaseYear(readFileSync("CHANGELOG.md", "utf8"), next) ?? new Date().getUTCFullYear();
+const before = { notice: readFileSync("NOTICE", "utf8"), license: readFileSync("LICENSE", "utf8") };
+const copyright = withCopyrightYears(before, year);
+if (next === current) {
+  if (copyright.notice === before.notice && copyright.license === before.license) throw new Error(`package.json is already at ${current}.`);
+  writeFileSync("NOTICE", copyright.notice);
+  writeFileSync("LICENSE", copyright.license);
+  console.log(`package.json is already at ${current}: wrote only the copyright years of NOTICE and LICENSE, to ${year}.`);
+  process.exit(0);
+}
 
 const escape = (value) => value.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&");
 const previous = escape(current);
@@ -54,9 +68,6 @@ for (const [path, pattern] of rules) {
   files.set(path, text.replace(pattern, `$1${next}$2`));
 }
 
-// #815: the package is not rebuilt yearly, so each release carries the copyright range to its own year.
-const year = new Date().getUTCFullYear();
-const copyright = withCopyrightYears({ notice: readFileSync("NOTICE", "utf8"), license: readFileSync("LICENSE", "utf8") }, year);
 files.set("NOTICE", copyright.notice);
 files.set("LICENSE", copyright.license);
 

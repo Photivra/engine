@@ -95,7 +95,7 @@ test("live commit: a transient error (timeout, network, 429, 5xx) is retried onc
   await assert.rejects(findLiveCommit({ ...OPTIONS, fetchImpl: noCommit.fetchImpl }), /has no commit/u);
 });
 
-// The footer's sign, kept apart from the years so the licence scan does not read the fixtures as notices.
+// The footer's sign, kept apart from the years so the license scan does not read the fixtures as notices.
 const SIGN = "\u00a9";
 const STAMPS = [{ commit: LIVE, date: "2026-11-24" }, { commit: MAIN, date: "2026-12-02" }];
 

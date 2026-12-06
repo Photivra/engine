@@ -59,8 +59,8 @@ export function copyrightYearViolations({ notice, license }, year) {
   const expected = `Copyright ${copyrightRange(year)} ${COPYRIGHT_HOLDER}`;
   const violations = [];
   const noticeLine = notice.split("\n")[1] ?? "";
-  if (noticeLine !== expected) violations.push(`NOTICE line 2 reads "${noticeLine}"; the release year is ${year}, so it should read "${expected}" (npm run release:prepare writes it)`);
+  if (noticeLine !== expected) violations.push(`NOTICE line 2 reads "${noticeLine}"; the release year is ${year}, so it should read "${expected}" (npm run release:prepare -- <version> writes it, also when run again for the current version)`);
   const licenseLine = license.match(LICENSE_LINE)?.[0].trim() ?? "(none)";
-  if (licenseLine !== expected) violations.push(`The LICENSE appendix line reads "${licenseLine}"; it should read "${expected}" (npm run release:prepare writes it)`);
+  if (licenseLine !== expected) violations.push(`The LICENSE appendix line reads "${licenseLine}"; it should read "${expected}" (npm run release:prepare -- <version> writes it, also when run again for the current version)`);
   return violations;
 }
