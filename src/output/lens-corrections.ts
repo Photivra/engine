@@ -188,7 +188,7 @@ export function resolveLensCorrectionPlan(input: {
  * then `imagePointMm` is the capture's sensor point, where the capture applied both).
  *
  * Without `distortionAreaFactor` (#780), `imagePointMm` is the point where the gain is applied: in
- * `calculateLensCorrectedCapture`, the corrected output pixel's centre, after any geometry correction. ρ is that point's radius
+ * `calculateLensCorrectedCapture`, the corrected output pixel's center, after any geometry correction. ρ is that point's radius
  * over the profile's normalization radius, so E(ρ) must be measured in corrected output coordinates. The reason: such a component
  * carries no description of the capture's geometry, so the executor cannot map an output pixel back to the sensor point where
  * the falloff happened, and it does not reuse an upstream field position. When distortion is not corrected, output and sensor

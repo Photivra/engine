@@ -131,7 +131,9 @@ describe("composed digital geometry", () => {
     expect(() => calculateGeometricSamplingPlan({ mapping: prepared(), sourceRaster: { ...raster, width: 1.5 },
       destinationRaster: raster, resampler, physicalProjectionDistanceMm: 50 })).toThrow();
     expect(() => calculateGeometricResampling({ plan: plan(), sourceSamples: [1] })).toThrow();
-  });  it("limits the affine map's conditioning, not its scale (#781)", () => {
+  });
+
+  it("limits the affine map's conditioning, not its scale (#781)", () => {
     const parse = (matrix: number[]): DigitalGeometricTransform => parseDigitalGeometricTransform({ ...transform, matrix });
     const refused = "Singular or ill-conditioned affine map.";
     // Well conditioned at any uniform scale: 1e-6 (determinant 1e-12, refused by the former absolute limit), 1e-100 and 1e6.
