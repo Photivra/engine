@@ -38,7 +38,6 @@ import { resolveChartMaterial, resolveChartScene, type ChartReflectance, type Ch
 import { calculateIlluminantIrradianceScale, resolveCaptureIlluminant, type CaptureIlluminant } from "./scene-radiance.js";
 import type { DisplayViewScene } from "./expected-signal.js";
 import { layeredCardPrint } from "./image-plane-support.js";
-import { ImageKernelExecutionError } from "../core/execution-error.js";
 
 /** One opaque card, in frame units as seen from the lens. */
 export interface LayeredChartCard {
@@ -146,7 +145,6 @@ export interface ResolvedLayeredChartScene {
 }
 
 const fail = (message: string): never => { throw new InvalidConfigurationError(message); };
-const unloaded = (): never => { throw new ImageKernelExecutionError("quality-code-unavailable", "card print not loaded (an engine defect)"); };
 function finite(value: unknown, name: string, low: number, high: number, openLow = false): number {
   if (typeof value !== "number" || !Number.isFinite(value) || value < low || value > high || (openLow && value === low))
     fail(name + " must be a finite number " + (openLow ? "above " : "from ") + low + " to " + high + ".");
@@ -193,7 +191,7 @@ export function resolveLayeredChartScene(input: { scene: LayeredChartScene; aspe
     const materialAt = (u: number, v: number): number => {
       const cu = (u - centerU) / half, cv = (v - centerV) / half;
       if (label || border) {
-        const k = (overlay ??= (layeredCardPrint() ?? unloaded()).layeredCardOverlay({ cardAspect, labeledDistancesM: labeled, distanceM, border }))(cu, cv);
+        const k = (overlay ??= layeredCardPrint().layeredCardOverlay({ cardAspect, labeledDistancesM: labeled, distanceM, border }))(cu, cv);
         if (k >= 0) return base + k;
       }
       return chart.materialAt(cu, cv);
