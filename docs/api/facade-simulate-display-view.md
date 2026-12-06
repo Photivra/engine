@@ -24,6 +24,14 @@ export interface PreparedDisplayView {
    */
   dispose(): void;
   /**
+   * 2.30.0 (#821): the in-focus mask of a view without rendering it: the `view.focusMask` that `render` returns for
+   * `{ width, height, region, focusMask: { circleOfConfusionMm } }`, value for value, on every renderer (the mask is analytic and
+   * computed before the renderer is chosen). `circleOfConfusionMm` defaults to the frame's diagonal / 1500, as in `render`. The view
+   * is checked as `render` checks it. It reads no pixels and uses no GPU, so it costs a few milliseconds where a render costs
+   * seconds, and it still answers after `dispose()`.
+   */
+  focusMask(options: { width: number; height: number; region?: { x: number; y: number; width: number; height: number }; circleOfConfusionMm?: number }): DisplayViewFocusMask;
+  /**
    * 2.10 (#447), deprecated in 2.22.0: was the key of this request's AHD low-signal correction states. The view has no such
    * states since 2.22.0 (docs/DISPLAY_VIEW.md, "AHD at low signal"), so this returns null for every request.
    * @deprecated Since 2.22.0: always null. Removed in 3.0.0.
