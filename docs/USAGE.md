@@ -285,6 +285,18 @@ Target updates while locked do not change focus. Unlocking restores the previous
 
 Focus lock does not engage AE lock, move a metering spot, change WB, or change aperture, shutter or ISO.
 
+### Event times
+
+Each state records `lastEventTimeSeconds`, the time of the last event that produced a new state. Every event
+(a manual focus change, a target observation's `observedAtSeconds`, a lock or unlock) must not be earlier than the
+`lastEventTimeSeconds` of the state it is given, or it fails with "Focus-control event time must not move backward."
+
+Only applied events set the clock. An event the controller ignores returns the given state unchanged, with its
+`lastEventTimeSeconds`: a `single-af` `update` after acquisition, any target observation while focus is locked
+(`targetObservationApplied: false` in both), and a lock or unlock that matches the current lock setting. A later
+event is therefore checked against the last applied event, not against an ignored one, and may carry an earlier
+time than an ignored event did.
+
 ### Focus vs release priority
 
 Use `assessFocusReleaseGate()` to decide whether the shutter may release, as input to [release sequencing](#logical-release-sequences) (#105).
