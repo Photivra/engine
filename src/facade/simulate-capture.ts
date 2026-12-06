@@ -109,7 +109,7 @@ import type { DefocusBokehOptions, DefocusBokehSiteKernel, ResolvedDefocusBokehO
 import type { DefocusBokehZonePlan } from "./defocus-bokeh-zones.js";
 import { resolveGenericPrimeLens, type GenericPrimeLens } from "../equipment/generic-prime-lenses.js";
 import { IDEAL_LENS_LIMITS } from "../equipment/ideal-lens.js";
-import type { ResolvedGenericLens } from "../equipment/generic-lens-catalogue.js";
+import type { GenericLensRecord, ResolvedGenericLens } from "../equipment/generic-lens-catalogue.js";
 import { calculateChannelElectronsPerRadiance } from "./channel-response.js";
 import { calculateSiteEffectiveSaturationCode } from "../capture/raw-white-level.js";
 import { prepareSensorColorDevelopment } from "../color/sensor-color-development.js";
@@ -125,7 +125,7 @@ import { sumFixedPatternSites } from "../sensor/fixed-pattern-noise.js";
 import { sensorProfileFrame } from "../equipment/sensor-profile-frame.js";
 import type { SimulateCaptureSubjectMotion, SubjectMotion } from "../motion/subject-motion.js";
 import type { HandShakeOptions } from "../motion/hand-shake.js";
-import { exportKit, kitLoader, loadedKit, OK_CATALOGUE_OPTICS_ASSUMPTIONS, OK_CREATE_SUBJECT_MOTION_PROVIDER, OK_FLASH_ALONE_SHUTTER, OK_HAND_SHAKE_ASSUMPTION, OK_HAND_SHAKE_QUADRUPLES, OK_METER_FLASH, OK_PARSE_SENSOR_PROFILE, OK_REBIND_FLASH_ASSUMPTIONS, OK_REQUIRE_FLASH_ROWS, OK_RESOLVE_HAND_SHAKE, OK_RESOLVE_LENS_FILTER, OK_RESOLVE_MIXED_ILLUMINATION, OK_SENSOR_PROFILE_BODY, OK_SENSOR_PROFILE_SATURATION_ISO, OK_SOLVE_FLASH_SHUTTER, OK_SUBJECT_TRAVEL_M, optInKit, QK_CALCULATE_DEFOCUS_FIELD_VARIATION, QK_CREATE_AHD_DEMOSAIC_TASK, QK_CREATE_DEFOCUS_BOKEH_SITE_KERNEL, QK_CREATE_DEFOCUS_IMAGE_SPACE_PROVIDER, QK_CREATE_DIFFRACTION_LIMITED_PSF_PROFILE, QK_CREATE_OFFSET_EXPANSION, QK_NEIGHBOR_HIGHLIGHT_RING, QK_NEIGHBOR_HIGHLIGHT_THRESHOLD, QK_PLAN_DEFOCUS_BOKEH_ZONES, QK_PREPARE_DEFOCUS_IMAGE_SPACE_GEOMETRY, QK_RECONSTRUCT_HIGHLIGHTS_FROM_NEIGHBORS, QK_REGISTER_DIFFRACTION_PSF_KEY, QK_RESOLVE_DEFOCUS_BOKEH_OPTIONS, QK_RESOLVE_LENS_PSF_KERNELS_AT, QK_SITE_DIFFRACTION_KERNEL, qualityKit } from "./on-demand-kits.js";
+import { exportKit, kitLoader, loadedKit, OK_CATALOGUE_OPTICS_ASSUMPTIONS, OK_CREATE_SUBJECT_MOTION_PROVIDER, OK_FLASH_ALONE_SHUTTER, OK_HAND_SHAKE_ASSUMPTION, OK_HAND_SHAKE_QUADRUPLES, OK_METER_FLASH, OK_PARSE_LENS_RECORD, OK_PARSE_SENSOR_PROFILE, OK_REBIND_FLASH_ASSUMPTIONS, OK_REQUIRE_FLASH_ROWS, OK_RESOLVE_HAND_SHAKE, OK_RESOLVE_LENS_FILTER, OK_RESOLVE_MIXED_ILLUMINATION, OK_SENSOR_PROFILE_BODY, OK_SENSOR_PROFILE_SATURATION_ISO, OK_SOLVE_FLASH_SHUTTER, OK_SUBJECT_TRAVEL_M, optInKit, QK_CALCULATE_DEFOCUS_FIELD_VARIATION, QK_CREATE_AHD_DEMOSAIC_TASK, QK_CREATE_DEFOCUS_BOKEH_SITE_KERNEL, QK_CREATE_DEFOCUS_IMAGE_SPACE_PROVIDER, QK_CREATE_DIFFRACTION_LIMITED_PSF_PROFILE, QK_CREATE_OFFSET_EXPANSION, QK_NEIGHBOR_HIGHLIGHT_RING, QK_NEIGHBOR_HIGHLIGHT_THRESHOLD, QK_PLAN_DEFOCUS_BOKEH_ZONES, QK_PREPARE_DEFOCUS_IMAGE_SPACE_GEOMETRY, QK_RECONSTRUCT_HIGHLIGHTS_FROM_NEIGHBORS, QK_REGISTER_DIFFRACTION_PSF_KEY, QK_RESOLVE_DEFOCUS_BOKEH_OPTIONS, QK_RESOLVE_LENS_PSF_KERNELS_AT, QK_SITE_DIFFRACTION_KERNEL, qualityKit } from "./on-demand-kits.js";
 import { characterizeReadout, parseSensorCharacteristics, sensorReport, SENSOR_CHARACTERISTIC_KEYS, type SimulateCaptureSensorCharacteristics, type SimulateCaptureSensorReport } from "../sensor/sensor-characteristics.js";
 import { resolveChartScene, chartMaterialInputs, CHART_SCENE_PRESETS, type ChartScene, type ResolvedChartScene } from "./chart-scenes.js";
 import { resolveChartMaterialLayers, type ChartMaterialLayerScene, type ResolvedChartMaterialLayers } from "./chart-material-layers.js";
@@ -266,14 +266,22 @@ export type SimulateCaptureColorEncoding = "srgb" | "display-p3" | "rec2020";
  */
 export type SimulateCaptureDemosaic = "bilinear" | "ahd";
 /**
- * `lens.catalogue` as a record (#568): the lens id as `kind` and the `fast` override (see {@link SimulateCaptureOptions.fast}).
+ * `lens.catalogue` as a record (#568): the lens id as `kind`, or (#809) a whole lens as `record`, and the `fast` override (see
+ * {@link SimulateCaptureOptions.fast}).
  * Fast: the tabulated fast method (#568), and with `lens.defocus` the lens's bokeh without its cat's eye (#567; fast wides and
  * normals only), whose field-varying PSF needs a finer fast grid (measured 2.2–3.4× slower); with camera rotation under
  * `motion.shutter: "rolling"`, the per-tap PSF points instead of the lattice reading (#588). Exact: the per-site PSF with the
  * cat's eye, read on the lattice. Blades and spherical aberration always apply (they cost nothing).
  */
 export interface SimulateCaptureLensCatalogueRecord {
-  kind: string;
+  /** A catalogue lens id (`GENERIC_LENS_IDS`). Exactly one of `kind` and `record`. */
+  kind?: string;
+  /**
+   * #809: a lens record in place of `kind` ({@link GenericLensRecord}, checked as `parseGenericLensRecord` checks it; refusals name
+   * `lens.catalogue.record.<field>`). `resolveGenericLensRecord(id)` passed here renders as the id does; a caller's record differs only
+   * in its evidence and first limitation (the `lens.catalogue` assumption says the lens is the caller's). docs/LENS_CATALOGUE.md, "Lens records".
+   */
+  record?: GenericLensRecord;
   fast?: boolean;
   /**
    * #632, opt-in: render the lens's veiling glare: E′ = (1 − g)·E + g·Ē, g its veiling-glare fraction and Ē the frame's mean image
@@ -2121,13 +2129,16 @@ export async function runCapture(options: SimulateCaptureOptions, run: CaptureRu
   }
   // Generic lens catalogue (#549): resolved on the simulated frame like the prime; its character is built once the f-number is known.
   let catalogue: ResolvedGenericLens | undefined, catalogueFrame: { widthMm: number; heightMm: number } | undefined;
-  let lensKit: typeof import("./generic-lens-capture.js") | undefined;
-  // #568: the shorthand id or the record { kind: <id>, fast }.
-  let catalogueId: string | undefined, catalogueFast: boolean | undefined, catalogueFlare = false, catalogueBreathing = false;
+  let lensKit: typeof import("./generic-lens-capture.js") | undefined, resolveCatalogue: ReturnType<typeof import("./generic-lens-capture.js")["genericLensResolver"]> | undefined;
+  // #568: the shorthand id or the record { kind: <id>, fast }; #809: or { record: <lens record> }, copied here (before any await, so a
+  // caller's later change cannot reach it) and checked once by the opt-in kit's parser.
+  let catalogueId: string | undefined, catalogueRecord: unknown, catalogueFast: boolean | undefined, catalogueFlare = false, catalogueBreathing = false;
   if (lensOptions.catalogue !== undefined && typeof lensOptions.catalogue === "object" && lensOptions.catalogue !== null) {
-    const record = allowKeys(lensOptions.catalogue, "lens.catalogue", ["kind", "fast", "flare", "breathing"]);
-    if (typeof record.kind !== "string") fail("lens.catalogue.kind must be a catalogue lens id (GENERIC_LENS_IDS).");
-    catalogueId = record.kind; catalogueFast = fastOverride(record, "lens.catalogue");
+    const record = allowKeys(lensOptions.catalogue, "lens.catalogue", ["kind", "record", "fast", "flare", "breathing"]);
+    catalogueRecord = plainDataCopy(record.record);
+    if (catalogueRecord !== undefined ? record.kind !== undefined : typeof record.kind !== "string")
+      fail(catalogueRecord !== undefined ? "lens.catalogue takes kind or record, not both." : "lens.catalogue.kind must be a catalogue lens id (GENERIC_LENS_IDS).");
+    catalogueId = record.kind as string | undefined; catalogueFast = fastOverride(record, "lens.catalogue");
     for (const key of ["flare", "breathing"]) if (record[key] !== undefined && typeof record[key] !== "boolean") fail("lens.catalogue." + key + " must be a boolean.");
     catalogueFlare = record.flare === true; catalogueBreathing = record.breathing === true;
   } else if (lensOptions.catalogue !== undefined) catalogueId = lensOptions.catalogue as string;
@@ -2136,15 +2147,17 @@ export async function runCapture(options: SimulateCaptureOptions, run: CaptureRu
       if (lensOptions[key] !== undefined) fail("lens.catalogue cannot be combined with lens." + key + ": the catalogue lens sets its own optics.");
     // #554: with a sensor profile, the lens is resolved on the profile's sensor (sensor.profileView), the capture being its centred frame.
     catalogueFrame = profileSensor ?? frameMm();
+    if (catalogueRecord !== undefined) catalogueRecord = (await optInKit.load())[OK_PARSE_LENS_RECORD](catalogueRecord, "lens.catalogue.record");
     // #730 facade-18: through the kit loader, so a failed load is ImageKernelExecutionError "quality-code-unavailable" as documented.
     lensKit = await kitLoader("catalogue lens", () => import("./generic-lens-capture.js")).load();
-    catalogue = lensKit.resolveGenericLens({ lensId: catalogueId as string, activeImagingArea: catalogueFrame });
+    resolveCatalogue = lensKit.genericLensResolver(catalogueId, catalogueRecord as GenericLensRecord | undefined);
+    catalogue = resolveCatalogue(catalogueFrame);
     // #554: the phone lenses are fixed to a phone sensor profile, and it takes only them.
     if ((catalogue.set === "phone") !== (profile?.fixedLenses === "phone")) fail("lens.catalogue: the phone lenses go only with a phone sensor.profile (fixedLenses \"phone\"), which takes only them.");
     assume("lens.catalogue", "model", { lensId: catalogue.lensId, name: catalogue.name, set: catalogue.set, kind: catalogue.kind, equivalentFocalLengthMm: catalogue.equivalentFocalLengthMm,
       focalLengthMm: catalogue.focalLengthMm, cropFactor35Mm: catalogue.cropFactor35Mm, widestFNumber: catalogue.widestFNumber, narrowestFNumber: catalogue.narrowestFNumber,
       minimumFocusDistanceM: catalogue.minimumFocusDistanceM, maximumMagnification: catalogue.maximumMagnification, projection: catalogue.projection, fisheyeImage: catalogue.fisheyeImage },
-    "Generic catalogue lens " + catalogue.name + " (#549; Photivra's own design, not a real product): focal length = equivalent ÷ the simulated frame's diagonal crop factor, f/" +
+    (catalogueRecord ? "The caller's lens record " + catalogue.name : "Generic catalogue lens " + catalogue.name + " (#549; Photivra's own design, not a real product)") + ": focal length = equivalent ÷ the simulated frame's diagonal crop factor, f/" +
       catalogue.widestFNumber + "–f/" + catalogue.narrowestFNumber + ", minimum focus max(0.10 m, f·(1 + 1/" + catalogue.maximumMagnification + ")) (thin lens). Its character is a labelled " +
       "approximation (the lens.catalogue.character assumption). It replaces the tier lens's focal length and f-number range; the tier lens's transmission is kept.");
   } else if (lensOptions.focusScatter !== undefined) fail("lens.focusScatter needs lens.catalogue: the focus scatter is a catalogue lens's own.");
@@ -3029,20 +3042,19 @@ export async function runCapture(options: SimulateCaptureOptions, run: CaptureRu
   // its distortion and vignetting profiles over the field the PSF and the queries reach, and its PSF profile.
   let catalogueTaps: number | undefined, catalogueDefocusApplied = false, catalogueKernelRadius = 0, catalogueCornerStops = 0, catalogueWorkingFNumber: number | undefined;
   if (catalogue && lensKit) {
-    const { GENERIC_LENS_EVIDENCE, genericLensDistortionProfile, genericLensVignettingProfile, resolveGenericLens, simulateGenericLensFocusError, createGenericLensPsfProfile,
+    const { GENERIC_LENS_EVIDENCE, genericLensDistortionProfile, genericLensVignettingProfile, createGenericLensPsfProfile,
       genericLensPsfKernelRadius, GENERIC_LENS_PSF_MAXIMUM_COMBINED_RADIUS_SITES, genericLensBokehKernel } = lensKit;
     checkFNumber();
     if (lensOptions.focusScatter !== undefined) {
       const scatterOptions = allowKeys(lensOptions.focusScatter, "lens.focusScatter", ["seed", "shotIndex"]);
-      const sample = simulateGenericLensFocusError({ lensId: catalogue.lensId, activeImagingArea: catalogueFrame!, fNumber, focusDistanceM, seed: scatterOptions.seed as number,
-        ...(scatterOptions.shotIndex === undefined ? {} : { shotIndex: scatterOptions.shotIndex as number }) });
+      const sample = lensKit.genericLensFocusErrorFor(resolveCatalogue!(catalogueFrame!, fNumber, focusDistanceM), scatterOptions.seed, scatterOptions.shotIndex, undefined);
       assume("lens.focusScatter", "model", { ...sample },
         "Seeded autofocus error (an approximation of focus consistency): image-side error z·σ·2Nc with z a standard normal draw from the seed and shot index, σ = " + sample.depthOfFocusFraction +
         " of the depth of focus 2·N·c (c = the frame diagonal / 1500), read back through the thin lens. The focus distance " + formatDistance(sample.intendedFocusDistanceM) + " becomes " + formatDistance(sample.focusDistanceM) +
         (lensOptions.defocus === undefined ? "; without lens.defocus the capture renders no defocus, so the image does not change." : "."));
       focusDistanceM = sample.focusDistanceM;
     }
-    const character = resolveGenericLens({ lensId: catalogue.lensId, activeImagingArea: catalogueFrame!, fNumber, focusDistanceM });
+    const character = resolveCatalogue!(catalogueFrame!, fNumber, focusDistanceM);
     // #630: the working f-number z/D of the lens's own uniform circular pupil (D = f/N), the one its PSF diffracts through.
     catalogueWorkingFNumber = lensKit.pupilGeometry(character, focusDistanceM).workingF;
     // The vignetting depends on the f-number only (output.lensCorrections reads it).
@@ -4172,7 +4184,7 @@ export async function runCapture(options: SimulateCaptureOptions, run: CaptureRu
       return [channel, { conversionGainElectronsPerCode: resolved.regime.systemConversionGainElectronsPerCode.value / (resolved.regime.adc.digitalGain ?? 1),
         readNoiseRmsElectrons: resolved.combinedReadNoiseRmsElectrons }];
     }));
-    const dngStarted = clockMs(), opcodes = dngOpcodeSelection && lensKit!.createDngLensCorrectionOpcodes(lensKit!.resolveGenericLens({ lensId: catalogue!.lensId, activeImagingArea: catalogueFrame!, fNumber }),
+    const dngStarted = clockMs(), opcodes = dngOpcodeSelection && lensKit!.createDngLensCorrectionOpcodes(resolveCatalogue!(catalogueFrame!, fNumber),
       dngOpcodeSelection, width, height, pitch / 1000, captureChannelDispersion());
     dng = await serializeNativeRawDng({ raw: rawOutput.raw, colorProfile, noise, ...(dngCapturedAtUtc === undefined ? {} : { capturedAtUtc: dngCapturedAtUtc }),
       ...(textMetadata ? { textMetadata } : {}), ...(opcodes ? { opcodeList3: opcodes.opcodeList3 } : {}) });
