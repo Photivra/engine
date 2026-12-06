@@ -81,5 +81,5 @@ export function resolveGenericPrimeLens(input: { equivalentFocalLengthMm: number
     fNumbers: Object.freeze(GENERIC_PRIME_THIRD_STOP_F_NUMBERS.filter((n) => n >= widest && n <= narrowest)), minimumFocusDistanceM,
     maximumMagnification: f / (minimumFocusDistanceM - f), scientificStatus: "approximation" as const,
     limitations: Object.freeze(["Generic educational prime defined by focal length, f-number range and a thin-lens minimum-focus rule; not a real product.",
-      "Minimum focus max(0.10 m, f·(1 + 1/0.15)) is a thin-lens approximation measured from the lens; real lenses differ (internal focusing, pupil positions, focus breathing)."]) });
+      "Minimum focus max(100 mm, f·(1 + 1/0.15)) is a thin-lens approximation measured from the lens; real lenses differ (internal focusing, pupil positions, focus breathing)."]) });
 }

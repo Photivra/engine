@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import { describe, expect, it } from "vitest";
-import { InvalidConfigurationError, simulateCapture, type SimulateCaptureOptions } from "../src/index.js";
+import { calculateThinLensChartFraming, calculateThinLensSubjectDistanceForFraming, InvalidConfigurationError, resolveGenericPrimeLens, simulateCapture,
+  type SimulateCaptureOptions } from "../src/index.js";
 import { formatDistance } from "../src/core/distance-text.js";
 import { scaledTimeout } from "./helpers/test-timeout.js";
 
@@ -8,7 +9,7 @@ import { scaledTimeout } from "./helpers/test-timeout.js";
  * #820: one form for distances in texts a person may read (whole millimeters under 1 m, tenths under 10 mm; meters with three
  * significant figures from 1 m; whole meters from 100 m; never centimeters), and the distance as data (`details`) on each error
  * whose message states one. The messages that use the helper: the generic prime's and the catalogue lens's close-focus refusals
- * and the lens.focusScatter assumption.
+ * and the lens.focusScatter assumption; the chart framing's focal-length refusal.
  */
 const thrown = async (options: SimulateCaptureOptions): Promise<InvalidConfigurationError> => {
   try { await simulateCapture(options); } catch (error) { if (error instanceof InvalidConfigurationError) return error; throw error; }
@@ -79,4 +80,21 @@ describe("texts and details that state a distance (#820)", () => {
   it("no details on an error that states no distance", async () => {
     expect((await thrown({ ...ff, lens: { prime: 55 } })).details).toBeUndefined();
   }, scaledTimeout(60_000));
+  it("the chart framing names the nearer distance below the focal length, in mm, with details; its rule and the prime's limitation say 100 mm", () => {
+    const base = { sensor: { widthMm: 36, heightMm: 24 }, focalLengthMm: 50, chart: { widthM: 0.42, heightM: 0.28 }, subjectDistanceM: 2 };
+    const refusal = (patch: object): InvalidConfigurationError => {
+      try { calculateThinLensChartFraming({ ...base, ...patch }); } catch (error) { if (error instanceof InvalidConfigurationError) return error; throw error; }
+      throw new Error("expected a refusal");
+    };
+    const focus = refusal({ focusDistanceM: 0.04 });
+    expect(focus.message).toBe("focusDistanceM must be more than the focal length (50 mm).");
+    expect(focus.details).toEqual({ option: "focusDistanceM", valueM: 0.04, limitM: 0.05 });
+    // Equal distances (the default focus) and both too near name the subject distance.
+    expect(refusal({ subjectDistanceM: 0.03 }).details).toEqual({ option: "subjectDistanceM", valueM: 0.03, limitM: 0.05 });
+    expect(refusal({ subjectDistanceM: 0.03, focusDistanceM: 0.04 }).details!.option).toBe("subjectDistanceM");
+    expect(refusal({ focalLengthMm: 4.3, subjectDistanceM: 0.004 }).message).toContain("(4.3 mm)");
+    for (const r of [calculateThinLensChartFraming(base), calculateThinLensSubjectDistanceForFraming({ sensor: base.sensor, focalLengthMm: 50, chart: base.chart })])
+      expect(r.assumptions.find((a) => a.id === "minimumFocus")!.value).toMatchObject({ rule: "max(100 mm, f·(1 + 1/0.15))" });
+    expect(resolveGenericPrimeLens({ equivalentFocalLengthMm: 50, activeImagingArea: { widthMm: 36, heightMm: 24 } }).limitations[1]).toContain("max(100 mm,");
+  });
 });
