@@ -373,6 +373,9 @@ jobs:
       - name: Generated documentation and navigation
         if: steps.proof.outputs.found != 'true'
         run: npm run docs:check
+      - name: Layered scenes benchmark, quick case (#822; fails unless it finishes on the CPU reference)
+        if: steps.proof.outputs.found != 'true'
+        run: node scripts/benchmark-layered-scenes.mjs --quick
       - name: Packed consumer acceptance
         if: steps.proof.outputs.found != 'true'
         run: npm run release:consumer-check

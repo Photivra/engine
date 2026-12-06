@@ -139,8 +139,9 @@ async function runCase(c, index) {
     }
   } catch (error) {
     const message = String(error?.message ?? error);
-    // Refused: the backend's own refusal (the GPU's reason) or the layered sum's kernel bound. Anything else (a timeout, a crash) is a failure.
-    out.status = error?.reason === "unsupported-on-backend" || /kernel radius|blur circle is/iu.test(message) ? "refused" : "failed";
+    // Refused: the backend's own refusal (the GPU's reason), the layered sum's kernel bound or (2.30.0, #807) the CPU render's cost bound.
+    // Anything else (a timeout, a crash) is a failure.
+    out.status = error?.reason === "unsupported-on-backend" || /kernel radius|blur circle is|CPU seconds, above the bound/iu.test(message) ? "refused" : "failed";
     out.message = message.slice(0, 600);
     if (error?.reason) out.reason = error.reason;
   }
