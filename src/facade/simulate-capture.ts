@@ -753,7 +753,10 @@ export interface SimulateCaptureOptions {
   fast?: boolean;
   /** Aborting cancels the running task; the promise rejects with a domain error and returns no partial image. */
   signal?: AbortSignal;
-  /** Called after each committed RAW, development, detail or JPEG tile (see {@link SimulateCaptureProgress}). Cannot change output. */
+  /**
+   * Called after each committed RAW, development, detail or JPEG tile (see {@link SimulateCaptureProgress}). Cannot change output.
+   * Not called once `signal` is aborted (#784), although the capture runs on to its next yield before it rejects.
+   */
   onProgress?: (progress: SimulateCaptureProgress) => void;
 }
 
@@ -2026,9 +2029,11 @@ export async function runCapture(options: SimulateCaptureOptions, run: CaptureRu
   requireInputObject(options, "simulateCapture options");
   const top = allowKeys(options, "simulateCapture options", ["camera", "lens", "exposure", "scene", "subjectDistanceM", "chartSize", "illuminant",
     "illuminanceLux", "illumination", "output", "sensor", "motion", "fast", "signal", "onProgress"]);
-  const signal = top.signal as AbortSignal | undefined, onProgress = top.onProgress as SimulateCaptureOptions["onProgress"];
+  const signal = top.signal as AbortSignal | undefined, callerProgress = top.onProgress as SimulateCaptureOptions["onProgress"];
   if (signal !== undefined && (typeof signal !== "object" || signal === null || typeof (signal as AbortSignal).aborted !== "boolean")) fail("signal must be an AbortSignal.");
-  if (onProgress !== undefined && typeof onProgress !== "function") fail("onProgress must be a function.");
+  if (callerProgress !== undefined && typeof callerProgress !== "function") fail("onProgress must be a function.");
+  // #784: no progress event once the signal is aborted (the abort itself takes effect at the next yield).
+  const onProgress = (progress: SimulateCaptureProgress): void => { if (!signal?.aborted) callerProgress?.(progress); };
   const assumptions: SimulateCaptureAssumption[] = [];
   const assume = (id: string, kind: SimulateCaptureAssumption["kind"], value: unknown, explanation: string): void => { assumptions.push({ id, kind, value, explanation }); };
   function pick<T>(record: Record<string, unknown>, key: string, path: string, fallback: T, explanation: string): T {
@@ -3962,7 +3967,7 @@ export async function runCapture(options: SimulateCaptureOptions, run: CaptureRu
   })) : undefined;
   const progress = (stage: SimulateCaptureProgress["stage"], total: number) => {
     let completed = 0;
-    return (): void => { completed++; onProgress?.({ stage, completedTileCount: completed, totalTileCount: total }); };
+    return (): void => { completed++; onProgress({ stage, completedTileCount: completed, totalTileCount: total }); };
   };
   const rawTick = progress("raw", regionNative ? regionNative.height * Math.ceil(regionNative.width / tileWidth) : plan.tileCount);
   // #394: siteInput builds fresh site records per call (#722: the site-independent nested ones shared and frozen) and never changes
@@ -4225,7 +4230,7 @@ export async function runCapture(options: SimulateCaptureOptions, run: CaptureRu
   const rowProgress = (stage: SimulateCaptureProgress["stage"]) => {
     let lastYield = Date.now();
     return async (completed: number, total: number): Promise<void> => {
-      onProgress?.({ stage, completedTileCount: completed, totalTileCount: total });
+      onProgress({ stage, completedTileCount: completed, totalTileCount: total });
       if (Date.now() - lastYield >= 8) { await yieldControl(); checkAbort(); lastYield = Date.now(); }
     };
   };
@@ -4289,7 +4294,7 @@ export async function runCapture(options: SimulateCaptureOptions, run: CaptureRu
     } else developed = encodeLinear(rgb, linear.highlight);
   } else if (!linearPath) {
     const devTask = createNativeRawDevelopmentTask({ ...development, raw: rawOutput.raw }, { yieldControl,
-      onProgress: (p) => onProgress?.({ stage: "development", completedTileCount: p.completedTileCount, totalTileCount: p.totalTileCount }) });
+      onProgress: (p) => onProgress({ stage: "development", completedTileCount: p.completedTileCount, totalTileCount: p.totalTileCount }) });
     await runTask(devTask);
     developed = devTask.takeOutput();
   } else {
