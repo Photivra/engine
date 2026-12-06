@@ -1695,8 +1695,13 @@ Start here to find a function by task. [Using Photivra from an agent](AGENT_GUID
 
 | Export | Kind |
 | --- | --- |
+| [`calculateLayeredChartPresetFocusLimit`](api/facade-layered-chart-preset.md#calculatelayeredchartpresetfocuslimit) | Runtime |
 | [`LAYERED_CHART_PRESET_SCALES`](api/facade-layered-chart-preset.md#layered_chart_preset_scales) | Runtime |
 | [`LAYERED_CHART_PRESET_STEP_RATIO`](api/facade-layered-chart-preset.md#layered_chart_preset_step_ratio) | Runtime |
+| [`LayeredChartPresetCard`](api/facade-layered-chart-preset.md#layeredchartpresetcard) | Type |
+| [`LayeredChartPresetDepthRange`](api/facade-layered-chart-preset.md#layeredchartpresetdepthrange) | Type |
+| [`LayeredChartPresetScene`](api/facade-layered-chart-preset.md#layeredchartpresetscene) | Type |
+| [`LayeredChartPresetSpacing`](api/facade-layered-chart-preset.md#layeredchartpresetspacing) | Type |
 | [`resolveLayeredChartPreset`](api/facade-layered-chart-preset.md#resolvelayeredchartpreset) | Runtime |
 
 ## facade/layered-chart-query.ts

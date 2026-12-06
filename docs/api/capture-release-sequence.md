@@ -30,7 +30,12 @@ The exact contract is declared below; use the domain guide for assumptions and s
 export interface CancelReleaseSequenceInput {
   sequence:
     ResolvedReleaseSequence;
+  /** Frames whose exposure ended at or before `cancelledAtSeconds` (#778). */
   completedFrameCount: number;
+  /**
+   * Cancel time on the sequence's clock (#778): not before `releaseRequestTimeSeconds`, not before the exposure end of
+   * frame `completedFrameCount − 1`, and before the exposure end of frame `completedFrameCount`.
+   */
   cancelledAtSeconds: number;
 }
 ```

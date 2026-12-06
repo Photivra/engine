@@ -1168,6 +1168,11 @@
       "kind": "runtime"
     },
     {
+      "name": "calculateLayeredChartPresetFocusLimit",
+      "source": "src/facade/layered-chart-preset.ts",
+      "kind": "runtime"
+    },
+    {
       "name": "calculateLayeredChartSurfaceAt",
       "source": "src/facade/layered-chart-query.ts",
       "kind": "runtime"
@@ -5205,6 +5210,26 @@
     {
       "name": "LayeredChartPointLights",
       "source": "src/facade/layered-chart-scene.ts",
+      "kind": "type"
+    },
+    {
+      "name": "LayeredChartPresetCard",
+      "source": "src/facade/layered-chart-preset.ts",
+      "kind": "type"
+    },
+    {
+      "name": "LayeredChartPresetDepthRange",
+      "source": "src/facade/layered-chart-preset.ts",
+      "kind": "type"
+    },
+    {
+      "name": "LayeredChartPresetScene",
+      "source": "src/facade/layered-chart-preset.ts",
+      "kind": "type"
+    },
+    {
+      "name": "LayeredChartPresetSpacing",
+      "source": "src/facade/layered-chart-preset.ts",
       "kind": "type"
     },
     {

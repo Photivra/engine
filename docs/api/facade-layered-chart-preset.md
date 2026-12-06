@@ -2,6 +2,27 @@
 
 The package and root API versions are recorded once in [Navigation](../API_REFERENCE.md) · [Developer guide](https://github.com/Photivra/engine/blob/main/docs/DEVELOPERS.md). Generated signatures retain independent schema/model versions. Only the exports listed here are root-package contracts; module-local helpers are not supported deep imports.
 
+## calculateLayeredChartPresetFocusLimit
+
+From 2.30.0 (#818): the smallest focus distance at which `resolveLayeredChartPreset`, given the same `scale`, `cards`, `lens` and
+`spacing`, puts its nearest card at or beyond `nearestCardDistanceM` (a lens's minimum focus distance, for example), and the
+preset's depth range: at `focusDistanceM` when given, else at the returned focus distance.
+
+Closed form, from the preset's own arithmetic. With F = ⌊(cards − 1)/2⌋ cards in front of the focus plane the nearest card mirrors
+the card F steps behind it, b = s + S (S the sum of the first F steps), so it stands at s·b/(2b − s) = s(s + S)/(s + 2S), which
+grows with s; for a nearest distance D, s is the positive root of s² + (S − D)·s − 2SD = 0. With no card in front (1 or 2 cards)
+the nearest card is the one at the focus distance, s = D. The answer is then raised by a few units in the last place, if needed,
+until the preset's own arithmetic puts the nearest card at or beyond D, and it is never a focus distance the preset refuses (a
+nearest card within 1.01 focal lengths). Inputs are validated as the preset's, with the same messages; `nearestCardDistanceM`
+must be above 0, and an answer beyond 1e6 m is refused.
+
+```ts
+export function calculateLayeredChartPresetFocusLimit(input: PresetDepthInput & { nearestCardDistanceM: number; focusDistanceM?: number }):
+  { minimumFocusDistanceM: number; depthRange: LayeredChartPresetDepthRange };
+```
+
+This call is synchronous; any supplied provider must follow its explicit synchronous contract.
+
 ## LAYERED_CHART_PRESET_SCALES
 
 Preset scales: the first depth step from the focus plane.
@@ -16,6 +37,55 @@ Growth of successive depth steps away from the focus plane (owner decision 5 of 
 
 ```ts
 LAYERED_CHART_PRESET_STEP_RATIO = 1.5
+```
+
+## LayeredChartPresetCard
+
+From 2.30.0 (#819): a preset card, with the derived fields a scene ignores.
+
+```ts
+export interface LayeredChartPresetCard extends LayeredChartCard {
+  depthLabelText: string;
+  starCenter: { u: number; v: number };
+}
+```
+
+## LayeredChartPresetDepthRange
+
+From 2.30.0 (#818): the preset's depth range at one focus distance.
+
+```ts
+export interface LayeredChartPresetDepthRange {
+  focusDistanceM: number;
+  /** The nearest card's distance, meters. */
+  nearestCardDistanceM: number;
+  /** The farthest card's distance, meters. */
+  farthestCardDistanceM: number;
+  backPlaneDistanceM: number;
+}
+```
+
+## LayeredChartPresetScene
+
+The preset's scene.
+
+```ts
+export interface LayeredChartPresetScene extends LayeredChartScene {
+  cards: LayeredChartPresetCard[];
+}
+```
+
+## LayeredChartPresetSpacing
+
+From 2.30.0 (#812): the preset's depth spacing, `resolveLayeredChartPreset`'s `spacing`.
+
+```ts
+export interface LayeredChartPresetSpacing {
+  /** The first depth step behind the focus plane, meters, above 0. Default: the scale's ({@link LAYERED_CHART_PRESET_SCALES}). */
+  firstStepM?: number;
+  /** Growth of each further step, 1 (equal steps) to 100. Default {@link LAYERED_CHART_PRESET_STEP_RATIO}. */
+  stepRatio?: number;
+}
 ```
 
 ## resolveLayeredChartPreset

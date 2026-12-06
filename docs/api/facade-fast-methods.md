@@ -49,7 +49,10 @@ SIMULATE_CAPTURE_FAST_METHODS: readonly SimulateCaptureFastMethod[] = freezeOwne
     exact: "each tap reads the scene at its site-lattice point (ties on chart boundaries resolve as on the lattice)", followsFormatDefault: true,
     resolver: { file: CAPTURE, call: "resolveFast(catalogueFast, fastTop)" }, report: { applied: "lens.catalogue", assumption: "fast.lens.catalogue" } },
   { id: "output.lensCorrections/view-footprint", override: "fast", methods: "fast-and-exact", runs: ["simulateDisplayView", "prepareDisplayView"],
-    fast: "#628: each display pixel reads the developed rectangle its corrected rectangle maps to, each developed pixel with the vignetting gain at its centre, area-averaged",
+    fast: "#628, #808: each display pixel reads the developed rectangle its corrected rectangle maps to, each developed pixel with the vignetting gain at its " +
+      "center: area-averaged on the exact area mean; on the stratified estimate each sampled output pixel reads the four developed pixels around its source " +
+      "point on the rectangle's linear map, with the capture's bilinear weights; within mean 0.04 and worst 2 ΔE00 of the exact method on #808's band (AHD), " +
+      "worst 4.7 with the bilinear demosaic on the same band at 1536 x 1024; 30 to 60 % more CPU time than 2.29.0 where the stratified estimate runs",
     exact: "each output pixel reads its source point's four developed pixels with the capture's bilinear weights and gain, rendered from their combined moments (bilinear demosaic, per-component tone curves)", followsFormatDefault: true,
     resolver: { file: CAPTURE, call: "{ fast: fastTop, ...(sharpening ? { sharpening } : {})" }, report: { assumption: "view.lensCorrections" } },
   { id: "view.uniform-pixel-sampling", override: "fast", methods: "fast-and-exact", runs: ["simulateDisplayView", "prepareDisplayView"],
@@ -110,7 +113,7 @@ SIMULATE_CAPTURE_FAST_METHODS: readonly SimulateCaptureFastMethod[] = freezeOwne
   { id: "prepareDisplayView.gpu/view-coupled-moments", override: "fast", methods: "fast-and-exact", runs: ["prepareDisplayView"],
     fast: "#593, #601: the WebGPU Speed and Quality kernels' coupled steps with the fast rules (8-point Gauss–Hermite in luminance; 3 or 6 points per axis for the chain, #656), float32 within the a-priori bound",
     exact: "the same kernels with the full rules (4 × 16 Gauss–Legendre; 16 points per axis), fast: false with an explicit gpu", followsFormatDefault: true,
-    resolver: { file: "src/gpu/wgsl-display-view-coupled.ts", call: "out[C.fast] = r.fast ? 1 : 0" }, report: { assumption: "view.rendering" } },
+    resolver: { file: "src/gpu/wgsl-display-view-coupled.ts", call: "out[L_FAST] = r.fast ? 1 : 0" }, report: { assumption: "view.rendering" } },
   { id: "output.highlightMode.reconstruct-neighbors/region-ratios", override: "fast", methods: "fast-and-exact", runs: ["simulateCapture", "simulateDisplayView", "prepareDisplayView"],
     fast: "#602: each clipped region takes the mean color ratios of the unclipped pixels within 2 pixels of it; #605: on the WebGPU display view too (the host's ratios, the rebuild in float32 within the a-priori bound)",
     exact: "the ratios' harmonic (Laplace) interpolation inward from the region's unclipped neighbors (successive over-relaxation), on the CPU and the WebGPU display view alike", followsFormatDefault: true,
