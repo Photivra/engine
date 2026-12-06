@@ -1,6 +1,6 @@
 # Changelog
 
-## 2.30.0 — unreleased (prepared December 6, 2026)
+## 2.30.0 — published December 6, 2026
 
 A minor release: the layered preset with a caller-set depth spacing, labels that print their unit, card borders, the closest
 focus distance and each card's label text and star center (#812, #813, #816, #818, #819); a bounded, faster CPU cost for layered

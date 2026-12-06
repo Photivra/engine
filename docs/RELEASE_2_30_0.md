@@ -1,7 +1,7 @@
 # 2.30.0 release
 
-> **Prepared December 6, 2026; not yet published.** npm publishing runs only from the owner's `v2.30.0` tag
-> ([Before the tag](#before-the-tag)).
+> **Published December 6, 2026 (23:05 UTC).** The `v2.30.0` tag is on `b5b4246` (`main` after #827); npm publishing ran
+> from the tag ([Publication](#publication)).
 
 ## At a glance
 
@@ -201,10 +201,27 @@ count only when its head tree is `main`'s tree after the squash.
 
 ## Before the tag
 
-- [ ] The hardware GPU run, recorded in [WEBGPU_DEVICES.md](WEBGPU_DEVICES.md) (#658's renamed shader text, #792, #793 and the
-  layered views of #807 and #821).
-- [ ] The release review of the whole diff and its fixes.
-- [ ] The pull request's CI run on the release commit.
-- [ ] The WebGPU conformance run on the release commit (all three parts; the publish workflow's `WebGPU conformance proofs` job
-  requires them).
-- [ ] The owner's approval to tag `v2.30.0` (AGENTS.md rule 3), and publication.
+- [x] The hardware GPU run, recorded in [WEBGPU_DEVICES.md](WEBGPU_DEVICES.md) (#658's renamed shader text, #792, #793 and the
+  layered views of #807 and #821): 213 of 213 on 30593c7; `src/` is unchanged from 30593c7 to the release commit `b5b4246`.
+- [x] The release review of the whole diff and its fixes.
+- [x] The pull request's CI run on the release commit: #827's run on `c7f3b50`, whose tree is `b5b4246`'s ([Publication](#publication)).
+- [x] The WebGPU conformance run on the release commit (all three parts; the publish workflow's `WebGPU conformance proofs` job
+  requires them): #827's run on the tree of `b5b4246`, and `main`'s run on `b5b4246`.
+- [x] The owner's approval to tag `v2.30.0` (AGENTS.md rule 3), and publication.
+- [x] After publication:
+  - [x] npm version, dist-tag, integrity and provenance verified;
+  - [x] GitHub release notes published;
+  - [x] publication dates updated in `CHANGELOG.md`, `README.md`, `SECURITY.md`, `docs/DEVELOPERS.md` and this record.
+
+## Publication
+
+| Fact | Value |
+| --- | --- |
+| Tag | `v2.30.0` (annotated, `219ed25`) → `b5b4246cc28c80cfd470ad6ef339fb2d35de9f35` (#827 on `main`), created 22:56:20 UTC. #827's head `c7f3b50` has the same tree as `b5b4246`; its CI ([run 47710491350](https://github.com/Photivra/engine/actions/runs/47710491350)), WebGPU ([47710491307](https://github.com/Photivra/engine/actions/runs/47710491307)), native performance ([47710491332](https://github.com/Photivra/engine/actions/runs/47710491332)) and Pages ([47710491385](https://github.com/Photivra/engine/actions/runs/47710491385)) runs passed before the merge, each on attempt 1. `main` on `b5b4246`: CI [47713096538](https://github.com/Photivra/engine/actions/runs/47713096538), WebGPU [47713096461](https://github.com/Photivra/engine/actions/runs/47713096461), Pages [47713096449](https://github.com/Photivra/engine/actions/runs/47713096449) and native performance [47713096447](https://github.com/Photivra/engine/actions/runs/47713096447), each passed on attempt 1 |
+| Hardware GPU run | The owner's `test:webgpu:hardware` on the release branch at `30593c7` before the tag (Apple M5 Pro, `apple` / `metal-3`, the installed Chrome, headless, hardware adapter required): 213 of 213 passed in 9 files, `softwareAdapter: false` in every report, 759 s. The commits from `30593c7` to `b5b4246` change no file under `src/` ([WEBGPU_DEVICES.md](WEBGPU_DEVICES.md)) |
+| Publish workflow | [Publish npm run 47713142397](https://github.com/Photivra/engine/actions/runs/47713142397), attempt 1 (started 22:56:38 UTC): the `WebGPU conformance proofs` job and the coverage gate passed; the publish step ran 23:01:04 to 23:01:12 UTC |
+| npm | `@photivra/engine@2.30.0`, dist-tag `latest`, registry time 23:05:20 UTC, December 6, 2026; npm accepted the upload at 23:01:12 UTC and reported the package as being processed |
+| Integrity | `sha512-SD2f6W9WunqSHnycx5shPemhTDbCbDf0I8fwQF0LTqC80/wdv2JKNIF8xNZL4ruJX/NpQtosvUXyMzgynEbJZA==` (shasum `4bfc117bf7d92130a3d37de5db5cddbf7b6aca88`, 1,373 files) |
+| Provenance | SLSA provenance v1 attestation for `.github/workflows/publish.yml` at `refs/tags/v2.30.0`, commit `b5b4246`, recorded in the Sigstore transparency log (log index 4284771596) |
+| GitHub release | [`v2.30.0`](https://github.com/Photivra/engine/releases/tag/v2.30.0), "@photivra/engine 2.30.0", the changelog's summary of 2.30.0, published 23:05:56 UTC |
+| Documentation site | The Pages run on the push of `b5b4246` ([47713096449](https://github.com/Photivra/engine/actions/runs/47713096449)) built and checked the site and deployed nothing: the changelog still read as prepared. The Pages run after the publish ([47713604292](https://github.com/Photivra/engine/actions/runs/47713604292)) built, checked and deployed the site at 23:16:01 UTC |
