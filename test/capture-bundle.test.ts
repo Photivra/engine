@@ -6,7 +6,7 @@ import { join, resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 import { rolldown } from "rolldown";
 import { scaledTimeout as testTimeout } from "./helpers/test-timeout.js";
-import { wgslMinifyPlugin } from "../scripts/lib/wgsl-minify.mjs";
+import { wgslMinifyPlugin, wgslRenames } from "../scripts/lib/wgsl-minify.mjs";
 
 /**
  * 2.23.0 (#605, owner decision 2026-11-11): every row measures what ships. The published package carries its WGSL without
@@ -258,8 +258,12 @@ describe("the app's capture-worker shape", () => {
     // #165: the C2PA export writers load only when an application imports them, never in the capture worker.
     expect([...worker.lazyModules, ...worker.modules.keys()]).not.toContain("capture/c2pa-embed.ts");
     // #690: the GPU session uses only the irradiance convolution shader of src/gpu/wgsl-kernels.ts; the SDR and luminance shader
-    // preludes (fn render_sample, fn encode_srgb, the tone curves) are wrapped as pure so the bundler can drop them.
-    for (const c of worker.chunks) for (const fn of ["fn render_sample", "fn encode_srgb", "fn render_toned"]) expect(c.code.includes(fn), `${c.fileName}: ${fn}`).toBe(false);
+    // preludes (fn render_sample, fn encode_srgb, the tone curves) are wrapped as pure so the bundler can drop them. 2.30.0 (#658):
+    // looked for under the names they ship with (wgslRenames).
+    const shipped = (name: string): string => (MINIFY ? wgslRenames().get(name) : undefined) ?? name;
+    for (const c of worker.chunks) for (const name of ["render_sample", "encode_srgb", "render_toned"]) {
+      expect(new RegExp(`\\bfn ${shipped(name)}\\b`, "u").test(c.code), `${c.fileName}: fn ${name}`).toBe(false);
+    }
   }, testTimeout(120_000));
 
   // #594: the GPU Quality host is one chunk that only a dynamic import reaches, from the GPU session chunk; no other chunk imports
