@@ -40,7 +40,7 @@
  *
  * Per case, one process: status (`finished`; `refused`, with the engine's message; `not-finished`, killed at the bound, with the
  * bound; `not-run`, implied by a case of the same scene, spacing, opening and backend with smaller kernels (a larger f-number, or
- * the smaller view) that did not finish; `failed`), CPU s and elapsed s of prepare and render (CPU: the process's user + system;
+ * the smaller view when its bound was at least this case's) that did not finish (a request over the kernel bound is run all the same, for its refusal); `failed`), CPU s and elapsed s of prepare and render (CPU: the process's user + system;
  * the GPU's work runs in the browser, so a GPU case records the page's times and no CPU s), the render's counts (`sampleCount`,
  * `siteEvaluations`, `sceneLookups`, detail pixels), the execution label, the kernel radius of every surface from
  * `calculateLayeredChartKernelRadii` and the render's own `scene.layers` report, the largest against
@@ -139,7 +139,8 @@ async function runCase(c, index) {
     }
   } catch (error) {
     const message = String(error?.message ?? error);
-    out.status = /kernel radius|blur circle is|refus|unsupported-on-backend|exceed|beyond|at most/iu.test(message) ? "refused" : "failed";
+    // Refused: the backend's own refusal (the GPU's reason) or the layered sum's kernel bound. Anything else (a timeout, a crash) is a failure.
+    out.status = error?.reason === "unsupported-on-backend" || /kernel radius|blur circle is/iu.test(message) ? "refused" : "failed";
     out.message = message.slice(0, 600);
     if (error?.reason) out.reason = error.reason;
   }
@@ -202,11 +203,15 @@ function sweepCases(args) {
   return cases;
 }
 
-/** A case is implied not to finish when one with the same scene, spacing, opening and backend and no larger kernels or view did not. */
+/**
+ * A case is implied not to finish when one with the same scene, spacing, opening and backend and no larger kernels or view did not.
+ * Across view sizes only when that case had at least this case's bound: the larger view costs little more than the smaller one
+ * (1.0 to 1.5 times in the before record), so a 384 px case stopped at 240 CPU s says nothing about 768 px within 480.
+ */
 function impliedBy(c, records) {
   const ap = SWEEP_APERTURES[c.aperture];
   return records.find((r) => r.status === "not-finished" && r.scene === c.scene && r.spacing === c.spacing && r.backend === c.backend &&
-    SWEEP_APERTURES[r.aperture].blades === ap.blades && SWEEP_APERTURES[r.aperture].fNumber >= ap.fNumber && r.width <= c.width && r.build === c.build);
+    SWEEP_APERTURES[r.aperture].blades === ap.blades && SWEEP_APERTURES[r.aperture].fNumber >= ap.fNumber && (r.width === c.width || (r.width < c.width && r.boundS >= c.boundS)) && r.build === c.build);
 }
 
 function machineFields(note) {
@@ -258,7 +263,7 @@ async function sweepMain(args) {
     builds: builds.map((b) => ({ commit: commitOf(b), version: JSON.parse(readFileSync(join(dirname(dirname(b)), "package.json"), "utf8")).version })),
     method: { request: "see the script's header: ideal 50 mm lens, 6000 × 4000 sites of 6 µm, 2 × 2 box pixel aperture, manual 1/125 s ISO 100, fast: true, whole-frame views at the default samplesPerAxis",
       scenes: SWEEP_SCENES, bounds: { "384": bound384, "768": bound768, cpu: "process CPU s, or elapsed s over 3 × bound", gpu: "elapsed s" }, jobs,
-      pairing: builds.length > 1 ? "each case started on both builds at the same moment, the build started first alternating case by case" : "one build; cases in order of growing kernels, JOBS at a time" },
+      pairing: builds.length > 1 ? "each case started on both builds at the same moment, the build started first alternating case by case (startOrder: 0 for the build started first)" : "one build; cases in order of growing kernels, JOBS at a time" },
     commands: [`${process.env.JOBS ? `JOBS=${jobs} ` : ""}${process.env.BOUND_S ? `BOUND_S=${bound384} ` : ""}${process.env.BOUND_768_S ? `BOUND_768_S=${bound768} ` : ""}node scripts/benchmark-layered-scenes.mjs ${args.map((a) => (a.includes("/") ? basename(a) : a)).join(" ")}`],
     results: [] };
   const queue = sweepCases(args), results = record.results, save = () => { if (outPath) writeFileSync(outPath, JSON.stringify({ ...record, results: results.map((r) => ({ ...r, build: builds.indexOf(r.build) })) }, null, 1) + "\n"); };
@@ -271,16 +276,19 @@ async function sweepMain(args) {
   let pairIndex = 0;
   await new Promise((finish) => {
     const next = () => {
-      while (active.length < jobs) {
+      while (active.length === 0 || active.length + builds.length <= jobs) {
         const at = queue.findIndex((c) => !active.some((a) => blocks(a, c)));
         if (at < 0) break;
         const [c] = queue.splice(at, 1), order = builds.length > 1 && pairIndex++ % 2 === 1 ? [...builds].reverse() : builds;
-        for (const build of order) {
-          const implied = impliedBy({ ...c, build }, results);
+        const boundS = c.width >= 768 ? bound768 : bound384;
+        for (const [startOrder, build] of order.entries()) {
+          // A request over the kernel bound is run all the same: its refusal is immediate, and it is the result to record.
+          const implied = sweepRadiiOnly(c, build).withinBound === false ? undefined : impliedBy({ ...c, build, boundS }, results);
           if (implied) { results.push({ id: caseId(c), ...c, build, status: "not-run", impliedBy: implied.id, ...sweepRadiiOnly(c, build) }); console.log(`${caseId(c)} [${builds.indexOf(build)}]: not run (${implied.id} did not finish)`); continue; }
           active.push(c);
-          spawnCase(c, build, c.width >= 768 ? bound768 : bound384).then((r) => {
-            active.splice(active.indexOf(c), 1); results.push(r); save();
+          spawnCase(c, build, boundS).then((r) => {
+            // In a pair, which build of the case was started first (0) and second (1): the order alternates case by case.
+            active.splice(active.indexOf(c), 1); results.push(builds.length > 1 ? { ...r, startOrder } : r); save();
             console.log(`${r.id} [${builds.indexOf(build)}]: ${r.status}${r.cpuS != null ? ` ${r.cpuS.toFixed(1)} CPU s` : ""}${r.elapsedS != null ? ` ${r.elapsedS.toFixed(1)} s` : ""}` +
               ` radii ${r.kernelRadii?.join(" ") ?? "?"} load ${r.startLoad[0]}${r.message ? ` (${r.message.slice(0, 160)})` : ""}`);
             next();
