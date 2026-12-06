@@ -226,7 +226,7 @@ ${sourceLink("NODE_SUPPORT.md")}`;
 ${renderTokens(doc.preamble, { from: entry.source, links, state, figures: figuresFor(entry.source, counter) })}
 ${sourceLink(entry.source)}
 <h2 id="sections-of-this-page">Sections</h2>
-<ol class="contents">${doc.sections.map((s) => `<li><a href="${escapeHtml(s.url)}">${escapeHtml(s.title)}</a></li>`).join("")}</ol>
+<ol class="chapters">${doc.sections.map((s) => `<li><a href="${escapeHtml(s.url)}">${escapeHtml(s.title)}</a></li>`).join("")}</ol>
 ${pager(undefined, { href: doc.sections[0].url, label: doc.sections[0].title })}`;
       pages.push({ url: entry.url, kind: "guide-contents", title: `${docTitle}${titleSuffix}`, description: intro ? firstSentence(intro) : `${docTitle}: contents.`,
         section: entry.section, body: documentLayout({ side: guideNav(entry.url, entry), article }), breadcrumbs: crumbs, figures: counter.count, source: entry.source });
@@ -546,7 +546,7 @@ export function softwareSourceCode(config, sources) {
     keywords: citation.keywords,
     author: citation.authors.map((author) => ({ "@type": "Person", givenName: author["given-names"], familyName: author["family-names"], name: `${author["given-names"]} ${author["family-names"]}` })),
     copyrightHolder: { "@type": "Organization", name: notice.holder },
-    copyrightYear: Number(notice.year),
+    copyrightYear: sources.copyright.first,
     url: `${config.origin}/`,
     dateModified: sources.commitDate
   };
@@ -557,15 +557,16 @@ function figure(example, sources, site, { home = false } = {}) {
   const src = site.exampleUrls[example.name];
   const kb = Math.round(example.png.length / 1000);
   const where = home ? "" : "Output of the code above. ";
+  // The home card (#814): what the picture is, then the same technical facts in a secondary line.
   const caption = home
-    ? `<span class="label">${escapeHtml(example.homeLabel ?? "")}</span> ${example.width} × ${example.height}, ${kb} kB, lossless: ${escapeHtml(example.encodedBy)} when this site was built, not resized or re-encoded.${example.label ? ` ${escapeHtml(example.label)}` : ""}`
-    : `<span class="label">${where}</span>Run unchanged by ${escapeHtml(sources.packageName)} ${escapeHtml(sources.version)} when this site was built, ${escapeHtml(example.encodedBy)}: ${example.width} × ${example.height}, 8-bit sRGB, lossless, ${kb} kB. The picture is not resized or re-encoded.${example.label ? ` ${escapeHtml(example.label)}` : ""} <a href="${escapeHtml(src)}">Open the PNG</a>.`;
+    ? `<p class="label">${escapeHtml(example.homeLabel ?? "")}</p><p class="muted facts">${example.width} × ${example.height}, ${kb} kB, lossless: ${escapeHtml(example.encodedBy)} when this site was built, not resized or re-encoded.${example.label ? ` ${escapeHtml(example.label)}` : ""}</p>`
+    : `<p><span class="label">${where}</span>Run unchanged by ${escapeHtml(sources.packageName)} ${escapeHtml(sources.version)} when this site was built, ${escapeHtml(example.encodedBy)}: ${example.width} × ${example.height}, 8-bit sRGB, lossless, ${kb} kB. The picture is not resized or re-encoded.${example.label ? ` ${escapeHtml(example.label)}` : ""} <a href="${escapeHtml(src)}">Open the PNG</a>.</p>`;
   const image = example.picture
     ? `<img src="${escapeHtml(src)}" width="${example.width}" height="${example.height}" loading="lazy" decoding="async" alt="${escapeHtml(example.alt)}">\n`
     : "";
   const facts = home ? "" : factsHtml(example);
-  return `<figure class="example">
-${image}<figcaption><p>${caption}</p>
+  return `<figure class="example${home ? " home" : ""}">
+${image}<figcaption>${caption}
 ${facts}</figcaption></figure>
 `;
 }

@@ -3,6 +3,11 @@ name: Pages
 # The engine documentation site (docs/design/engine-site.md, section 14; build plan in #669). Builds and checks the site
 # from site/; deploys it to GitHub Pages after a successful npm publish, and from main behind the publication guard.
 # Pull requests build and check without deploying. This workflow is path-filtered and is not a required check.
+# Each January 1 a scheduled run rebuilds main so the footer's year range reaches the new year (#815), with the same
+# checks, publication guard and github-pages environment as a manual run. It deploys only when main builds the same site as
+# the live one (the newest successful github-pages deployment's commit, which the live footer must name, built in the
+# same run with the same date) apart from the two commits' build stamps (site/live-match.mjs); otherwise it fails and
+# lists the pages and files, and the owner checks them and runs the workflow by hand (a manual run skips that comparison).
 on:
   pull_request:
     paths:
@@ -38,6 +43,10 @@ on:
       - "llms.txt"
       - "scripts/lib/anchors.mjs"
       - ".github/workflows/pages.yml"
+  # January 1, 00:23 UTC (off the top of the hour, when scheduled runs queue longest): the footer's year range ends at
+  # the build date's year (site/lib/copyright.mjs), so a rebuild moves it on with no code change or version bump. Runs on main.
+  schedule:
+    - cron: "23 0 1 1 *"
   # After the npm publish workflow: the site goes out when, and only when, the package has.
   workflow_run:
     workflows: ["Publish npm"]
@@ -64,6 +73,10 @@ jobs:
        github.event.workflow_run.head_repository.full_name == github.repository)
     runs-on: ubuntu-latest
     timeout-minutes: 40
+    permissions:
+      contents: read
+      # The scheduled run reads the github-pages deployments to find the live site's commit.
+      deployments: read
     outputs:
       deploy: ${{ steps.decide.outputs.deploy }}
     steps:
@@ -72,10 +85,23 @@ jobs:
         with:
           ref: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.head_sha || '' }}
           persist-credentials: false
+      - name: Pin the build date
+        # One UTC date for both builds and every check of this run, so the footer's year range cannot change between them
+        # (site/lib/copyright.mjs reads SITE_BUILD_DATE).
+        run: echo "SITE_BUILD_DATE=$(date -u +%Y-%m-%d)" >> "$GITHUB_ENV"
       - name: Use Node.js
         uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
         with:
           node-version: "24"
+      - name: "Scheduled run: find the live site's commit"
+        # The newest successful github-pages deployment (deployments: read), checked against the commit the live home
+        # page's footer names (one request to the project's own site). Any error, or a mismatch, fails the run (one retry
+        # of a transient error); nothing is deployed.
+        id: live
+        if: github.event_name == 'schedule'
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: node site/live-match.mjs live-commit
       - name: Verify Node.js support policy
         run: |
           node --test .github/test-node-lts-policy.mjs
@@ -91,8 +117,8 @@ jobs:
         env:
           EVENT: ${{ github.event_name }}
         # Pull requests never deploy. A publish run deploys: its success is the proof, and the build shows that version as
-        # published. A push to main or a manual run deploys only if the changelog's newest section is package.json's
-        # version marked published (site/guard.mjs, design 14.3). This step runs after "Install the site tools" because
+        # published. A push to main, a manual run or the January 1 scheduled run deploys only if the changelog's newest
+        # section is package.json's version marked published (site/guard.mjs, design 14.3). This step runs after "Install the site tools" because
         # site/guard.mjs reads the changelog with the site's Markdown parser (marked), and before "Build the site", which
         # reads SITE_PUBLISHED_VERSION.
         run: |
@@ -118,6 +144,30 @@ jobs:
         run: |
           node site/build.mjs --out "$RUNNER_TEMP/site-again"
           diff -r _site "$RUNNER_TEMP/site-again"
+      - name: "Scheduled run: main builds the same site as the live one"
+        # The live commit is built here with its own engine and generator and the same SITE_BUILD_DATE, and compared with
+        # _site. Only the two commits' build stamps (hash, and commit date in lastmod and dateModified) may differ; any
+        # other difference, the footer's years included, fails the run and lists the pages and files, so nothing is
+        # deployed. Check them and run the workflow by hand. When the live site is already main's commit, there is
+        # nothing to compare.
+        if: github.event_name == 'schedule'
+        env:
+          LIVE_SHA: ${{ steps.live.outputs.sha }}
+        run: |
+          if [ "$LIVE_SHA" = "$GITHUB_SHA" ]; then
+            echo "Live match: the live site was built from main's commit $GITHUB_SHA; no rebuild to compare." | tee -a "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          git fetch --no-tags --depth=1 origin "$LIVE_SHA"
+          git worktree add --detach "$RUNNER_TEMP/live" "$LIVE_SHA"
+          (
+            cd "$RUNNER_TEMP/live"
+            npm ci --ignore-scripts
+            npm run build
+            npm ci --ignore-scripts --prefix site
+            node site/build.mjs --out "$RUNNER_TEMP/live-site"
+          )
+          node site/live-match.mjs compare "$RUNNER_TEMP/live-site" _site "$LIVE_SHA" "$GITHUB_SHA"
       - name: "Check: the site's promises"
         run: node site/checks/requests.mjs _site
       - name: "Check: links"
@@ -157,7 +207,7 @@ jobs:
     name: deploy to GitHub Pages
     needs: build
     # Deploys only once the owner has set up Pages and set the repository variable PAGES_DEPLOY to "true"
-    # (docs/DEVELOPERS.md, "Documentation site"); a manual run deploys only from main.
+    # (docs/DEVELOPERS.md, "Documentation site"); a manual or scheduled run deploys only from main.
     if: >-
       needs.build.outputs.deploy == 'true' && vars.PAGES_DEPLOY == 'true' &&
       (github.ref == 'refs/heads/main' || github.event_name == 'workflow_run')

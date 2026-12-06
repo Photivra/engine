@@ -6,6 +6,11 @@
 // - sampled pages (one per kind and the heaviest of each kind; every page with --all): axe-core's WCAG 2.0, 2.1 and 2.2 A
 //   and AA rules in the light and the dark color scheme, the skip link as the first focusable element, a visible focus
 //   outline on a link and a button;
+// - phones (#824, #806): /install/ and the first guide section page at 360 and 390 px in both schemes: the five site
+//   links in one row, GitHub on the brand's row, 12 px or more under the search row and above the content, a breadcrumb
+//   only on the nested page, each pre's edge at least 1.5:1 against the page and its text at least 4.5:1, the header's
+//   Search button border at least 3:1 with an outline when focused; at 320 px the link row scrolls and the page does not;
+//   section headings at least 4.5:1 against the page, and the numbers of numbered lists inside the screen, there and on the longest list of sections (a guide's contents);
 // - the search page with its script: a query gives the expected first result, count and status text, and the address
 //   carries the query.
 //
@@ -36,6 +41,43 @@ export function samplePages(pages) {
   }
   return [...sample].sort();
 }
+
+/**
+ * Measures the phone layout of the current page (#824) in the page: rgb() parsing and WCAG 2 contrast from computed styles.
+ * The page's ground is the body's background; the header and pre have no other ground behind them.
+ */
+export const PHONE_PROBE = `(() => {
+  const rgb = (value) => (value.match(/[\\d.]+/g) ?? []).slice(0, 4).map(Number);
+  const lum = ([r, g, b]) => [r, g, b].map((c) => { c /= 255; return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; })
+    .reduce((sum, c, i) => sum + c * [0.2126, 0.7152, 0.0722][i], 0);
+  const ratio = (a, b) => { const [x, y] = [lum(rgb(a)), lum(rgb(b))].sort((p, q) => q - p); return (x + 0.05) / (y + 0.05); };
+  const box = (e) => e.getBoundingClientRect();
+  const ground = getComputedStyle(document.body).backgroundColor;
+  const header = document.querySelector("header.site"), bar = header.querySelector(".bar"), form = header.querySelector("form.search");
+  const brand = header.querySelector(".brand"), items = [...header.querySelectorAll("nav.primary li")];
+  const site = items.filter((li) => !li.classList.contains("out")), out = items.filter((li) => li.classList.contains("out"));
+  const doc = document.querySelector("main .doc");
+  const firstTop = Math.min(...[...doc.children].filter((e) => box(e).height > 0).map((e) => box(e.tagName === "ARTICLE" ? e.firstElementChild : e).top));
+  const ul = header.querySelector("nav.primary ul");
+  const button = form.querySelector("button"), bs = getComputedStyle(button);
+  return {
+    siteLinks: site.length, rows: new Set(site.map((li) => Math.round(box(li).top))).size,
+    outOnBrandRow: out.length === 1 && Math.abs((box(out[0]).top + box(out[0]).bottom) / 2 - (box(brand).top + box(brand).bottom) / 2) < box(brand).height / 2,
+    rowScroll: ul.scrollWidth - ul.clientWidth,
+    underSearch: box(header).bottom - 1 - box(form).bottom, aboveContent: firstTop - box(header).bottom,
+    crumbs: document.querySelectorAll("nav.crumbs").length,
+    pre: [...document.querySelectorAll("main pre")].map((pre) => { const s = getComputedStyle(pre);
+      const edge = parseFloat(s.borderTopWidth) > 0 && s.borderTopStyle !== "none" ? s.borderTopColor : s.backgroundColor;
+      return { cls: pre.className, edge: ratio(edge, ground), text: ratio(s.color, s.backgroundColor) }; }),
+    buttonBorder: ratio(bs.borderTopColor, ground), buttonClass: button.className,
+    heading: Math.min(Infinity, ...[...document.querySelectorAll("main h2, main h3")].filter((h) => box(h).height > 0).map((h) => ratio(getComputedStyle(h).color, ground))),
+    markerLeft: Math.min(Infinity, ...[...document.querySelectorAll("main ol")].filter((ol) => getComputedStyle(ol).listStyleType === "decimal" && ol.children.length).map((ol) => {
+      const li = ol.lastElementChild, s = getComputedStyle(li), c = document.createElement("canvas").getContext("2d");
+      c.font = s.fontWeight + " " + s.fontSize + " " + s.fontFamily;
+      return box(li).left - c.measureText((ol.start + ol.children.length - 1) + ". ").width; })),
+    overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth
+  };
+})()`;
 
 const frames = (count) => `new Promise((resolve) => { let n = ${count}; const step = () => (--n <= 0 ? resolve(true) : requestAnimationFrame(step)); requestAnimationFrame(step); })`;
 
@@ -108,17 +150,69 @@ export async function checkBrowser(directory, { all = false, log = (line) => pro
       }
       if (!button) findings.fail(`${current}: no button reached by keyboard`);
       else if (!button.outline) findings.fail(`${current}: a focused button has no visible outline`);
-      // axe-core in both color schemes.
-      for (const value of ["light", "dark"]) {
+      // axe-core in both color schemes, at 1,280 px and at a phone's 360 px (#824).
+      for (const [value, width] of [["light", 1280], ["dark", 1280], ["light", 360], ["dark", 360]]) {
         await scheme(value);
+        await metrics(width);
         await session.navigate(`${server.origin}${page.url}`);
         await session.evaluate(`${axeSource}\ntrue`);
         const result = await session.evaluate(`axe.run(document, { runOnly: { type: "tag", values: ${JSON.stringify(AXE_TAGS)} }, resultTypes: ["violations"] })
           .then((r) => r.violations.map((v) => ({ id: v.id, impact: v.impact, help: v.help, nodes: v.nodes.slice(0, 3).map((n) => n.target.join(" ")) })))`);
         axeRuns++;
-        for (const violation of result) findings.fail(`${current} (${value}): axe ${violation.id} (${violation.impact}): ${violation.help} at ${violation.nodes.join("; ")}`);
+        for (const violation of result) findings.fail(`${current} (${value}, ${width} px): axe ${violation.id} (${violation.impact}): ${violation.help} at ${violation.nodes.join("; ")}`);
       }
     }
+    // Phones (#824, #806).
+    const nested = pages.find((page) => pageKind(page.url) === "guide-section" && page.html.includes("<pre class=\"code\""))?.url;
+    const tab = async () => {
+      await session.send("Input.dispatchKeyEvent", { type: "keyDown", key: "Tab", code: "Tab", windowsVirtualKeyCode: 9 });
+      await session.send("Input.dispatchKeyEvent", { type: "keyUp", key: "Tab", code: "Tab", windowsVirtualKeyCode: 9 });
+    };
+    const contents = pages.filter((page) => pageKind(page.url) === "guide-contents").sort((a, b) => b.html.split("<li").length - a.html.split("<li").length)[0]?.url;
+    for (const url of ["/install/", nested, contents]) {
+      current = url;
+      for (const value of ["light", "dark"]) {
+        await scheme(value);
+        for (const width of [360, 390]) {
+          await metrics(width, 844);
+          await session.navigate(`${server.origin}${url}`);
+          await session.evaluate(`document.fonts.ready.then(() => ${frames(2)})`);
+          const p = await session.evaluate(PHONE_PROBE);
+          const where = `${url} (${width} px, ${value})`;
+          if (p.siteLinks !== 5 || p.rows !== 1) findings.fail(`${where}: ${p.siteLinks} site links on ${p.rows} rows, not five on one`);
+          if (!p.outOnBrandRow) findings.fail(`${where}: the GitHub link is not on the brand's row`);
+          if (p.rowScroll > 0) findings.fail(`${where}: the link row scrolls by ${p.rowScroll} px`);
+          if (p.underSearch < 12) findings.fail(`${where}: ${p.underSearch} px under the search row`);
+          if (p.aboveContent < 12) findings.fail(`${where}: ${p.aboveContent} px above the content`);
+          if (p.crumbs !== (url === "/install/" ? 0 : 1)) findings.fail(`${where}: ${p.crumbs} breadcrumb(s)`);
+          for (const pre of p.pre) {
+            if (pre.edge < 1.5) findings.fail(`${where}: pre.${pre.cls} edge ${pre.edge.toFixed(2)}:1 against the page`);
+            if (pre.text < 4.5) findings.fail(`${where}: pre.${pre.cls} text ${pre.text.toFixed(2)}:1`);
+          }
+          if (!p.pre.length && url !== contents) findings.fail(`${where}: no pre to check`);
+          if (p.heading < 4.5) findings.fail(`${where}: a section heading is ${p.heading.toFixed(2)}:1 against the page`);
+          if (p.markerLeft < 0) findings.fail(`${where}: a list number starts ${-p.markerLeft} px left of the screen`);
+          if (p.buttonBorder < 3 || p.buttonClass !== "quiet") findings.fail(`${where}: the Search button (${p.buttonClass}) border is ${p.buttonBorder.toFixed(2)}:1`);
+          if (p.overflow > 0) findings.fail(`${where}: scrolls sideways by ${p.overflow} px`);
+          // Reached by keyboard, so :focus-visible applies as it does for a reader.
+          let focus = false;
+          for (let index = 0; index < 20; index++) {
+            await tab();
+            const state = await session.evaluate(`(() => { const e = document.activeElement; if (!e.matches("header form.search button")) return null;
+              const s = getComputedStyle(e); return s.outlineStyle !== "none" && parseFloat(s.outlineWidth) >= 2; })()`);
+            if (state !== null) { focus = state; break; }
+          }
+          if (!focus) findings.fail(`${where}: the focused Search button has no outline`);
+        }
+        await metrics(320, 844);
+        await session.navigate(`${server.origin}${url}`);
+        await session.evaluate(`document.fonts.ready.then(() => ${frames(2)})`);
+        const narrow = await session.evaluate(PHONE_PROBE);
+        if (narrow.rows !== 1 || narrow.rowScroll <= 0) findings.fail(`${url} (320 px, ${value}): the link row does not scroll in one row (${narrow.rows} rows, ${narrow.rowScroll} px)`);
+        if (narrow.overflow > 0) findings.fail(`${url} (320 px, ${value}): the page scrolls sideways by ${narrow.overflow} px`);
+      }
+    }
+
     // Search with its script.
     current = "/search/";
     await scheme("light");
@@ -144,7 +238,7 @@ export async function checkBrowser(directory, { all = false, log = (line) => pro
     const cleared = await session.evaluate(`(() => { const field = document.getElementById("sq"); field.value = ""; field.dispatchEvent(new Event("input"));
       return ${frames(3)}.then(() => ({ rows: [...document.querySelectorAll('section[data-list="export"] li')].filter((li) => li.offsetParent !== null && li.querySelector(".what")).length, address: location.search })); })()`);
     if (cleared.address !== "" || cleared.rows < 2000) findings.fail(`/search/: clearing the query does not restore the index (${JSON.stringify(cleared)})`);
-    findings.note(`${pages.length} pages loaded; axe on ${sample.size} pages in two color schemes (${axeRuns} runs); ${Math.round((Date.now() - started) / 1000)} s`);
+    findings.note(`${pages.length} pages loaded; axe on ${sample.size} pages in two color schemes at two widths (${axeRuns} runs); ${Math.round((Date.now() - started) / 1000)} s`);
   } finally {
     session.close();
     await chrome.close();

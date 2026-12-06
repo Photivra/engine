@@ -104,7 +104,9 @@ Footer:
 
 > @photivra/engine 2.27.0. This site was built from the public source at commit *(short commit, linked)*. It sets no cookies and loads nothing from other sites. The only script is the filter on the search page.
 >
-> Copyright 2026 Shackelford Creative, LLC. Source code under the Apache License, Version 2.0. Photivra trade names, trademarks and logos are owned by Shackelford Creative, LLC. This product includes DNG technology under license by Adobe.
+> © 2026 Shackelford Creative, LLC. Source code under the Apache License, Version 2.0. Photivra trade names, trademarks and logos are owned by Shackelford Creative, LLC. This product includes DNG technology under license by Adobe.
+
+The years run from 2026 to the build date's year in UTC ("© 2026–2027 Shackelford Creative, LLC." from 2027; #815), and a scheduled run of the Pages workflow rebuilds the site each January 1 (14).
 
 Not found:
 
@@ -119,13 +121,14 @@ Search page, when the script has not run:
 Figures: `site-home`, `site-api`, `site-guide`, `site-release` and their phone captures.
 
 - **Header, on every page:** the name ("Photivra" with "engine" beside it, linking home), six links (Install, Quick start, Guides, API, Releases, GitHub) and the search field. The current section's link has `aria-current="page"` and a heavier underline. The header is not sticky, so it never covers a focused element.
-- **On a phone** the same header wraps: the links take two rows and the search field a row of its own. There is no menu button, so nothing is hidden behind a control that would need a script, and nothing is repeated in the markup.
+- **On a phone** (2.30.0, #824; the `-phone` figures): the brand row, then the five site links in one row (0.9375rem, 0.375rem side padding, spread over the row's width), then the search field and its button. The link that leaves the site, GitHub, is drawn at the end of the brand row (the nav item without a section whose address is another site gets `class="out"`); in the markup and the keyboard order it stays after Releases, so the order is brand, the five site links, GitHub, search. Under 22.5rem (narrow screens or enlarged text) the link row does not wrap: it scrolls sideways with a 2rem fade at its end, and the page itself never scrolls sideways. The header keeps its 0.75rem top and bottom padding on phones (the `.wrap` rule sets inline padding only), so there are 12 px under the search row and 24 px from the header to the first line of the page. There is no menu button, so nothing is hidden behind a control that would need a script, and nothing is repeated in the markup.
+- **The header's Search button** uses the quiet style (transparent, `ink` text, a `control` border, a `surface` fill on hover, the site's focus outline): its border is 5.07:1 against the light page and 5.78:1 against the dark one. The search page's own button stays the filled primary style.
 - **Section navigation** (the left column from 64rem; a bordered block above the article below that width):
   - API pages: a link to the API index, then the 18 areas as `<details>` elements with their module counts. The current area is open and lists its modules; the current module is marked. Other areas are closed and hold no links, so the block costs little on each of the 246 pages; each area's modules are one click away on the API index.
   - Guides and quick start: the guides list; on a section page, the document's sections with the current one marked.
   - Release notes: the twelve newest versions, then a link to the full list.
 - **"On this page"** (a right column from 80rem; hidden below it, where the headings are close at hand): the page's `##` headings. On API pages that is the module's exports.
-- **Breadcrumbs** above each title: `API / optics / depth-of-field.ts`, `Guides / Usage / Depth of field and defocus`, `Releases / 2.27.0`.
+- **Breadcrumbs** above the title of a nested page: `API / optics / depth-of-field.ts`, `Guides / Usage / Depth of field and defocus`, `Releases / 2.27.0`. A top-level page (Install, Guides, API, Releases, the license pages) shows none, since its one item would only repeat the `h1` (#824); its `BreadcrumbList` structured data is unchanged. The items sit on one baseline (#806: the list rule `.prose li + li` no longer adds a top margin inside the breadcrumb).
 - **Previous and next** links at the foot of every module page (within its area), section page and release page.
 - **Footer:** License, Notices, Third-party material, Security policy (on GitHub), Source on GitHub, Package on npm; then the two paragraphs of section 4.1.
 - **API index** (`/api/`): the version line, the task index table from `docs/API_REFERENCE.md`, then one `##` section per area with its modules, each with its counts of functions and types. The 2,620-row export table of `API_REFERENCE.md` is not reproduced there; the full list of exports is the search page.
@@ -214,6 +217,8 @@ The code is not copied into the manifest or into a script file. The build takes 
 
 **The caption** is assembled from the result, never typed: "Output of the code above. Run unchanged by @photivra/engine 2.27.0 when this site was built, then written with `output.format: "png"`: 600 × 400, 8-bit sRGB, lossless, 267 kB. The picture is not resized or re-encoded." No render time is printed, because it differs between runs and the build must be reproducible.
 
+**The home card** (#814): the card is as wide as its picture (scaled down on a narrow screen, never up) and centered in its column; the picture meets the card's edges, so there is one frame. The caption is no wider than the picture: what the picture is ("Color patches, display view.") on the first line, then the same technical facts in a smaller, secondary line. The `width` and `height` attributes reserve the picture's box while it loads. The guide figures keep the layout above.
+
 **Small outputs.** A block whose image is under 240 pixels wide (the ten-line capture writes 16 × 16) gets the facts table without a picture.
 
 ### 7.4 Budgets for examples
@@ -256,6 +261,8 @@ Defined once in the Tailwind theme (section 9) as CSS variables that change with
 | `rule` | `#D1D1D6` | `#3A3A3C` | Hairlines (decoration only) |
 | `control` | `#6E6E73` | `#8E8E93` | Borders of the search field, outline buttons and the kind labels |
 | `focus` | `#1C1C1E` | `#40C8E0` | Focus outline |
+| `heading` | `#6B4E16` | `#F0D9A8` | Section headings, `h2` and `h3` (2.30.0, #806) |
+| `code-edge` | `#111214` | `rule` | The 1px edge of code blocks (2.30.0, #824) |
 
 - Six of the seven are the sibling site's values. The dark ground is `#111113` rather than black: these are long pages of text and code, and the app's black ground is a camera screen's, not a document's. `control` is new: a form field's border must reach 3:1 (WCAG 1.4.11), which `rule` does not.
 - **No accent color.** Links are the text color, underlined; they never depend on color. In navigation lists, where every item is a link, the underline appears on hover and focus and the current item is marked by weight and a `surface` background as well as `aria-current`.
@@ -272,6 +279,10 @@ Defined once in the Tailwind theme (section 9) as CSS variables that change with
   | `t` | type, built-in name | `#FFA657` | 9.7 |
 
   Every color is above WCAG AA's 4.5:1; the axe pass checks it in both schemes.
+- **Edges of code and text blocks (2.30.0, #824).** Both kinds of `pre` have a 1px edge. Plain-text blocks (`pre.text`, on `surface`) use `rule`: 1.52:1 against the light page and 1.66:1 against the dark one. Code blocks use `code-edge`: in light the near-black ground is its own edge (18.74:1); in dark, where `#111214` is 1.01:1 against the page, the edge is `rule` (1.66:1). The ground and token colors above do not change.
+- **Section headings (2.30.0, #806)** take the `heading` token, a dark sand in light (#6B4E16: 7.70:1 on the page, 6.90:1 on `surface`) and a warm sand in dark (13.65:1 on the page, 12.31:1 on `surface`). The page title (`h1`), the header, the breadcrumb, the side navigation's labels and code keep `ink`. Size and weight stay, so color is never the only cue; print sets headings black.
+- **Formula blocks (2.30.0, #806).** A fenced `formula` block in a document (not `math`, which GitHub renders as LaTeX) is rendered by `site/lib/markdown.mjs` as a formula block: a `surface` panel with a 3px `control` rule on its left (the site's left-rule convention, as for notes), one equation per line aligned at its first "=" (a line that starts with "=" continues the one above), divisions written inline with "÷", and, after a blank line, a "where" list of `name: meaning` lines. The names in that list are set as variables (`<var>`, an italic serif) where they stand alone in the equations. The text is the source's plain text: the cells are table cells, so a screen reader reads each line in order and a copy gives the line with a tab on each side of "=". A line wider than the block scrolls inside the block, which is a named, focusable group ("Formula 1"), never the page.
+- **Numbered lists (2.30.0, #806).** A guide's list of sections is `ol.chapters` with room for three-digit numbers. It was `.contents`, which Tailwind also generates as its `display: contents` utility; that dropped the list's padding and put its numbers outside a phone's screen.
 - "Function" and "Type" are words in a small outlined label, not colors.
 
 ### 8.3 Type
@@ -304,7 +315,7 @@ Defined once in the Tailwind theme (section 9) as CSS variables that change with
 
 | Figure | Shows |
 | --- | --- |
-| `site-home`, `site-home-dark`, `site-home-phone` | Home: light and dark at 1280 px, dark at 390 px |
+| `site-home`, `site-home-dark`, `site-home-phone` | Home: light and dark at 1280 px, dark at 390 px (the `-phone` captures of this table were taken again from the built 2.30.0 site, at 390 px in dark) |
 | `site-api`, `site-api-dark`, `site-api-phone` | A module page (`optics/depth-of-field.ts`), top of the page |
 | `site-search`, `site-search-phone` | Search with results for "depth" |
 | `site-search-index` | The same address before the script runs, or without it: the notice and the index |
@@ -438,7 +449,7 @@ The target is WCAG 2.2 level AA. The site states no conformance claim; this sect
     | `runtimePlatform` | Node.js >=22.13.0 | `package.json`, `engines.node` |
     | `keywords` | The keyword list | `CITATION.cff`, `keywords` |
     | `author` | A `Person` with the names given | `CITATION.cff`, `authors` |
-    | `copyrightHolder`, `copyrightYear` | An `Organization` named Shackelford Creative, LLC; 2026 | `NOTICE` |
+    | `copyrightHolder`, `copyrightYear` | An `Organization` named Shackelford Creative, LLC; 2026, the first year | `NOTICE`; `site/lib/copyright.mjs` |
     | `url` | The site's origin | `site.config.json` |
     | `dateModified` | The date of the commit being built | The build |
 
@@ -494,6 +505,7 @@ Closing the #709 gaps in design terms: site-only Markdown uses repository-relati
 | `workflow_run` of the npm publish workflow, `completed` | `github.event.workflow_run.head_sha`, only after checking that the conclusion is `success`, the event is `push` and the run's repository is this one | Yes |
 | `push` to `main` touching site content (`site/**`, `docs/**`, `README.md`, `CHANGELOG.md`, `LICENSE`, `NOTICE`, `THIRD_PARTY.md`, `NODE_SUPPORT.md`, `package.json`, `llms.txt`) | The pushed commit | Only if the publication guard passes |
 | `workflow_dispatch` | `main` | Only if the publication guard passes |
+| `schedule`, 00:23 UTC on January 1 (#815) | `main`, and the live site's commit for comparison | Only if the two built sites are identical apart from the two commits' build stamps, and the publication guard passes; any other difference fails the run and lists the pages and files, and the owner runs the workflow by hand |
 
 - **The site does not gate the npm release** (owner decision): it deploys after a publish has succeeded. If the site build fails then, the package is out, the previous site stays up, the run is red, and the fix is deployed from `main`.
 - **The Pages check is not required** on pull requests, since the workflow is path-filtered (#709, gap 5).
@@ -501,13 +513,14 @@ Closing the #709 gaps in design terms: site-only Markdown uses repository-relati
 - **No preview deployment.** Nothing unreleased is published anywhere.
 - The `github-pages` environment allows deployments from `main` and from `v*` tags only (owner task).
 
-**Build job, in order:** check out; Node as the publish workflow pins it, with the support-policy guard; install and build the engine at the root (for the examples); `npm ci --ignore-scripts --prefix site`; the deploy decision (14.3; after the site install, because the guard uses the site's Markdown parser); the generator's unit tests; the site build (pages, examples, search page, then the Tailwind CLI, then hashing); the same build into a second directory and a byte comparison; each check of section 15 as its own step; upload the artifact.
+**Build job, in order:** check out; pin the build date (`SITE_BUILD_DATE`, the UTC date, which sets the copyright range for both builds and the checks); Node as the publish workflow pins it; for a scheduled run only, find the live site's commit and check it against the live footer (`site/live-match.mjs live-commit`); the support-policy guard; install and build the engine at the root (for the examples); `npm ci --ignore-scripts --prefix site`; the deploy decision (14.3; after the site install, because the guard uses the site's Markdown parser); the generator's unit tests; the site build (pages, examples, search page, then the Tailwind CLI, then hashing); the same build into a second directory and a byte comparison; for a scheduled run only, the live commit's build and the comparison with it (skipped when the live commit is `main`'s); each check of section 15 as its own step; upload the artifact.
 
 ### 14.3 The publication guard
 
 The site describes the version in `package.json` and prints its install command. Between the merge of a release's pull request and its publication, `main` holds a version that is not on npm yet, and the changelog's newest heading says so ("unreleased" or "prepared"). A deployment from `main` in that window would tell readers to install a version that does not exist.
 
-- **Rule:** a `push` or manual run deploys only if the newest changelog section's version equals `package.json`'s version and its status begins with "published". Otherwise the run builds and checks, deploys nothing, and its summary says why.
+- **Rule:** a `push`, manual or scheduled run deploys only if the newest changelog section's version equals `package.json`'s version and its status begins with "published". Otherwise the run builds and checks, deploys nothing, and its summary says why.
+- **The scheduled January 1 run** (#815) also needs `main` to build the same site as the live one: the commit of the newest successful `github-pages` deployment, which the live home page's footer must name, built in the same run with the same date (`site/live-match.mjs`). Only the two commits' build stamps (their hashes, and their exact commit dates in `lastmod` and `dateModified`) may differ; a change of the footer's years is a difference like any other. Any other difference, an API or site error, a footer naming another commit or no successful deployment fails the run, lists the pages and files and deploys nothing; the owner checks them and runs the workflow by hand, which skips that comparison but not this guard. This guard can also hold the scheduled run: it then ends green with nothing deployed.
 - **The release itself** is deployed by the `workflow_run` trigger, where the successful publish is the proof. At that commit the changelog heading still reads as prepared, so that build is told the published version by the workflow and shows that one version's status as "Published", with no date. The date appears when the publication record lands on `main` and the changelog states it; that push passes the guard and redeploys.
 - The guard reads only the repository. It makes no call to the npm registry.
 

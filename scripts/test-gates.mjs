@@ -11,7 +11,8 @@ import { identityViolations, isText } from "./check-project-identity.mjs";
 import { orphanPages } from "./lib/generated-pages.mjs";
 import { licenseHeaderViolations } from "./check-license-headers.mjs";
 import { declaredDependencyFields } from "./lib/dependency-fields.mjs";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { copyrightRange, copyrightYearViolations, releaseYear, withCopyrightYears } from "./lib/copyright-years.mjs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -125,4 +126,33 @@ test("the no-runtime-dependency checks read every dependency field (ci-22 in #70
     assert.deepEqual(declaredDependencyFields({ devDependencies: {}, [field]: field.startsWith("bundle") ? ["left-pad"] : { "left-pad": "1.3.0" } }), [field]);
   // #659: the published manifest declares none of the fields at all, so an empty one is refused too.
   assert.deepEqual(declaredDependencyFields({ optionalDependencies: {} }), ["optionalDependencies"]);
+});
+
+test("NOTICE and LICENSE carry the copyright range to the release year (#815)", () => {
+  assert.equal(copyrightRange(2026), "2026");
+  assert.equal(copyrightRange(2027), "2026\u20132027");
+  assert.throws(() => copyrightRange(2025), /before the first copyright year/u);
+  const changelog = "# Changelog\n\n## 2.31.0 \u2014 unreleased (prepared January 4, 2027)\n\n## 2.30.0 \u2014 published December 20, 2026\n";
+  assert.equal(releaseYear(changelog, "2.31.0"), 2027);
+  assert.equal(releaseYear(changelog, "2.30.0"), 2026);
+  assert.equal(releaseYear(changelog, "2.29.0"), null);
+  assert.equal(releaseYear("## 2.30.0 \u2014 unreleased\n", "2.30.0"), null);
+  const files = {
+    notice: "Photivra\nCopyright 2026 Shackelford Creative, LLC\n\nThis repository\u2026\n\nCopyright (c) 2023 Someone Else\n",
+    license: "   END OF TERMS AND CONDITIONS\n\n   Copyright [yyyy] [name of copyright owner]\n\n   Licensed under\n"
+  };
+  assert.equal(copyrightYearViolations(files, 2026).length, 1, "the template LICENSE line is reported");
+  const in2027 = withCopyrightYears(files, 2027);
+  assert.equal(in2027.notice.split("\n")[1], "Copyright 2026\u20132027 Shackelford Creative, LLC");
+  assert.ok(in2027.notice.includes("Copyright (c) 2023 Someone Else"), "only line 2 changes");
+  assert.ok(in2027.license.includes("\n   Copyright 2026\u20132027 Shackelford Creative, LLC\n"));
+  assert.deepEqual(copyrightYearViolations(in2027, 2027), []);
+  assert.equal(copyrightYearViolations(in2027, 2028).length, 2, "a release in a later year fails until release:prepare runs");
+  assert.deepEqual(copyrightYearViolations(withCopyrightYears(in2027, 2028), 2028), []);
+  assert.throws(() => withCopyrightYears({ ...files, notice: "Photivra\n" }, 2027), /NOTICE: line 2/u);
+  // The repository's own files: NOTICE's last year is the year of package.json's version in CHANGELOG.md.
+  const pkg = JSON.parse(readFileSync("package.json", "utf8"));
+  const year = releaseYear(readFileSync("CHANGELOG.md", "utf8"), pkg.version);
+  assert.ok(year !== null, `CHANGELOG.md has a dated ${pkg.version} heading`);
+  assert.deepEqual(copyrightYearViolations({ notice: readFileSync("NOTICE", "utf8"), license: readFileSync("LICENSE", "utf8") }, year), []);
 });
