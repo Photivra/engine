@@ -49,7 +49,7 @@
  * trigonometric built-in).
  */
 
-import { DISPLAY_VIEW_ACCESSORS_WGSL, DISPLAY_VIEW_MATRIX_WGSL, DISPLAY_VIEW_NORMAL_WGSL, DISPLAY_VIEW_CLIP_STATE_WGSL, DISPLAY_VIEW_REFLECT_WGSL, DISPLAY_VIEW_CHANNEL_WGSL, DISPLAY_VIEW_CLIP_MEAN_U, DISPLAY_VIEW_CLIP_VARIANCE_U, DISPLAY_VIEW_REINHARD_MEAN_U, DISPLAY_VIEW_REINHARD_VARIANCE_U } from "./wgsl-display-view-speed-kernel.js";
+import { DISPLAY_VIEW_ACCESSORS_WGSL, DISPLAY_VIEW_AXIS_SUMS_WGSL, DISPLAY_VIEW_MATRIX_WGSL, DISPLAY_VIEW_NORMAL_WGSL, DISPLAY_VIEW_CLIP_STATE_WGSL, DISPLAY_VIEW_REFLECT_WGSL, DISPLAY_VIEW_CHANNEL_WGSL, DISPLAY_VIEW_CLIP_MEAN_U, DISPLAY_VIEW_CLIP_VARIANCE_U, DISPLAY_VIEW_REINHARD_MEAN_U, DISPLAY_VIEW_REINHARD_VARIANCE_U } from "./wgsl-display-view-speed-kernel.js";
 import { EXACT_SUM_WGSL } from "./wgsl-exact-sum.js";
 import { DISPLAY_VIEW_COUPLED_STUB_WGSL } from "./wgsl-display-view-coupled-stub.js";
 
@@ -127,23 +127,24 @@ export const DISPLAY_VIEW_QUALITY_SLOPE_U = 200;
 const REINHARD_SLOPE_U = 64;
 /** The `E` of the bounds: one WGSL rounding of + − × in either direction, 2^-23. */
 const E_LITERAL = "1.1920928955078125e-7";
-const literal = (value: number): string => {
-  const text = String(Math.fround(value));
-  return /[.e]/u.test(text) ? text : `${text}.0`;
-};
+/*
+ * #658: the other float constants are written into the WGSL as integers with ".0" (the bound units) or as powers of two, whose
+ * JavaScript text is already the float32 value's (2^-10 is "0.0009765625"), so this chunk carries no float-literal helper. The token
+ * locks (test/wgsl-display-view-tokens.test.ts) pin the text.
+ */
 
 /** The parameter struct and the bound helpers shared by the three passes. */
 export const DISPLAY_VIEW_QUALITY_COMMON_WGSL = /* wgsl */ `
 const E: f32 = ${E_LITERAL};
 const SLACK: f32 = 1e-14;
 const CLIP_REACH: f32 = 8.5;
-const CLIP_MEAN_U: f32 = ${literal(DISPLAY_VIEW_CLIP_MEAN_U)};
-const CLIP_VARIANCE_U: f32 = ${literal(DISPLAY_VIEW_CLIP_VARIANCE_U)};
-const CLIP_SLOPE_U: f32 = ${literal(DISPLAY_VIEW_QUALITY_SLOPE_U)};
-const REINHARD_MEAN_U: f32 = ${literal(DISPLAY_VIEW_REINHARD_MEAN_U)};
-const REINHARD_VARIANCE_U: f32 = ${literal(DISPLAY_VIEW_REINHARD_VARIANCE_U)};
-const REINHARD_SLOPE_U: f32 = ${literal(REINHARD_SLOPE_U)};
-const UNCERTAINTY_LIMIT: f32 = ${literal(2 ** -10)};
+const CLIP_MEAN_U: f32 = ${DISPLAY_VIEW_CLIP_MEAN_U}.0;
+const CLIP_VARIANCE_U: f32 = ${DISPLAY_VIEW_CLIP_VARIANCE_U}.0;
+const CLIP_SLOPE_U: f32 = ${DISPLAY_VIEW_QUALITY_SLOPE_U}.0;
+const REINHARD_MEAN_U: f32 = ${DISPLAY_VIEW_REINHARD_MEAN_U}.0;
+const REINHARD_VARIANCE_U: f32 = ${DISPLAY_VIEW_REINHARD_VARIANCE_U}.0;
+const REINHARD_SLOPE_U: f32 = ${REINHARD_SLOPE_U}.0;
+const UNCERTAINTY_LIMIT: f32 = ${2 ** -10};
 const STRIDE: u32 = ${DISPLAY_VIEW_QUALITY_GEOMETRY_STRIDE}u;
 const SITE: u32 = ${DISPLAY_VIEW_QUALITY_SITE_FLOATS}u;
 const GROUP: u32 = ${DISPLAY_VIEW_QUALITY_GROUP_WORDS}u;
@@ -519,7 +520,7 @@ const FLAG_UNCERTAIN: u32 = ${DISPLAY_VIEW_QUALITY_FLAG.materialUncertain}u;
 const FLAG_OUTSIDE: u32 = ${DISPLAY_VIEW_QUALITY_FLAG.siteOutsideWindow}u;
 const FLAG_CHOICE: u32 = ${DISPLAY_VIEW_QUALITY_FLAG.ahdChoice}u;
 const FLAG_HIGHLIGHT: u32 = ${DISPLAY_VIEW_QUALITY_FLAG.highlightUndecided}u;
-const CHOICE_SIGMA: f32 = ${literal(DISPLAY_VIEW_QUALITY_CHOICE_SIGMA)};
+const CHOICE_SIGMA: f32 = ${DISPLAY_VIEW_QUALITY_CHOICE_SIGMA};
 @group(0) @binding(1) var<storage, read> aux: array<f32>;
 @group(0) @binding(2) var<storage, read> geometry: array<f32>;
 @group(0) @binding(3) var<storage, read> sites: array<f32>;
@@ -562,19 +563,7 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>, @builtin(num_workgroups) 
   var cp_used = false;
   var cp_a: array<vec2<f32>, 9>;
   let share = select(1.0, 0.5, count == 2u);
-  // B_c of the footprint from the host's axis sums (each over its scale squared): red, green, blue.
-  let xb_even = geometry[col + 8u]; let xb_odd = geometry[col + 9u];
-  let xpp_even = geometry[col + 10u]; let xpp_odd = geometry[col + 11u];
-  let xqq_even = geometry[col + 12u]; let xqq_odd = geometry[col + 13u];
-  let xpq_even = geometry[col + 14u]; let xpq_odd = geometry[col + 15u];
-  let yb_even = geometry[row + 8u]; let yb_odd = geometry[row + 9u];
-  let ypp_even = geometry[row + 10u]; let ypp_odd = geometry[row + 11u];
-  let yqq_even = geometry[row + 12u]; let yqq_odd = geometry[row + 13u];
-  let ypq_even = geometry[row + 14u]; let ypq_odd = geometry[row + 15u];
-  let b0 = xb_even * yb_even;
-  let b1 = (xpp_odd * ypp_even + xqq_odd * ypp_even + xpp_odd * yqq_even + 2.0 * xpq_odd * ypp_even + 2.0 * xpp_odd * ypq_even + 2.0 * xpq_odd * ypq_even) +
-    (xpp_even * ypp_odd + xqq_even * ypp_odd + xpp_even * yqq_odd + 2.0 * xpq_even * ypp_odd + 2.0 * xpp_even * ypq_odd + 2.0 * xpq_even * ypq_odd);
-  let b2 = xb_odd * yb_odd;
+  ${DISPLAY_VIEW_AXIS_SUMS_WGSL}
   var s = array<vec2<f32>, 3>(vec2<f32>(0.0), vec2<f32>(0.0), vec2<f32>(0.0));
   var cov = array<vec2<f32>, 6>(vec2<f32>(0.0), vec2<f32>(0.0), vec2<f32>(0.0), vec2<f32>(0.0), vec2<f32>(0.0), vec2<f32>(0.0));
   var res = array<vec2<f32>, 3>(vec2<f32>(0.0), vec2<f32>(0.0), vec2<f32>(0.0));

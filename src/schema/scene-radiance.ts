@@ -649,25 +649,11 @@ function parseProviderFidelity(
       path + ".material is invalid."
     );
   }
-  const parseVisibility = (
+  // One parser for the three fields: visibility and transport fidelity take the same three values.
+  const parseFidelity = (
     candidate: unknown,
     candidatePath: string
-  ): SceneRadianceProviderVisibilityFidelity => {
-    if (
-      candidate !== "resolved" &&
-      candidate !== "approximation" &&
-      candidate !== "not-modeled"
-    ) {
-      throw new InvalidConfigurationError(
-        candidatePath + " is invalid."
-      );
-    }
-    return candidate;
-  };
-  const parseTransport = (
-    candidate: unknown,
-    candidatePath: string
-  ): SceneRadianceProviderTransportFidelity => {
+  ): SceneRadianceProviderVisibilityFidelity & SceneRadianceProviderTransportFidelity => {
     if (
       candidate !== "resolved" &&
       candidate !== "approximation" &&
@@ -683,15 +669,15 @@ function parseProviderFidelity(
   return {
     spectral,
     material,
-    visibility: parseVisibility(
+    visibility: parseFidelity(
       record.visibility,
       path + ".visibility"
     ),
-    directTransport: parseTransport(
+    directTransport: parseFidelity(
       record.directTransport,
       path + ".directTransport"
     ),
-    indirectTransport: parseTransport(
+    indirectTransport: parseFidelity(
       record.indirectTransport,
       path + ".indirectTransport"
     )

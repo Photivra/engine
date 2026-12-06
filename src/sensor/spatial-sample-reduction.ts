@@ -23,7 +23,7 @@ import type {
 } from "./spatial-sampling-quadrature.js";
 import { requireInputKeys, requireInputNonNegativeSafeInteger as requireSafeNonNegativeInteger } from "../core/record-validation.js";
 import { InvalidConfigurationError } from "../core/configuration-error.js";
-import { requirePositive as requirePositiveFinite } from "../exposure/flash-ttl.js";
+import { requirePositiveFinite } from "./exposure-window.js";
 import { approximatelyEqual } from "../core/shared-helpers.js";
 
 const SQUARE_MICROMETERS_TO_SQUARE_METERS = 1e-12;
@@ -358,8 +358,8 @@ export function validateSensorSpatialSamplingQuadrature(
 
   const geometricArea =
     requirePositiveFinite(
-      quadrature.geometricApertureAreaSquareMicrometers,
-      "quadrature.geometricApertureAreaSquareMicrometers"
+      "quadrature.geometricApertureAreaSquareMicrometers",
+      quadrature.geometricApertureAreaSquareMicrometers
     );
 
   const nodesByKey =
