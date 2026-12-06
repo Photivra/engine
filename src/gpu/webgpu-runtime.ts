@@ -31,7 +31,7 @@ export interface WebGpuRuntime {
   /** gpu-04 (#702): the device's compute pipelines by shader text (createComputePipeline). */
   readonly pipelines: Map<string, Promise<GPUComputePipeline>>;
   /** #792: the out-of-memory scope of each buffer a live `GpuResourceScope` holds, read when a pass fails validation. */
-  readonly allocations: Set<Promise<GPUError | null>>;
+  readonly allocations: Map<GPUBuffer, Promise<GPUError | null>>;
 }
 
 export type WebGpuAcquisition = { runtime: WebGpuRuntime } | { failure: ImageKernelFallbackReason; message: string };
@@ -139,7 +139,7 @@ function createRuntime(device: GPUDevice, storage: number, adapter: ImageKernelA
       try { return await Promise.race([promise, lostPromise, abort.promise]); } finally { abort.cleanup(); }
     },
     destroy(): void { if (!destroyed) { destroyed = true; device.destroy(); } },
-    pipelines: new Map(), allocations: new Set()
+    pipelines: new Map(), allocations: new Map()
   };
 }
 
@@ -151,16 +151,14 @@ function createRuntime(device: GPUDevice, storage: number, adapter: ImageKernelA
 export class GpuResourceScope {
   readonly #runtime: WebGpuRuntime;
   readonly #buffers: GPUBuffer[] = [];
-  readonly #allocations: Promise<GPUError | null>[] = [];
 
   constructor(runtime: WebGpuRuntime) { this.#runtime = runtime; }
 
   buffer(label: string, size: number, usage: number): GPUBuffer {
     const { device, allocations } = this.#runtime;
     device.pushErrorScope("out-of-memory");
-    const buffer = device.createBuffer({ label, size: Math.max(16, Math.ceil(size / 16) * 16), usage }), allocation = device.popErrorScope();
-    allocations.add(allocation);
-    this.#allocations.push(allocation);
+    const buffer = device.createBuffer({ label, size: Math.max(16, Math.ceil(size / 16) * 16), usage });
+    allocations.set(buffer, device.popErrorScope());
     this.#buffers.push(buffer);
     return buffer;
   }
@@ -173,8 +171,7 @@ export class GpuResourceScope {
   }
 
   release(): void {
-    for (const buffer of this.#buffers.splice(0)) buffer.destroy();
-    for (const allocation of this.#allocations.splice(0)) this.#runtime.allocations.delete(allocation);
+    for (const buffer of this.#buffers.splice(0)) { buffer.destroy(); this.#runtime.allocations.delete(buffer); }
   }
 }
 
@@ -215,7 +212,7 @@ export async function runComputePass(runtime: WebGpuRuntime, scope: GpuResourceS
   const validationScope = device.popErrorScope(), memoryScope = device.popErrorScope();
   const validation = await runtime.guard(validationScope, signal);
   const memory = await runtime.guard(memoryScope, signal);
-  if (memory || validation && (await runtime.guard(Promise.all(runtime.allocations), signal)).some(Boolean)) {
+  if (memory || validation && (await runtime.guard(Promise.all(runtime.allocations.values()), signal)).some(Boolean)) {
     throw new ImageKernelExecutionError("out-of-memory", "The WebGPU device ran out of memory.");
   }
   if (validation) throw new ImageKernelExecutionError("gpu-validation", "WebGPU rejected an image-kernel command.");
