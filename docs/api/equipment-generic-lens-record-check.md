@@ -22,6 +22,19 @@ GENERIC_LENS_RECORD_RANGES = Object.freeze({
 } as const satisfies Readonly<Record<string, readonly [number, number]>>)
 ```
 
+## GenericLensValues
+
+#810: the values a request may give in place of a catalogue lens's own: any of its character values and its bokeh, each optional.
+Merged over the lens's record (`resolveGenericLensRecord(id)`) and checked with it as one record, so each value has the record's range
+({@link GENERIC_LENS_RECORD_RANGES}) and the record's rules. `distortionMagnitude` is the signed corner k1, as in the record.
+
+```ts
+export interface GenericLensValues {
+  values?: Partial<GenericLensCharacterValues>;
+  bokeh?: { blades?: Partial<GenericLensRecord["bokeh"]["blades"]>; catsEye?: boolean };
+}
+```
+
 ## parseGenericLensRecord
 
 The lens record checked strictly (#809): every field present, no unknown field, each value in its range

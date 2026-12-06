@@ -1128,6 +1128,7 @@ Start here to find a function by task. [Using Photivra from an agent](AGENT_GUID
 | Export | Kind |
 | --- | --- |
 | [`GENERIC_LENS_RECORD_RANGES`](api/equipment-generic-lens-record-check.md#generic_lens_record_ranges) | Runtime |
+| [`GenericLensValues`](api/equipment-generic-lens-record-check.md#genericlensvalues) | Type |
 | [`parseGenericLensRecord`](api/equipment-generic-lens-record-check.md#parsegenericlensrecord) | Runtime |
 
 ## equipment/generic-lens-record.ts

@@ -4473,6 +4473,11 @@
       "kind": "type"
     },
     {
+      "name": "GenericLensValues",
+      "source": "src/equipment/generic-lens-record-check.ts",
+      "kind": "type"
+    },
+    {
       "name": "GenericNdFilterStops",
       "source": "src/optics/generic-nd-filter-presets.ts",
       "kind": "type"
