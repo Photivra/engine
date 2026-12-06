@@ -402,7 +402,8 @@ export function createDiffractionLimitedPsfProfile(input: CreateDiffractionLimit
   const fieldX = positive(field.x, "fieldHalfExtentMm.x"), fieldY = positive(field.y, "fieldHalfExtentMm.y");
   const list = r.wavelengthsNm;
   if (!Array.isArray(list) || list.length < 1 || list.length > L.maximumWavelengths) throw new InvalidConfigurationError("wavelengthsNm must list 1 to " + L.maximumWavelengths + " wavelengths.");
-  const wavelengths = (list as unknown[]).map((value, index) => positive(value, "wavelengthsNm[" + index + "]"));
+  // #770 (as #726): Array.from visits holes (as undefined), which the per-entry check refuses; map would skip them.
+  const wavelengths = Array.from(list as unknown[], (value, index) => positive(value, "wavelengthsNm[" + index + "]"));
   for (let i = 1; i < wavelengths.length; i++) if (!(wavelengths[i]! > wavelengths[i - 1]!)) throw new InvalidConfigurationError("wavelengthsNm must be strictly increasing.");
   if (typeof r.profileId !== "string" || !/^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/.test(r.profileId)) throw new InvalidConfigurationError("profileId must be a public opaque ID.");
 

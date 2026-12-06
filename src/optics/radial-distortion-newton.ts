@@ -11,8 +11,10 @@
  * Flannery, *Numerical Recipes*, 3rd ed., §9.4; free to read online). It then applies the bisection's own final test: the
  * bracket is the pair of adjacent doubles (l, l⁺) with g(l) < d ≤ g(l⁺), evaluated with the same arithmetic as the
  * bisection (`mapped`, below), and the root is (l + l⁺)/2 rounded, as the bisection returns it. Where the forward map is
- * monotonic in floating point (every measured case), that is the bisection's result to the bit; a few ULP apart where it
- * is not (the test bound is 4 ULP over 10⁶ radii of each catalogue profile).
+ * monotonic in floating point, that is the bisection's result to the bit; a few ULP apart where it is not. The 4 ULP bound
+ * holds for the catalogue profiles (the test bound, over 10⁶ radii of each). No bound is stated for other valid profiles:
+ * 1,000 seeded random profiles (|k1|, |k2| ≤ 2, |k3| ≤ 1; 2,000 radii each) were measured up to 16 ULP apart, and the
+ * 2.27.0 review measured up to 49 ULP (#769).
  *
  * The bisection itself is used (so the result is the capture's, bit for bit) where this method would not reach the same
  * bracket safely: the centre, an identity profile and the mapped boundary (solved directly there too), radii so small that 80

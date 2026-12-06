@@ -143,7 +143,9 @@ const list = (value: unknown, name: string, what: string): unknown[] => (value =
   fail("illumination." + name + " must list 1 to " + MIXED_ILLUMINATION_MAX_SOURCES + " " + what + "."));
 const place = (value: unknown, at: string): { xM: number; yM: number; heightM: number } => {
   const q = fields(value, at, ["xM", "yM", "heightM"]);
-  return { xM: finite(q.xM, at + ".xM"), yM: finite(q.yM, at + ".yM"), heightM: positive(q.heightM, at + ".heightM", 1e4) };
+  // #790: at least 1 mm. A height near 0 (1e-300 m) passed and failed late, when the metered luminance (∝ h/d³) left the float range.
+  return { xM: finite(q.xM, at + ".xM"), yM: finite(q.yM, at + ".yM"),
+    heightM: (q.heightM as number) >= 1e-3 ? positive(q.heightM, at + ".heightM", 1e4) : fail("illumination" + at + ".heightM must be at least 1 mm.") };
 };
 const point = (value: unknown, name: string): MixedIlluminationPoint => {
   const r = fields(value, ".blend." + name, ["u", "v"]);
@@ -170,7 +172,9 @@ export function resolveMixedIllumination(value: unknown, resolveIlluminant: (val
     const i = fields(p.intensity, at + ".intensity", ["candela", "illuminanceLux", "distanceM"]);
     const candela = i.candela !== undefined ? (i.illuminanceLux === undefined && i.distanceM === undefined ? positive(i.candela, at + ".intensity.candela", 1e9) :
       fail("illumination" + at + ".intensity takes candela or illuminanceLux and distanceM, not both.")) :
-      positive(i.illuminanceLux, at + ".intensity.illuminanceLux", 1e7) * positive(i.distanceM, at + ".intensity.distanceM", 1e4) ** 2;
+      // #790: the converted intensity E·r² is held to the candela form's limit.
+      positive(positive(i.illuminanceLux, at + ".intensity.illuminanceLux", 1e7) * positive(i.distanceM, at + ".intensity.distanceM", 1e4) ** 2,
+        at + ".intensity (illuminanceLux × distanceM²)", 1e9);
     return { illuminant, option, position: place(p.position, at + ".position"), candela, scale: calculateIlluminantIrradianceScale(illuminant.shape, 1) * candela,
       shape: tabulatedSpectrum(illuminant.shape), flash: undefined as Readonly<Record<string, number>> | undefined };
   });
