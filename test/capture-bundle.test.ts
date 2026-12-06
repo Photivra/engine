@@ -362,11 +362,17 @@ describe("the app's capture-worker shape", () => {
    */
   it("keeps the layered scene code and its GPU passes in their own on-demand chunks", async () => {
     const layered = await bundle([...WORKER_SHAPE, "prepareLayeredChartScenes"]);
-    const scene = layered.chunks.filter((c) => [...c.modules].some((id) => /facade\/layered-(?!scene-enable)/u.test(id)));
+    const scene = layered.chunks.filter((c) => [...c.modules].some((id) => /facade\/layered-(?!scene-enable|chart-preset)/u.test(id)));
     expect(scene).toHaveLength(1);
     expect(scene[0]!.isEntry).toBe(false);
     for (const id of scene[0]!.modules) expect(layered.modules.has(id), id).toBe(false);
     expect(scene[0]!.gzip).toBeLessThanOrEqual(23_000);
+    const preset = layered.chunks.filter((c) => c.modules.has("facade/layered-chart-preset.ts"));
+    expect(preset.map((c) => [...c.modules].filter((id) => !id.endsWith("rolldown/runtime.js")))).toEqual([["facade/layered-chart-preset.ts"]]);
+    expect(preset[0]!.isEntry).toBe(false);
+    for (const id of preset[0]!.modules) expect(layered.modules.has(id), id).toBe(false);
+    expect(layered.chunks.filter((c) => c.dynamicImports.includes(preset[0]!.fileName)).every((c) => c.isEntry)).toBe(true);
+    expect(preset[0]!.gzip).toBeLessThanOrEqual(2_806);
     const gpu = layered.chunks.filter((c) => c.modules.has("gpu/display-view-layered-gpu.ts"));
     expect(gpu.map((c) => [...c.modules].sort())).toEqual([["gpu/display-view-layered-gpu.ts", "gpu/wgsl-display-view-layered-kernel.ts"]]);
     expect(layered.chunks.filter((c) => c.imports.includes(gpu[0]!.fileName))).toEqual([]);

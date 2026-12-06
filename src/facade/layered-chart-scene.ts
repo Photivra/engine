@@ -373,6 +373,3 @@ export function calculateLayeredChartKernelRadii(input: { scene: LayeredChartSce
     return { kind: s.kind, index: s.index, kernelRadiusSites: radius, withinBound: radius <= bound };
   });
 }
-
-// 2.30.0 (L0): the staircase preset and the card prints are in layered-chart-preset.ts, a chunk of their own.
-export { LAYERED_CHART_PRESET_SCALES, LAYERED_CHART_PRESET_STEP_RATIO, resolveLayeredChartPreset } from "./layered-chart-preset.js";

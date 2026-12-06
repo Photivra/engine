@@ -12,9 +12,9 @@ import { calculateDefocusBokehKernel, createDefocusBokehSiteKernel, defocusBokeh
 import { LAYERED_EDGE_MAXIMUM_KERNEL_RADIUS_SITES } from "../src/facade/layered-scene-signal.js";
 import { scaledTimeout } from "./helpers/test-timeout.js";
 import { calculateIlluminantIrradianceScale, resolveCaptureIlluminant } from "../src/facade/scene-radiance.js";
-import { LAYERED_CHART_LIMITS, LAYERED_CHART_PRESET_SCALES, LAYERED_CHART_PRESET_STEP_RATIO, calculateLayeredChartKernelRadii, layeredChartDepths, layeredSurfaceScene, resolveLayeredChartPreset, resolveLayeredChartScene,
+import { LAYERED_CHART_LIMITS, calculateLayeredChartKernelRadii, layeredChartDepths, layeredSurfaceScene, resolveLayeredChartScene,
   type LayeredChartScene } from "../src/facade/layered-chart-scene.js";
-import { calculateLayeredChartPresetFocusLimit, layeredDepthLabelTexts } from "../src/facade/layered-chart-preset.js";
+import { LAYERED_CHART_PRESET_SCALES, LAYERED_CHART_PRESET_STEP_RATIO, calculateLayeredChartPresetFocusLimit, layeredDepthLabelTexts, resolveLayeredChartPreset } from "../src/facade/layered-chart-preset.js";
 import { calculateLayeredChartSurfaceAt } from "../src/facade/layered-chart-query.js";
 
 const aspect = 2 / 3;

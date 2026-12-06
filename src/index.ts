@@ -1946,11 +1946,14 @@ export { PHOTOPIC_MAXIMUM_LUMINOUS_EFFICACY_LM_PER_W, resolveCaptureIlluminant, 
 export { prepareImagePlaneScenes } from "./facade/image-plane-enable.js";
 export { prepareLayeredChartScenes } from "./facade/layered-scene-enable.js";
 // 2.27.0 (#652): layered chart scenes (docs/LAYERED_SCENES.md); the layered sum and its provider load on demand, for such a request only.
-export { resolveLayeredChartPreset, calculateLayeredChartDepths, LAYERED_CHART_PRESET_SCALES, LAYERED_CHART_PRESET_STEP_RATIO, LAYERED_CHART_LIMITS,
+export { calculateLayeredChartDepths, LAYERED_CHART_LIMITS,
   type LayeredChartScene, type LayeredChartCard, type LayeredChartBackPlane, type LayeredChartPointLights, type LayeredChartDepth,
   type ResolvedLayeredChartScene, type ResolvedLayeredSurface, type LayeredFrameRectangle, calculateLayeredChartKernelRadii,
   type LayeredChartKernelRadius } from "./facade/layered-chart-scene.js";
 // 2.29.0 (#747, #752): the surface at a frame point or an output pixel (tap to focus) and the display view's in-focus mask.
+// 2.30.0 (#812, #813, #816, #818, #819): the staircase preset and the card prints load as their own chunk with prepareLayeredChartScenes().
+export { resolveLayeredChartPreset, LAYERED_CHART_PRESET_SCALES, LAYERED_CHART_PRESET_STEP_RATIO, calculateLayeredChartPresetFocusLimit,
+  type LayeredChartPresetSpacing, type LayeredChartPresetDepthRange, type LayeredChartPresetCard, type LayeredChartPresetScene } from "./facade/layered-chart-preset.js";
 export { calculateLayeredChartSurfaceAt, type LayeredChartSurfaceAt } from "./facade/layered-chart-query.js";
 export { calculateLayeredChartSurfaceAtPixel, type LayeredChartSurfaceAtPixelInput } from "./facade/layered-chart-pixel.js";
 export type { DisplayViewFocusMask } from "./facade/focus-mask.js";
