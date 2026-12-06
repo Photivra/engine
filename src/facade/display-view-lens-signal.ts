@@ -25,9 +25,10 @@
  * Caches (memory only, never values): site values in a ring of native rows across windows, and with a kernel each lattice
  * point's material (or radiance at each node) and field factor per lattice group and temporal midpoint, in a two-dimensional
  * ring tagged with the point, sized from the window and capped at LATTICE_CACHE_LIMIT entries, twice that for radiance (beyond it,
- * points are evaluated as they are read). #798: the lattice ring's rows and columns are the window's own (not rounded up to powers
- * of two, which could take four times the window's area), so a coarse view of a radiance scene, whose window is dozens of real
- * pixels a side at 21 values per entry, fits.
+ * points are evaluated as they are read). #798: a radiance scene's lattice ring has the window's own rows and columns (not rounded
+ * up to powers of two, which could take four times the window's area), so a coarse view of a radiance scene, whose window is dozens
+ * of real pixels a side at 21 values per entry, fits. A material scene's ring keeps powers of two: `kernelSite` reads it inline by
+ * masking, and both rings must index a point alike.
  *
  * Field-dependent PSF (#569, `lens.catalogue`; {@link createDisplayViewLensPsf}). The capture's environment PSF quadrature resolves the
  * catalogue lens's sampled PSF at each query point's own field position. The view cuts the native raster into square zones of
@@ -301,7 +302,8 @@ export interface DisplayViewLensSignalFactory {
 
 /**
  * Largest lattice cache, in entries over all lattice groups and temporal midpoints; for radiance scenes, in values (entries times
- * the spectral nodes), up to twice this (#798: at most 73 MiB at 21 nodes with its tags, under the chart ring's 112 MiB at 28 B an entry).
+ * the spectral nodes), up to twice this (#798: 64 MiB of values and 24 B of tags and factor an entry, so 73 MiB at 21 nodes, under
+ * the chart ring's 112 MiB at 28 B an entry; with four nodes or fewer the tags outweigh that, up to 256 MiB at one node).
  */
 const LATTICE_CACHE_LIMIT = 1 << 22;
 /** #655: largest pre-integrated (B) ring, in doubles over all temporal midpoints (its spectra, material, factor and tags). */
@@ -406,7 +408,7 @@ function createLensSignal(lens: DisplayViewLensSetup, input: DisplayViewExpected
   function lattice(g: number, ti: number, p: number, q: number): void {
     let k = -1;
     if (cacheRows > 0) {
-      // Any ring size: the row and column wrap by modulo (non-negative for negative p and q too).
+      // Any ring size: the row and column wrap by modulo (non-negative for negative p and q too; kernelSite's mask on a power of two).
       k = ((g * T + ti) * cacheRows + (q % cacheRows + cacheRows) % cacheRows) * cacheCols + (p % cacheCols + cacheCols) % cacheCols;
       if (tagQ[k] === q && tagP[k] === p && (!rollingShutter || tagT[k] === times[ti])) {
         lf = cacheFactor[k]!;
@@ -682,14 +684,16 @@ function createLensSignal(lens: DisplayViewLensSetup, input: DisplayViewExpected
       let cw = 0, ch = 0;
       for (const group of groups) { cw = Math.max(cw, group.cw); ch = Math.max(ch, group.ch); }
       const height = sh + ch - 1, width = sw + cw - 1;
-      // #798: the window's own sizes, not powers of two (the ring wraps by modulo).
-      let rows = 2 * height, cols = Math.min(W + 2 * (R + cw), Math.max(width, span + width));
-      if (slots * per * rows * cols > LATTICE_CACHE_LIMIT) rows = height;
-      if (slots * per * rows * cols > LATTICE_CACHE_LIMIT) cols = width;
+      // #798: a radiance ring takes the window's own sizes (`lattice` wraps by modulo); a material ring keeps powers of two, which
+      // kernelSite's inline read masks (other sizes would send every tap through `lattice`).
+      const fit = materials ? pow2 : Math.abs;
+      let rows = fit(2 * height), cols = fit(Math.min(W + 2 * (R + cw), Math.max(width, span + width)));
+      if (slots * per * rows * cols > LATTICE_CACHE_LIMIT) rows = fit(height);
+      if (slots * per * rows * cols > LATTICE_CACHE_LIMIT) cols = fit(width);
       if (slots * per * rows * cols > LATTICE_CACHE_LIMIT) { cacheRows = 0; return; }
       if (rows > cacheRows || cols > cacheCols) {
         rows = Math.max(rows, cacheRows); cols = Math.max(cols, cacheCols);
-        if (slots * per * rows * cols > LATTICE_CACHE_LIMIT) { rows = height; cols = width; }
+        if (slots * per * rows * cols > LATTICE_CACHE_LIMIT) { rows = fit(height); cols = fit(width); }
         cacheRows = rows; cacheCols = cols;
         const size = slots * rows * cols;
         tagQ = new Int32Array(size).fill(-2147483648); tagP = new Int32Array(size); tagT = new Float64Array(size); cacheFactor = new Float64Array(size);
