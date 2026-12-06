@@ -1,17 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
 
 /**
- * A lens record (#809): a whole lens described by the catalogue's fields, checked strictly as `sensor.profile` is
- * (`sensor-profile-record.ts`), and the resolution of a record for a sensor, an f-number and a focus distance. This module
- * imports none of the catalogue's data: a catalogue id resolves to a record (`resolveGenericLensRecord`, in
- * `generic-lens-catalogue.ts`) and then takes the same path, so a catalogue lens and a caller's record are one code path, and a
- * caller that resolves only its own records (`resolveGenericLensFromRecord`) does not carry the 33 entries or the set baselines.
+ * A lens record (#809): a whole lens described by the catalogue's fields, and the resolution of a record for a sensor, an f-number
+ * and a focus distance. The record's check (strict, as `sensor.profile` is) is `generic-lens-record-check.ts` (#810: its own module, so
+ * the capture loads it only when a request has a record or values). This module imports none of the catalogue's data: a catalogue id
+ * resolves to a record (`resolveGenericLensRecord`, in `generic-lens-catalogue-record.ts`) and then takes the same path, so a catalogue
+ * lens and a caller's record are one code path, and a caller that resolves only its own records (`resolveGenericLensFromRecord`) does
+ * not carry the 33 entries or the set baselines.
  * The models are the catalogue's (see `generic-lens-catalogue.ts` and docs/LENS_CATALOGUE.md): every value is an approximation.
  */
 
-import { InvalidConfigurationError } from "../core/configuration-error.js";
 import { InvalidScientificInputError, InvalidScientificResultError } from "../core/validation.js";
-import { rejectUnknownFields, requireInputKeys, requireInputObject } from "../core/record-validation.js";
+import { requireInputObject } from "../core/record-validation.js";
 import type { EvidenceProvenance } from "../core/evidence-provenance.js";
 import { calculateEquivalentFocalLength35Mm } from "../camera/equivalent-focal-length.js";
 import type { LensProjectionModel } from "../camera/lens-projection.js";
@@ -19,7 +19,6 @@ import type { RadialDistortionProfile } from "../optics/radial-distortion.js";
 import type { IlluminationVignettingProfile } from "../optics/illumination-vignetting.js";
 import type { DefocusBokehOptions } from "../optics/defocus-bokeh-kernel.js";
 import { portableAsin } from "../core/portable-math.js";
-import { checkFieldRanges, type FieldRange } from "../sensor/sensor-characteristics.js";
 import { GENERIC_PRIME_MINIMUM_FOCUS, GENERIC_PRIME_THIRD_STOP_F_NUMBERS } from "./generic-prime-lenses.js";
 import { createDeterministicUniformStream, deriveNativeSiteStreamSeedUint32, sampleDeterministicStandardNormal } from "../sensor/stochastic-seed.js";
 
@@ -100,57 +99,12 @@ export interface GenericLensRecord {
 }
 
 /**
- * #809: the numeric ranges of a lens record's fields, [minimum, maximum], by path. Design bounds, not measurements: each holds every
- * catalogue lens with room to spare (its largest aberration is 1.2 waves, its lateral color 0.0006, its close-focus factor 0.5, its
- * f-numbers f/1.2–f/32) and keeps the models valid: the vignetting E = (1 − bρ²)² positive and the distortion monotonic out to the
- * profiles' reach, the breathing scale positive, and the PSF builder's transform within its 2048 limit with every aberration and color
- * term at its maximum at minimum focus (checked at 1, 2 and 6 µm pitch, f/0.7 and f/1.4, in test/generic-lens-record.test.ts). Large
- * values on fine pitches leave energy outside the PSF's 12-site window, as the slow consumer telephotos already do (up to 59 % for
- * PV 800 9 wide open at 2 µm); the capture reports that fraction. The natural and optical vignetting together may not exceed 2.5 stops.
+ * #820's distance form, written here until `formatDistance` (src/core/distance-text.ts) is on the release branch: whole mm under 1 m
+ * (0.1 mm under 10 mm), m with three significant figures from 1 m, whole m from 100 m, judged on the rounded value.
  */
-export const GENERIC_LENS_RECORD_RANGES = /* @__PURE__ */ Object.freeze({
-  equivalentFocalLengthMm: [1, 4000], widestFNumber: [0.7, 32], narrowestFNumber: [0.7, 32], maximumMagnification: [0.01, 1],
-  "values.sphericalWaves": [0, 2], "values.comaWaves": [0, 2], "values.astigmatismWaves": [0, 2], "values.fieldCurvatureWaves": [0, 2], "values.axialColorWaves": [0, 2],
-  "values.lateralColorFraction": [0, 0.001], "values.distortionMagnitude": [-0.1, 0.1], "values.naturalVignettingStops": [0, 2.5], "values.opticalVignettingStops": [0, 2.5],
-  "values.veilingGlareFraction": [0, 1], "values.ghostFraction": [0, 1], "values.breathingFraction": [-0.5, 0.5], "values.focusScatterDepthOfFocusFraction": [0, 5],
-  "values.closeFocusFactor": [0, 1], "bokeh.blades.count": [3, 32], "bokeh.blades.curvature": [0, 1], "bokeh.blades.circularAtOrBelowFNumber": [0.5, 128]
-} as const satisfies Readonly<Record<string, readonly [number, number]>>);
-
-const text = (limit: number) => (v: unknown): boolean => typeof v === "string" && v.length > 0 && v.length <= limit;
-const SCHEMA: Readonly<Record<string, FieldRange>> = /* @__PURE__ */ Object.assign<Record<string, FieldRange>, object>({ lensId: (v) => typeof v === "string" && /^[A-Za-z0-9][\w.:-]{0,99}$/.test(v), name: text(400),
-  set: ["professional", "consumer", "phone"], kind: ["standard", "macro", "fisheye"], projection: ["rectilinear", "fisheye-equisolid-angle"], fisheyeImage: [null, "circular", "full-frame"],
-  values: 0, bokeh: 0, "bokeh.blades": 0, "bokeh.catsEye": [true, false], note: text(400), summary: text(40) }, GENERIC_LENS_RECORD_RANGES);
-
-/**
- * The lens record checked strictly (#809): every field present, no unknown field, each value in its range
- * ({@link GENERIC_LENS_RECORD_RANGES}), a whole blade count, the widest f-number no larger than the narrowest, `kind` "fisheye" and a
- * `fisheyeImage` exactly with the fisheye projection, at most 2.5 stops of vignetting in all, and a cat's eye only on a rectilinear lens with
- * at most 1.35 stops of optical vignetting.
- * Refusals are `InvalidConfigurationError`s naming the field. Returns the record.
- */
-export function parseGenericLensRecord(value: unknown, path = "record"): GenericLensRecord {
-  requireInputObject(value, path);
-  knownFields(value as Record<string, unknown>, "", path);
-  checkFieldRanges(value as Record<string, unknown>, Object.keys(value as object), "", SCHEMA, path + ".", true);
-  const r = value as GenericLensRecord, v = r.values, fisheye = r.projection !== "rectilinear", fail = (message: string): never => { throw new InvalidConfigurationError(path + message); };
-  if (!Number.isInteger(r.bokeh.blades.count)) fail(".bokeh.blades.count must be a whole number.");
-  if (r.widestFNumber > r.narrowestFNumber) fail(".widestFNumber must not exceed narrowestFNumber.");
-  if ((r.kind === "fisheye") !== fisheye || (r.fisheyeImage !== null) !== fisheye) fail(": kind \"fisheye\" and a fisheyeImage go exactly with the fisheye projection.");
-  if (v.naturalVignettingStops + v.opticalVignettingStops > 2.5) fail(".values: naturalVignettingStops + opticalVignettingStops must not exceed 2.5.");
-  if (r.bokeh.catsEye && fisheye) fail(".bokeh.catsEye applies to rectilinear lenses only.");
-  // Above 1.35 stops the clipping circle's centre leaves the pupil's at the frame corner, so stopped down it closes the pupil there.
-  if (r.bokeh.catsEye && v.opticalVignettingStops > 1.35) fail(".bokeh.catsEye needs values.opticalVignettingStops of at most 1.35.");
-  return r;
-}
-
-/** Unknown fields refused as the other record parsers refuse them (`<path> has unknown field "x".`), at each level of the record. */
-function knownFields(record: Record<string, unknown>, prefix: string, path: string): void {
-  const keys = Object.keys(SCHEMA).filter((k) => k.startsWith(prefix) && !k.slice(prefix.length).includes(".")).map((k) => k.slice(prefix.length));
-  rejectUnknownFields(record, keys, path);
-  for (const key of keys) {
-    const child = record[key];
-    if (SCHEMA[prefix + key] === 0 && typeof child === "object" && child !== null) knownFields(child as Record<string, unknown>, prefix + key + ".", path + "." + key);
-  }
+function distanceText(meters: number): string {
+  const tenths = Math.round(meters * 1e4) / 10, mm = Math.round(meters * 1000);
+  return tenths < 10 ? tenths.toFixed(1) + " mm" : mm < 1000 ? mm + " mm" : (meters < 99.95 ? meters.toPrecision(3) : Math.round(meters)) + " m";
 }
 
 /** A catalogue lens's or a lens record's character resolved for a sensor, an f-number and a focus distance. Aberrations in waves at 550 nm. */
@@ -264,7 +218,7 @@ export function positiveFinite(value: unknown, name: string): number {
  * @internal #809: the one resolution of a lens: a checked record (a catalogue id's from `resolveGenericLensRecord`, or a caller's from
  * {@link parseGenericLensRecord}) on a sensor of `widthMm` × `heightMm` (checked positive), at an f-number and focus distance
  * (undefined: the widest aperture, infinity), each checked here. The evidence and limitations are the catalogue's; a caller's record
- * takes {@link callerLensRecord}'s.
+ * takes `callerLensRecord`'s (generic-lens-record-check.ts).
  */
 export function resolveGenericLensRecordFor(lens: GenericLensRecord, area: { widthMm: number; heightMm: number }, fNumberInput: unknown, focusInput: unknown): ResolvedGenericLens {
   requireInputObject(area, "activeImagingArea");
@@ -277,7 +231,7 @@ export function resolveGenericLensRecordFor(lens: GenericLensRecord, area: { wid
     throw new InvalidScientificInputError("fNumber " + fNumber + " is outside the " + lens.name + " range f/" + lens.widestFNumber + "–f/" + lens.narrowestFNumber + ".");
   const focusDistanceM = focusInput === undefined ? null : positiveFinite(focusInput, "focusDistanceM");
   if (focusDistanceM !== null && focusDistanceM < minimumFocusDistanceM)
-    throw new InvalidScientificInputError("focusDistanceM " + focusDistanceM + " m is closer than the " + lens.name + " minimum focus distance " + minimumFocusDistanceM + " m.");
+    throw new InvalidScientificInputError("focusDistanceM " + distanceText(focusDistanceM) + " is closer than the " + lens.name + " minimum focus distance " + distanceText(minimumFocusDistanceM) + ".");
   const values = lens.values, blades = lens.bokeh.blades, maximumMagnification = f / (minimumFocusDistanceM - f);
   const magnification = focusDistanceM === null ? 0 : f / (focusDistanceM - f), closeness = Math.min(1, magnification / maximumMagnification);
   const closeFocusGain = 1 + values.closeFocusFactor * closeness, a = lens.widestFNumber / fNumber, spherical = values.sphericalWaves * a ** 4 * closeFocusGain;
@@ -319,37 +273,6 @@ export const GENERIC_LENS_EVIDENCE: readonly EvidenceProvenance[] = /* @__PURE__
   /* @__PURE__ */ Object.freeze({ sourceOrigin: "third-party" as const, sourceReference: "Wikipedia: Vignetting; Distortion (optics); Chromatic aberration; Coma (optics); Lens flare; Focus breathing",
     reuseStatus: "factual-reference-only" as const, note: "Qualitative descriptions of how these effects vary with lens class and aperture; no data reproduced." })
 ]);
-
-/**
- * @internal #809: a caller's record resolved: the same lens with only the model evidence (its values are the caller's, not Photivra's
- * choices) and a first limitation that says so. Every other field, and so every rendered value, is the resolution's.
- */
-export function callerLensRecord(lens: ResolvedGenericLens): ResolvedGenericLens {
-  return Object.freeze({ ...lens, evidence: Object.freeze(GENERIC_LENS_EVIDENCE.slice(1)),
-    limitations: Object.freeze(["A caller's lens record: the caller's values through the catalogue's generic models.", ...lens.limitations.slice(1)]) });
-}
-
-/** The input of {@link resolveGenericLensFromRecord}: a lens record in place of `resolveGenericLens`'s `lensId`. */
-export interface ResolveGenericLensFromRecordInput {
-  /** A lens record ({@link GenericLensRecord}), checked by {@link parseGenericLensRecord}. */
-  record: GenericLensRecord;
-  /** The sensor's active capture area, mm. */
-  activeImagingArea: { widthMm: number; heightMm: number };
-  /** Default: the widest aperture. Must lie in the lens's range. */
-  fNumber?: number;
-  /** Default: infinity. At least the minimum focus distance. */
-  focusDistanceM?: number;
-}
-
-/**
- * #809: resolves a caller's lens record as `resolveGenericLens` resolves a catalogue id, without the catalogue's data (a bundle that
- * calls only this does not carry the 33 entries). `resolveGenericLens({ record, ... })` gives the same result.
- */
-export function resolveGenericLensFromRecord(input: ResolveGenericLensFromRecordInput): ResolvedGenericLens {
-  requireInputObject(input, "resolveGenericLensFromRecord input");
-  requireInputKeys(input, "resolveGenericLensFromRecord", ["record", "activeImagingArea", "fNumber", "focusDistanceM"]);
-  return callerLensRecord(resolveGenericLensRecordFor(parseGenericLensRecord(input.record), input.activeImagingArea, input.fNumber, input.focusDistanceM));
-}
 
 export interface GenericLensFocusError {
   lensId: string;

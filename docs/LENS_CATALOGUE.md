@@ -389,6 +389,63 @@ focus, checked at 1, 2 and 6 µm and f/0.7 and f/1.4 (`test/generic-lens-record.
 outside the PSF's 12-site window, as the slow consumer telephotos already do (up to 59 % for PV 800 9 wide open at 2 µm); it is put back by
 renormalization and reported, as for every catalogue lens.
 
+### A request's values (#810)
+
+From 2.30.0 a request can change some of a catalogue lens's values without writing a whole record: `values` (a partial
+`GenericLensCharacterValues`) and `bokeh` (`{ blades?: partial blades, catsEye? }`) next to the id, as in
+`lens: { catalogue: { kind: "pv-50-1.8", values: { comaWaves: 0.8 } } }` or `resolveGenericLens({ lensId, values, bokeh, ... })`. They
+are merged over the lens's own record (`resolveGenericLensRecord(id)`, field by field; the basics are the lens's) and the result is
+checked once, as a record is (`parseGenericLensRecord`, the ranges above): a refusal names the option, for example
+`lens.catalogue.values.comaWaves`. A merged lens resolves as a record does; its first `limitations` line names the values given, and the
+`lens.catalogue` assumption lists them (`callerValues`). The lens's own values passed back, or an empty `values`, give the id's result
+bit for bit. `values` and `bokeh` change a catalogue lens: with `record` they are refused (a record gives its own values).
+
+Where each value is rendered (go) or refused (no). A value that needs an option is reported, not rendered, without it, as the lens's own is.
+
+| Value | Capture, exact | Capture, fast | Display view (CPU) | Display view (GPU) | Layered scene |
+| --- | --- | --- | --- | --- | --- |
+| `sphericalWaves`, `comaWaves`, `astigmatismWaves`, `fieldCurvatureWaves`, `closeFocusFactor`, `axialColorWaves`, `lateralColorFraction` | go | go | go | go (the CPU above its PSF radius) | go |
+| `distortionMagnitude`, `naturalVignettingStops`, `opticalVignettingStops` | go | go | go | go | go |
+| `veilingGlareFraction` | go with `flare` | go with `flare` | go with `flare` | go with `flare` (renders on the CPU) | no: `lens.catalogue.flare` is refused |
+| `breathingFraction` | go with `breathing` | go with `breathing` | go with `breathing` | go with `breathing` | go with `breathing` |
+| `focusScatterDepthOfFocusFraction` | go with `lens.focusScatter` (seen with `lens.defocus`) | go with `lens.focusScatter` (seen with `lens.defocus`) | go with `lens.focusScatter` (seen with `lens.defocus`) | go with `lens.focusScatter` (seen with `lens.defocus`) | go with `lens.focusScatter` |
+| `ghostFraction` | no | no | no | no | no |
+| `bokeh.blades` (`count`, `curvature`, `circularAtOrBelowFNumber`) | go with `lens.defocus` | go with `lens.defocus` | go with `lens.defocus` | go with `lens.defocus` | go |
+| `bokeh.catsEye` | go with `lens.defocus` | not rendered, as for the lens's own (`fast.lens.catalogue`) | go with `lens.defocus` | go with `lens.defocus` | go |
+
+- `ghostFraction` is not rendered on any path (ghosts are reported numbers only, above); a value other than the lens's own is refused
+  as `lens.catalogue.values.ghostFraction`. `breathing` stays refused with `motion.subject`, and the GPU view keeps its CPU fallbacks
+  (flare, the fisheyes, a PSF radius over its maximum).
+- Tests (`test/generic-lens-values.test.ts`, `test/lens-catalogue-values.test.ts`): per value, a changed value changes the image and the
+  resolved lens; the lens's own value passed back equals the id; the fast method stays within its bounds of the exact one.
+
+**The fast method with changed values.** The field grid is built per capture from the resolved PSF, for the lens's own values too, so a
+changed value costs what the lens's own does unless it moves the PSF more across the field: `lateralColorFraction` refines the grid
+(29 × 21 points instead of 17 × 17 for *PV 50 1.8* at 768 × 512), about 15 % more time. Measured with the grid's blend against each site's
+exact kernels (768 × 512, *PV 50 1.8* at f/1.8 and f/8, each value at its range maximum): within the bounds above (1e-3 of the peak, 5e-3
+of a site on exact requests; 2e-3 and 3 % on fast ones), except `lateralColorFraction` from 0.0009 on the 10-cell grid of an exact
+request, 0.53 % of a site's own value at 0.001 (largest 3.5e-4 of the peak). The run-time check (0.5 % at its eight sites) still decides
+the method. The display view's cross-view PSF zone cache is keyed by the PSF, so a new value resolves its zones again: 1.09× the cached
+view (96 × 64 of 768 × 512).
+
+`node scripts/benchmark-catalogue-capture.mjs` with `MODE=values` (Siemens star, full frame, *PV 50 1.8*, fast, medians of 5 after a
+warm-up, December 6, 2026, Apple M5 Pro, Node.js 26.13.1, load average 21–23, a shared machine; each value against the id, flare and
+breathing against the id with the same option):
+
+| Request | 192 × 128, f/8 | 768 × 512, f/8 | Field grid at 768 |
+| --- | --- | --- | --- |
+| id | 0.463 s | 0.365 s | 17 × 17 |
+| as a record (`resolveGenericLensRecord(id)`) | 1.00 | 1.01 | 17 × 17 |
+| the lens's own values passed back | 0.97 | 0.99 | 17 × 17 |
+| `sphericalWaves`, `comaWaves`, `astigmatismWaves`, `fieldCurvatureWaves`, `closeFocusFactor` | 0.96–0.99 | 1.00–1.04 | 17 × 17 |
+| `axialColorWaves` | 0.96 | 1.07 | 17 × 17 |
+| `lateralColorFraction` 0.0008 | 1.01 | 1.15 | 29 × 21 |
+| `distortionMagnitude`, `naturalVignettingStops`, `opticalVignettingStops` | 1.03–1.08 | 0.95–1.00 | 17 × 17 |
+| `veilingGlareFraction` (with `flare`), `breathingFraction` (with `breathing`) | 1.04 | 0.95–0.97 | 17 × 17 |
+
+Ratios within about 5 % are within the run-to-run spread on that machine. At f/1.8 (load up to 128) `lateralColorFraction` was 1.13 and
+the others 0.90–1.08.
+
 ## Correction profiles
 
 `createGenericLensCorrectionProfile({ lensId, activeImagingArea, state })` builds the lens's generic correction profile for one exact camera state (`OpticalProfileState`, with the catalogue id as `lensId` and the lens's focal length on that sensor): the lens's radial distortion as a correction map, a per-channel lateral-colour scale 1 + L·D̄_c, with `channelDispersion` the channels' effective dispersion (`calculateChannelEffectiveDispersion`, #589) or by default D at effective channel wavelengths of 610, 540 and 465 nm (`GENERIC_LENS_CORRECTION_CHANNEL_WAVELENGTHS_NM`, a generic approximation), and the relative-illumination gain at the state's aperture (strength 1). It is applied after capture with `resolveLensCorrectionPlan` and `calculateLensCorrectedCapture` (docs/DIGITAL_OPTICS_FOUNDATION.md), whose costs #552 measured: corner resolution, corner noise, and longitudinal colour left in place. Consumer lenses rely on it more: their uncorrected distortion and vignetting are larger. `simulateCapture` does not apply it.

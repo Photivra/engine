@@ -204,12 +204,13 @@ describe("lens records (#809)", () => {
     const dir = mkdtempSync(join(tmpdir(), "photivra-lens-record-"));
     try {
       const entry = join(dir, "entry.mjs");
-      writeFileSync(entry, `import { resolveGenericLensFromRecord } from ${JSON.stringify(resolve("src/equipment/generic-lens-record.ts"))};\nglobalThis.keep = resolveGenericLensFromRecord;\n`);
+      writeFileSync(entry, `import { resolveGenericLensFromRecord } from ${JSON.stringify(resolve("src/equipment/generic-lens-record-check.ts"))};\nglobalThis.keep = resolveGenericLensFromRecord;\n`);
       const build = await rolldown({ input: entry, logLevel: "silent", resolve: { extensionAlias: { ".js": [".ts", ".js"] } } });
       const { output } = await build.generate({ format: "esm", minify: true });
       await build.close();
       const modules = output.flatMap((c) => (c.type === "chunk" ? Object.keys(c.modules) : [])).map((id) => id.replace(/\\/gu, "/").replace(/^.*\/src\//u, ""));
       expect(modules).toContain("equipment/generic-lens-record.ts");
+      expect(modules).toContain("equipment/generic-lens-record-check.ts");
       expect(modules.filter((id) => /generic-lens-catalogue/u.test(id))).toEqual([]);
     } finally {
       rmSync(dir, { recursive: true, force: true });
