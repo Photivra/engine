@@ -150,12 +150,16 @@ interface LayeredMotion {
  */
 export const LAYERED_MOTION_WORK_LIMIT = 2 ** 24;
 /**
- * #807 (2.30.0): the most CPU seconds a display-view render of a layered scene may be estimated at; above it the render is refused before
- * any lattice is built, naming the estimate, the aperture and the largest kernel. The estimate (the expected signal's `cpuSeconds`) is
+ * #807 (2.30.0): the most CPU seconds a display-view render of a layered scene may be estimated at; above it a CPU render is refused
+ * before any site is computed (when it opens its first window; a render the GPU covers opens none and is not bounded), naming the
+ * estimate, the aperture and the largest kernel. The estimate (the expected signal's `cpuSeconds`) is
  * fitted to seven whole-frame renders of the preset (#822's sweep scenes, 6000 × 4000 sites, 384 px, f/2 to f/8, largest kernel radius 8 to
  * 136 sites; Apple M5 Pro under load), within 21 %: per frame 1.76·10⁻⁸·G·E·R + 1.39·R + 15.1 s, for the largest kernel radius R, G
  * lattice groups (query offsets) and E point rows in the card edges' bands; a region costs its share of the frame's sites, times the
- * temporal midpoints. Paths the fit did not measure (a lens map, a catalogue lens) can cost more.
+ * temporal midpoints. The second and third terms are per site of the fitted frame (÷ 24·10⁶), so a smaller sensor's frame costs less:
+ * measured on a 600 × 400 frame (96 px, fast, under load) 18.7 s at f/8 and 64.9 s at f/4 against estimates of 17 and 123 s (the edge
+ * term is high where bands of neighboring cards overlap). Paths the fit did not measure (a lens map, a catalogue lens, a moving camera,
+ * `fast: false`) can cost more.
  */
 export const LAYERED_VIEW_CPU_SECONDS_BOUND = 600;
 
@@ -398,11 +402,12 @@ export function resolveLayeredRequest(input: { top: Record<string, unknown>; len
           if (footprint) {
             const sites = Math.min(W, Math.ceil(footprint[0]!)) * Math.min(H, Math.ceil(footprint[1]!));
             checkWork(sites);
-            cpuSeconds = request.midpoints! * sites / H * (1.76e-8 * input.offsets.length * edges * top + (1.39 * top + 15.1) / W);
-            if (cpuSeconds > LAYERED_VIEW_CPU_SECONDS_BOUND) fail("scene.kind \"layered-chart\": this render is estimated at " + Math.round(cpuSeconds) + " CPU seconds, above the bound of " +
-              LAYERED_VIEW_CPU_SECONDS_BOUND + ": at f/" + +context.fNumber.toFixed(1) + " the largest defocus kernel has a radius of " + top + " sites. Render a region, or use a larger f-number.");
+            cpuSeconds = request.midpoints! * sites * (1.76e-8 * input.offsets.length * edges * top / H + (1.39 * top + 15.1) / 24e6);
           }
-          return Object.assign(createLayeredSceneSignal(latticeInput, createLayeredSceneLattice(latticeInput)), { cpuSeconds });
+          // The bound is the CPU's: a render on the GPU reads the signal's lattice and opens no window, so the refusal is the first window's.
+          return Object.assign(createLayeredSceneSignal(latticeInput, createLayeredSceneLattice(latticeInput)), { cpuSeconds }, cpuSeconds > LAYERED_VIEW_CPU_SECONDS_BOUND && {
+            window: (): never => fail("scene.kind \"layered-chart\": this render is estimated at " + Math.round(cpuSeconds) + " CPU seconds, above the bound of " +
+              LAYERED_VIEW_CPU_SECONDS_BOUND + ": at f/" + +context.fNumber.toFixed(1) + " the largest defocus kernel has a radius of " + top + " sites. Render a region, or use a larger f-number.") });
         },
         ...(gpu ? { gpu: { layered: { layers: latticeInput.layers } }, request: { layeredGpu: (base: DisplayViewGpuRenderer, runtime: DisplayViewGpuRuntimeHandle) =>
           import("../gpu/display-view-layered-gpu.js").then((m) => m.createLayeredDisplayViewGpuRenderer(base, runtime),

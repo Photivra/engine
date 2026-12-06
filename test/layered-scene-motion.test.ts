@@ -322,7 +322,7 @@ describe("#746 and #741: group handles and field zones (test 7)", () => {
     const f2 = fixture(24, 16), moving = withMotion(signalInputOf(f2, SPECS, FAST, false), sliding(f2, 1), {});
     expect(() => createLayeredSceneSignal({ ...moving, instants: [] })).toThrow("Layered scene: invalid input.");
     expect(() => createLayeredSceneSignal({ ...moving, instantsOfRow: () => [Number.NaN] }).site(0, 0)).toThrow("Layered scene: invalid input.");
-    expect(() => createLayeredSceneSignal({ ...moving, instantsOfRow: () => midpoints(2049) })).toThrow("Layered scene: invalid input.");
+    expect(() => createLayeredSceneSignal({ ...moving, instantsOfRow: () => midpoints(2049) })).toThrow(/a rolling shutter's row reads more than 2048 lattice frames\. Use fewer midpoints \(sensor\.temporalSampleCount\)\.$/u);
   });
 });
 

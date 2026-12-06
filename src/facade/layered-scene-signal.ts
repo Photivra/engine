@@ -46,7 +46,7 @@
  * of the frame: the sites that see one surface (most of them) take that surface's single-plane input by runs (about O(R) per site), and
  * the edge sites take the sum, about O(R) kernel rows per lattice point and surface in bands about 2R sites wide along each card edge.
  * The sum is filled in tiles of 8 lattice points a side, so a cluster of sites the view reads (a sampled real pixel and its demosaic
- * neighbours) computes few points it does not read.
+ * neighbors) computes few points it does not read.
  *
  * Modules (2.29.0, group L0: a split without a change of bits, pinned by test/layered-scene-seams.test.ts). Each holds one
  * part of the sum and states the interface the later layered groups extend:
@@ -211,7 +211,7 @@ const BAD = "Layered scene: invalid input.";
 const STILL_TILE = 32, MOVING_TILE = 8;
 /**
  * #807 (2.30.0): tile side of the sum S, still or moving. The display view reads sites in small clusters (a sampled real pixel and its
- * demosaic neighbours), so a row of S is filled 8 points at a time rather than 32 (each value depends only on its point: the same bits).
+ * demosaic neighbors), so a row of S is filled 8 points at a time rather than 32 (each value depends only on its point: the same bits).
  */
 const SUM_TILE = 8;
 const GROUP_TOLERANCE = 1e-9;
@@ -403,7 +403,8 @@ export function createLayeredSceneSignal(input: LayeredSceneSignalInput, lattice
   let rowFramesBuilt = 0, rowFramesKept = 1;
   if (rolling) {
     const perFrame = S * validInstants(input.instantsOfRow!(0)).length;
-    if (perFrame > ROW_FRAME_GROUPS) fail(BAD);
+    // Reachable from a request (sensor.temporalSampleCount × the pixel aperture's distinct shifts), so it names what to change.
+    if (perFrame > ROW_FRAME_GROUPS) fail("scene.kind \"layered-chart\": a rolling shutter's row reads more than " + ROW_FRAME_GROUPS + " lattice frames. Use fewer midpoints (sensor.temporalSampleCount).");
     rowFramesKept = Math.max(1, Math.min(ROW_FRAMES_KEPT, Math.floor(ROW_FRAME_GROUPS / perFrame)));
   }
   /** The lattice frames native row y reads (its own instants). */
