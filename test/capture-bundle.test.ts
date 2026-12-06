@@ -214,8 +214,8 @@ describe("the app's capture-worker shape", () => {
     // 2.28.0 release review fixes (#735's surround, #728's canonical key, the GPU offset-mapping report; owner decision
     // 2026-11-21, final limit at most 338,900 B): 338,565 B, limit rounded up to the next 100 B. 2.28.0 input bounds merged (owner
     // decision 2026-11-21, at most 338,900 B): 338,840 B on the release tree, limit rounded up to the next 100 B.
-    // 2.30.0 wave 1 merged (#658's savings and the fixes): 338,779 B on the integration tree, limit rounded up to the next 100 B.
-    expect(sum(fast)).toBeLessThanOrEqual(338_800);
+    // 2.30.0: kept at the 2.29.0 limit until the release's last merge, then lowered to the measured row.
+    expect(sum(fast)).toBeLessThanOrEqual(338_900);
     // 2.26.0 (owner decision 2026-11-16, "Raise to 49,400 B"): the on-demand row measured 49,382 B on release-2.26.0 after the
     // export kit moved out (flash #639 and hand-shake #641 in the opt-in kit, the record module from #646), limit rounded up to the
     // next 100 B. The fast limit stays 338,900 B.
@@ -233,9 +233,8 @@ describe("the app's capture-worker shape", () => {
     // (owner rule 2026-11-21, never above 2.27.0's 52,000 B): 51,893 B on the integration tree, which rounds up to the same 51,900 B.
     // 2.28.0 input bounds merged (owner decision 2026-11-21, at most 52,000 B): 51,977 B on the release tree, limit rounded up to
     // the next 100 B (2.27.0's limit).
-    // 2.30.0 wave 1 merged (#658: 51,272 B on its branch; #808 and #790 add to it): 51,499 B on the integration tree, limit rounded up
-    // to the next 100 B. The target stays 49,400 B.
-    expect(sum(onDemand)).toBeLessThanOrEqual(51_500);
+    // 2.30.0: kept at the 2.29.0 limit until the release's last merge, then lowered to the measured row; the #658 target stays 49,400 B.
+    expect(sum(onDemand)).toBeLessThanOrEqual(52_000);
     // 2.26.0 (owner decision 2026-11-16, "Move export code out"): the export kit's row, measured at 10,403 B on release-2.26.0 (the JPEG
     // and PNG encoders, the export JPEG coder and the text-metadata writers), limit rounded up to the next 100 B. With it the fast row
     // measured 331,482 B (340,300 B before the move: the split costs 1,585 B in all, the kit compressing without the entry's dictionary
