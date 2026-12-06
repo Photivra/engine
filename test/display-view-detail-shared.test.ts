@@ -41,18 +41,22 @@ async function digest(options: SimulateCaptureOptions, view: SimulateDisplayView
 // 2.28.0 (#674, the catalogue PSF's exact cell integration): every case re-recorded on x64 (Node 24.1.0 under Rosetta 2) and arm64,
 // the same on both: the internals of all 17 and the samples of the 12 at 2 and 1 real pixels per display pixel moved (the 8x cases'
 // samples hold).
+// 2.30.0 (#808, the fast correction's stratified samples read the exact method's output pixels bilinearly): corrections-8x (samples and
+// internals) and both-8x (internals; the sharpened expected values and the samples hold) re-recorded on x64 (Node 24.1.0 under Rosetta 2)
+// and arm64, the same on both; the other 15 hold. Against the exact method (fast: false) on the same view, corrections-8x's expected
+// values are now within 0.077 code RMS and 1.34 at most (2.29.0: 0.16 and 2.18), and both cases' noise within 0.94 % (2.29.0: 1.8 %).
 /** [case, x64 locks]; the arm64 hash of a lock whose bytes differ there is in ARM64_HASHES (none: every case is the same on both). */
 const LOCKS: readonly [string, Readonly<DisplayViewDigests>][] = [
   ["plain-8x", { samples: "afa824be89d4ebd5fa9bc84e6c541cee421a97935b02c7557d99128dee2b6d57", internals: "aa2800c4386346a93125580f47748f9239fd872ee6d59f6542aeece73d9267ee" }],
   ["plain-2x", { samples: "8fd4043fece064c999cdada7c489ccf72f24d8ceab922b93303b66625d5d9fac", internals: "8a40f67ea1802ebf8249b428bab1a2cd829350be35d939271cd5d7629bec6e7d" }],
   ["plain-1x", { samples: "fa27a4ee64e296770815cb0fdb3170db7fab261469fcb46ccab1678137df52fb", internals: "c037bfb1dcd7ff78309339e5ee97dfea82136716721e49ec84945e8c1fe31801" }],
-  ["corrections-8x", { samples: "b0a7eeb0a3dee2e6668fe10f59903ed2dd2b4a16b2e2273feeba0466e3364458", internals: "724a7285b6df943e2d1eaac9fab7cd31b9d3701be2ee202a163d8eb6185845e7" }],
+  ["corrections-8x", { samples: "827db07fa34d674df1f8611a6de6d3233ee6c57b51530ea127530b14e9914239", internals: "5a33fe55b05eca73b699690fc36a824d36065a5bbfd418cc32d8e5e06099c05b" }],
   ["corrections-2x", { samples: "4867c46d91adeca6882ec7625a0869a6df6869e8df1b30038ebfd2fd3e1ad76d", internals: "181d9dd07d86486cf3e9ca252f73a84f274ac3bcc0fa408dbea039fc2c41e9ba" }],
   ["corrections-1x", { samples: "7428ebf5d92c107244aa7bc1a8c2ac6d27e4f9c94fe616a0b3cca9b94a76c638", internals: "c92e94315529aeb24697ed4f8456feff924edf1777c426170ec3041ab5292fd9" }],
   ["sharpening-8x", { samples: "0d2d608643e9981ca6a91cb9601a3511cc8bdd122e1d81f07a308b7f8948e13c", internals: "28531c28487a99c45eceb8d961ff2ff92f096a0c291e44aa3149163739a958dd" }],
   ["sharpening-2x", { samples: "68513f3dad6688e88b3bdd504e6161ffa5d4e23035a86382b1be98c75e025d14", internals: "178d660d26095121860784541165d942d1d501315b107ef1a33e4dcc42b61335" }],
   ["sharpening-1x", { samples: "b3a290bd6a4ecb9d799c5e7388adfc44459f0a9edbc5e0dc08e8ee4e1a592e14", internals: "038ef1a7b32edbc3a5a29c8a3516c43675a7bc9b8c24d89e8a73659d4e019d2d" }],
-  ["both-8x", { samples: "aba11a1d2911e2a002615825b574e5a46a117d56c00f11154fd4218545d66b8e", internals: "47f63ed31de8415121814bae1d937d25a5fc9831e018a2e8fd1fe4eca6512b07" }],
+  ["both-8x", { samples: "aba11a1d2911e2a002615825b574e5a46a117d56c00f11154fd4218545d66b8e", internals: "a2a232d71a40f504e4cd1c4195e4b62c224e1debda3d31281d31717445db4561" }],
   ["both-2x", { samples: "58bfc575fcc506fa8d6124f34430059306d4fb769e1a4c432557bfbeb4324610", internals: "2da9ae9e288c95e5d306ee4d10ce5302ff33ee5ee1e5908f6c994221c638e6c1" }],
   ["both-1x", { samples: "e391ac96045f6b0edf798c6e3e4eb81cb9e0b14c9fab6eed52e8049fec1edb9c", internals: "368fca9a5dd8180238171696da32dd5ffa8a309139924eb3753f1466d06fb941" }],
   ["corrections-exact-8x", { samples: "3b40b1ef247ed250996cc41cd1743f574fb8e1dbf1aa6bcda89c283fea049036", internals: "97e5fa5286ca231ee6f524fe2b5a013769096d58290f5211a759ca59f14eb416" }],

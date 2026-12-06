@@ -8,7 +8,10 @@
  * gain. The view renders through the renderer's `correction` hook (`createDisplayViewLensCorrection`, src/output/developed-lens-corrections.ts),
  * once per distinct channel map: with lateral colour each channel has its own, so the view renders three passes and takes each component's
  * mean from its own pass and the noise covariance from the green pass (an approximation: the channels' footprints differ by the lateral
- * colour's shift, a fraction of a display pixel).
+ * colour's shift, a fraction of a display pixel). #808: where the view estimates by stratified samples, a fast pass takes the exact method's
+ * samples (the same output pixels) and reads each one's developed pixels with the capture's bilinear weights around its source point on the
+ * footprint's linear map (the hooks' `spread`), so the two methods' estimates differ only by where the gain is taken, by the map's chord and,
+ * with the bilinear demosaic, by the order of interpolation and tone curve.
  *
  * Sharpening. The capture's unsharp mask acts on the encoded rendered values before quantization: y = x + a·(x − G_σ∗x) where
  * |x − G_σ∗x| ≥ threshold, clipped to [0, 1]. The view renders the real output pixels of the region and the mask's reach (a 1:1 render,
@@ -120,15 +123,33 @@ function place(values: Float64Array, rect: Rect, out: Float64Array, into: Rect, 
 /** The display view with lens corrections and sharpening (see the module comment). */
 export async function renderDisplayViewDetail(setup: DisplayViewSetup, detail: DisplayViewDetail): Promise<DisplayViewRenderResult> {
   const { viewWidth: VW, viewHeight: VH, frameWidth: W, frameHeight: H, region } = setup, sx = W / VW, sy = H / VH, sh = detail.sharpening, lens = detail.lens;
+  // #808: a fast hook's `spread`: output pixel (x, y)'s source point on the linear map of display pixel (vx, vy)'s output rectangle onto its
+  // developed footprint f, and the developed pixels around it (clamped to the frame) with the capture's bilinear weights, as the exact
+  // hook's `sources` gives them (the same arithmetic; zero weights left out), with gain 1 in out[12].
+  const hookOf = (c: number, w: number, h: number): DisplayViewCorrection => {
+    const hook = lens!.hook(c, w, h), px = W / w, py = H / h;
+    if (!hook.sources) hook.spread = (x, y, vx, vy, f, out): number => {
+      const u = Math.min(W - 1, Math.max(0, f[0]! + (x + 0.5 - vx * px) * (f[1]! - f[0]!) / px - 0.5)), v = Math.min(H - 1, Math.max(0, f[2]! + (y + 0.5 - vy * py) * (f[3]! - f[2]!) / py - 0.5));
+      const i = Math.floor(u), j = Math.floor(v), dx = u - i, dy = v - j;
+      let n = 0;
+      out[12] = 1;
+      for (let k = 0; k < 4; k++) {
+        const b = (k & 1 ? dx : 1 - dx) * (k & 2 ? dy : 1 - dy);
+        if (b > 0) { out[3 * n] = i + (k & 1); out[3 * n + 1] = j + (k >> 1); out[3 * n + 2] = b; n++; }
+      }
+      return n;
+    };
+    return hook;
+  };
   // One channel map and no mask: the corrected pass is the view.
   const { render, draw, overlaps, noiseGain: unsharpNoiseGain } = detail.view;
-  if (!sh && lens && lens.channels.length === 1) return render({ ...setup, correction: lens.hook(lens.channels[0]!, VW, VH) });
+  if (!sh && lens && lens.channels.length === 1) return render({ ...setup, correction: hookOf(lens.channels[0]!, VW, VH) });
   const g = sh ? unsharpMaskKernel(sh.radiusPixels) : undefined, r = g ? (g.length - 1) / 2 : 0;
   // #649: the passes share the call's site store and store of real pixels' terms, and run band by band of whole rows (regions equal the whole
   // view), so that a band's sites and real pixels are still held when its next pass reads them. With the mask, the view-size render runs for the
   // first channel map only: the mask replaces every component's mean, and the noise and counts are the first pass's.
   const shared: DisplayViewSetup = { ...setup, signal: createDisplayViewSiteStore(setup.signal), pixelStore: createDisplayViewCallStore(4, STORE_BYTES) };
-  const channels = lens ? lens.channels : [-1], hooksAt = (w: number, h: number): (DisplayViewCorrection | undefined)[] => channels.map((c) => (c >= 0 ? lens!.hook(c, w, h) : undefined));
+  const channels = lens ? lens.channels : [-1], hooksAt = (w: number, h: number): (DisplayViewCorrection | undefined)[] => channels.map((c) => (c >= 0 ? hookOf(c, w, h) : undefined));
   const viewHooks = hooksAt(VW, VH).slice(0, sh ? 1 : channels.length), realHooks = sh ? hooksAt(W, H) : [];
   const N = region.width * region.height, expected = new Float64Array(3 * N), covariance = new Float64Array(6 * N), saturated = new Float64Array(N);
   // The real output pixels of the region and the mask's reach, rendered at 1:1.

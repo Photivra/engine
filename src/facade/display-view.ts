@@ -239,6 +239,13 @@ export interface DisplayViewCorrection {
    * their gain (the gain at the source point) in out[12]; returns the count. The display pixel then samples its own output pixels.
    */
   sources?: (x: number, y: number, out: Float64Array) => number;
+  /**
+   * #808, the fast method (display-view-detail.ts): what output pixel (x, y) of display pixel (vx, vy), whose footprint is `f`, reads, as
+   * `sources` gives it: the developed pixels and bilinear weights around its source point on the linear map of the display pixel's output
+   * rectangle onto `f`, with gain 1 in out[12] (the gain is each developed pixel's own, `gain`). Read by the stratified estimate; the exact
+   * area mean reads the footprint itself.
+   */
+  spread?: (x: number, y: number, vx: number, vy: number, f: Float64Array, out: Float64Array) => number;
 }
 
 export interface DisplayViewRenderResult {
@@ -611,6 +618,10 @@ export async function renderDisplayView(setup: DisplayViewSetup): Promise<Displa
   while (exactRows < 2 * (Math.ceil(sy) + 1)) exactRows *= 2;
   // #628: a corrected sample's terms carry the gain of its output pixel (the exact method), so its real pixels' records are not shared.
   const corr = setup.correction, bilinear = corr?.sources !== undefined, fp = new Float64Array(4);
+  // #808: the fast correction on the stratified path takes the exact method's samples (the same output pixels, from the same jitter) and
+  // reads each one's developed pixels with the capture's bilinear weights at its source point, found on the developed footprint's linear
+  // map; `spread` a render whose samples read the developed pixels around a source point.
+  const spread = bilinear || corr?.spread !== undefined && !exactView;
   // #649: the call's store of real pixels' terms, in place of this render's memos; `meansOnly` a pass that needs only `expected`.
   const store = bilinear ? undefined : setup.pixelStore, meansOnly = setup.meansOnly === true;
   const exactMemo = !store && exactView && !bilinear && exactRows * exactWidth <= PIXEL_MEMO_LIMIT * 4;
@@ -681,7 +692,7 @@ export async function renderDisplayView(setup: DisplayViewSetup): Promise<Displa
   let ringV = new Float64Array(0), ringMean = ringV, ringVar = ringV, ringThird = ringV, ringClip = ringV, markV = ringV;
   // (No closure assigns them, so they stay locals of the render loop.)
   // With AHD the windows reach 5 sites around a footprint, the sites #457's choice on the noise-free mosaic reads.
-  const ahdChoice = setup.ahdChoice, windowReach = (ahdChoice ? Math.max(reach, AHD_REACH) : reach) + (bilinear ? 2 : 0);
+  const ahdChoice = setup.ahdChoice, windowReach = (ahdChoice ? Math.max(reach, AHD_REACH) : reach) + (spread ? 2 : 0);
   // #457: AHD's choice on the noise-free mosaic. Per candidate the rendered mean and the camera-channel means of the sample.
   const candidateRendered = new Float64Array(6), candidateChannels = new Float64Array(6);
   /** The normalized expected value of an in-raster site, clipped at white (the noise-free mosaic AHD's choice reads). */
@@ -732,7 +743,7 @@ export async function renderDisplayView(setup: DisplayViewSetup): Promise<Displa
   const footprintOf = (vx: number, vy: number, out: Float64Array): void => {
     if (corr) corr.footprint(vx, vy, out); else { out[0] = vx * sx; out[1] = (vx + 1) * sx; out[2] = vy * sy; out[3] = (vy + 1) * sy; }
   };
-  const pf = new Float64Array(4), extra = reachSites + (bilinear ? 2 : 0);
+  const pf = new Float64Array(4), extra = reachSites + (spread ? 2 : 0);
   const pilotUniform = (vx: number, vy: number): boolean => {
     footprintOf(vx, vy, pf);
     const ax0 = pf[0]! + margin - extra, ax1 = pf[1]! + margin + extra, ay0 = pf[2]! + margin - extra, ay1 = pf[3]! + margin + extra;
@@ -772,7 +783,8 @@ export async function renderDisplayView(setup: DisplayViewSetup): Promise<Displa
       const K = same ? uniformK : fullK, Q = K * K;
       // On the exact path every pixel counts as detailed (its whole footprint is evaluated).
       if (exactView) detail++; else if (same) uniform++; else detail++;
-      // The fast correction samples the developed footprint itself; the exact one the display pixel's own output pixels (then their sources).
+      // The fast correction's area mean reads the developed footprint itself; the exact one, and the fast one's stratified samples (#808), the
+      // display pixel's own output pixels (then their sources).
       const ownCols = corr && !bilinear ? overlaps(fp[0]!, fp[1]!, frameWidth) : exactView ? columnOverlaps[rx]! : undefined;
       const ownRows = corr && !bilinear ? overlaps(fp[2]!, fp[3]!, frameHeight) : rowOverlaps;
       const fArea = corr && !bilinear ? (fp[1]! - fp[0]!) * (fp[3]! - fp[2]!) : area;
@@ -792,11 +804,12 @@ export async function renderDisplayView(setup: DisplayViewSetup): Promise<Displa
         markX = new Int32Array(slotsCount); markY = new Int32Array(slotsCount); markV = new Float64Array(slotsCount); markM = new Int32Array(slotsCount);
       }
       const mx0 = Math.floor(f0) + margin, my0 = Math.floor(f2) + margin;
-      if (choicePlane && (!exactView || corr)) choicePlane.origin(Math.max(0, mx0 - AHD_REACH - (bilinear ? 2 : 0)));
+      if (choicePlane && (!exactView || corr)) choicePlane.origin(Math.max(0, mx0 - AHD_REACH - (spread ? 2 : 0)));
       const mw = Math.min(frameWidth - 1, Math.ceil(f1)) + margin - mx0 + 1, mh = Math.min(frameHeight - 1, Math.ceil(f3)) + margin - my0 + 1;
       const pixelMemo = !store && !exactView && !bilinear && setup.signal.cachesSites && mw * mh <= PIXEL_MEMO_LIMIT;
-      // #628, the exact correction: each sample (an output pixel) becomes the developed pixels it reads, with their bilinear weights and gain.
-      if (bilinear) {
+      // #628, the exact correction, and #808, the fast one's stratified samples: each sample (an output pixel) becomes the developed pixels it
+      // reads, with their bilinear weights and gain (the fast one's gain is each developed pixel's own, below).
+      if (spread) {
         let count = 0;
         if (entries.length < 28 * sampleTotal) entries = new Float64Array(28 * sampleTotal);
         for (let n = 0; n < sampleTotal; n++) {
@@ -806,7 +819,7 @@ export async function renderDisplayView(setup: DisplayViewSetup): Promise<Displa
             const a = n % K, b = (n - a) / K;
             x = Math.min(frameWidth - 1, Math.floor((vx + (a + jitter!.next()) / K) * sx)); y = Math.min(frameHeight - 1, Math.floor((vy + (b + jitter!.next()) / K) * sy));
           }
-          const m = corr!.sources!(x, y, source);
+          const m = bilinear ? corr!.sources!(x, y, source) : corr!.spread!(x, y, vx, vy, fp, source);
           for (let e = 0; e < m; e++, count++) {
             const o = 7 * count;
             entries[o] = source[3 * e]! + margin; entries[o + 1] = source[3 * e + 1]! + margin; entries[o + 2] = source[3 * e + 2]!; entries[o + 3] = wE; entries[o + 4] = wR;
@@ -824,7 +837,7 @@ export async function renderDisplayView(setup: DisplayViewSetup): Promise<Displa
         // A sample's weights: 1 for the stratified estimator (its sums are divided by Q below); a_j for the expected value and
         // linear covariance and a_j² for the independent residual on the exact path. Multiplying by 1 leaves every value's bits.
         let x: number, y: number, wE = 1, wR = 1, G = 1;
-        if (bilinear) { const o = 7 * n, b = entries[o + 2]!; x = entries[o]!; y = entries[o + 1]!; wE = entries[o + 3]! * b; wR = entries[o + 4]! * b * b; G = entries[o + 5]!; }
+        if (spread) { const o = 7 * n, b = entries[o + 2]!; x = entries[o]!; y = entries[o + 1]!; wE = entries[o + 3]! * b; wR = entries[o + 4]! * b * b; G = entries[o + 5]!; }
         else if (cols) {
           const i = n % nx, j = (n - i) / nx, aj = cols.w[i]! * ownRows!.w[j]! / fArea;
           x = cols.first + i + margin; y = ownRows!.first + j + margin; wE = aj; wR = aj * aj;
