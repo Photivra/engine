@@ -128,18 +128,18 @@ export interface LayeredLayerKernel { radius: number; weights: Float64Array; sha
  */
 export function checkLayeredSurfaceKernel(layer: { readonly kernel: LayeredLayerKernel | null; readonly zones?: unknown }, surfaces: number): void {
   const R = layer.kernel ? layer.kernel.radius : 0, bound = layer.kernel?.shaped ? LAYERED_EDGE_MAXIMUM_KERNEL_RADIUS_SITES.shaped : LAYERED_EDGE_MAXIMUM_KERNEL_RADIUS_SITES.disc;
-  if (layer.kernel && layer.kernel.weights.length !== (2 * R + 1) ** 2) fail("Layered scene: a kernel must have (2R + 1)² taps.");
+  if (layer.kernel && layer.kernel.weights.length !== (2 * R + 1) ** 2) fail("Layered scene: invalid kernel.");
   if (surfaces > 1 && R > bound)
     fail("Layered scene: a surface's blur needs a kernel radius of " + R + " sites; at card edges the layered sum takes at most " +
       bound + (layer.kernel?.shaped ? " for a shaped kernel" : "") + ". Reduce the defocus or the f-number's aperture.");
-  if (layer.zones && !layer.kernel) fail("Layered scene: field zones need the surface's axis kernel (its radius).");
+  if (layer.zones && !layer.kernel) fail("Layered scene: invalid kernel.");
 }
 
 /** Internal: kernel groups cover each surface's nodes [0, nodes) in order, each of radius at most the surface kernel's. */
 export function checkLayeredKernelGroups(kernelGroups: readonly (readonly LayeredKernelGroup[])[], layers: readonly { readonly kernel: { readonly radius: number } | null }[], nodes: number): void {
   if (kernelGroups.length !== layers.length || kernelGroups.some((groups, k) => groups.length < 1 || groups.some((g, i) => g.nodes.from !== (i === 0 ? 0 : groups[i - 1]!.nodes.to) ||
     !(g.nodes.to > g.nodes.from) || !Number.isInteger(g.kernel.radius) || g.kernel.radius < 0 || g.kernel.radius > (layers[k]!.kernel ? layers[k]!.kernel!.radius : 0)) ||
-    groups[groups.length - 1]!.nodes.to !== nodes)) fail("Layered scene: each surface's kernel groups must cover the spectral nodes in order, each within the surface's kernel radius.");
+    groups[groups.length - 1]!.nodes.to !== nodes)) fail("Layered scene: invalid kernel groups.");
 }
 
 /**
@@ -155,7 +155,7 @@ export function layeredKernelGroups(layers: readonly { readonly kernel: LayeredL
     let w = zoneCache.get(key);
     if (!w) {
       w = layers[k]!.zones!.kernelOf(zone);
-      if (w.length !== layers[k]!.kernel!.weights.length) fail("Layered scene: a zone kernel must have the surface's kernel radius.");
+      if (w.length !== layers[k]!.kernel!.weights.length) fail("Layered scene: invalid kernel.");
       zoneCache.set(key, w);
       if (zoneCache.size > 256) zoneCache.delete(zoneCache.keys().next().value!);
     }

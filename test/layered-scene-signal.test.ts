@@ -233,7 +233,7 @@ describe("layered scenes: lattice validation", () => {
     const withoutKernels = { ...base[0]!.signalInput! };
     delete (withoutKernels as { kernels?: unknown }).kernels;
     expect(() => createLayeredSceneSignal({ ...input, layers: [{ ...base[0]!, rect: null, signalInput: withoutKernels }],
-      offsets: f.offsets, electronsPerRadiance: RESPONSE, channelAt: bayer })).toThrow(/kernels/);
+      offsets: f.offsets, electronsPerRadiance: RESPONSE, channelAt: bayer })).toThrow("Layered scene: invalid input.");
   });
   it("reports one surface or an edge per lattice point, and the chief ray's surface", () => {
     const signal = layeredSignal(f, [{ rect: { u0: -1, u1: 0, v0: -1, v1: 1 }, rho: 1, reflectances: [0.5] }, { rect: null, rho: 2, reflectances: [0.5] }], FAST);

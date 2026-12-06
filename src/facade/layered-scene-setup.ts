@@ -48,7 +48,8 @@
  */
 
 import { InvalidConfigurationError } from "../core/configuration-error.js";
-import { convolveSiteKernels, createDefocusDiscSiteKernel, defocusDiscKernelRadius, defocusDiscLimitMessage } from "../optics/defocus-disc-kernel.js";
+import { siteKernelRuns } from "../optics/site-kernel-runs.js";
+import { createDefocusDiscSiteKernel, defocusDiscKernelRadius, defocusDiscLimitMessage } from "../optics/defocus-disc-kernel.js";
 import { defocusBokehKernelRadius, type DefocusBokehSiteKernel, type ResolvedDefocusBokehOptions } from "../optics/defocus-bokeh-kernel.js";
 import type { SiteKernelFieldZones } from "./diffraction-provider.js";
 import type { DisplayViewExpectedSignal, DisplayViewQueryOffset } from "./expected-signal.js";
@@ -466,7 +467,10 @@ export function resolveLayeredRequest(input: { top: Record<string, unknown>; len
   }
   /**
    * The layers at the spectral nodes; with `view`, each surface's single-plane input for the sites that see it alone (omitted under a
-   * lens map, where each surface's single-plane signal would not read the lens: every site then takes the sum).
+   * lens map, where each surface's single-plane signal would not read the lens: every site then takes the sum). #807 (2.30.0): out of
+   * focus that input applies the surface's kernel by runs after the in-focus signal (#564's path, from #653's pre-integrated spectral
+   * radiance): the same sum as each node's diffraction kernel convolved with the kernel as taps, regrouped (within 1e-9 relative per
+   * site, test/layered-scene-view-runs.test.ts), at about O(R) work per site instead of (2R + 1)² taps.
    */
   function layersOf(context: LayeredRequestContext, wavelengths: readonly number[], white: Float64Array, diffraction: LayeredDiffraction | undefined,
     light: ResolvedMixedIllumination | undefined, view?: Parameters<LayeredRequest["view"]>[1]): LayeredSceneLayer[] {
@@ -475,11 +479,12 @@ export function resolveLayeredRequest(input: { top: Record<string, unknown>; len
       const scene = sceneOf(context, k, wavelengths, white, light);
       const { kernel, zones } = kernels![k]!, R = kernel ? kernel.radius : 0, Rd = diffraction ? diffraction.radius : 0;
       // In focus a unit tap (or the diffraction kernels), so the single-plane input reads the lattice formula as the sum does.
-      const perNode = single ? wavelengths.map((_, n) => (diffraction && kernel ? convolveSiteKernels(diffraction.perNode[n]!, Rd, kernel.weights, R) : diffraction ? diffraction.perNode[n]! :
-        kernel ? kernel.weights : UNIT)) : [];
+      // #807: the defocus kernel by runs after the in-focus signal (#564's path), the same sum regrouped, instead of (2R + 1)² combined taps.
+      const runs = single && kernel ? siteKernelRuns(kernel.weights, R) : undefined;
+      const perNode = single ? wavelengths.map((_, n) => (diffraction ? diffraction.perNode[n]! : UNIT)) : [];
       return { rect: surface.rect, blurRadiusSites: depths![k]!.signedBlurRadiusSites, scene, kernel, ...(zones ? { zones } : {}),
         ...(single ? { signalInput: { nativeWidth, nativeHeight, outputWidth: width, wavelengthsNm: wavelengths, electronsPerRadiance: view.perNode, offsets: view.offsets,
-          kernels: { radius: R + Rd, perNode }, scene, channelAt: view.channelAt } } : {}) };
+          kernels: { radius: Rd, perNode }, ...(runs ? { largeKernel: runs, inFocusPerTap: true } : {}), scene, channelAt: view.channelAt } } : {}) };
     });
   }
   /**
