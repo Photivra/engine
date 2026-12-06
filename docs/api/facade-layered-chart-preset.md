@@ -38,11 +38,14 @@ is refused. `calculateLayeredChartKernelRadii` gives each surface's radius for a
 Refused, naming the option: a first step that is not above 0, a ratio under 1, a nearest card within 1.01 focal lengths, steps so
 small that two surfaces fall at one distance, and a back plane beyond 1e6 m.
 
-Each card shows a Siemens star and its depth label. The lights' intensity, 0.05 cd per square metre of distance, gives every
+Each card shows a Siemens star and its depth label (from 2.30.0 with its unit, #813) and, from 2.30.0 (#816), a dark border along
+its edges that shows where it overlaps the next, unless `border: false`. From 2.30.0 (#819) each card also reports
+`depthLabelText`, the characters its label prints, and `starCenter`, its star's center in frame units (where a distortion-free
+rectilinear capture renders it); `resolveLayeredChartScene` ignores both. The lights' intensity, 0.05 cd per square meter of distance, gives every
 scale the same illuminance at the lens (a starting value, to be revisited once the presets can be looked at).
 
 ```ts
-export function resolveLayeredChartPreset(input: PresetDepthInput & { focusDistanceM: number; aspect?: number; pointLights?: boolean }): LayeredChartScene;
+export function resolveLayeredChartPreset(input: PresetDepthInput & { focusDistanceM: number; aspect?: number; pointLights?: boolean; border?: boolean }): LayeredChartPresetScene;
 ```
 
 This call is synchronous; any supplied provider must follow its explicit synchronous contract.

@@ -81,8 +81,27 @@ export interface LayeredChartCard {
   height: number;
   /** The card's print, resolved in the card's own frame (aspect height / width). */
   scene: ChartScene;
-  /** Prints the card's distance in millimetres (seven-segment digits) in its top-right corner. Default false. */
+  /**
+   * Prints the card's distance in its top-right corner, in the style of seven-segment digits, dark on a light plate. Default false.
+   * From 2.30.0 (#813) with its unit: whole millimeters and "mm" under 1 m (tenths under 10 mm), meters and "m" from 1 m with three
+   * significant figures, and more decimals (up to three) where the scene's labeled cards would otherwise print the same text.
+   */
   depthLabel?: boolean;
+  /**
+   * From 2.30.0 (#816): prints a dark border (reflectance 0.05, the label's ink) along the card's four edges, 2 % of its shorter
+   * side wide, over the chart and the label. Default false; the preset's cards have it unless `border: false`.
+   */
+  border?: boolean;
+  /**
+   * From 2.30.0 (#819), derived, on the preset's cards: the characters the depth label prints. A scene ignores it (the label is drawn
+   * from `distanceM` and the scene's other labeled cards).
+   */
+  depthLabelText?: string;
+  /**
+   * From 2.30.0 (#819), derived, on the preset's cards: the center of the card's Siemens star in frame units (u, v as the card's
+   * center), where a distortion-free rectilinear capture renders it. A scene ignores it.
+   */
+  starCenter?: { u: number; v: number };
 }
 ```
 
