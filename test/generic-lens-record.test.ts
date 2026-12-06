@@ -13,6 +13,8 @@ import { rolldown } from "rolldown";
 import { calculateChartFraming, calculateSubjectDistanceForFraming, InvalidConfigurationError, InvalidScientificInputError, resolveSensorProfile } from "../src/index.js";
 import { GENERIC_LENS_CATALOGUE, GENERIC_LENS_EVIDENCE, GENERIC_LENS_IDS, GENERIC_LENS_RECORD_RANGES, parseGenericLensRecord, resolveGenericLens, resolveGenericLensFromRecord,
   resolveGenericLensRecord, simulateGenericLensFocusError, type GenericLensRecord, type ResolvedGenericLens } from "../src/equipment/generic-lens-catalogue.js";
+import { resolveGenericLensRecordFor } from "../src/equipment/generic-lens-record.js";
+import { openPupilAreaRatio, resolveDefocusBokehOptions } from "../src/optics/defocus-bokeh-kernel.js";
 import { createGenericLensPsfProfile } from "../src/optics/generic-lens-psf.js";
 import { scaledTimeout as testTimeout } from "./helpers/test-timeout.js";
 
@@ -126,8 +128,10 @@ describe("lens records (#809)", () => {
       }
     }
     const refused: [GenericLensRecord, RegExp][] = [
-      [{ ...base, extra: 1 } as GenericLensRecord, /Unknown record field: extra\./u],
-      [{ ...base, values: { ...base.values, extra: 1 } } as GenericLensRecord, /Unknown record\.values field: extra\./u],
+      [{ ...base, extra: 1 } as GenericLensRecord, /^record has unknown field "extra"\.$/u],
+      [{ ...base, values: { ...base.values, extra: 1 } } as GenericLensRecord, /^record\.values has unknown field "extra"\.$/u],
+      [{ ...base, bokeh: { ...base.bokeh, blades: { ...base.bokeh.blades, extra: 1 } } } as GenericLensRecord, /^record\.bokeh\.blades has unknown field "extra"\.$/u],
+      [{ ...base, values: { ...base.values, opticalVignettingStops: 1.36 } }, /^record\.bokeh\.catsEye needs values\.opticalVignettingStops of at most 1\.35\.$/u],
       [without(base, "summary"), /record\.summary is required\./u],
       [{ ...base, values: without(base.values, "ghostFraction") }, /record\.values\.ghostFraction is required\./u],
       [{ ...base, lensId: "has space" }, /record\.lensId is invalid\./u],
@@ -154,6 +158,28 @@ describe("lens records (#809)", () => {
     expect(() => resolveGenericLens({ record: at("values.comaWaves", 3), activeImagingArea: FULL_FRAME })).toThrow("record.values.comaWaves must be a number from 0 to 2.");
     expect(() => calculateChartFraming({ sensor: FULL_FRAME, chart: { widthM: 1 }, subjectDistanceM: 2, catalogue: { record: at("maximumMagnification", 2) } }))
       .toThrow("catalogue.record.maximumMagnification must be a number from 0.01 to 1.");
+  });
+
+  it("keep a cat's eye open over the frame at every f-number up to its 1.35-stop limit, and the caller's evidence frozen", () => {
+    // The frame corner's open-area ratio of the pupil, stopped down to the narrowest f-number (the smallest centered stop).
+    const cornerOpen = (record: GenericLensRecord): number => {
+      const lens = resolveGenericLensRecordFor(record, FULL_FRAME, record.narrowestFNumber, undefined), f = lens.focalLengthMm;
+      return openPupilAreaRatio(resolveDefocusBokehOptions(lens.character.bokeh, "bokeh"), record.narrowestFNumber, f, { x: 18 / f, y: 12 / f });
+    };
+    const base = resolveGenericLensRecord("pv-24-1.4-pro"), at = (stops: number, widest = base.widestFNumber, narrowest = base.narrowestFNumber): GenericLensRecord =>
+      ({ ...base, widestFNumber: widest, narrowestFNumber: narrowest, values: { ...base.values, naturalVignettingStops: 0, opticalVignettingStops: stops } });
+    // The catalogue's largest cat's-eye vignetting is 1.27 stops (PV 20 2).
+    expect(Math.max(...GENERIC_LENS_IDS.map(resolveGenericLensRecord).filter((r) => r.bokeh.catsEye).map((r) => r.values.opticalVignettingStops))).toBeCloseTo(1.265, 9);
+    for (const [widest, narrowest] of [[base.widestFNumber, base.narrowestFNumber], [0.7, 32]] as const) {
+      expect(parseGenericLensRecord(at(1.35, widest, narrowest))).toBeDefined();
+      expect(cornerOpen(at(1.35, widest, narrowest))).toBeGreaterThan(0);
+    }
+    // Above the limit the clipping circle closes the stopped-down pupil at the corner; the parser refuses it by field name first.
+    expect(cornerOpen(at(1.6))).toBe(0);
+    expect(() => parseGenericLensRecord(at(1.6), "lens.catalogue.record")).toThrow(new InvalidConfigurationError("lens.catalogue.record.bokeh.catsEye needs values.opticalVignettingStops of at most 1.35."));
+    const own = resolveGenericLensFromRecord({ record: base, activeImagingArea: FULL_FRAME });
+    expect(Object.isFrozen(own.evidence)).toBe(true);
+    expect(own.evidence).not.toBe(resolveGenericLensFromRecord({ record: base, activeImagingArea: FULL_FRAME }).evidence);
   });
 
   it("render the range's extremes: a PSF builds with every aberration and color term at its maximum, at minimum focus", () => {

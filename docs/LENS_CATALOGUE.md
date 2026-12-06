@@ -358,7 +358,9 @@ whether the lens has the catalogue's cat's eye, rectilinear lenses only), plus `
 - `parseGenericLensRecord(record, path?)` checks a record as `sensor.profile` is checked: every field present, no unknown field, each
   value in its range (`GENERIC_LENS_RECORD_RANGES`, below), a whole blade count, the widest f-number no larger than the narrowest,
   `kind` "fisheye" and a `fisheyeImage` exactly with the fisheye projection, at most 2.5 stops of natural and optical vignetting together,
-  and a cat's eye only on a rectilinear lens. A refusal is an `InvalidConfigurationError` that names the field (and its range).
+  and a cat's eye only on a rectilinear lens with at most 1.35 stops of optical vignetting (the catalogue's largest is 1.27; above
+  1.35 the clipping circle's center leaves the pupil's at the frame corner, so stopped down it closes the pupil there). A refusal is an
+  `InvalidConfigurationError` that names the field (and its range); an unknown field is refused as `record has unknown field "x".`
 - `resolveGenericLens` and `simulateGenericLensFocusError` take `record` in place of `lensId` (exactly one of them), and the framing
   functions take `catalogue: { record, breathing? }` in place of `{ kind, breathing? }`. `resolveGenericLensFromRecord` resolves a record
   without the catalogue's data: a bundle that calls only it does not carry the 33 entries or the set baselines.

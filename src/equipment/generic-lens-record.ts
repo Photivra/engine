@@ -11,7 +11,7 @@
 
 import { InvalidConfigurationError } from "../core/configuration-error.js";
 import { InvalidScientificInputError, InvalidScientificResultError } from "../core/validation.js";
-import { requireInputKeys, requireInputObject } from "../core/record-validation.js";
+import { rejectUnknownFields, requireInputKeys, requireInputObject } from "../core/record-validation.js";
 import type { EvidenceProvenance } from "../core/evidence-provenance.js";
 import { calculateEquivalentFocalLength35Mm } from "../camera/equivalent-focal-length.js";
 import type { LensProjectionModel } from "../camera/lens-projection.js";
@@ -124,11 +124,13 @@ const SCHEMA: Readonly<Record<string, FieldRange>> = /* @__PURE__ */ Object.assi
 /**
  * The lens record checked strictly (#809): every field present, no unknown field, each value in its range
  * ({@link GENERIC_LENS_RECORD_RANGES}), a whole blade count, the widest f-number no larger than the narrowest, `kind` "fisheye" and a
- * `fisheyeImage` exactly with the fisheye projection, at most 2.5 stops of vignetting in all, and a cat's eye only on a rectilinear lens.
+ * `fisheyeImage` exactly with the fisheye projection, at most 2.5 stops of vignetting in all, and a cat's eye only on a rectilinear lens with
+ * at most 1.35 stops of optical vignetting.
  * Refusals are `InvalidConfigurationError`s naming the field. Returns the record.
  */
 export function parseGenericLensRecord(value: unknown, path = "record"): GenericLensRecord {
   requireInputObject(value, path);
+  knownFields(value as Record<string, unknown>, "", path);
   checkFieldRanges(value as Record<string, unknown>, Object.keys(value as object), "", SCHEMA, path + ".", true);
   const r = value as GenericLensRecord, v = r.values, fisheye = r.projection !== "rectilinear", fail = (message: string): never => { throw new InvalidConfigurationError(path + message); };
   if (!Number.isInteger(r.bokeh.blades.count)) fail(".bokeh.blades.count must be a whole number.");
@@ -136,7 +138,19 @@ export function parseGenericLensRecord(value: unknown, path = "record"): Generic
   if ((r.kind === "fisheye") !== fisheye || (r.fisheyeImage !== null) !== fisheye) fail(": kind \"fisheye\" and a fisheyeImage go exactly with the fisheye projection.");
   if (v.naturalVignettingStops + v.opticalVignettingStops > 2.5) fail(".values: naturalVignettingStops + opticalVignettingStops must not exceed 2.5.");
   if (r.bokeh.catsEye && fisheye) fail(".bokeh.catsEye applies to rectilinear lenses only.");
+  // Above 1.35 stops the clipping circle's centre leaves the pupil's at the frame corner, so stopped down it closes the pupil there.
+  if (r.bokeh.catsEye && v.opticalVignettingStops > 1.35) fail(".bokeh.catsEye needs values.opticalVignettingStops of at most 1.35.");
   return r;
+}
+
+/** Unknown fields refused as the other record parsers refuse them (`<path> has unknown field "x".`), at each level of the record. */
+function knownFields(record: Record<string, unknown>, prefix: string, path: string): void {
+  const keys = Object.keys(SCHEMA).filter((k) => k.startsWith(prefix) && !k.slice(prefix.length).includes(".")).map((k) => k.slice(prefix.length));
+  rejectUnknownFields(record, keys, path);
+  for (const key of keys) {
+    const child = record[key];
+    if (SCHEMA[prefix + key] === 0 && typeof child === "object" && child !== null) knownFields(child as Record<string, unknown>, prefix + key + ".", path + "." + key);
+  }
 }
 
 /** A catalogue lens's or a lens record's character resolved for a sensor, an f-number and a focus distance. Aberrations in waves at 550 nm. */
@@ -311,7 +325,7 @@ export const GENERIC_LENS_EVIDENCE: readonly EvidenceProvenance[] = /* @__PURE__
  * choices) and a first limitation that says so. Every other field, and so every rendered value, is the resolution's.
  */
 export function callerLensRecord(lens: ResolvedGenericLens): ResolvedGenericLens {
-  return Object.freeze({ ...lens, evidence: GENERIC_LENS_EVIDENCE.slice(1),
+  return Object.freeze({ ...lens, evidence: Object.freeze(GENERIC_LENS_EVIDENCE.slice(1)),
     limitations: Object.freeze(["A caller's lens record: the caller's values through the catalogue's generic models.", ...lens.limitations.slice(1)]) });
 }
 
