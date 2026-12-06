@@ -21,7 +21,8 @@
  *    lean lookup, refusals off the lattice, and the base provider's zero beyond a fisheye's horizon.
  * 7. `edges` keeps the last point's arrays (memoized per point).
  * 8. The fisheye refusal (owner decision): a framing whose widened raster stays under 75° off the axis passes, one just beyond
- *    (or reading outside the image circle) is refused with the limit in the message. Tests 4 and 6 call the modules directly, without
+ *    (or reading outside the image circle) is refused with the limit in the message; #797 (2.30.0): with a moving camera at every
+ *    temporal midpoint, under a rolling shutter at each row's own. Tests 4 and 6 call the modules directly, without
  *    this check, so they also measure the rim band the wiring will refuse.
  */
 import { describe, expect, it } from "vitest";
@@ -409,5 +410,25 @@ describe("#744: the fisheye field-angle refusal (owner decision: under 75°)", (
 
   it("refuses a framing that reads outside the image circle", () => {
     expect(() => check(W)).toThrow(/outside the image circle/);
+  });
+
+  // #797: a camera turning 2° (yaw) by its last midpoint at 1/60 s turns the rays of a framing just inside 75° at instant 0 past it.
+  it("checks every temporal midpoint of a moving camera, and each row's own under a rolling shutter", () => {
+    const yaw = 2 * Math.PI / 180 * 60, late = 1 / 60, width = widthAt(74.5), height = width * 2 / 3;
+    const moving = prepareDefocusImageSpaceGeometry({ focalLengthMm: 12, focusDistanceM: 2, angularVelocityRadPerSec: { pitch: 0, yaw, roll: 0 }, undistort: undistortedImagePointNewton,
+      lensMapping: prepareEnvironmentLensFieldMapping({ projectionModel: "fisheye-equisolid-angle", radiometricAreaCorrection: "inverse-distortion-jacobian", outsideImageCircle: "backward-ray",
+        distortion: { kind: "radial", profile: { normalizationRadiusMm: HALF_DIAGONAL, maximumNormalizedRadius: 1.6, coefficients: { k1: -0.02, k2: -0.002, k3: 0 } } } }) });
+    const at = (timing: { instants?: readonly number[]; instantsOfRow?: (y: number) => readonly number[] }): number =>
+      checkLayeredFisheyeFieldAngle({ geometry: moving, pitchMicrometers: PITCH, nativeWidth: width, nativeHeight: height, reachSites, ...timing });
+    // At instant 0 the moving geometry is the still one (the 2.29.0 check read only that instant).
+    expect(at({})).toBeCloseTo(check(width), 9);
+    expect(at({ instants: [0] })).toBeLessThan(LAYERED_FISHEYE_MAXIMUM_FIELD_ANGLE_DEGREES);
+    expect(() => at({ instants: [0, late / 2, late] })).toThrow(/only within 75° of the axis \(15° inside the horizon\); this request reads points 7[56]\.\d° off the axis/);
+    // A rolling shutter: the lower half's rows read the late instant; each boundary point is read at its nearest row's (clamped to the raster).
+    const rows: number[] = [];
+    expect(() => at({ instantsOfRow: (y) => { rows.push(y); return [y >= height / 2 ? late : 0]; } })).toThrow(/75° of the axis/);
+    expect(Math.min(...rows)).toBe(0);
+    expect(Math.max(...rows)).toBe(height - 1);
+    expect(at({ instantsOfRow: () => [0] })).toBeLessThan(LAYERED_FISHEYE_MAXIMUM_FIELD_ANGLE_DEGREES);
   });
 });

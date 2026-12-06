@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import { describe, expect, it } from "vitest";
 import { resolvePortableChartScene } from "../src/facade/chart-scenes.js";
-import { CHART_SCENE_PRESETS, InvalidConfigurationError, calculatePointGridCenters, calculateStepWedgeReflectances, createPlanarSceneRadianceProvider,
+import { CHART_SCENE_PRESETS, InvalidConfigurationError, InvalidScientificInputError, calculatePointGridCenters, calculateStepWedgeReflectances, createPlanarSceneRadianceProvider,
   estimateCie1931ColorMatchingFunctions, resolveCaptureIlluminant, resolveChartScene, type SceneRadianceEvaluationRequest } from "../src/index.js";
 
 const request = (outgoing: { x: number; y: number; z: number }, nm = 550): SceneRadianceEvaluationRequest => ({ schemaVersion: "0.1.0", sampleId: "s",
@@ -131,5 +131,22 @@ describe("planar scene radiance provider", () => {
     expect(radiance.radianceAt(0, 0, 500)).toBeCloseTo(5e-4, 15);
     expect(() => createPlanarSceneRadianceProvider({ ...base, scene: { kind: "radiance-function", sceneId: "x" } as never })).toThrow(InvalidConfigurationError);
     expect(() => createPlanarSceneRadianceProvider({ ...base, distanceM: 0, scene: { preset: "uniform" } })).toThrow(InvalidConfigurationError);
+  });
+
+  it("refuses an unknown illuminant string with the accepted kinds (#788)", () => {
+    const message = new InvalidConfigurationError("illuminant.kind must be planckian, cie-a, daylight or spectrum.");
+    expect(() => resolveCaptureIlluminant("cie-d65" as never)).toThrow(message);
+    expect(() => resolveCaptureIlluminant({ kind: "d65" } as never)).toThrow(message);
+    expect(resolveCaptureIlluminant("cie-a").shape.evaluate(560)).toBe(resolveCaptureIlluminant({ kind: "cie-a" }).shape.evaluate(560));
+  });
+
+  it("checks a caller illuminant at every wavelength it is evaluated at, not only at whole nanometers (#788)", () => {
+    // Valid at 380, 381, …, 780 nm; negative or NaN between them.
+    const between = (value: number): ReturnType<typeof resolveCaptureIlluminant> => resolveCaptureIlluminant({ kind: "spectrum", spectrum: { kind: "function", wavelengthRangeNanometers: { minimum: 380, maximum: 780 },
+      evaluate: (nm) => (Number.isInteger(nm) ? 1 : value) } });
+    const negative = between(-1), nan = between(Number.NaN);
+    expect(negative.shape.evaluate(555)).toBe(1);
+    expect(() => negative.shape.evaluate(555.5)).toThrow(new InvalidConfigurationError("The illuminant spectrum must be non-negative over 380-780 nm."));
+    expect(() => nan.shape.evaluate(555.5)).toThrow(new InvalidScientificInputError("illuminant evaluated to a non-finite value."));
   });
 });

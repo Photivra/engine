@@ -48,7 +48,8 @@
  */
 
 import { InvalidConfigurationError } from "../core/configuration-error.js";
-import { convolveSiteKernels, createDefocusDiscSiteKernel, defocusDiscKernelRadius, defocusDiscLimitMessage } from "../optics/defocus-disc-kernel.js";
+import { siteKernelRuns } from "../optics/site-kernel-runs.js";
+import { createDefocusDiscSiteKernel, defocusDiscKernelRadius, defocusDiscLimitMessage } from "../optics/defocus-disc-kernel.js";
 import { defocusBokehKernelRadius, type DefocusBokehSiteKernel, type ResolvedDefocusBokehOptions } from "../optics/defocus-bokeh-kernel.js";
 import type { SiteKernelFieldZones } from "./diffraction-provider.js";
 import type { DisplayViewExpectedSignal, DisplayViewQueryOffset } from "./expected-signal.js";
@@ -57,7 +58,7 @@ import { resolveCaptureIlluminant, resolvePortableCaptureIlluminant, type Captur
   type ResolvedCaptureIlluminant } from "./scene-radiance.js";
 import type { DiffractionLimitedPsfProfile } from "../optics/diffraction-psf-profile.js";
 import type { SimulateCaptureAssumption } from "./simulate-capture.js";
-import { LAYERED_CHART_LIMITS, layeredChartDepths, layeredSurfaceScene, resolveLayeredChartScene, type LayeredChartDepth, type LayeredChartScene,
+import { LAYERED_CHART_LIMITS, LAYERED_VIEW_CPU_SECONDS_BOUND, layeredChartDepths, layeredSurfaceScene, resolveLayeredChartScene, type LayeredChartDepth, type LayeredChartScene,
   type ResolvedLayeredChartScene, type ResolvedLayeredSurface } from "./layered-chart-scene.js";
 import { LAYERED_OCCLUSION_SAMPLES, createLayeredSceneLattice, createLayeredSceneSignal, type LayeredDiffractionZones, type LayeredSceneLattice, type LayeredSceneLayer } from "./layered-scene-signal.js";
 import { createLayeredSceneProvider } from "./layered-scene-provider.js";
@@ -79,7 +80,7 @@ const UNIT = /* @__PURE__ */ Float64Array.of(1);
 /** The PSF that follows the sum: each node's kernel, and (#741) the lens PSF's field zones. */
 type LayeredDiffraction = { radius: number; perNode: readonly Float64Array[]; zones?: LayeredDiffractionZones | undefined };
 /** #741: a lens map that is never read (`reach` takes only the geometry's reach, which depends on the layers alone). */
-const REACH_MAP: LayeredLensMap = { zeroBeyondHorizon: false, timeDependent: false, framePointOf: () => fail("Layered scene: the reach map is not read."), sensorPointOf: () => undefined };
+const REACH_MAP: LayeredLensMap = { zeroBeyondHorizon: false, timeDependent: false, framePointOf: () => fail("Layered scene: invalid input."), sensorPointOf: () => undefined };
 
 /** What the setup reads from the resolved request (`runCapture`'s display-view context, built for every run). */
 export interface LayeredRequestContext {
@@ -375,10 +376,25 @@ export function resolveLayeredRequest(input: { top: Record<string, unknown>; len
         electronsPerRadiance: input.perNode, channelAt: input.channelAt, ...instantsOf() };
       // #750: the layered GPU passes take the planar map (a still, rectilinear, distortion-free camera), one illuminant and no cat's eye zones.
       const gpu = !context.lensGeometry && !light && !kernels!.some((k) => k.zones);
-      return { reach: Math.max(0, ...kernels!.map((k) => (k.kernel ? k.kernel.radius : 0))) + (diffraction && cat ? diffraction.radius : 0),
+      // #807: the cost model's terms (see LAYERED_VIEW_CPU_SECONDS_BOUND): each card's part in the frame (its sides cut by the frame counted
+      // as edges) has a band 2(R_j + 1) sites wide along its edges, whose points sum the rows of its kernel and every farther surface's.
+      const { nativeWidth: W, nativeHeight: H } = context, R = kernels!.map((k) => k.kernel?.radius ?? 0), top = Math.max(...R), half = H / W;
+      let edges = 0;
+      surfaces.forEach(({ rect: r }, j) => {
+        if (r) edges += Math.max(0, Math.min(r.u1, 1) - Math.max(r.u0, -1) + Math.min(r.v1, half) - Math.max(r.v0, -half)) * (R[j]! + 1) * R.slice(j).reduce((t, x) => t + 2 * x + 1, 0);
+      });
+      return { reach: top + (diffraction && cat ? diffraction.radius : 0),
         signal: (footprint): DisplayViewExpectedSignal => {
-          if (footprint) checkWork(Math.min(context.nativeWidth, Math.ceil(footprint[0]!)) * Math.min(context.nativeHeight, Math.ceil(footprint[1]!)));
-          return createLayeredSceneSignal(latticeInput, createLayeredSceneLattice(latticeInput));
+          let cpuSeconds = 0;
+          if (footprint) {
+            const sites = Math.min(W, Math.ceil(footprint[0]!)) * Math.min(H, Math.ceil(footprint[1]!));
+            checkWork(sites);
+            cpuSeconds = request.midpoints! * sites * (1.76e-8 * input.offsets.length * edges * top / H + (1.39 * top + 15.1) / 24e6);
+          }
+          // The bound is the CPU's: a render on the GPU reads the signal's lattice and opens no window, so the refusal is the first window's.
+          return Object.assign(createLayeredSceneSignal(latticeInput, createLayeredSceneLattice(latticeInput)), { cpuSeconds }, cpuSeconds > LAYERED_VIEW_CPU_SECONDS_BOUND && {
+            window: (): never => fail("scene.kind \"layered-chart\": this render is estimated at " + Math.round(cpuSeconds) + " CPU seconds, above the bound of " +
+              LAYERED_VIEW_CPU_SECONDS_BOUND + ": at f/" + +context.fNumber.toFixed(1) + " the largest defocus kernel has a radius of " + top + " sites. Render a region, or use a larger f-number.") });
         },
         ...(gpu ? { gpu: { layered: { layers: latticeInput.layers } }, request: { layeredGpu: (base: DisplayViewGpuRenderer, runtime: DisplayViewGpuRuntimeHandle) =>
           import("../gpu/display-view-layered-gpu.js").then((m) => m.createLayeredDisplayViewGpuRenderer(base, runtime),
@@ -466,7 +482,10 @@ export function resolveLayeredRequest(input: { top: Record<string, unknown>; len
   }
   /**
    * The layers at the spectral nodes; with `view`, each surface's single-plane input for the sites that see it alone (omitted under a
-   * lens map, where each surface's single-plane signal would not read the lens: every site then takes the sum).
+   * lens map, where each surface's single-plane signal would not read the lens: every site then takes the sum). #807 (2.30.0): out of
+   * focus that input applies the surface's kernel by runs after the in-focus signal (#564's path, from #653's pre-integrated spectral
+   * radiance): the same sum as each node's diffraction kernel convolved with the kernel as taps, regrouped (within 1e-9 relative per
+   * site, test/layered-scene-view-runs.test.ts), at about O(R) work per site instead of (2R + 1)² taps.
    */
   function layersOf(context: LayeredRequestContext, wavelengths: readonly number[], white: Float64Array, diffraction: LayeredDiffraction | undefined,
     light: ResolvedMixedIllumination | undefined, view?: Parameters<LayeredRequest["view"]>[1]): LayeredSceneLayer[] {
@@ -475,16 +494,17 @@ export function resolveLayeredRequest(input: { top: Record<string, unknown>; len
       const scene = sceneOf(context, k, wavelengths, white, light);
       const { kernel, zones } = kernels![k]!, R = kernel ? kernel.radius : 0, Rd = diffraction ? diffraction.radius : 0;
       // In focus a unit tap (or the diffraction kernels), so the single-plane input reads the lattice formula as the sum does.
-      const perNode = single ? wavelengths.map((_, n) => (diffraction && kernel ? convolveSiteKernels(diffraction.perNode[n]!, Rd, kernel.weights, R) : diffraction ? diffraction.perNode[n]! :
-        kernel ? kernel.weights : UNIT)) : [];
+      // #807: the defocus kernel by runs after the in-focus signal (#564's path), the same sum regrouped, instead of (2R + 1)² combined taps.
+      const runs = single && kernel ? siteKernelRuns(kernel.weights, R) : undefined;
+      const perNode = diffraction ? diffraction.perNode : wavelengths.map(() => UNIT);
       return { rect: surface.rect, blurRadiusSites: depths![k]!.signedBlurRadiusSites, scene, kernel, ...(zones ? { zones } : {}),
         ...(single ? { signalInput: { nativeWidth, nativeHeight, outputWidth: width, wavelengthsNm: wavelengths, electronsPerRadiance: view.perNode, offsets: view.offsets,
-          kernels: { radius: R + Rd, perNode }, scene, channelAt: view.channelAt } } : {}) };
+          kernels: { radius: Rd, perNode }, ...(runs ? { largeKernel: runs, inFocusPerTap: true } : {}), scene, channelAt: view.channelAt } } : {}) };
     });
   }
   /**
    * The lattice's input. With `mapped` and a lens geometry (#744): the lens map, and as `marginSites` the reach of the readers beyond the
-   * raster's outer site centres (the query offsets and the diffraction kernel); a fisheye is checked against the 75° limit there.
+   * raster's outer site centres (the query offsets and the diffraction kernel); a fisheye is checked against the 75° limit there, at every temporal midpoint (#797).
    */
   function latticeInputOf(context: LayeredRequestContext, wavelengths: readonly number[], layers: LayeredSceneLayer[], diffraction: LayeredDiffraction | undefined,
     offsets: readonly { x: number; y: number }[], mapped: boolean): Parameters<typeof createLayeredSceneLattice>[0] {
@@ -496,7 +516,7 @@ export function resolveLayeredRequest(input: { top: Record<string, unknown>; len
     const geometry = context.lensGeometry!, backward = { x: 0, y: 0, z: -1 };
     // #797: a catalogue fisheye too (its projection comes from the lens, not from lens.projection).
     if (map && (fisheye || cat !== undefined && cat.lens.projection !== "rectilinear")) checkLayeredFisheyeFieldAngle({ geometry: { lookOf: (x, y, t) => { try { return geometry.lookOf(x, y, t); } catch { return backward; } } }, pitchMicrometers: context.pitch, nativeWidth: context.nativeWidth, nativeHeight: context.nativeHeight,
-      reachSites: createLayeredLatticeGeometry(input).lensReachSites });
+      reachSites: createLayeredLatticeGeometry(input).lensReachSites, ...instantsOf() });
     return input;
   }
   function lattice(context: LayeredRequestContext, wavelengths: readonly number[], white: Float64Array, diffraction: LayeredDiffraction | undefined,

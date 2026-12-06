@@ -78,13 +78,14 @@ export function resolvePortableCaptureIlluminant(value: CaptureIlluminant): Reso
   return resolveIlluminant(value, { planckian: createPortablePlanckianSpectrum, cieA: createPortableCieIlluminantASpectrum, daylight: createPortableCieDaylightSpectrum });
 }
 function resolveIlluminant(value: CaptureIlluminant, spectra: IlluminantSpectra): ResolvedCaptureIlluminant {
-  if (value === "cie-a") return resolveIlluminant({ kind: "cie-a" }, spectra);
+  // "cie-a" is { kind: "cie-a" }; any other string gets the unknown-kind message, which lists the kinds (#788).
+  if (typeof value === "string") value = { kind: value } as never;
   requireInputObject(value, "illuminant");
   const record = value as unknown as Record<string, unknown>;
   const allowed: Record<string, readonly string[]> = { planckian: ["kind", "temperatureKelvin"], "cie-a": ["kind"],
     daylight: ["kind", "correlatedColorTemperatureKelvin", "basis"], spectrum: ["kind", "spectrum", "label"] };
   const keys = typeof record.kind === "string" ? allowed[record.kind] : undefined;
-  if (!keys) throw new InvalidConfigurationError("Unknown illuminant kind.");
+  if (!keys) throw new InvalidConfigurationError("illuminant.kind must be planckian, cie-a, daylight or spectrum.");
   for (const key of Object.keys(record)) if (!keys.includes(key)) throw new InvalidConfigurationError("Unknown illuminant field: " + key + ".");
   let spectrum: ColorimetricSpectrum, id: string, description: string;
   try {
@@ -119,11 +120,15 @@ function resolveIlluminant(value: CaptureIlluminant, spectra: IlluminantSpectra)
   const range = shape.wavelengthRangeNanometers;
   if (range.minimum > FACADE_SPECTRAL_RANGE_NANOMETERS.minimum || range.maximum < FACADE_SPECTRAL_RANGE_NANOMETERS.maximum)
     throw new InvalidConfigurationError("The illuminant spectrum must cover 380-780 nm.");
-  for (let nm = FACADE_SPECTRAL_RANGE_NANOMETERS.minimum; nm <= FACADE_SPECTRAL_RANGE_NANOMETERS.maximum; nm += 1) {
-    const s = shape.evaluate(nm);
+  // #788: the spectrum is checked at every wavelength the engine evaluates it at, not only at the whole nanometers checked
+  // here at validation (a caller function may be negative or NaN between them).
+  const prepared = shape.evaluate, evaluate = (nm: number): number => {
+    const s = prepared(nm);
     if (!(s >= 0)) throw new InvalidConfigurationError("The illuminant spectrum must be non-negative over 380-780 nm.");
-  }
-  return Object.freeze({ id, description, shape, spectrum });
+    return s;
+  };
+  for (let nm = FACADE_SPECTRAL_RANGE_NANOMETERS.minimum; nm <= FACADE_SPECTRAL_RANGE_NANOMETERS.maximum; nm += 1) evaluate(nm);
+  return Object.freeze({ id, description, shape: { wavelengthRangeNanometers: range, evaluate }, spectrum });
 }
 
 /**

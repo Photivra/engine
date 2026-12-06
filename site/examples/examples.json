@@ -17,7 +17,7 @@
       "file": "docs/LAYERED_SCENES.md",
       "block": 0,
       "result": "result",
-      "alt": "Five white cards in a staircase, marked 976, 990, 1000, 1010 and 1025, each with a Siemens star, in front of a gray back plane with small colored point lights. The star on the card marked 1000 is the sharpest; the stars on the nearest and farthest cards are blurred. The star centers show false patterns and colored fringes.",
+      "alt": "Five white cards with thin colored borders in a staircase, labeled 976 mm, 990 mm, 1.00 m, 1.01 m and 1.02 m, each with a Siemens star, in front of a gray back plane with small colored point lights. The star on the card labeled 1.00 m is the sharpest; the stars on the nearest and farthest cards are blurred. The star centers show false patterns and colored fringes.",
       "facts": ["scene.layers", "exposure.settings", "assumptions"]
     }
   ]

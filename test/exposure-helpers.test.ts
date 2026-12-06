@@ -20,6 +20,9 @@ describe("calculateSunnySixteenExposure (#616)", () => {
     expect(steps.map((s) => s.markedFNumber)).toEqual([16, 11, 8, 5.6, 4]);
     steps.forEach((s, i) => expect(s.ev100).toBeCloseTo(sunny.ev100 - i, 12));
     expect(steps[4]!.aperture).toBe(4);
+    // #803: the same bits on every Node version: 2^3.5 and 2^2.5 correctly rounded (8√2 and 4√2 with the correctly rounded √2).
+    // Node 22's `2 ** 3.5` gave 11.31370849898476 (1 ulp low).
+    expect(steps.map((s) => s.aperture)).toEqual([16, 11.313708498984761, 8, 5.656854249492381, 4]);
     expect(calculateSunnySixteenExposure({ condition: "overcast", iso: 200, shutterDialSeconds: GENERIC_THIRD_STOP_SHUTTER_SECONDS }).value.dialShutterSeconds).toBe(1 / 200);
     // Nearest in stops, the shorter on a tie: 1/141 s lies halfway between 1/100 and 1/200 on a whole-stop dial.
     expect(calculateSunnySixteenExposure({ condition: "sunny", iso: 100 * Math.SQRT2, shutterDialSeconds: [1 / 200, 1 / 100] }).value.dialShutterSeconds).toBe(1 / 200);
@@ -104,7 +107,8 @@ describe("calculateFreezeShutterSpeed (#616)", () => {
     expect(r.projectionDistanceMm).toBeCloseTo(imageDistance, 10);
     expect(r.imageSpeedMmPerSecond).toBeCloseTo(10 * imageDistance / 20, 10);
     expect(r.shutterSeconds).toBeCloseTo(0.004 * 20 / (10 * imageDistance), 15);
-    expect(1 / r.shutterSeconds).toBeCloseTo(25252.5, 0);
+    // #795: s′ = 20000/99 mm exactly, so 1/t = v·s′/(b·d) = 2,500,000/99 s⁻¹; the float64 arithmetic is good to about 1e-11 here.
+    expect(1 / r.shutterSeconds).toBeCloseTo(2_500_000 / 99, 6);
     // No dial value is that short.
     expect(r.dialShutterSeconds).toBeNull();
     // At that time the projected blur is exactly the limit.

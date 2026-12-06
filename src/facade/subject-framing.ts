@@ -7,7 +7,7 @@
  * @see docs/QUICK_START.md, "Fitting a chart to the frame" and "Chart coverage at any distance (2.5)".
  */
 
-import { resolveGenericLens } from "../equipment/generic-lens-catalogue.js";
+import { genericLensResolver } from "../equipment/generic-lens-catalogue.js";
 import { resolveProfileFrame } from "../equipment/sensor-profile-frame.js";
 import { genericLensBreathingScale, genericLensFramingMapping, genericLensImageRadiusMm, genericLensPlaneRadiusM } from "../equipment/generic-lens-framing.js";
 import { InvalidConfigurationError } from "../core/configuration-error.js";
@@ -70,7 +70,7 @@ function catalogueFit(catalogue: CatalogueChoice, sensorW: number, sensorH: numb
 
 const EXTENSIONS: FramingExtensions = {
   profileFrame: (sensorProfile, catalogue) => resolveProfileFrame(sensorProfile as SubjectFramingSensorProfile, catalogue),
-  resolveLens: (lensId, sensor) => resolveGenericLens({ lensId, activeImagingArea: sensor }),
+  resolveLens: (kind, record, sensor) => genericLensResolver(kind, record, "catalogue.record")(sensor),
   fit: catalogueFit, frame: catalogueFraming, assumptions: catalogueAssumptions
 };
 

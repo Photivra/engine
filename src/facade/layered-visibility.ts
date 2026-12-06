@@ -193,6 +193,18 @@ export function createLayeredVisibility(input: LayeredVisibilityInput): LayeredV
     holdGroup = group; holdP = p; holdQ = q;
     return hold;
   }
+  /** Row Py of [a0, a1]: within the pupil's chord on pass 0, as it is on pass 1, into chordLo/chordHi; false when empty. */
+  let chordLo = 0, chordHi = 0;
+  function chord(py: number, a0: number, a1: number, pass: number): boolean {
+    chordLo = a0; chordHi = a1;
+    if (pass === 0) {
+      const w2 = 1 - py * py;
+      if (!(w2 > 0)) return false;
+      const w = Math.sqrt(w2);
+      chordLo = Math.max(a0, -w); chordHi = Math.min(a1, w);
+    }
+    return chordHi > chordLo;
+  }
   // The row sums of a region (or of the pieces of one): Σ h·(chord within the region) and Σ h·(open part).
   let kept = 0, visible = 0;
   /**
@@ -207,14 +219,8 @@ export function createLayeredVisibility(input: LayeredVisibilityInput): LayeredV
       const rows = Math.max(1, Math.round(m * (c1 - c0) / (b1 - b0))), h = (c1 - c0) / rows;
       for (let sj = 0; sj < rows; sj++) {
         const py = c0 + (sj + 0.5) * h;
-        let lo = a0, hi = a1;
-        if (pass === 0) {
-          const w2 = 1 - py * py;
-          if (!(w2 > 0)) continue;
-          const w = Math.sqrt(w2);
-          lo = Math.max(lo, -w); hi = Math.min(hi, w);
-        }
-        if (!(hi > lo)) continue;
+        if (!chord(py, a0, a1, pass)) continue;
+        const lo = chordLo, hi = chordHi;
         kept += h * (hi - lo);
         visible += h * rowOpen(r, k, x, y, py, lo, hi);
       }
@@ -284,9 +290,7 @@ export function createLayeredVisibility(input: LayeredVisibilityInput): LayeredV
     let area = 0;
     for (let sj = 0; sj < m; sj++) {
       const py = b0 + (sj + 0.5) * h;
-      let lo = a0, hi = a1;
-      if (pass === 0) { const w2 = 1 - py * py; if (!(w2 > 0)) continue; const w = Math.sqrt(w2); lo = Math.max(lo, -w); hi = Math.min(hi, w); }
-      if (hi > lo) area += h * (hi - lo);
+      if (chord(py, a0, a1, pass)) area += h * (chordHi - chordLo);
     }
     kept += area;
     if (decided === 1) visible += area;

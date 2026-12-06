@@ -26,11 +26,19 @@
  * the host renders that display pixel with the reference.
  */
 
+/*
+ * #658: the layout's word offsets as plain constants, which the bundler writes into the shader text and the host code in place
+ * (a property read of the frozen layout object would stay a run-time read and split the shader text at every use).
+ */
+const L_ON = 0, L_LUMINANCE = 1, L_TONE = 2, L_A = 3, L_N = 4, L_INVERSE_WHITE = 5, L_RATIO_AT_ZERO = 6,
+  L_WEIGHTS = 7, L_RECONSTRUCT = 10, L_DESATURATE = 11, L_FAST = 12, L_GAINS = 13, L_CLIP_LEVEL = 16,
+  L_MATRIX = 17, L_CHAIN_POINTS = 26, L_CHAIN_X = 27, L_CHAIN_W = 43, L_HERMITE_X = 59, L_HERMITE_W = 67,
+  L_LEGENDRE_X = 75, L_LEGENDRE_W = 91, L_CHAIN_LOW_VARIANCE = 107, L_CHAIN_LOW_X = 108, L_CHAIN_LOW_W = 111,
+  L_SIZE = 114;
 /** Layout of the coupled-constants buffer (float32 words). */
 export const DISPLAY_VIEW_COUPLED = /* @__PURE__ */ Object.freeze({
-  on: 0, luminance: 1, tone: 2, a: 3, n: 4, inverseWhite: 5, ratioAtZero: 6, weights: 7, reconstruct: 10, desaturate: 11, fast: 12,
-  gains: 13, clipLevel: 16, matrix: 17, chainPoints: 26, chainX: 27, chainW: 43, hermiteX: 59, hermiteW: 67, legendreX: 75, legendreW: 91,
-  chainLowVariance: 107, chainLowX: 108, chainLowW: 111, size: 114
+  on: L_ON, luminance: L_LUMINANCE, tone: L_TONE, a: L_A, n: L_N, inverseWhite: L_INVERSE_WHITE, ratioAtZero: L_RATIO_AT_ZERO, weights: L_WEIGHTS, reconstruct: L_RECONSTRUCT, desaturate: L_DESATURATE, fast: L_FAST,
+  gains: L_GAINS, clipLevel: L_CLIP_LEVEL, matrix: L_MATRIX, chainPoints: L_CHAIN_POINTS, chainX: L_CHAIN_X, chainW: L_CHAIN_W, hermiteX: L_HERMITE_X, hermiteW: L_HERMITE_W, legendreX: L_LEGENDRE_X, legendreW: L_LEGENDRE_W, chainLowVariance: L_CHAIN_LOW_VARIANCE, chainLowX: L_CHAIN_LOW_X, chainLowW: L_CHAIN_LOW_W, size: L_SIZE
 });
 /** The largest finite float32 stands for r(0+) = ∞ (Naka–Rushton below exponent 1). */
 export const DISPLAY_VIEW_COUPLED_INFINITE_RATIO = 3.4028234663852886e38;
@@ -41,7 +49,6 @@ import { dispatchWithNeighborRatios, displayViewNeighborsWgsl } from "./wgsl-dis
 export { dispatchWithNeighborRatios };
 
 const E_LITERAL = "1.1920928955078125e-7";
-const C = DISPLAY_VIEW_COUPLED;
 
 /** The coupled steps (see the module comment). */
 export const DISPLAY_VIEW_COUPLED_WGSL = /* wgsl */ `${DISPLAY_VIEW_COUPLED_DECLARATIONS_WGSL}
@@ -49,19 +56,19 @@ const CP_E: f32 = ${E_LITERAL};
 const CP_CLIP_MEAN_U: f32 = 1400.0;
 const CP_CLIP_VARIANCE_U: f32 = 36000.0;
 const CP_START: f32 = 0.8;
-fn cp_luminance() -> bool { return cp_k(${C.luminance}u) != 0.0; }
-fn cp_reconstruct() -> bool { return cp_k(${C.reconstruct}u) != 0.0; }
-fn cp_desaturate() -> bool { return cp_k(${C.desaturate}u) != 0.0; }
-fn cp_w() -> vec3<f32> { return vec3<f32>(cp_k(${C.weights}u), cp_k(${C.weights + 1}u), cp_k(${C.weights + 2}u)); }
-fn cp_m(r: u32) -> vec3<f32> { return vec3<f32>(cp_k(${C.matrix}u + 3u * r), cp_k(${C.matrix + 1}u + 3u * r), cp_k(${C.matrix + 2}u + 3u * r)); }
+fn cp_luminance() -> bool { return cp_k(${L_LUMINANCE}u) != 0.0; }
+fn cp_reconstruct() -> bool { return cp_k(${L_RECONSTRUCT}u) != 0.0; }
+fn cp_desaturate() -> bool { return cp_k(${L_DESATURATE}u) != 0.0; }
+fn cp_w() -> vec3<f32> { return vec3<f32>(cp_k(${L_WEIGHTS}u), cp_k(${L_WEIGHTS + 1}u), cp_k(${L_WEIGHTS + 2}u)); }
+fn cp_m(r: u32) -> vec3<f32> { return vec3<f32>(cp_k(${L_MATRIX}u + 3u * r), cp_k(${L_MATRIX + 1}u + 3u * r), cp_k(${L_MATRIX + 2}u + 3u * r)); }
 fn cp_dot(a: vec3<f32>, b: vec3<f32>) -> f32 { return (a.x * b.x + a.y * b.y) + a.z * b.z; }
 fn cp_unit(k: u32) -> vec3<f32> { return vec3<f32>(select(0.0, 1.0, k == 0u), select(0.0, 1.0, k == 1u), select(0.0, 1.0, k == 2u)); }
 // The tone ratio r(L) = f(L)/L, its slope r′ and its relative bound η in units of E (L > 0).
 fn cp_ratio(l: f32) -> vec3<f32> {
-  let a = cp_k(${C.a}u);
-  if (cp_k(${C.tone}u) == 2.0) { let d = 1.0 + l; return vec3<f32>((1.0 + l * a) / d, (a - 1.0) / (d * d), 16.0); }
-  let n = cp_k(${C.n}u);
-  let iw = cp_k(${C.inverseWhite}u);
+  let a = cp_k(${L_A}u);
+  if (cp_k(${L_TONE}u) == 2.0) { let d = 1.0 + l; return vec3<f32>((1.0 + l * a) / d, (a - 1.0) / (d * d), 16.0); }
+  let n = cp_k(${L_N}u);
+  let iw = cp_k(${L_INVERSE_WHITE}u);
   let lg = log2(a / l);
   let z = n * lg;
   var g = 0.0; var ug = 0.0;
@@ -116,8 +123,8 @@ fn cp_tone(mu: vec3<f32>, s0: vec3<f32>, s1: vec3<f32>, s2: vec3<f32>, dmu: vec3
   let ratio_margin = 64.0 * CP_E * (abs(mul) + sl);
   // The fast rule's range test and the split at L = 0, as the reference takes them (undecided: recompute).
   let fast_test = mul - 2.0 * CLIP_REACH * sl;
-  let fast = cp_k(${C.fast}u) != 0.0 && (fast_test > 0.0 || hi < 0.0);
-  if (cp_k(${C.fast}u) != 0.0 && sl > 0.0 && abs(fast_test) <= ratio_margin) { t.flag = true; }
+  let fast = cp_k(${L_FAST}u) != 0.0 && (fast_test > 0.0 || hi < 0.0);
+  if (cp_k(${L_FAST}u) != 0.0 && sl > 0.0 && abs(fast_test) <= ratio_margin) { t.flag = true; }
   let split = mul - CLIP_REACH * sl < 0.0 && hi > 0.0;
   if (sl > 0.0 && (abs(mul - CLIP_REACH * sl) <= ratio_margin || abs(hi) <= ratio_margin)) { t.flag = true; }
   var pieces = 1u; var nodes = 1u;
@@ -128,13 +135,13 @@ fn cp_tone(mu: vec3<f32>, s0: vec3<f32>, s1: vec3<f32>, s2: vec3<f32>, dmu: vec3
     if (pieces == 2u) { if (piece == 0u) { zb = -mul / sl; } else { za = -mul / sl; } }
     for (var i = 0u; i < nodes; i = i + 1u) {
       var l = mul; var weight = 1.0;
-      if (nodes == 8u) { l = mul + sl * cp_k(${C.hermiteX}u + i); weight = cp_k(${C.hermiteW}u + i); }
+      if (nodes == 8u) { l = mul + sl * cp_k(${L_HERMITE_X}u + i); weight = cp_k(${L_HERMITE_W}u + i); }
       else if (nodes == 64u) {
         let width = (zb - za) / 4.0;
         let hw = width / 2.0;
-        let z = za + (f32(i / 16u) + 0.5) * width + hw * cp_k(${C.legendreX}u + (i % 16u));
+        let z = za + (f32(i / 16u) + 0.5) * width + hw * cp_k(${L_LEGENDRE_X}u + (i % 16u));
         l = mul + sl * z;
-        weight = hw * cp_k(${C.legendreW}u + (i % 16u)) * phi(z);
+        weight = hw * cp_k(${L_LEGENDRE_W}u + (i % 16u)) * phi(z);
       }
       count = count + 1.0;
       var r = 1.0; var rp = 0.0; var eta = 0.0;
@@ -161,7 +168,7 @@ fn cp_tone(mu: vec3<f32>, s0: vec3<f32>, s1: vec3<f32>, s2: vec3<f32>, dmu: vec3
       }
     }
   }
-  let r0 = cp_k(${C.ratioAtZero}u);
+  let r0 = cp_k(${L_RATIO_AT_ZERO}u);
   if (sl > 0.0 && r0 != 1.0 && abs(mul) < CLIP_REACH * sl) {
     let density = phi(mul / sl) / sl;
     for (var k = 0u; k < 3u; k = k + 1u) {
@@ -191,8 +198,8 @@ fn cp_tone(mu: vec3<f32>, s0: vec3<f32>, s1: vec3<f32>, s2: vec3<f32>, dmu: vec3
 struct CpNode { out: vec3<f32>, t0: vec3<f32>, t1: vec3<f32>, t2: vec3<f32>, err: vec3<f32>, flag: bool,
   zp: vec3<f32>, ezp: vec3<f32>, y: vec3<f32>, ey: vec3<f32>, gy0: vec3<f32>, gy1: vec3<f32>, gy2: vec3<f32>, gz0: vec3<f32>, gz1: vec3<f32>, gz2: vec3<f32>, desat: bool };
 fn cp_develop(c: vec3<f32>) -> CpNode {
-  let g = vec3<f32>(cp_k(${C.gains}u), cp_k(${C.gains + 1}u), cp_k(${C.gains + 2}u));
-  let lc = cp_k(${C.clipLevel}u);
+  let g = vec3<f32>(cp_k(${L_GAINS}u), cp_k(${L_GAINS + 1}u), cp_k(${L_GAINS + 2}u));
+  let lc = cp_k(${L_CLIP_LEVEL}u);
   let u = c * g;
   var b = u;
   var jb = array<vec3<f32>, 3>(vec3<f32>(g.x, 0.0, 0.0), vec3<f32>(0.0, g.y, 0.0), vec3<f32>(0.0, 0.0, g.z));
@@ -238,14 +245,14 @@ fn cp_develop(c: vec3<f32>) -> CpNode {
   if (cp_luminance()) {
     let l = cp_dot(w, y);
     let el = cp_dot(abs(w), ey) + 4.0 * CP_E * cp_dot(abs(w), abs(y));
-    if (cp_k(${C.ratioAtZero}u) != 1.0 && abs(l) <= el) { node.flag = true; }
+    if (cp_k(${L_RATIO_AT_ZERO}u) != 1.0 && abs(l) <= el) { node.flag = true; }
     if (l > 0.0) {
       let q = cp_ratio(l);
       eta = q.z;
       z = y * q.x;
       for (var k = 0u; k < 3u; k = k + 1u) { jt[k] = cp_unit(k) * q.x + w * (y[k] * q.y); }
     }
-  } else if (cp_k(${C.tone}u) == 1.0) {
+  } else if (cp_k(${L_TONE}u) == 1.0) {
     for (var k = 0u; k < 3u; k = k + 1u) { if (y[k] > 0.0) { z[k] = y[k] / (1.0 + y[k]); jt[k] = cp_unit(k) / ((1.0 + y[k]) * (1.0 + y[k])); } }
   }
   var ez = vec3<f32>(0.0);
@@ -293,9 +300,9 @@ fn cp_develop(c: vec3<f32>) -> CpNode {
 struct CpSum { t: CpOut, e: vec3<f32>, q: vec3<f32>, count: f32, ok: bool };
 fn cp_sum(cm: vec3<f32>, l: array<f32, 6>, any_noise: bool, second_axis: bool, centre_node: CpNode, dcm: vec3<f32>, dcv: vec3<f32>, low: bool) -> CpSum {
   let l00 = l[0]; let l10 = l[1]; let l20 = l[2]; let l11 = l[3]; let l21 = l[4]; let l22 = l[5];
-  let rx = select(${C.chainX}u, ${C.chainLowX}u, low);
-  let rw = select(${C.chainW}u, ${C.chainLowW}u, low);
-  let n = select(select(1u, u32(cp_k(${C.chainPoints}u)), any_noise), 3u, low);
+  let rx = select(${L_CHAIN_X}u, ${L_CHAIN_LOW_X}u, low);
+  let rw = select(${L_CHAIN_W}u, ${L_CHAIN_LOW_W}u, low);
+  let n = select(select(1u, u32(cp_k(${L_CHAIN_POINTS}u)), any_noise), 3u, low);
   let nj = select(1u, n, second_axis);
   let nk = select(1u, n, l22 > 0.0);
   let centre = centre_node.out;
@@ -328,8 +335,8 @@ fn cp_sum(cm: vec3<f32>, l: array<f32, 6>, any_noise: bool, second_axis: bool, c
           // A node within its bound of a branch of the highlight blend or of the desaturation's start: its slopes (and so the
           // probe's spread) are undecided in float32.
           let tc = dc + dcm + 5.0 * roots + 16.0 * CP_E;
-          let g = vec3<f32>(cp_k(${C.gains}u), cp_k(${C.gains + 1}u), cp_k(${C.gains + 2}u));
-          let lc = cp_k(${C.clipLevel}u);
+          let g = vec3<f32>(cp_k(${L_GAINS}u), cp_k(${L_GAINS + 1}u), cp_k(${L_GAINS + 2}u));
+          let lc = cp_k(${L_CLIP_LEVEL}u);
           let s = max(c.x, max(c.y, c.z));
           let ts = max(tc.x, max(tc.y, tc.z));
           if (abs(s - CP_START) <= ts || abs(s - 1.0) <= ts) { near = true; }
@@ -402,7 +409,7 @@ fn cp_chain(cm: vec3<f32>, c00: f32, c01: f32, c02: f32, c11: f32, c12: f32, c22
   let centre_node = cp_develop(cm);
   // #656: the fast rule's low order where every channel's variance is below the threshold (undecided in float32: recompute) and
   // the probe passes; else the 6-point rule.
-  let lv = cp_k(${C.chainLowVariance}u);
+  let lv = cp_k(${L_CHAIN_LOW_VARIANCE}u);
   var flag = false;
   var low = false;
   if (any_noise && lv > 0.0) {
@@ -443,21 +450,21 @@ export function displayViewCoupledConstants(setup: {
 }, weights: readonly number[], legendre: { x: ArrayLike<number>; w: ArrayLike<number> }): Float32Array<ArrayBuffer> {
   const r = setup.rendering, k = setup.coupled;
   if (!r || !k) return new Float32Array(1);
-  const out = new Float32Array(C.size), p = r.toneCurveParameters;
-  out[C.on] = 1; out[C.luminance] = k.luminanceTone ? 1 : 0;
-  out[C.tone] = r.toneCurve === "extended-reinhard-luminance" ? 2 : r.toneCurve === "naka-rushton-luminance" ? 3 : r.toneCurve === "positive-reinhard-per-channel" ? 1 : 0;
+  const out = new Float32Array(L_SIZE), p = r.toneCurveParameters;
+  out[L_ON] = 1; out[L_LUMINANCE] = k.luminanceTone ? 1 : 0;
+  out[L_TONE] = r.toneCurve === "extended-reinhard-luminance" ? 2 : r.toneCurve === "naka-rushton-luminance" ? 3 : r.toneCurve === "positive-reinhard-per-channel" ? 1 : 0;
   if (p && "exponent" in p) {
-    out[C.a] = p.semiSaturation; out[C.n] = p.exponent; out[C.inverseWhite] = 1 + (p.semiSaturation / p.whiteLuminance) ** p.exponent;
-  } else if (p) out[C.a] = 1 / (p.whiteLuminance * p.whiteLuminance);
-  out[C.ratioAtZero] = k.ratioAtZero === Infinity ? DISPLAY_VIEW_COUPLED_INFINITE_RATIO : k.ratioAtZero;
-  out.set(weights, C.weights);
-  out[C.reconstruct] = r.highlightMode.startsWith("reconstruct") ? 1 : 0; out[C.desaturate] = r.gamutHandling === "desaturate-to-luminance" ? 1 : 0; out[C.fast] = r.fast ? 1 : 0;
-  out.set(setup.gains, C.gains); out[C.clipLevel] = setup.clipLevel; out.set(setup.matrix.flat(), C.matrix);
-  out[C.chainPoints] = k.chainRule.x.length; out.set(k.chainRule.x, C.chainX); out.set(k.chainRule.w, C.chainW);
+    out[L_A] = p.semiSaturation; out[L_N] = p.exponent; out[L_INVERSE_WHITE] = 1 + (p.semiSaturation / p.whiteLuminance) ** p.exponent;
+  } else if (p) out[L_A] = 1 / (p.whiteLuminance * p.whiteLuminance);
+  out[L_RATIO_AT_ZERO] = k.ratioAtZero === Infinity ? DISPLAY_VIEW_COUPLED_INFINITE_RATIO : k.ratioAtZero;
+  out.set(weights, L_WEIGHTS);
+  out[L_RECONSTRUCT] = r.highlightMode.startsWith("reconstruct") ? 1 : 0; out[L_DESATURATE] = r.gamutHandling === "desaturate-to-luminance" ? 1 : 0; out[L_FAST] = r.fast ? 1 : 0;
+  out.set(setup.gains, L_GAINS); out[L_CLIP_LEVEL] = setup.clipLevel; out.set(setup.matrix.flat(), L_MATRIX);
+  out[L_CHAIN_POINTS] = k.chainRule.x.length; out.set(k.chainRule.x, L_CHAIN_X); out.set(k.chainRule.w, L_CHAIN_W);
   // #656: the fast rule's low order and its variance threshold (0: none, the full rule and the neighbor reconstruction).
-  if (k.chainLowRule && k.chainLowSigma) { out[C.chainLowVariance] = k.chainLowSigma * k.chainLowSigma; out.set(k.chainLowRule.x, C.chainLowX); out.set(k.chainLowRule.w, C.chainLowW); }
-  out.set(k.luminanceRule.x, C.hermiteX); out.set(k.luminanceRule.w, C.hermiteW);
-  out.set(Array.from(legendre.x), C.legendreX); out.set(Array.from(legendre.w), C.legendreW);
+  if (k.chainLowRule && k.chainLowSigma) { out[L_CHAIN_LOW_VARIANCE] = k.chainLowSigma * k.chainLowSigma; out.set(k.chainLowRule.x, L_CHAIN_LOW_X); out.set(k.chainLowRule.w, L_CHAIN_LOW_W); }
+  out.set(k.luminanceRule.x, L_HERMITE_X); out.set(k.luminanceRule.w, L_HERMITE_W);
+  out.set(Array.from(legendre.x), L_LEGENDRE_X); out.set(Array.from(legendre.w), L_LEGENDRE_W);
   return out;
 }
 /** #658: what the hosts read, as one tuple (no export names in the chunk). */

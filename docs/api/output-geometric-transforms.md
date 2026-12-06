@@ -184,7 +184,8 @@ export interface GeometricSamplingPlan {
 
 ## parseDigitalGeometricTransform
 
-Strictly parses transform data. Unknown kinds or fields and profiles that cannot be inverted are rejected.
+Strictly parses transform data. Unknown kinds or fields and profiles that cannot be inverted are rejected. An affine
+matrix is refused when its condition number exceeds about 1e12 (singular or ill-conditioned), at any uniform scale.
 
 ```ts
 export function parseDigitalGeometricTransform(value: unknown): DigitalGeometricTransform;

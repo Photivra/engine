@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Markdown to HTML with marked: GitHub heading ids from the shared anchors module, link rewriting, named and focusable
-// scroll regions for tables and code, code colored at build time (highlight.mjs), task lists without form controls, and
-// raw HTML shown as text.
+// scroll regions for tables and code, code colored at build time (highlight.mjs), formula blocks from `formula` fences,
+// task lists without form controls, and raw HTML shown as text.
 import { Marked } from "marked";
 import { headings as sharedHeadings, headingSlug } from "../../scripts/lib/anchors.mjs";
 import { escapeHtml, decodeEntities } from "./html.mjs";
@@ -20,6 +20,7 @@ const renderer = {
   },
   code(token) {
     const lang = (token.lang ?? "").split(/\s/u)[0];
+    if (lang === "formula") return formula(token.text);
     const kind = context.codeLabel(lang);
     const count = (context.regions.get(kind) ?? 0) + 1;
     context.regions.set(kind, count);
@@ -49,6 +50,34 @@ const renderer = {
     return `<span class="task${checked ? " done" : ""}" role="img" aria-label="${checked ? "Done" : "Not done"}"></span> `;
   }
 };
+
+/**
+ * A fenced `formula` block as a formula block (#806; not `math`, which GitHub renders as LaTeX): plain text, one equation per line, aligned at its first "=" (a line
+ * that starts with "=" continues the one above; a line without "=" stays whole in the right column). After a blank line,
+ * "name: meaning" lines are the "where" list, and those names are set as variables (`<var>`) in the equations wherever
+ * no letter or "_" touches them and no digit follows (so "2f" and "f²" mark f). The cells are table cells, so selecting and copying gives the plain text, a tab on each side of "=".
+ * @param {string} text
+ */
+export function formula(text) {
+  const [equations, where = ""] = text.replace(/\n+$/u, "").split(/\n[ \t]*\n/u);
+  const terms = where.split("\n").filter((line) => line.trim()).map((line) => {
+    const match = line.match(/^\s*(.+?):\s+(.+)$/u);
+    if (!match) throw new Error(`${context.from}: a formula's "where" line is not "name: meaning": ${JSON.stringify(line)}`);
+    return { name: match[1], meaning: match[2] };
+  });
+  const names = terms.map((term) => term.name).sort((a, b) => b.length - a.length).map((name) => name.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&"));
+  const standalone = names.length ? new RegExp(`(?<![\\p{L}_])(${names.join("|")})(?![\\p{L}0-9_])`, "gu") : null;
+  const math = (part) => (standalone ? part.split(standalone).map((piece, index) => (index % 2 ? `<var>${escapeHtml(piece)}</var>` : escapeHtml(piece))).join("") : escapeHtml(part));
+  const rows = equations.split("\n").filter((line) => line.trim()).map((line) => {
+    const match = line.match(/^(.*?)(?<![<>=!])=(?!=)(.*)$/u);
+    const [left, op, right] = match ? [match[1].trim(), "=", match[2].trim()] : ["", "", line.trim()];
+    return `<span class="eq"><span>${math(left)}</span><span>${op}</span><span>${math(right)}</span></span>`;
+  }).join("");
+  const count = (context.regions.get("Formula") ?? 0) + 1;
+  context.regions.set("Formula", count);
+  const list = terms.length ? `<dl>${terms.map((term) => `<dt>${math(term.name)}</dt><dd>${escapeHtml(term.meaning)}</dd>`).join("")}</dl>` : "";
+  return `<div class="formula" tabindex="0" role="group" aria-label="Formula ${count}"><span class="eqs">${rows}</span>${list}</div>\n`;
+}
 
 const marked = new Marked({ gfm: true, breaks: false, renderer });
 

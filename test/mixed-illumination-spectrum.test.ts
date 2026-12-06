@@ -95,6 +95,7 @@ describe("mixed lighting resolved per point (#735)", () => {
 
   it("keeps the samples of the four requests of #735 (96 × 64, 5 nm, full quality)", async () => {
     // Recorded at e228-int 8405ae2, before the change (the same on x64 and arm64: image samples).
+    // 2.30.0 (#791): the tabulated check reads eight verification sites instead of four, so 640 more provider evaluations.
     const LOCKS: Record<string, string> = {
       gradient: "c52eb398e33a422f74ecab75664611a353967210a6a7e2be357f1a735a775be3",
       radial: "867a0eb540f5a00072eb2d8085c3046870debcb87f648b42e7a5e75e8c99bf7c",
@@ -105,7 +106,7 @@ describe("mixed lighting resolved per point (#735)", () => {
       const options: SimulateCaptureOptions = { scene: { preset: "color-patches" }, illumination, sensor: { spectralStepNanometers: 5 }, output: { width: 96, height: 64 }, fast: false };
       const result = await simulateCapture(options);
       expect(sha(result.image.samples), name).toBe(LOCKS[name]);
-      expect(result.diagnostics.providerEvaluationCount, name).toBe(518_080);
+      expect(result.diagnostics.providerEvaluationCount, name).toBe(518_720);
     }
   }, scaledTimeout(120_000));
   it("keeps a radiance-function scene's surround outside a fixed-size chart (the 2.27.0 bytes)", async () => {

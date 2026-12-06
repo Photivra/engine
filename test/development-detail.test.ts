@@ -102,7 +102,17 @@ describe("diffraction correction (#552)", () => {
     // In band, the noise at a frequency is amplified by the response there (row averages isolate fy = 0).
     const inBand = 0.15, ratio = amplitudeAt(corrected, width, height, inBand, 20, 108) / amplitudeAt(noise, width, height, inBand, 20, 108);
     expect(ratio).toBeGreaterThan(1.5);
-    expect(ratio).toBeCloseTo(evaluateDiffractionCorrectionResponse(filter.weights, 15, inBand, 0), 0);
+    // #795: one field's ratio scatters by 12 % about the response (88 columns pick up neighbouring frequencies, where the response
+    // differs; measured over 200 seeds), so ±0.5 on 2.99 was 1.4 standard deviations. The power summed over 16 fields scatters by 2.1 %
+    // with a 1.7 % low bias (measured over 60 sets of 16): within 8 % is the bias and about three standard deviations.
+    let correctedPower = 0, noisePower = 0;
+    for (let k = 0; k < 16; k++) {
+      const field = new Float64Array(width * height * 3), next = uniform(552 + k);
+      for (let i = 0; i < field.length; i++) field[i] = 0.01 * (next() - 0.5);
+      correctedPower += amplitudeAt(applyDiffractionCorrection(field, width, height, filter).samples, width, height, inBand, 20, 108) ** 2;
+      noisePower += amplitudeAt(field, width, height, inBand, 20, 108) ** 2;
+    }
+    expect(Math.abs(Math.sqrt(correctedPower / noisePower) / evaluateDiffractionCorrectionResponse(filter.weights, 15, inBand, 0) - 1)).toBeLessThan(0.08);
     for (const f of [0.3, 0.4, 0.5]) expect(amplitudeAt(corrected, width, height, f, 20, 108)).toBeLessThan(amplitudeAt(noise, width, height, f, 20, 108) * 1.05 + 1e-4);
   });
 

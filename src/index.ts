@@ -1777,6 +1777,8 @@ export {
   parseSceneDefinition
 } from "./schema/validation.js";
 
+export type { DistanceErrorDetails } from "./core/distance-text.js";
+
 export { calculateSensorEqeLocalExposure, type CalculateSensorEqeLocalExposureInput,
   type SensorEqeLocalExposure } from "./sensor/eqe-local-exposure.js";
 
@@ -1920,7 +1922,12 @@ export { GENERIC_PRIME_EQUIVALENT_FOCAL_LENGTHS_MM, GENERIC_PRIME_THIRD_STOP_F_N
 export { IDEAL_LENS_LIMITS } from "./equipment/ideal-lens.js";
 export { GENERIC_LENS_CATALOGUE, GENERIC_LENS_IDS, GENERIC_LENS_SET_BASELINES, resolveGenericLens, simulateGenericLensFocusError, type GenericLensCatalogueEntry,
   type GenericLensSet, type GenericLensKind, type GenericLensCharacterValues, type GenericLensAdjustments, type GenericLensCharacter, type ResolvedGenericLens,
-  type ResolveGenericLensInput, type SimulateGenericLensFocusErrorInput, type GenericLensFocusError } from "./equipment/generic-lens-catalogue.js";
+  type ResolveGenericLensInput, type SimulateGenericLensFocusErrorInput, type GenericLensFocusError,
+  // 2.30.0 (#809): lens records, checked strictly; an id and its record resolve to the same lens.
+  GENERIC_LENS_RECORD_RANGES, parseGenericLensRecord, resolveGenericLensRecord, resolveGenericLensFromRecord, type GenericLensRecord,
+  type ResolveGenericLensFromRecordInput,
+  // 2.30.0 (#810): a request's values merged over the lens's own record.
+  type GenericLensValues } from "./equipment/generic-lens-catalogue.js";
 export { calculateCameraChannelResponse, type CalculateCameraChannelResponseInput, type CameraChannelResponse } from "./output/camera-channel-response.js";
 export { calculateChannelEffectiveDispersion, createGenericLensCorrectionProfile, GENERIC_LENS_CORRECTION_CHANNEL_WAVELENGTHS_NM, type CalculateChannelEffectiveDispersionInput, type ChannelDispersion,
   type CreateGenericLensCorrectionProfileInput } from "./output/generic-lens-corrections.js";
@@ -1946,13 +1953,17 @@ export { PHOTOPIC_MAXIMUM_LUMINOUS_EFFICACY_LM_PER_W, resolveCaptureIlluminant, 
 export { prepareImagePlaneScenes } from "./facade/image-plane-enable.js";
 export { prepareLayeredChartScenes } from "./facade/layered-scene-enable.js";
 // 2.27.0 (#652): layered chart scenes (docs/LAYERED_SCENES.md); the layered sum and its provider load on demand, for such a request only.
-export { resolveLayeredChartPreset, calculateLayeredChartDepths, LAYERED_CHART_PRESET_SCALES, LAYERED_CHART_PRESET_STEP_RATIO, LAYERED_CHART_LIMITS,
+export { calculateLayeredChartDepths, LAYERED_CHART_LIMITS, LAYERED_VIEW_CPU_SECONDS_BOUND,
   type LayeredChartScene, type LayeredChartCard, type LayeredChartBackPlane, type LayeredChartPointLights, type LayeredChartDepth,
   type ResolvedLayeredChartScene, type ResolvedLayeredSurface, type LayeredFrameRectangle, calculateLayeredChartKernelRadii,
   type LayeredChartKernelRadius } from "./facade/layered-chart-scene.js";
 // 2.29.0 (#747, #752): the surface at a frame point or an output pixel (tap to focus) and the display view's in-focus mask.
+// 2.30.0 (#812, #813, #816, #818, #819): the staircase preset and the card prints load as their own chunk with prepareLayeredChartScenes().
+export { resolveLayeredChartPreset, LAYERED_CHART_PRESET_SCALES, LAYERED_CHART_PRESET_STEP_RATIO, calculateLayeredChartPresetFocusLimit,
+  type LayeredChartPresetSpacing, type LayeredChartPresetDepthRange, type LayeredChartPresetCard, type LayeredChartPresetScene } from "./facade/layered-chart-preset.js";
 export { calculateLayeredChartSurfaceAt, type LayeredChartSurfaceAt } from "./facade/layered-chart-query.js";
-export { calculateLayeredChartSurfaceAtPixel, type LayeredChartSurfaceAtPixelInput } from "./facade/layered-chart-pixel.js";
+export { calculateLayeredChartSurfaceAtPixel, calculateLayeredChartSurfaceAtPixelWithCatalogueLens, type LayeredChartSurfaceAtPixelInput,
+  type LayeredChartSurfaceAtPixelWithCatalogueLensInput } from "./facade/layered-chart-pixel.js";
 export type { DisplayViewFocusMask } from "./facade/focus-mask.js";
 export { prepareQualityPaths } from "./facade/quality-paths.js";
 export type { MixedIllumination, MixedIlluminationBlend, MixedIlluminationFlash, MixedIlluminationPoint, MixedIlluminationPointSource, MixedIlluminationSource } from "./facade/mixed-illumination.js";

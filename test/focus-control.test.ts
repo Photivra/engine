@@ -1061,3 +1061,28 @@ describe("invalid focus states and lock values (capture-29, #698)", () => {
     expect(setFocusLock({ state: JSON.parse(JSON.stringify(locked)) as FocusControlState, stateId: "s3", locked: false, eventTimeSeconds: 2 }).acquisitionState).toBe("idle");
   });
 });
+
+describe("the focus-control event clock (#777)", () => {
+  const observe = (s: FocusControlState, event: "acquire" | "update", at: number, distanceM: number): ReturnType<typeof resolveFocusTargetObservation> =>
+    resolveFocusTargetObservation({ state: s, stateId: "s-" + at, event, observation: { kind: "finite-surface", targetId: "subject-1", observedAtSeconds: at, longitudinalDistanceM: distanceM } });
+  it("does not advance on an ignored event, so a later event is checked against the last applied one", () => {
+    const acquired = observe(state("single-af"), "acquire", 1, 2);
+    expect(acquired.state.lastEventTimeSeconds).toBe(1);
+    // An AF-S update after acquisition is ignored and keeps the clock at 1 s.
+    const ignored = observe(acquired.state, "update", 3, 4);
+    expect(ignored.targetObservationApplied).toBe(false);
+    expect(ignored.state).toBe(acquired.state);
+    expect(ignored.state.lastEventTimeSeconds).toBe(1);
+    // A lock at 2 s, earlier than the ignored 3 s update, is accepted and sets the clock.
+    const locked = setFocusLock({ state: ignored.state, stateId: "s-lock", locked: true, eventTimeSeconds: 2 });
+    expect(locked.lastEventTimeSeconds).toBe(2);
+    // While locked, an observation is ignored; a repeated lock is ignored too. Neither advances the clock.
+    const whileLocked = observe(locked, "update", 5, 6);
+    expect(whileLocked.targetObservationApplied).toBe(false);
+    expect(setFocusLock({ state: whileLocked.state, stateId: "s-relock", locked: true, eventTimeSeconds: 6 })).toBe(locked);
+    expect(setFocusLock({ state: locked, stateId: "s-unlock", locked: false, eventTimeSeconds: 2.5 }).lastEventTimeSeconds).toBe(2.5);
+    // An event earlier than the last applied event is still refused.
+    expect(() => setFocusLock({ state: locked, stateId: "s-back", locked: false, eventTimeSeconds: 1.5 })).toThrow("Focus-control event time must not move backward.");
+    expect(() => observe(acquired.state, "update", 0.5, 4)).toThrow("Focus-control event time must not move backward.");
+  });
+});

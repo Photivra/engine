@@ -1,0 +1,2937 @@
+{
+  "benchmark": "figure-batch",
+  "issue": 670,
+  "script": "scripts/benchmark-figure-batch.mjs",
+  "cases": "scripts/lib/figure-batch-cases.mjs",
+  "recordedDateUtc": "2026-12-06",
+  "measurementPolicy": "informational-only-no-ci-threshold",
+  "machine": {
+    "cpuModel": "Apple M5 Pro",
+    "logicalCpuCount": 18,
+    "performanceCores": 6,
+    "efficiencyCores": 12,
+    "platform": "darwin",
+    "arch": "arm64",
+    "node": "v26.13.1",
+    "load": "system services and no other heavy process (load average 9.3 to 11.9 at the checkpoints); rely on the ratios of the paired runs, the counts and the hashes"
+  },
+  "builds": {
+    "2.29.0": "v2.29.0 tag (a9ce2056), dist/ built from the tag's src/",
+    "2.30.0": "e230-I at a6c778eb (2.30.0 prepared, version surfaces bumped; dist/ built from src/ as at 391550ab, the last commit that changes src/)"
+  },
+  "method": {
+    "flags": "exact = fast: false (batch figure renders); default = fast omitted",
+    "pair": "part tier: one band per case, one process per case, flag and build; the two builds of a case started together; CPU s = prepare + render (user + system); REPEATS 1, JOBS 3"
+  },
+  "commands": [
+    "OUT=… TIMEOUT=900 node scripts/benchmark-figure-batch.mjs pair <v2.29.0 dist> <2.30.0 dist> all"
+  ],
+  "summary": {
+    "pairs": 44,
+    "exact": {
+      "cpuSeconds2290": 140.91,
+      "cpuSeconds2300": 140.33,
+      "medianRatio": 1.0015
+    },
+    "default": {
+      "cpuSeconds2290": 56.83,
+      "cpuSeconds2300": 57.74,
+      "medianRatio": 1.002
+    },
+    "samplesDiffer": [
+      "catalogue-corrected default",
+      "layered-tabletop exact",
+      "layered-tabletop default"
+    ]
+  },
+  "pairs": [
+    {
+      "tier": "pair",
+      "id": "frame-768",
+      "flag": "default",
+      "a": {
+        "id": "frame-768",
+        "flag": "default",
+        "engine": "2.29.0",
+        "node": "v26.13.1",
+        "arch": "arm64",
+        "prepareCpu": 0.146,
+        "renderCpu": 2.732,
+        "wall": 2.26,
+        "maxRssMB": 313,
+        "work": {
+          "sampleCount": 282129,
+          "siteEvaluations": 7618969,
+          "sceneLookups": 49571539
+        },
+        "sha256": "90483c057f67f34eed8c64674bfdd546bfdd3a571c335da3193d930963211680",
+        "width": 768,
+        "height": 43,
+        "fastApplied": {
+          "lens.diffraction": true,
+          "sensor.antiAliasing": false,
+          "sensor.pixelAperture.box": false,
+          "output.demosaic.ahd": false
+        },
+        "load": [
+          9.4,
+          9.4
+        ],
+        "commit": "a9ce2056"
+      },
+      "b": {
+        "id": "frame-768",
+        "flag": "default",
+        "engine": "2.30.0",
+        "node": "v26.13.1",
+        "arch": "arm64",
+        "prepareCpu": 0.156,
+        "renderCpu": 2.847,
+        "wall": 2.311,
+        "maxRssMB": 302,
+        "work": {
+          "sampleCount": 282129,
+          "siteEvaluations": 7618969,
+          "sceneLookups": 49571539
+        },
+        "sha256": "90483c057f67f34eed8c64674bfdd546bfdd3a571c335da3193d930963211680",
+        "width": 768,
+        "height": 43,
+        "fastApplied": {
+          "lens.diffraction": true,
+          "sensor.antiAliasing": false,
+          "sensor.pixelAperture.box": false,
+          "output.demosaic.ahd": false
+        },
+        "load": [
+          9.4,
+          9.4
+        ],
+        "commit": "a6c778eb"
+      },
+      "ratio": 1.042,
+      "samplesEqual": true
+    },
+    {
+      "tier": "pair",
+      "id": "frame-768",
+      "flag": "exact",
+      "a": {
+        "id": "frame-768",
+        "flag": "exact",
+        "engine": "2.29.0",
+        "node": "v26.13.1",
+        "arch": "arm64",
+        "prepareCpu": 0.148,
+        "renderCpu": 3.645,
+        "wall": 2.918,
+        "maxRssMB": 319,
+        "work": {
+          "sampleCount": 528384,
+          "siteEvaluations": 14267668,
+          "sceneLookups": 77161826
+        },
+        "sha256": "3cc9ee037ae4d0fe9c74aed1ace65ca30bb120d016d4979078ce8c3578353505",
+        "width": 768,
+        "height": 43,
+        "fastApplied": {
+          "lens.diffraction": false,
+          "sensor.antiAliasing": false,
+          "sensor.pixelAperture.box": false,
+          "output.demosaic.ahd": false
+        },
+        "load": [
+          9.4,
+          9.4
+        ],
+        "commit": "a9ce2056"
+      },
+      "b": {
+        "id": "frame-768",
+        "flag": "exact",
+        "engine": "2.30.0",
+        "node": "v26.13.1",
+        "arch": "arm64",
+        "prepareCpu": 0.143,
+        "renderCpu": 3.727,
+        "wall": 2.922,
+        "maxRssMB": 331,
+        "work": {
+          "sampleCount": 528384,
+          "siteEvaluations": 14267668,
+          "sceneLookups": 77161826
+        },
+        "sha256": "3cc9ee037ae4d0fe9c74aed1ace65ca30bb120d016d4979078ce8c3578353505",
+        "width": 768,
+        "height": 43,
+        "fastApplied": {
+          "lens.diffraction": false,
+          "sensor.antiAliasing": false,
+          "sensor.pixelAperture.box": false,
+          "output.demosaic.ahd": false
+        },
+        "load": [
+          9.4,
+          9.4
+        ],
+        "commit": "a6c778eb"
+      },
+      "ratio": 1.021,
+      "samplesEqual": true
+    },
+    {
+      "tier": "pair",
+      "id": "frame-1536",
+      "flag": "exact",
+      "a": {
+        "id": "frame-1536",
+        "flag": "exact",
+        "engine": "2.29.0",
+        "node": "v26.13.1",
+        "arch": "arm64",
+        "prepareCpu": 0.14,
+        "renderCpu": 1.242,
+        "wall": 0.877,
+        "maxRssMB": 306,
+        "work": {
+          "sampleCount": 584064,
+          "siteEvaluations": 15769728,
+          "sceneLookups": 34693296
+        },
+        "sha256": "a4d9dedca870252e767227a3d768ed412869d20daa5ba47ddb63497e5da5277c",
+        "width": 1536,
+        "height": 16,
+        "fastApplied": {
+          "lens.diffraction": false,
+          "sensor.antiAliasing": false,
+          "sensor.pixelAperture.box": false,
+          "output.demosaic.ahd": false
+        },
+        "load": [
+          9.4,
+          9.4
+        ],
+        "commit": "a9ce2056"
+      },
+      "b": {
+        "id": "frame-1536",
+        "flag": "exact",
+        "engine": "2.30.0",
+        "node": "v26.13.1",
+        "arch": "arm64",
+        "prepareCpu": 0.139,
+        "renderCpu": 1.16,
+        "wall": 0.884,
+        "maxRssMB": 289,
+        "work": {
+          "sampleCount": 584064,
+          "siteEvaluations": 15769728,
+          "sceneLookups": 34693296
+        },
+        "sha256": "a4d9dedca870252e767227a3d768ed412869d20daa5ba47ddb63497e5da5277c",
+        "width": 1536,
+        "height": 16,
+        "fastApplied": {
+          "lens.diffraction": false,
+          "sensor.antiAliasing": false,
+          "sensor.pixelAperture.box": false,
+          "output.demosaic.ahd": false
+        },
+        "load": [
+          9.4,
+          9.4
+        ],
+        "commit": "a6c778eb"
+      },
+      "ratio": 0.942,
+      "samplesEqual": true
+    },
+    {
+      "tier": "pair",
+      "id": "frame-1536",
+      "flag": "default",
+      "a": {
+        "id": "frame-1536",
+        "flag": "default",
+        "engine": "2.29.0",
+        "node": "v26.13.1",
+        "arch": "arm64",
+        "prepareCpu": 0.146,
+        "renderCpu": 1.309,
+        "wall": 0.88,
+        "maxRssMB": 306,
+        "work": {
+          "sampleCount": 584064,
+          "siteEvaluations": 15769728,
+          "sceneLookups": 27415812
+        },
+        "sha256": "abb91971ec4ef1b7fa66748f78b4ebe969c6fada9246c7bc74ccba8dad04ae70",
+        "width": 1536,
+        "height": 16,
+        "fastApplied": {
+          "lens.diffraction": true,
+          "sensor.antiAliasing": false,
+          "sensor.pixelAperture.box": false,
+          "output.demosaic.ahd": false
+        },
+        "load": [
+          9.4,
+          9.3
+        ],
+        "commit": "a9ce2056"
+      },
+      "b": {
+        "id": "frame-1536",
+        "flag": "default",
+        "engine": "2.30.0",
+        "node": "v26.13.1",
+        "arch": "arm64",
+        "prepareCpu": 0.146,
+        "renderCpu": 1.37,
+        "wall": 0.889,
+        "maxRssMB": 308,
+        "work": {
+          "sampleCount": 584064,
+          "siteEvaluations": 15769728,
+          "sceneLookups": 27415812
+        },
+        "sha256": "abb91971ec4ef1b7fa66748f78b4ebe969c6fada9246c7bc74ccba8dad04ae70",
+        "width": 1536,
+        "height": 16,
+        "fastApplied": {
+          "lens.diffraction": true,
+          "sensor.antiAliasing": false,
+          "sensor.pixelAperture.box": false,
+          "output.demosaic.ahd": false
+        },
+        "load": [
+          9.4,
+          9.3
+        ],
+        "commit": "a6c778eb"
+      },
+      "ratio": 1.048,
+      "samplesEqual": true
+    },
+    {
+      "tier": "pair",
+      "id": "tele-200",
+      "flag": "default",
+      "a": {
+        "id": "tele-200",
+        "flag": "default",
+        "engine": "2.29.0",
+        "node": "v26.13.1",
+        "arch": "arm64",
+        "prepareCpu": 0.15,
+        "renderCpu": 5.726,
+        "wall": 4.883,
+        "maxRssMB": 359,
+        "work": {
+          "sampleCount": 528384,
+          "siteEvaluations": 14267668,
+          "sceneLookups": 74437029
+        },
+        "sha256": "bbe7f937c97507ea6cf41954dbe8a93c6dc6ee71cbd2f5a2aff9d1de6cdfe871",
+        "width": 768,
+        "height": 43,
+        "fastApplied": {
+          "lens.diffraction": true,
+          "sensor.antiAliasing": false,
+          "sensor.pixelAperture.box": false,
+          "output.demosaic.ahd": false
+        },
+        "load": [
+          9.3,
+          11.7
+        ],
+        "commit": "a9ce2056"
+      },
+      "b": {
+        "id": "tele-200",
+        "flag": "default",
+        "engine": "2.30.0",
+        "node": "v26.13.1",
+        "arch": "arm64",
+        "prepareCpu": 0.152,
+        "renderCpu": 5.629,
+        "wall": 4.88,
+        "maxRssMB": 348,
+        "work": {
+          "sampleCount": 528384,
+          "siteEvaluations": 14267668,
+          "sceneLookups": 74437029
+        },
+        "sha256": "bbe7f937c97507ea6cf41954dbe8a93c6dc6ee71cbd2f5a2aff9d1de6cdfe871",
+        "width": 768,
+        "height": 43,
+        "fastApplied": {
+          "lens.diffraction": true,
+          "sensor.antiAliasing": false,
+          "sensor.pixelAperture.box": false,
+          "output.demosaic.ahd": false
+        },
+        "load": [
+          9.3,
+          11.7
+        ],
+        "commit": "a6c778eb"
+      },
+      "ratio": 0.983,
+      "samplesEqual": true
+    },
+    {
+      "tier": "pair",
+      "id": "tele-200",
+      "flag": "exact",
+      "a": {
+        "id": "tele-200",
+        "flag": "exact",
+        "engine": "2.29.0",
+        "node": "v26.13.1",
+        "arch": "arm64",
+        "prepareCpu": 0.141,
+        "renderCpu": 6.528,
+        "wall": 5.522,
+        "maxRssMB": 365,
+        "work": {
+          "sampleCount": 528384,
+          "siteEvaluations": 14267668,
+          "sceneLookups": 88190575
+        },
+        "sha256": "f4681cee22b0d4120419e1e97f0b39dd2c5d34acee1b3d96d00654af9dbe7e8b",
+        "width": 768,
+        "height": 43,
+        "fastApplied": {
+          "lens.diffraction": false,
+          "sensor.antiAliasing": false,
+          "sensor.pixelAperture.box": false,
+          "output.demosaic.ahd": false
+        },
+        "load": [
+          9.3,
+          11.7
+        ],
+        "commit": "a9ce2056"
+      },
+      "b": {
+        "id": "tele-200",
+        "flag": "exact",
+        "engine": "2.30.0",
+        "node": "v26.13.1",
+        "arch": "arm64",
+        "prepareCpu": 0.14,
+        "renderCpu": 6.555,
+        "wall": 5.561,
+        "maxRssMB": 391,
+        "work": {
+          "sampleCount": 528384,
+          "siteEvaluations": 14267668,
+          "sceneLookups": 88190575
+        },
+        "sha256": "f4681cee22b0d4120419e1e97f0b39dd2c5d34acee1b3d96d00654af9dbe7e8b",
+        "width": 768,
+        "height": 43,
+        "fastApplied": {
+          "lens.diffraction": false,
+          "sensor.antiAliasing": false,
+          "sensor.pixelAperture.box": false,
+          "output.demosaic.ahd": false
+        },
+        "load": [
+          9.3,
+          11.7
+        ],
+        "commit": "a6c778eb"
+      },
+      "ratio": 1.003,
+      "samplesEqual": true
+    },
+    {
+      "tier": "pair",
+      "id": "wide-24",
+      "flag": "default",
+      "a": {
+        "id": "wide-24",
+        "flag": "default",
+        "engine": "2.29.0",
+        "node": "v26.13.1",
+        "arch": "arm64",
+        "prepareCpu": 0.156,
+        "renderCpu": 1.725,
+        "wall": 1.421,
+        "maxRssMB": 288,
+        "work": {
+          "sampleCount": 177849,
+          "siteEvaluations": 4802433,
+          "sceneLookups": 39657891
+        },
+        "sha256": "0632ae11487acd6d703d6c6fe018bb2a1e0d89c0877c33b1bd338423ad093722",
+        "width": 768,
+        "height": 43,
+        "fastApplied": {
+          "lens.diffraction": true,
+          "sensor.antiAliasing": false,
+          "sensor.pixelAperture.box": false,
+          "output.demosaic.ahd": false
+        },
+        "load": [
+          11.7,
+          11.7
+        ],
+        "commit": "a9ce2056"
+      },
+      "b": {
+        "id": "wide-24",
+        "flag": "default",
+        "engine": "2.30.0",
+        "node": "v26.13.1",
+        "arch": "arm64",
+        "prepareCpu": 0.155,
+        "renderCpu": 1.716,
+        "wall": 1.409,
+        "maxRssMB": 282,
+        "work": {
+          "sampleCount": 177849,
+          "siteEvaluations": 4802433,
+          "sceneLookups": 39657891
+        },
+        "sha256": "0632ae11487acd6d703d6c6fe018bb2a1e0d89c0877c33b1bd338423ad093722",
+        "width": 768,
+        "height": 43,
+        "fastApplied": {
+          "lens.diffraction": true,
+          "sensor.antiAliasing": false,
+          "sensor.pixelAperture.box": false,
+          "output.demosaic.ahd": false
+        },
+        "load": [
+          11.7,
+          11.7
+        ],
+        "commit": "a6c778eb"
+      },
+      "ratio": 0.995,
+      "samplesEqual": true
+    },
+    {
+      "tier": "pair",
+      "id": "wide-24",
+      "flag": "exact",
+      "a": {
+        "id": "wide-24",
+        "flag": "exact",
+        "engine": "2.29.0",
+        "node": "v26.13.1",
+        "arch": "arm64",
+        "prepareCpu": 0.143,
+        "renderCpu": 2.769,
+        "wall": 2.138,
+        "maxRssMB": 311,
+        "work": {
+          "sampleCount": 528384,
+          "siteEvaluations": 14267668,
+          "sceneLookups": 73025968
+        },
+        "sha256": "0c01aaacd2305d9c1f4ccf8d583bf48d61d48c72211b25358197550ef7afa0f1",
+        "width": 768,
+        "height": 43,
+        "fastApplied": {
+          "lens.diffraction": false,
+          "sensor.antiAliasing": false,
+          "sensor.pixelAperture.box": false,
+          "output.demosaic.ahd": false
+        },
+        "load": [
+          11.7,
+          11.7
+        ],
+        "commit": "a9ce2056"
+      },
+      "b": {
+        "id": "wide-24",
+        "flag": "exact",
+        "engine": "2.30.0",
+        "node": "v26.13.1",
+        "arch": "arm64",
+        "prepareCpu": 0.14,
+        "renderCpu": 2.751,
+        "wall": 2.164,
+        "maxRssMB": 326,
+        "work": {
+          "sampleCount": 528384,
+          "siteEvaluations": 14267668,
+          "sceneLookups": 73025968
+        },
+        "sha256": "0c01aaacd2305d9c1f4ccf8d583bf48d61d48c72211b25358197550ef7afa0f1",
+        "width": 768,
+        "height": 43,
+        "fastApplied": {
+          "lens.diffraction": false,
+          "sensor.antiAliasing": false,
+          "sensor.pixelAperture.box": false,
+          "output.demosaic.ahd": false
+        },
+        "load": [
+          11.7,
+          11.7
+        ],
+        "commit": "a6c778eb"
+      },
+      "ratio": 0.993,
+      "samplesEqual": true
+    },
+    {
+      "tier": "pair",
+      "id": "sensor-phone",
+      "flag": "exact",
+      "a": {
+        "id": "sensor-phone",
+        "flag": "exact",
+        "engine": "2.29.0",
+        "node": "v26.13.1",
+        "arch": "arm64",
+        "prepareCpu": 0.149,
+        "renderCpu": 1.242,
+        "wall": 0.68,
+        "maxRssMB": 254,
+        "work": {
+          "sampleCount": 135168,
+          "siteEvaluations": 3649168,
+          "sceneLookups": 14682060
+        },
+        "sha256": "01b8dc1dda340b85908aa5ede18e7fff62f14cd99bae75db08c291b56f00e502",
+        "width": 768,
+        "height": 11,
+        "fastApplied": {
+          "lens.diffraction": false,
+          "sensor.antiAliasing": false,
+          "sensor.pixelAperture.box": false,
+          "output.demosaic.ahd": false
+        },
+        "load": [
+          11.7,
+          11.7
+        ],
+        "commit": "a9ce2056"
+      },
+      "b": {
+        "id": "sensor-phone",
+        "flag": "exact",
+        "engine": "2.30.0",
+        "node": "v26.13.1",
+        "arch": "arm64",
+        "prepareCpu": 0.148,
+        "renderCpu": 1.24,
+        "wall": 0.676,
+        "maxRssMB": 253,
+        "work": {
+          "sampleCount": 135168,
+          "siteEvaluations": 3649168,
+          "sceneLookups": 14682060
+        },
+        "sha256": "01b8dc1dda340b85908aa5ede18e7fff62f14cd99bae75db08c291b56f00e502",
+        "width": 768,
+        "height": 11,
+        "fastApplied": {
+          "lens.diffraction": false,
+          "sensor.antiAliasing": false,
+          "sensor.pixelAperture.box": false,
+          "output.demosaic.ahd": false
+        },
+        "load": [
+          11.7,
+          11.7
+        ],
+        "commit": "a6c778eb"
+      },
+      "ratio": 1,
+      "samplesEqual": true
+    },
+    {
+      "tier": "pair",
+      "id": "sensor-phone",
+      "flag": "default",
+      "a": {
+        "id": "sensor-phone",
+        "flag": "default",
+        "engine": "2.29.0",
+        "node": "v26.13.1",
+        "arch": "arm64",
+        "prepareCpu": 0.157,
+        "renderCpu": 0.767,
+        "wall": 0.439,
+        "maxRssMB": 241,
+        "work": {
+          "sampleCount": 57108,
+          "siteEvaluations": 1541440,
+          "sceneLookups": 8952916
+        },
+        "sha256": "ac75a604ff8a430c0b296904effc238058aec965cb142fe933449bc96c86b17e",
+        "width": 768,
+        "height": 11,
+        "fastApplied": {
+          "lens.diffraction": true,
+          "sensor.antiAliasing": false,
+          "sensor.pixelAperture.box": false,
+          "output.demosaic.ahd": false
+        },
+        "load": [
+          11.7,
+          11.7
+        ],
+        "commit": "a9ce2056"
+      },
+      "b": {
+        "id": "sensor-phone",
+        "flag": "default",
+        "engine": "2.30.0",
+        "node": "v26.13.1",
+        "arch": "arm64",
+        "prepareCpu": 0.157,
+        "renderCpu": 0.789,
+        "wall": 0.501,
+        "maxRssMB": 212,
+        "work": {
+          "sampleCount": 57108,
+          "siteEvaluations": 1541440,
+          "sceneLookups": 8952916
+        },
+        "sha256": "ac75a604ff8a430c0b296904effc238058aec965cb142fe933449bc96c86b17e",
+        "width": 768,
+        "height": 11,
+        "fastApplied": {
+          "lens.diffraction": true,
+          "sensor.antiAliasing": false,
+          "sensor.pixelAperture.box": false,
+          "output.demosaic.ahd": false
+        },
+        "load": [
+          11.7,
+          11.7
+        ],
+        "commit": "a6c778eb"
+      },
+      "ratio": 1.033,
+      "samplesEqual": true
+    },
+    {
+      "tier": "pair",
+      "id": "dof-near-s1",
+      "flag": "exact",
+      "a": {
+        "id": "dof-near-s1",
+        "flag": "exact",
+        "engine": "2.29.0",
+        "node": "v26.13.1",
+        "arch": "arm64",
+        "prepareCpu": 0.146,
+        "renderCpu": 2.435,
+        "wall": 1.792,
+        "maxRssMB": 331,
+        "work": {
+          "sampleCount": 33024,
+          "siteEvaluations": 892324,
+          "sceneLookups": 18298141
+        },
+        "sha256": "6520415953f5eca40d29980e5b3a3235d70b20c752f8b411f3eabb389414ddbf",
+        "width": 768,
+        "height": 43,
+        "fastApplied": {
+          "lens.diffraction": false,
+          "sensor.antiAliasing": false,
+          "sensor.pixelAperture.box": false,
+          "output.demosaic.ahd": false
+        },
+        "load": [
+          11.7,
+          11.6
+        ],
+        "commit": "a9ce2056"
+      },
+      "b": {
+        "id": "dof-near-s1",
+        "flag": "exact",
+        "engine": "2.30.0",
+        "node": "v26.13.1",
+        "arch": "arm64",
+        "prepareCpu": 0.147,
+        "renderCpu": 2.52,
+        "wall": 1.826,
+        "maxRssMB": 331,
+        "work": {
+          "sampleCount": 33024,
+          "siteEvaluations": 892324,
+          "sceneLookups": 18298141
+        },
+        "sha256": "6520415953f5eca40d29980e5b3a3235d70b20c752f8b411f3eabb389414ddbf",
+        "width": 768,
+        "height": 43,
+        "fastApplied": {
+          "lens.diffraction": false,
+          "sensor.antiAliasing": false,
+          "sensor.pixelAperture.box": false,
+          "output.demosaic.ahd": false
+        },
+        "load": [
+          11.7,
+          11.6
+        ],
+        "commit": "a6c778eb"
+      },
+      "ratio": 1.035,
+      "samplesEqual": true
+    },
+    {
+      "tier": "pair",
+      "id": "dof-near-s1",
+      "flag": "default",
+      "a": {
+        "id": "dof-near-s1",
+        "flag": "default",
+        "engine": "2.29.0",
+        "node": "v26.13.1",
+        "arch": "arm64",
+        "prepareCpu": 0.149,
+        "renderCpu": 2.445,
+        "wall": 1.817,
+        "maxRssMB": 323,
+        "work": {
+          "sampleCount": 33024,
+          "siteEvaluations": 892324,
+          "sceneLookups": 18298141
+        },
+        "sha256": "6520415953f5eca40d29980e5b3a3235d70b20c752f8b411f3eabb389414ddbf",
+        "width": 768,
+        "height": 43,
+        "fastApplied": {
+          "lens.diffraction": false,
+          "sensor.antiAliasing": false,
+          "sensor.pixelAperture.box": false,
+          "output.demosaic.ahd": false
+        },
+        "load": [
+          11.7,
+          11.6
+        ],
+        "commit": "a9ce2056"
+      },
+      "b": {
+        "id": "dof-near-s1",
+        "flag": "default",
+        "engine": "2.30.0",
+        "node": "v26.13.1",
+        "arch": "arm64",
+        "prepareCpu": 0.145,
+        "renderCpu": 2.517,
+        "wall": 1.82,
+        "maxRssMB": 335,
+        "work": {
+          "sampleCount": 33024,
+          "siteEvaluations": 892324,
+          "sceneLookups": 18298141
+        },
+        "sha256": "6520415953f5eca40d29980e5b3a3235d70b20c752f8b411f3eabb389414ddbf",
+        "width": 768,
+        "height": 43,
+        "fastApplied": {
+          "lens.diffraction": false,
+          "sensor.antiAliasing": false,
+          "sensor.pixelAperture.box": false,
+          "output.demosaic.ahd": false
+        },
+        "load": [
+          11.7,
+          11.6
+        ],
+        "commit": "a6c778eb"
+      },
+      "ratio": 1.027,
+      "samplesEqual": true
+    },
+    {
+      "tier": "pair",
+      "id": "dof-near-s4",
+      "flag": "exact",
+      "a": {
+        "id": "dof-near-s4",
+        "flag": "exact",
+        "engine": "2.29.0",
+        "node": "v26.13.1",
+        "arch": "arm64",
+        "prepareCpu": 0.145,
+        "renderCpu": 1.377,
+        "wall": 0.995,
+        "maxRssMB": 268,
+        "work": {
+          "sampleCount": 135168,
+          "siteEvaluations": 3649904,
+          "sceneLookups": 5931647
+        },
+        "sha256": "121ec57c75f620cfa760b518ef8ad7f54efe950ad26de3d2e6a1d60497228d86",
+        "width": 768,
+        "height": 11,
+        "fastApplied": {
+          "lens.diffraction": false,
+          "sensor.antiAliasing": false,
+          "sensor.pixelAperture.box": false,
+          "output.demosaic.ahd": false
+        },
+        "load": [
+          11.6,
+          11.6
+        ],
+        "commit": "a9ce2056"
+      },
+      "b": {
+        "id": "dof-near-s4",
+        "flag": "exact",
+        "engine": "2.30.0",
+        "node": "v26.13.1",
+        "arch": "arm64",
+        "prepareCpu": 0.149,
+        "renderCpu": 1.367,
+        "wall": 0.985,
+        "maxRssMB": 277,
+        "work": {
+          "sampleCount": 135168,
+          "siteEvaluations": 3649904,
+          "sceneLookups": 5931647
+        },
+        "sha256": "121ec57c75f620cfa760b518ef8ad7f54efe950ad26de3d2e6a1d60497228d86",
+        "width": 768,
+        "height": 11,
+        "fastApplied": {
+          "lens.diffraction": false,
+          "sensor.antiAliasing": false,
+          "sensor.pixelAperture.box": false,
+          "output.demosaic.ahd": false
+        },
+        "load": [
+          11.6,
+          11.6
+        ],
+        "commit": "a6c778eb"
+      },
+      "ratio": 1,
+      "samplesEqual": true
+    },
+    {
+      "tier": "pair",
+      "id": "dof-near-s4",
+      "flag": "default",
+      "a": {
+        "id": "dof-near-s4",
+        "flag": "default",
+        "engine": "2.29.0",
+        "node": "v26.13.1",
+        "arch": "arm64",
+        "prepareCpu": 0.15,
+        "renderCpu": 1.111,
+        "wall": 0.814,
+        "maxRssMB": 251,
+        "work": {
+          "sampleCount": 87693,
+          "siteEvaluations": 2368765,
+          "sceneLookups": 5931647
+        },
+        "sha256": "8c830c61530e86bda5e957e0116889e39a18d167a2fa76a479053edee61aa9c4",
+        "width": 768,
+        "height": 11,
+        "fastApplied": {
+          "lens.diffraction": false,
+          "sensor.antiAliasing": false,
+          "sensor.pixelAperture.box": false,
+          "output.demosaic.ahd": false
+        },
+        "load": [
+          11.6,
+          11.6
+        ],
+        "commit": "a9ce2056"
+      },
+      "b": {
+        "id": "dof-near-s4",
+        "flag": "default",
+        "engine": "2.30.0",
+        "node": "v26.13.1",
+        "arch": "arm64",
+        "prepareCpu": 0.153,
+        "renderCpu": 1.079,
+        "wall": 0.809,
+        "maxRssMB": 255,
+        "work": {
+          "sampleCount": 87693,
+          "siteEvaluations": 2368765,
+          "sceneLookups": 5931647
+        },
+        "sha256": "8c830c61530e86bda5e957e0116889e39a18d167a2fa76a479053edee61aa9c4",
+        "width": 768,
+        "height": 11,
+        "fastApplied": {
+          "lens.diffraction": false,
+          "sensor.antiAliasing": false,
+          "sensor.pixelAperture.box": false,
+          "output.demosaic.ahd": false
+        },
+        "load": [
+          11.6,
+          11.6
+        ],
+        "commit": "a6c778eb"
+      },
+      "ratio": 0.976,
+      "samplesEqual": true
+    },
+    {
+      "tier": "pair",
+      "id": "bokeh-s1",
+      "flag": "exact",
+      "a": {
+        "id": "bokeh-s1",
+        "flag": "exact",
+        "engine": "2.29.0",
+        "node": "v26.13.1",
+        "arch": "arm64",
+        "prepareCpu": 0.149,
+        "renderCpu": 5.471,
+        "wall": 5.07,
+        "maxRssMB": 297,
+        "work": {
+          "sampleCount": 33024,
+          "siteEvaluations": 892324,
+          "sceneLookups": 120000738
+        },
+        "sha256": "191616f2ac1e61bf610700389730818241f476f2bcb2ed13dd18fa5e54352b2c",
+        "width": 768,
+        "height": 43,
+        "fastApplied": {
+          "lens.diffraction": false,
+          "sensor.antiAliasing": false,
+          "sensor.pixelAperture.box": false,
+          "output.demosaic.ahd": false
+        },
+        "load": [
+          11.6,
+          11.5
+        ],
+        "commit": "a9ce2056"
+      },
+      "b": {
+        "id": "bokeh-s1",
+        "flag": "exact",
+        "engine": "2.30.0",
+        "node": "v26.13.1",
+        "arch": "arm64",
+        "prepareCpu": 0.147,
+        "renderCpu": 5.527,
+        "wall": 5.105,
+        "maxRssMB": 298,
+        "work": {
+          "sampleCount": 33024,
+          "siteEvaluations": 892324,
+          "sceneLookups": 120000738
+        },
+        "sha256": "191616f2ac1e61bf610700389730818241f476f2bcb2ed13dd18fa5e54352b2c",
+        "width": 768,
+        "height": 43,
+        "fastApplied": {
+          "lens.diffraction": false,
+          "sensor.antiAliasing": false,
+          "sensor.pixelAperture.box": false,
+          "output.demosaic.ahd": false
+        },
+        "load": [
+          11.6,
+          11.5
+        ],
+        "commit": "a6c778eb"
+      },
+      "ratio": 1.009,
+      "samplesEqual": true
+    },
+    {
+      "tier": "pair",
+      "id": "bokeh-s1",
+      "flag": "default",
+      "a": {
+        "id": "bokeh-s1",
+        "flag": "default",
+        "engine": "2.29.0",
+        "node": "v26.13.1",
+        "arch": "arm64",
+        "prepareCpu": 0.154,
+        "renderCpu": 5.411,
+        "wall": 5.028,
+        "maxRssMB": 321,
+        "work": {
+          "sampleCount": 33024,
+          "siteEvaluations": 892324,
+          "sceneLookups": 120000738
+        },
+        "sha256": "191616f2ac1e61bf610700389730818241f476f2bcb2ed13dd18fa5e54352b2c",
+        "width": 768,
+        "height": 43,
+        "fastApplied": {
+          "lens.diffraction": false,
+          "sensor.antiAliasing": false,
+          "sensor.pixelAperture.box": false,
+          "output.demosaic.ahd": false
+        },
+        "load": [
+          11.6,
+          11.5
+        ],
+        "commit": "a9ce2056"
+      },
+      "b": {
+        "id": "bokeh-s1",
+        "flag": "default",
+        "engine": "2.30.0",
+        "node": "v26.13.1",
+        "arch": "arm64",
+        "prepareCpu": 0.151,
+        "renderCpu": 5.436,
+        "wall": 5.031,
+        "maxRssMB": 300,
+        "work": {
+          "sampleCount": 33024,
+          "siteEvaluations": 892324,
+          "sceneLookups": 120000738
+        },
+        "sha256": "191616f2ac1e61bf610700389730818241f476f2bcb2ed13dd18fa5e54352b2c",
+        "width": 768,
+        "height": 43,
+        "fastApplied": {
+          "lens.diffraction": false,
+          "sensor.antiAliasing": false,
+          "sensor.pixelAperture.box": false,
+          "output.demosaic.ahd": false
+        },
+        "load": [
+          11.6,
+          11.5
+        ],
+        "commit": "a6c778eb"
+      },
+      "ratio": 1.005,
+      "samplesEqual": true
+    },
+    {
+      "tier": "pair",
+      "id": "motion-yaw",
+      "flag": "default",
+      "a": {
+        "id": "motion-yaw",
+        "flag": "default",
+        "engine": "2.29.0",
+        "node": "v26.13.1",
+        "arch": "arm64",
+        "prepareCpu": 0.129,
+        "renderCpu": 6.746,
+        "wall": 6.52,
+        "maxRssMB": 181,
+        "work": {
+          "sampleCount": 72243,
+          "siteEvaluations": 1950967,
+          "sceneLookups": 53106309
+        },
+        "sha256": "ad0fbc6356a2a78721d06725f1fdb19dbb6d7ea9f515938827c85ac51df3f9b8",
+        "width": 768,
+        "height": 11,
+        "fastApplied": {
+          "sensor.antiAliasing": false,
+          "sensor.pixelAperture.box": false,
+          "output.demosaic.ahd": false,
+          "sensor.temporalSampleCount": true
+        },
+        "load": [
+          11.5,
+          11.3
+        ],
+        "commit": "a9ce2056"
+      },
+      "b": {
+        "id": "motion-yaw",
+        "flag": "default",
+        "engine": "2.30.0",
+        "node": "v26.13.1",
+        "arch": "arm64",
+        "prepareCpu": 0.135,
+        "renderCpu": 6.946,
+        "wall": 6.722,
+        "maxRssMB": 182,
+        "work": {
+          "sampleCount": 72243,
+          "siteEvaluations": 1950967,
+          "sceneLookups": 53106309
+        },
+        "sha256": "ad0fbc6356a2a78721d06725f1fdb19dbb6d7ea9f515938827c85ac51df3f9b8",
+        "width": 768,
+        "height": 11,
+        "fastApplied": {
+          "sensor.antiAliasing": false,
+          "sensor.pixelAperture.box": false,
+          "output.demosaic.ahd": false,
+          "sensor.temporalSampleCount": true
+        },
+        "load": [
+          11.5,
+          11.3
+        ],
+        "commit": "a6c778eb"
+      },
+      "ratio": 1.029,
+      "samplesEqual": true
+    },
+    {
+      "tier": "pair",
+      "id": "detail-subject-motion",
+      "flag": "exact",
+      "a": {
+        "id": "detail-subject-motion",
+        "flag": "exact",
+        "engine": "2.29.0",
+        "node": "v26.13.1",
+        "arch": "arm64",
+        "prepareCpu": 0,
+        "renderCpu": 0.627,
+        "wall": 0.331,
+        "maxRssMB": 295,
+        "work": {
+          "providerEvaluationCount": 2069760
+        },
+        "sha256": "fea6126f1cf8c7aaef2cbceb6214c84d4b8e214f2f29cafc88c5523e310cf5a1",
+        "width": 96,
+        "height": 64,
+        "fastApplied": {
+          "motion.subject": false,
+          "sensor.temporalSampleCount": false
+        },
+        "load": [
+          11.3,
+          11.3
+        ],
+        "commit": "a9ce2056"
+      },
+      "b": {
+        "id": "detail-subject-motion",
+        "flag": "exact",
+        "engine": "2.30.0",
+        "node": "v26.13.1",
+        "arch": "arm64",
+        "prepareCpu": 0,
+        "renderCpu": 0.619,
+        "wall": 0.319,
+        "maxRssMB": 287,
+        "work": {
+          "providerEvaluationCount": 2069760
+        },
+        "sha256": "fea6126f1cf8c7aaef2cbceb6214c84d4b8e214f2f29cafc88c5523e310cf5a1",
+        "width": 96,
+        "height": 64,
+        "fastApplied": {
+          "motion.subject": false,
+          "sensor.temporalSampleCount": false
+        },
+        "load": [
+          11.3,
+          11.3
+        ],
+        "commit": "a6c778eb"
+      },
+      "ratio": 0.984,
+      "samplesEqual": true
+    },
+    {
+      "tier": "pair",
+      "id": "detail-subject-motion",
+      "flag": "default",
+      "a": {
+        "id": "detail-subject-motion",
+        "flag": "default",
+        "engine": "2.29.0",
+        "node": "v26.13.1",
+        "arch": "arm64",
+        "prepareCpu": 0,
+        "renderCpu": 0.494,
+        "wall": 0.245,
+        "maxRssMB": 227,
+        "work": {
+          "providerEvaluationCount": 1034880
+        },
+        "sha256": "af4a6034e69a3fa08c0253bf16e06612dbf1f23129497662a2511bec9135bd4e",
+        "width": 96,
+        "height": 64,
+        "fastApplied": {
+          "motion.subject": false,
+          "sensor.temporalSampleCount": true
+        },
+        "load": [
+          11.3,
+          11.3
+        ],
+        "commit": "a9ce2056"
+      },
+      "b": {
+        "id": "detail-subject-motion",
+        "flag": "default",
+        "engine": "2.30.0",
+        "node": "v26.13.1",
+        "arch": "arm64",
+        "prepareCpu": 0,
+        "renderCpu": 0.493,
+        "wall": 0.243,
+        "maxRssMB": 227,
+        "work": {
+          "providerEvaluationCount": 1034880
+        },
+        "sha256": "af4a6034e69a3fa08c0253bf16e06612dbf1f23129497662a2511bec9135bd4e",
+        "width": 96,
+        "height": 64,
+        "fastApplied": {
+          "motion.subject": false,
+          "sensor.temporalSampleCount": true
+        },
+        "load": [
+          11.3,
+          11.3
+        ],
+        "commit": "a6c778eb"
+      },
+      "ratio": 1,
+      "samplesEqual": true
+    },
+    {
+      "tier": "pair",
+      "id": "noise-iso-frame",
+      "flag": "exact",
+      "a": {
+        "id": "noise-iso-frame",
+        "flag": "exact",
+        "engine": "2.29.0",
+        "node": "v26.13.1",
+        "arch": "arm64",
+        "prepareCpu": 0.163,
+        "renderCpu": 3.869,
+        "wall": 3.328,
+        "maxRssMB": 354,
+        "work": {
+          "sampleCount": 528384,
+          "siteEvaluations": 14267668,
+          "sceneLookups": 77161826
+        },
+        "sha256": "39b51861f150c83c31cf8f1c75f1061c0e270de154b335f1e469a52e990ab569",
+        "width": 768,
+        "height": 43,
+        "fastApplied": {
+          "lens.diffraction": false,
+          "sensor.antiAliasing": false,
+          "sensor.pixelAperture.box": false,
+          "output.demosaic.ahd": false
+        },
+        "load": [
+          11.3,
+          11.5
+        ],
+        "commit": "a9ce2056"
+      },
+      "b": {
+        "id": "noise-iso-frame",
+        "flag": "exact",
+        "engine": "2.30.0",
+        "node": "v26.13.1",
+        "arch": "arm64",
+        "prepareCpu": 0.162,
+        "renderCpu": 4.026,
+        "wall": 3.349,
+        "maxRssMB": 338,
+        "work": {
+          "sampleCount": 528384,
+          "siteEvaluations": 14267668,
+          "sceneLookups": 77161826
+        },
+        "sha256": "39b51861f150c83c31cf8f1c75f1061c0e270de154b335f1e469a52e990ab569",
+        "width": 768,
+        "height": 43,
+        "fastApplied": {
+          "lens.diffraction": false,
+          "sensor.antiAliasing": false,
+          "sensor.pixelAperture.box": false,
+          "output.demosaic.ahd": false
+        },
+        "load": [
+          11.3,
+          11.5
+        ],
+        "commit": "a6c778eb"
+      },
+      "ratio": 1.04,
+      "samplesEqual": true
+    },
+    {
+      "tier": "pair",
+      "id": "noise-iso-frame",
+      "flag": "default",
+      "a": {
+        "id": "noise-iso-frame",
+        "flag": "default",
+        "engine": "2.29.0",
+        "node": "v26.13.1",
+        "arch": "arm64",
+        "prepareCpu": 0.155,
+        "renderCpu": 2.941,
+        "wall": 2.475,
+        "maxRssMB": 302,
+        "work": {
+          "sampleCount": 282129,
+          "siteEvaluations": 7618969,
+          "sceneLookups": 49571539
+        },
+        "sha256": "88087f4e0fff03fbe8169ea19e46cb9c5dc01ee848ecfa607a421167d685868a",
+        "width": 768,
+        "height": 43,
+        "fastApplied": {
+          "lens.diffraction": true,
+          "sensor.antiAliasing": false,
+          "sensor.pixelAperture.box": false,
+          "output.demosaic.ahd": false
+        },
+        "load": [
+          11.5,
+          11.4
+        ],
+        "commit": "a9ce2056"
+      },
+      "b": {
+        "id": "noise-iso-frame",
+        "flag": "default",
+        "engine": "2.30.0",
+        "node": "v26.13.1",
+        "arch": "arm64",
+        "prepareCpu": 0.157,
+        "renderCpu": 2.877,
+        "wall": 2.439,
+        "maxRssMB": 324,
+        "work": {
+          "sampleCount": 282129,
+          "siteEvaluations": 7618969,
+          "sceneLookups": 49571539
+        },
+        "sha256": "88087f4e0fff03fbe8169ea19e46cb9c5dc01ee848ecfa607a421167d685868a",
+        "width": 768,
+        "height": 43,
+        "fastApplied": {
+          "lens.diffraction": true,
+          "sensor.antiAliasing": false,
+          "sensor.pixelAperture.box": false,
+          "output.demosaic.ahd": false
+        },
+        "load": [
+          11.5,
+          11.4
+        ],
+        "commit": "a6c778eb"
+      },
+      "ratio": 0.977,
+      "samplesEqual": true
+    },
+    {
+      "tier": "pair",
+      "id": "detail-noise",
+      "flag": "exact",
+      "a": {
+        "id": "detail-noise",
+        "flag": "exact",
+        "engine": "2.29.0",
+        "node": "v26.13.1",
+        "arch": "arm64",
+        "prepareCpu": 0,
+        "renderCpu": 0.387,
+        "wall": 0.19,
+        "maxRssMB": 186,
+        "work": {
+          "providerEvaluationCount": 225780
+        },
+        "sha256": "f22e4e753d138ef5e9d770bb914b61abe3b13ded044842faaaec402ad2e6d1b0",
+        "width": 192,
+        "height": 128,
+        "fastApplied": {
+          "lens.diffraction": false,
+          "sensor.antiAliasing": false,
+          "sensor.pixelAperture.box": false,
+          "output.demosaic.ahd": false
+        },
+        "load": [
+          11.4,
+          11.4
+        ],
+        "commit": "a9ce2056"
+      },
+      "b": {
+        "id": "detail-noise",
+        "flag": "exact",
+        "engine": "2.30.0",
+        "node": "v26.13.1",
+        "arch": "arm64",
+        "prepareCpu": 0,
+        "renderCpu": 0.402,
+        "wall": 0.201,
+        "maxRssMB": 200,
+        "work": {
+          "providerEvaluationCount": 234804
+        },
+        "sha256": "f22e4e753d138ef5e9d770bb914b61abe3b13ded044842faaaec402ad2e6d1b0",
+        "width": 192,
+        "height": 128,
+        "fastApplied": {
+          "lens.diffraction": false,
+          "sensor.antiAliasing": false,
+          "sensor.pixelAperture.box": false,
+          "output.demosaic.ahd": false
+        },
+        "load": [
+          11.4,
+          11.4
+        ],
+        "commit": "a6c778eb"
+      },
+      "ratio": 1.026,
+      "samplesEqual": true
+    },
+    {
+      "tier": "pair",
+      "id": "detail-noise",
+      "flag": "default",
+      "a": {
+        "id": "detail-noise",
+        "flag": "default",
+        "engine": "2.29.0",
+        "node": "v26.13.1",
+        "arch": "arm64",
+        "prepareCpu": 0,
+        "renderCpu": 0.36,
+        "wall": 0.168,
+        "maxRssMB": 182,
+        "work": {
+          "providerEvaluationCount": 190260
+        },
+        "sha256": "49cfd8928777d3479bbdd4d82bacdaa7d3b1a7240908bff767ba99b1673f750b",
+        "width": 192,
+        "height": 128,
+        "fastApplied": {
+          "lens.diffraction": true,
+          "sensor.antiAliasing": false,
+          "sensor.pixelAperture.box": false,
+          "output.demosaic.ahd": false
+        },
+        "load": [
+          11.4,
+          11.4
+        ],
+        "commit": "a9ce2056"
+      },
+      "b": {
+        "id": "detail-noise",
+        "flag": "default",
+        "engine": "2.30.0",
+        "node": "v26.13.1",
+        "arch": "arm64",
+        "prepareCpu": 0,
+        "renderCpu": 0.362,
+        "wall": 0.179,
+        "maxRssMB": 182,
+        "work": {
+          "providerEvaluationCount": 195636
+        },
+        "sha256": "49cfd8928777d3479bbdd4d82bacdaa7d3b1a7240908bff767ba99b1673f750b",
+        "width": 192,
+        "height": 128,
+        "fastApplied": {
+          "lens.diffraction": true,
+          "sensor.antiAliasing": false,
+          "sensor.pixelAperture.box": false,
+          "output.demosaic.ahd": false
+        },
+        "load": [
+          11.4,
+          11.4
+        ],
+        "commit": "a6c778eb"
+      },
+      "ratio": 1,
+      "samplesEqual": true
+    },
+    {
+      "tier": "pair",
+      "id": "motion-yaw",
+      "flag": "exact",
+      "a": {
+        "id": "motion-yaw",
+        "flag": "exact",
+        "engine": "2.29.0",
+        "node": "v26.13.1",
+        "arch": "arm64",
+        "prepareCpu": 0.12,
+        "renderCpu": 19,
+        "wall": 18.316,
+        "maxRssMB": 218,
+        "work": {
+          "sampleCount": 135168,
+          "siteEvaluations": 3649904,
+          "sceneLookups": 146563215
+        },
+        "sha256": "0b1c4a9d3196c78e2faeef511d0b9517b9ce29f8b0806b481effbbf6e7343cf6",
+        "width": 768,
+        "height": 11,
+        "fastApplied": {
+          "sensor.antiAliasing": false,
+          "sensor.pixelAperture.box": false,
+          "output.demosaic.ahd": false,
+          "sensor.temporalSampleCount": false
+        },
+        "load": [
+          11.5,
+          11.8
+        ],
+        "commit": "a9ce2056"
+      },
+      "b": {
+        "id": "motion-yaw",
+        "flag": "exact",
+        "engine": "2.30.0",
+        "node": "v26.13.1",
+        "arch": "arm64",
+        "prepareCpu": 0.118,
+        "renderCpu": 18.047,
+        "wall": 17.361,
+        "maxRssMB": 216,
+        "work": {
+          "sampleCount": 135168,
+          "siteEvaluations": 3649904,
+          "sceneLookups": 146563215
+        },
+        "sha256": "0b1c4a9d3196c78e2faeef511d0b9517b9ce29f8b0806b481effbbf6e7343cf6",
+        "width": 768,
+        "height": 11,
+        "fastApplied": {
+          "sensor.antiAliasing": false,
+          "sensor.pixelAperture.box": false,
+          "output.demosaic.ahd": false,
+          "sensor.temporalSampleCount": false
+        },
+        "load": [
+          11.5,
+          11.4
+        ],
+        "commit": "a6c778eb"
+      },
+      "ratio": 0.95,
+      "samplesEqual": true
+    },
+    {
+      "tier": "pair",
+      "id": "dr-recover-push",
+      "flag": "default",
+      "a": {
+        "id": "dr-recover-push",
+        "flag": "default",
+        "engine": "2.29.0",
+        "node": "v26.13.1",
+        "arch": "arm64",
+        "prepareCpu": 0.155,
+        "renderCpu": 4.341,
+        "wall": 3.686,
+        "maxRssMB": 382,
+        "work": {
+          "sampleCount": 282129,
+          "siteEvaluations": 7618969,
+          "sceneLookups": 49571539
+        },
+        "sha256": "8245469f0bcadd5414761e8de4c0ec61fb6b4c85e308c4633c5e9778db339168",
+        "width": 768,
+        "height": 43,
+        "fastApplied": {
+          "lens.diffraction": true,
+          "sensor.antiAliasing": false,
+          "sensor.pixelAperture.box": false,
+          "output.demosaic.ahd": false
+        },
+        "load": [
+          11.8,
+          11.8
+        ],
+        "commit": "a9ce2056"
+      },
+      "b": {
+        "id": "dr-recover-push",
+        "flag": "default",
+        "engine": "2.30.0",
+        "node": "v26.13.1",
+        "arch": "arm64",
+        "prepareCpu": 0.154,
+        "renderCpu": 4.324,
+        "wall": 3.746,
+        "maxRssMB": 359,
+        "work": {
+          "sampleCount": 282129,
+          "siteEvaluations": 7618969,
+          "sceneLookups": 49571539
+        },
+        "sha256": "8245469f0bcadd5414761e8de4c0ec61fb6b4c85e308c4633c5e9778db339168",
+        "width": 768,
+        "height": 43,
+        "fastApplied": {
+          "lens.diffraction": true,
+          "sensor.antiAliasing": false,
+          "sensor.pixelAperture.box": false,
+          "output.demosaic.ahd": false
+        },
+        "load": [
+          11.8,
+          11.8
+        ],
+        "commit": "a6c778eb"
+      },
+      "ratio": 0.996,
+      "samplesEqual": true
+    },
+    {
+      "tier": "pair",
+      "id": "catalogue-768",
+      "flag": "exact",
+      "a": {
+        "id": "catalogue-768",
+        "flag": "exact",
+        "engine": "2.29.0",
+        "node": "v26.13.1",
+        "arch": "arm64",
+        "prepareCpu": 0.195,
+        "renderCpu": 18.048,
+        "wall": 15.177,
+        "maxRssMB": 782,
+        "work": {
+          "sampleCount": 135168,
+          "siteEvaluations": 3648248,
+          "sceneLookups": 1359241
+        },
+        "sha256": "2b53a5ccd89ddc160adcddccc6240926b161261cf881fe17b03f76c188c81a6d",
+        "width": 768,
+        "height": 11,
+        "fastApplied": {
+          "lens.catalogue": false,
+          "sensor.antiAliasing": false,
+          "output.demosaic.ahd": false
+        },
+        "load": [
+          11.8,
+          11.8
+        ],
+        "commit": "a9ce2056"
+      },
+      "b": {
+        "id": "catalogue-768",
+        "flag": "exact",
+        "engine": "2.30.0",
+        "node": "v26.13.1",
+        "arch": "arm64",
+        "prepareCpu": 0.2,
+        "renderCpu": 17.908,
+        "wall": 15.104,
+        "maxRssMB": 764,
+        "work": {
+          "sampleCount": 135168,
+          "siteEvaluations": 3648248,
+          "sceneLookups": 1359241
+        },
+        "sha256": "2b53a5ccd89ddc160adcddccc6240926b161261cf881fe17b03f76c188c81a6d",
+        "width": 768,
+        "height": 11,
+        "fastApplied": {
+          "lens.catalogue": false,
+          "sensor.antiAliasing": false,
+          "output.demosaic.ahd": false
+        },
+        "load": [
+          11.8,
+          11.8
+        ],
+        "commit": "a6c778eb"
+      },
+      "ratio": 0.993,
+      "samplesEqual": true
+    },
+    {
+      "tier": "pair",
+      "id": "dr-recover-push",
+      "flag": "exact",
+      "a": {
+        "id": "dr-recover-push",
+        "flag": "exact",
+        "engine": "2.29.0",
+        "node": "v26.13.1",
+        "arch": "arm64",
+        "prepareCpu": 0.148,
+        "renderCpu": 23.683,
+        "wall": 22.8,
+        "maxRssMB": 397,
+        "work": {
+          "sampleCount": 528384,
+          "siteEvaluations": 14267668,
+          "sceneLookups": 77161826
+        },
+        "sha256": "aee19a2cfb9d3408e8d67afa0091fd08c14f9f1561db9c39289046e0de34f3ce",
+        "width": 768,
+        "height": 43,
+        "fastApplied": {
+          "lens.diffraction": false,
+          "sensor.antiAliasing": false,
+          "sensor.pixelAperture.box": false,
+          "output.demosaic.ahd": false
+        },
+        "load": [
+          11.4,
+          11.8
+        ],
+        "commit": "a9ce2056"
+      },
+      "b": {
+        "id": "dr-recover-push",
+        "flag": "exact",
+        "engine": "2.30.0",
+        "node": "v26.13.1",
+        "arch": "arm64",
+        "prepareCpu": 0.15,
+        "renderCpu": 23.781,
+        "wall": 22.889,
+        "maxRssMB": 405,
+        "work": {
+          "sampleCount": 528384,
+          "siteEvaluations": 14267668,
+          "sceneLookups": 77161826
+        },
+        "sha256": "aee19a2cfb9d3408e8d67afa0091fd08c14f9f1561db9c39289046e0de34f3ce",
+        "width": 768,
+        "height": 43,
+        "fastApplied": {
+          "lens.diffraction": false,
+          "sensor.antiAliasing": false,
+          "sensor.pixelAperture.box": false,
+          "output.demosaic.ahd": false
+        },
+        "load": [
+          11.4,
+          11.8
+        ],
+        "commit": "a6c778eb"
+      },
+      "ratio": 1.004,
+      "samplesEqual": true
+    },
+    {
+      "tier": "pair",
+      "id": "catalogue-768",
+      "flag": "default",
+      "a": {
+        "id": "catalogue-768",
+        "flag": "default",
+        "engine": "2.29.0",
+        "node": "v26.13.1",
+        "arch": "arm64",
+        "prepareCpu": 0.19,
+        "renderCpu": 1.169,
+        "wall": 0.975,
+        "maxRssMB": 195,
+        "work": {
+          "sampleCount": 19998,
+          "siteEvaluations": 539754,
+          "sceneLookups": 3624883
+        },
+        "sha256": "bd8ffb0526fde360505f757118aa0d1074773ee26de475b1e30f1db52023dae5",
+        "width": 768,
+        "height": 11,
+        "fastApplied": {
+          "lens.catalogue": true,
+          "sensor.antiAliasing": false,
+          "output.demosaic.ahd": false
+        },
+        "load": [
+          11.8,
+          11.8
+        ],
+        "commit": "a9ce2056"
+      },
+      "b": {
+        "id": "catalogue-768",
+        "flag": "default",
+        "engine": "2.30.0",
+        "node": "v26.13.1",
+        "arch": "arm64",
+        "prepareCpu": 0.192,
+        "renderCpu": 1.158,
+        "wall": 0.955,
+        "maxRssMB": 195,
+        "work": {
+          "sampleCount": 19998,
+          "siteEvaluations": 539754,
+          "sceneLookups": 3624883
+        },
+        "sha256": "bd8ffb0526fde360505f757118aa0d1074773ee26de475b1e30f1db52023dae5",
+        "width": 768,
+        "height": 11,
+        "fastApplied": {
+          "lens.catalogue": true,
+          "sensor.antiAliasing": false,
+          "output.demosaic.ahd": false
+        },
+        "load": [
+          11.8,
+          11.8
+        ],
+        "commit": "a6c778eb"
+      },
+      "ratio": 0.993,
+      "samplesEqual": true
+    },
+    {
+      "tier": "pair",
+      "id": "catalogue-corrected",
+      "flag": "default",
+      "a": {
+        "id": "catalogue-corrected",
+        "flag": "default",
+        "engine": "2.29.0",
+        "node": "v26.13.1",
+        "arch": "arm64",
+        "prepareCpu": 0.213,
+        "renderCpu": 2.552,
+        "wall": 1.798,
+        "maxRssMB": 372,
+        "work": {
+          "sampleCount": 60984,
+          "siteEvaluations": 1646292,
+          "sceneLookups": 6992428
+        },
+        "sha256": "64673258b37c0ec11f353dd7cd6ca626bde0ae7359c1a0286488405dad790f9f",
+        "width": 768,
+        "height": 11,
+        "fastApplied": {
+          "lens.catalogue": true,
+          "sensor.antiAliasing": false,
+          "output.demosaic.ahd": false
+        },
+        "load": [
+          11.8,
+          11.8
+        ],
+        "commit": "a9ce2056"
+      },
+      "b": {
+        "id": "catalogue-corrected",
+        "flag": "default",
+        "engine": "2.30.0",
+        "node": "v26.13.1",
+        "arch": "arm64",
+        "prepareCpu": 0.215,
+        "renderCpu": 3.21,
+        "wall": 2.442,
+        "maxRssMB": 333,
+        "work": {
+          "sampleCount": 243936,
+          "siteEvaluations": 6586272,
+          "sceneLookups": 9080230
+        },
+        "sha256": "16215eefbe4e4cabe6d5160c3f3a517632584697e907677fd609a045d034d5a6",
+        "width": 768,
+        "height": 11,
+        "fastApplied": {
+          "lens.catalogue": true,
+          "sensor.antiAliasing": false,
+          "output.demosaic.ahd": false
+        },
+        "load": [
+          11.8,
+          11.8
+        ],
+        "commit": "a6c778eb"
+      },
+      "ratio": 1.235,
+      "samplesEqual": false
+    },
+    {
+      "tier": "pair",
+      "id": "detail-star-f8",
+      "flag": "exact",
+      "a": {
+        "id": "detail-star-f8",
+        "flag": "exact",
+        "engine": "2.29.0",
+        "node": "v26.13.1",
+        "arch": "arm64",
+        "prepareCpu": 0,
+        "renderCpu": 0.315,
+        "wall": 0.165,
+        "maxRssMB": 174,
+        "work": {
+          "providerEvaluationCount": 157332
+        },
+        "sha256": "774a9e1fe92991f391eea11f82c58dc5e7ff2d055630b7e80a79e545387f2572",
+        "width": 192,
+        "height": 128,
+        "fastApplied": {
+          "lens.diffraction": false,
+          "sensor.antiAliasing": false,
+          "sensor.pixelAperture.box": false,
+          "output.demosaic.ahd": false
+        },
+        "load": [
+          11.8,
+          11.8
+        ],
+        "commit": "a9ce2056"
+      },
+      "b": {
+        "id": "detail-star-f8",
+        "flag": "exact",
+        "engine": "2.30.0",
+        "node": "v26.13.1",
+        "arch": "arm64",
+        "prepareCpu": 0,
+        "renderCpu": 0.335,
+        "wall": 0.173,
+        "maxRssMB": 174,
+        "work": {
+          "providerEvaluationCount": 160212
+        },
+        "sha256": "774a9e1fe92991f391eea11f82c58dc5e7ff2d055630b7e80a79e545387f2572",
+        "width": 192,
+        "height": 128,
+        "fastApplied": {
+          "lens.diffraction": false,
+          "sensor.antiAliasing": false,
+          "sensor.pixelAperture.box": false,
+          "output.demosaic.ahd": false
+        },
+        "load": [
+          11.8,
+          11.8
+        ],
+        "commit": "a6c778eb"
+      },
+      "ratio": 1.063,
+      "samplesEqual": true
+    },
+    {
+      "tier": "pair",
+      "id": "detail-star-f8",
+      "flag": "default",
+      "a": {
+        "id": "detail-star-f8",
+        "flag": "default",
+        "engine": "2.29.0",
+        "node": "v26.13.1",
+        "arch": "arm64",
+        "prepareCpu": 0,
+        "renderCpu": 0.305,
+        "wall": 0.148,
+        "maxRssMB": 172,
+        "work": {
+          "providerEvaluationCount": 146932
+        },
+        "sha256": "178d1b490b9e95361536f2aad3416271e619f0a49077da61dce0df9ee16882bb",
+        "width": 192,
+        "height": 128,
+        "fastApplied": {
+          "lens.diffraction": true,
+          "sensor.antiAliasing": false,
+          "sensor.pixelAperture.box": false,
+          "output.demosaic.ahd": false
+        },
+        "load": [
+          11.8,
+          11.8
+        ],
+        "commit": "a9ce2056"
+      },
+      "b": {
+        "id": "detail-star-f8",
+        "flag": "default",
+        "engine": "2.30.0",
+        "node": "v26.13.1",
+        "arch": "arm64",
+        "prepareCpu": 0,
+        "renderCpu": 0.321,
+        "wall": 0.158,
+        "maxRssMB": 173,
+        "work": {
+          "providerEvaluationCount": 149236
+        },
+        "sha256": "178d1b490b9e95361536f2aad3416271e619f0a49077da61dce0df9ee16882bb",
+        "width": 192,
+        "height": 128,
+        "fastApplied": {
+          "lens.diffraction": true,
+          "sensor.antiAliasing": false,
+          "sensor.pixelAperture.box": false,
+          "output.demosaic.ahd": false
+        },
+        "load": [
+          11.8,
+          11.8
+        ],
+        "commit": "a6c778eb"
+      },
+      "ratio": 1.067,
+      "samplesEqual": true
+    },
+    {
+      "tier": "pair",
+      "id": "detail-star-f22",
+      "flag": "exact",
+      "a": {
+        "id": "detail-star-f22",
+        "flag": "exact",
+        "engine": "2.29.0",
+        "node": "v26.13.1",
+        "arch": "arm64",
+        "prepareCpu": 0,
+        "renderCpu": 0.509,
+        "wall": 0.348,
+        "maxRssMB": 187,
+        "work": {
+          "providerEvaluationCount": 225780
+        },
+        "sha256": "3af2a326822df9106808a6d9d5b0e02255811d34ce98f875f0943427622c55d4",
+        "width": 192,
+        "height": 128,
+        "fastApplied": {
+          "lens.diffraction": false,
+          "sensor.antiAliasing": false,
+          "sensor.pixelAperture.box": false,
+          "output.demosaic.ahd": false
+        },
+        "load": [
+          11.8,
+          11.8
+        ],
+        "commit": "a9ce2056"
+      },
+      "b": {
+        "id": "detail-star-f22",
+        "flag": "exact",
+        "engine": "2.30.0",
+        "node": "v26.13.1",
+        "arch": "arm64",
+        "prepareCpu": 0,
+        "renderCpu": 0.558,
+        "wall": 0.37,
+        "maxRssMB": 192,
+        "work": {
+          "providerEvaluationCount": 234804
+        },
+        "sha256": "3af2a326822df9106808a6d9d5b0e02255811d34ce98f875f0943427622c55d4",
+        "width": 192,
+        "height": 128,
+        "fastApplied": {
+          "lens.diffraction": false,
+          "sensor.antiAliasing": false,
+          "sensor.pixelAperture.box": false,
+          "output.demosaic.ahd": false
+        },
+        "load": [
+          11.8,
+          11.8
+        ],
+        "commit": "a6c778eb"
+      },
+      "ratio": 1.098,
+      "samplesEqual": true
+    },
+    {
+      "tier": "pair",
+      "id": "detail-star-f22",
+      "flag": "default",
+      "a": {
+        "id": "detail-star-f22",
+        "flag": "default",
+        "engine": "2.29.0",
+        "node": "v26.13.1",
+        "arch": "arm64",
+        "prepareCpu": 0,
+        "renderCpu": 0.41,
+        "wall": 0.244,
+        "maxRssMB": 180,
+        "work": {
+          "providerEvaluationCount": 190260
+        },
+        "sha256": "081c31992d74ac47858244a3e3de4b7075d47a89521c3d356b92ca2caeb42b37",
+        "width": 192,
+        "height": 128,
+        "fastApplied": {
+          "lens.diffraction": true,
+          "sensor.antiAliasing": false,
+          "sensor.pixelAperture.box": false,
+          "output.demosaic.ahd": false
+        },
+        "load": [
+          11.8,
+          11.8
+        ],
+        "commit": "a9ce2056"
+      },
+      "b": {
+        "id": "detail-star-f22",
+        "flag": "default",
+        "engine": "2.30.0",
+        "node": "v26.13.1",
+        "arch": "arm64",
+        "prepareCpu": 0,
+        "renderCpu": 0.432,
+        "wall": 0.257,
+        "maxRssMB": 183,
+        "work": {
+          "providerEvaluationCount": 195636
+        },
+        "sha256": "081c31992d74ac47858244a3e3de4b7075d47a89521c3d356b92ca2caeb42b37",
+        "width": 192,
+        "height": 128,
+        "fastApplied": {
+          "lens.diffraction": true,
+          "sensor.antiAliasing": false,
+          "sensor.pixelAperture.box": false,
+          "output.demosaic.ahd": false
+        },
+        "load": [
+          11.8,
+          11.8
+        ],
+        "commit": "a6c778eb"
+      },
+      "ratio": 1.049,
+      "samplesEqual": true
+    },
+    {
+      "tier": "pair",
+      "id": "layered-tabletop",
+      "flag": "exact",
+      "a": {
+        "id": "layered-tabletop",
+        "flag": "exact",
+        "engine": "2.29.0",
+        "node": "v26.13.1",
+        "arch": "arm64",
+        "prepareCpu": 0.102,
+        "renderCpu": 1.616,
+        "wall": 1.131,
+        "maxRssMB": 375,
+        "work": {
+          "sampleCount": 135168,
+          "siteEvaluations": 3649904,
+          "sceneLookups": 27099704
+        },
+        "sha256": "abe6126db05f8867efecb3a367aa5092a8eccd539239928fb242ed4aaec9a14d",
+        "width": 768,
+        "height": 11,
+        "fastApplied": {
+          "lens.diffraction": false,
+          "sensor.antiAliasing": false,
+          "sensor.pixelAperture.box": false,
+          "output.demosaic.ahd": false
+        },
+        "load": [
+          11.8,
+          11.9
+        ],
+        "commit": "a9ce2056"
+      },
+      "b": {
+        "id": "layered-tabletop",
+        "flag": "exact",
+        "engine": "2.30.0",
+        "node": "v26.13.1",
+        "arch": "arm64",
+        "prepareCpu": 0.103,
+        "renderCpu": 1.62,
+        "wall": 1.117,
+        "maxRssMB": 317,
+        "work": {
+          "sampleCount": 135168,
+          "siteEvaluations": 3649904,
+          "sceneLookups": 6216424
+        },
+        "sha256": "6a1282fa5441bdce8c896788558ae9ea5b08971945325049dc992e052bd4e073",
+        "width": 768,
+        "height": 11,
+        "fastApplied": {
+          "lens.diffraction": false,
+          "sensor.antiAliasing": false,
+          "sensor.pixelAperture.box": false,
+          "output.demosaic.ahd": false
+        },
+        "load": [
+          11.8,
+          11.9
+        ],
+        "commit": "a6c778eb"
+      },
+      "ratio": 1,
+      "samplesEqual": false
+    },
+    {
+      "tier": "pair",
+      "id": "layered-tabletop",
+      "flag": "default",
+      "a": {
+        "id": "layered-tabletop",
+        "flag": "default",
+        "engine": "2.29.0",
+        "node": "v26.13.1",
+        "arch": "arm64",
+        "prepareCpu": 0.113,
+        "renderCpu": 1.267,
+        "wall": 0.811,
+        "maxRssMB": 397,
+        "work": {
+          "sampleCount": 38748,
+          "siteEvaluations": 1046544,
+          "sceneLookups": 18125376
+        },
+        "sha256": "49a8a8e7d3b568dc62041f4a42621cabf4de182731711174337cf4e02898296a",
+        "width": 768,
+        "height": 11,
+        "fastApplied": {
+          "lens.diffraction": false,
+          "sensor.antiAliasing": false,
+          "sensor.pixelAperture.box": false,
+          "output.demosaic.ahd": false
+        },
+        "load": [
+          11.9,
+          11.9
+        ],
+        "commit": "a9ce2056"
+      },
+      "b": {
+        "id": "layered-tabletop",
+        "flag": "default",
+        "engine": "2.30.0",
+        "node": "v26.13.1",
+        "arch": "arm64",
+        "prepareCpu": 0.11,
+        "renderCpu": 1.259,
+        "wall": 0.831,
+        "maxRssMB": 325,
+        "work": {
+          "sampleCount": 47028,
+          "siteEvaluations": 1270460,
+          "sceneLookups": 5849564
+        },
+        "sha256": "d8845567563ce30697450e76eb504ca1c6b5cdf1ab9f4585de73087dc4b3904b",
+        "width": 768,
+        "height": 11,
+        "fastApplied": {
+          "lens.diffraction": false,
+          "sensor.antiAliasing": false,
+          "sensor.pixelAperture.box": false,
+          "output.demosaic.ahd": false
+        },
+        "load": [
+          11.9,
+          11.9
+        ],
+        "commit": "a6c778eb"
+      },
+      "ratio": 0.993,
+      "samplesEqual": false
+    },
+    {
+      "tier": "pair",
+      "id": "catalogue-corrected",
+      "flag": "exact",
+      "a": {
+        "id": "catalogue-corrected",
+        "flag": "exact",
+        "engine": "2.29.0",
+        "node": "v26.13.1",
+        "arch": "arm64",
+        "prepareCpu": 0.216,
+        "renderCpu": 22.554,
+        "wall": 18.878,
+        "maxRssMB": 805,
+        "work": {
+          "sampleCount": 1622016,
+          "siteEvaluations": 43794432,
+          "sceneLookups": 6629866
+        },
+        "sha256": "ebee57bb1b5270f5b69287a45be8fb3497c86aaf6dc7d2d55d5f2634915f144c",
+        "width": 768,
+        "height": 11,
+        "fastApplied": {
+          "lens.catalogue": false,
+          "sensor.antiAliasing": false,
+          "output.demosaic.ahd": false
+        },
+        "load": [
+          11.8,
+          11.6
+        ],
+        "commit": "a9ce2056"
+      },
+      "b": {
+        "id": "catalogue-corrected",
+        "flag": "exact",
+        "engine": "2.30.0",
+        "node": "v26.13.1",
+        "arch": "arm64",
+        "prepareCpu": 0.21,
+        "renderCpu": 22.457,
+        "wall": 18.939,
+        "maxRssMB": 817,
+        "work": {
+          "sampleCount": 1622016,
+          "siteEvaluations": 43794432,
+          "sceneLookups": 6629866
+        },
+        "sha256": "ebee57bb1b5270f5b69287a45be8fb3497c86aaf6dc7d2d55d5f2634915f144c",
+        "width": 768,
+        "height": 11,
+        "fastApplied": {
+          "lens.catalogue": false,
+          "sensor.antiAliasing": false,
+          "output.demosaic.ahd": false
+        },
+        "load": [
+          11.8,
+          11.6
+        ],
+        "commit": "a6c778eb"
+      },
+      "ratio": 0.996,
+      "samplesEqual": true
+    },
+    {
+      "tier": "pair",
+      "id": "mixed-light",
+      "flag": "exact",
+      "a": {
+        "id": "mixed-light",
+        "flag": "exact",
+        "engine": "2.29.0",
+        "node": "v26.13.1",
+        "arch": "arm64",
+        "prepareCpu": 0.155,
+        "renderCpu": 19.354,
+        "wall": 19.026,
+        "maxRssMB": 203,
+        "work": {
+          "sampleCount": 135168,
+          "siteEvaluations": 3649904,
+          "sceneLookups": 445190147
+        },
+        "sha256": "766e311c8e552b234466c5e6b0a7c7d067a3176663af2dc2a64e502266698236",
+        "width": 768,
+        "height": 11,
+        "fastApplied": {
+          "lens.diffraction": false,
+          "sensor.antiAliasing": false,
+          "sensor.pixelAperture.box": false,
+          "output.demosaic.ahd": false
+        },
+        "load": [
+          11.9,
+          11.2
+        ],
+        "commit": "a9ce2056"
+      },
+      "b": {
+        "id": "mixed-light",
+        "flag": "exact",
+        "engine": "2.30.0",
+        "node": "v26.13.1",
+        "arch": "arm64",
+        "prepareCpu": 0.154,
+        "renderCpu": 19.496,
+        "wall": 19.171,
+        "maxRssMB": 204,
+        "work": {
+          "sampleCount": 135168,
+          "siteEvaluations": 3649904,
+          "sceneLookups": 445190147
+        },
+        "sha256": "766e311c8e552b234466c5e6b0a7c7d067a3176663af2dc2a64e502266698236",
+        "width": 768,
+        "height": 11,
+        "fastApplied": {
+          "lens.diffraction": false,
+          "sensor.antiAliasing": false,
+          "sensor.pixelAperture.box": false,
+          "output.demosaic.ahd": false
+        },
+        "load": [
+          11.9,
+          11.2
+        ],
+        "commit": "a6c778eb"
+      },
+      "ratio": 1.007,
+      "samplesEqual": true
+    },
+    {
+      "tier": "pair",
+      "id": "detail-perceptual-png",
+      "flag": "exact",
+      "a": {
+        "id": "detail-perceptual-png",
+        "flag": "exact",
+        "engine": "2.29.0",
+        "node": "v26.13.1",
+        "arch": "arm64",
+        "prepareCpu": 0,
+        "renderCpu": 0.295,
+        "wall": 0.142,
+        "maxRssMB": 172,
+        "work": {
+          "providerEvaluationCount": 157332
+        },
+        "sha256": "4edc1747679c6c1d3afc4b4d1aa7baed508f4d72c1c917231a875cf3594f971d",
+        "width": 192,
+        "height": 128,
+        "fastApplied": {
+          "lens.diffraction": false,
+          "sensor.antiAliasing": false,
+          "sensor.pixelAperture.box": false,
+          "output.demosaic.ahd": false
+        },
+        "load": [
+          11.2,
+          11.2
+        ],
+        "commit": "a9ce2056"
+      },
+      "b": {
+        "id": "detail-perceptual-png",
+        "flag": "exact",
+        "engine": "2.30.0",
+        "node": "v26.13.1",
+        "arch": "arm64",
+        "prepareCpu": 0,
+        "renderCpu": 0.318,
+        "wall": 0.152,
+        "maxRssMB": 175,
+        "work": {
+          "providerEvaluationCount": 160212
+        },
+        "sha256": "4edc1747679c6c1d3afc4b4d1aa7baed508f4d72c1c917231a875cf3594f971d",
+        "width": 192,
+        "height": 128,
+        "fastApplied": {
+          "lens.diffraction": false,
+          "sensor.antiAliasing": false,
+          "sensor.pixelAperture.box": false,
+          "output.demosaic.ahd": false
+        },
+        "load": [
+          11.2,
+          11.2
+        ],
+        "commit": "a6c778eb"
+      },
+      "ratio": 1.103,
+      "samplesEqual": true
+    },
+    {
+      "tier": "pair",
+      "id": "detail-perceptual-png",
+      "flag": "default",
+      "a": {
+        "id": "detail-perceptual-png",
+        "flag": "default",
+        "engine": "2.29.0",
+        "node": "v26.13.1",
+        "arch": "arm64",
+        "prepareCpu": 0,
+        "renderCpu": 0.319,
+        "wall": 0.146,
+        "maxRssMB": 208,
+        "work": {
+          "providerEvaluationCount": 157332
+        },
+        "sha256": "4edc1747679c6c1d3afc4b4d1aa7baed508f4d72c1c917231a875cf3594f971d",
+        "width": 192,
+        "height": 128,
+        "fastApplied": {
+          "lens.diffraction": false,
+          "sensor.antiAliasing": false,
+          "sensor.pixelAperture.box": false,
+          "output.demosaic.ahd": false
+        },
+        "load": [
+          11.2,
+          11.2
+        ],
+        "commit": "a9ce2056"
+      },
+      "b": {
+        "id": "detail-perceptual-png",
+        "flag": "default",
+        "engine": "2.30.0",
+        "node": "v26.13.1",
+        "arch": "arm64",
+        "prepareCpu": 0,
+        "renderCpu": 0.327,
+        "wall": 0.151,
+        "maxRssMB": 176,
+        "work": {
+          "providerEvaluationCount": 160212
+        },
+        "sha256": "4edc1747679c6c1d3afc4b4d1aa7baed508f4d72c1c917231a875cf3594f971d",
+        "width": 192,
+        "height": 128,
+        "fastApplied": {
+          "lens.diffraction": false,
+          "sensor.antiAliasing": false,
+          "sensor.pixelAperture.box": false,
+          "output.demosaic.ahd": false
+        },
+        "load": [
+          11.2,
+          11.2
+        ],
+        "commit": "a6c778eb"
+      },
+      "ratio": 1.031,
+      "samplesEqual": true
+    },
+    {
+      "tier": "pair",
+      "id": "mixed-light",
+      "flag": "default",
+      "a": {
+        "id": "mixed-light",
+        "flag": "default",
+        "engine": "2.29.0",
+        "node": "v26.13.1",
+        "arch": "arm64",
+        "prepareCpu": 0.159,
+        "renderCpu": 10.078,
+        "wall": 9.884,
+        "maxRssMB": 175,
+        "work": {
+          "sampleCount": 83508,
+          "siteEvaluations": 2255128,
+          "sceneLookups": 284143054
+        },
+        "sha256": "f0a6446ac3d9eefad7ceba23cb0810feb3cb2dfd6de3f719d4252b23ebd16752",
+        "width": 768,
+        "height": 11,
+        "fastApplied": {
+          "lens.diffraction": true,
+          "sensor.antiAliasing": false,
+          "sensor.pixelAperture.box": false,
+          "output.demosaic.ahd": false
+        },
+        "load": [
+          11.6,
+          11.2
+        ],
+        "commit": "a9ce2056"
+      },
+      "b": {
+        "id": "mixed-light",
+        "flag": "default",
+        "engine": "2.30.0",
+        "node": "v26.13.1",
+        "arch": "arm64",
+        "prepareCpu": 0.152,
+        "renderCpu": 10.126,
+        "wall": 9.924,
+        "maxRssMB": 175,
+        "work": {
+          "sampleCount": 83508,
+          "siteEvaluations": 2255128,
+          "sceneLookups": 284143054
+        },
+        "sha256": "f0a6446ac3d9eefad7ceba23cb0810feb3cb2dfd6de3f719d4252b23ebd16752",
+        "width": 768,
+        "height": 11,
+        "fastApplied": {
+          "lens.diffraction": true,
+          "sensor.antiAliasing": false,
+          "sensor.pixelAperture.box": false,
+          "output.demosaic.ahd": false
+        },
+        "load": [
+          11.6,
+          11.2
+        ],
+        "commit": "a6c778eb"
+      },
+      "ratio": 1.004,
+      "samplesEqual": true
+    },
+    {
+      "tier": "pair",
+      "id": "rolling-yaw",
+      "flag": "exact",
+      "a": {
+        "id": "rolling-yaw",
+        "flag": "exact",
+        "engine": "2.29.0",
+        "node": "v26.13.1",
+        "arch": "arm64",
+        "prepareCpu": 0.121,
+        "renderCpu": 2.086,
+        "wall": 1.747,
+        "maxRssMB": 202,
+        "work": {
+          "sampleCount": 135168,
+          "siteEvaluations": 3649904,
+          "sceneLookups": 14050401
+        },
+        "sha256": "a73b0377923a66e64de1dee84e6a89f91f81104c1b44380938c681352f0e07f0",
+        "width": 768,
+        "height": 11,
+        "fastApplied": {
+          "output.demosaic.ahd": false,
+          "sensor.temporalSampleCount": false
+        },
+        "load": [
+          11.2,
+          11.2
+        ],
+        "commit": "a9ce2056"
+      },
+      "b": {
+        "id": "rolling-yaw",
+        "flag": "exact",
+        "engine": "2.30.0",
+        "node": "v26.13.1",
+        "arch": "arm64",
+        "prepareCpu": 0.117,
+        "renderCpu": 2.08,
+        "wall": 1.755,
+        "maxRssMB": 181,
+        "work": {
+          "sampleCount": 135168,
+          "siteEvaluations": 3649904,
+          "sceneLookups": 14050401
+        },
+        "sha256": "a73b0377923a66e64de1dee84e6a89f91f81104c1b44380938c681352f0e07f0",
+        "width": 768,
+        "height": 11,
+        "fastApplied": {
+          "output.demosaic.ahd": false,
+          "sensor.temporalSampleCount": false
+        },
+        "load": [
+          11.2,
+          11.2
+        ],
+        "commit": "a6c778eb"
+      },
+      "ratio": 0.995,
+      "samplesEqual": true
+    },
+    {
+      "tier": "pair",
+      "id": "sensor-aps-c",
+      "flag": "exact",
+      "a": {
+        "id": "sensor-aps-c",
+        "flag": "exact",
+        "engine": "2.29.0",
+        "node": "v26.13.1",
+        "arch": "arm64",
+        "prepareCpu": 0.141,
+        "renderCpu": 1.34,
+        "wall": 0.856,
+        "maxRssMB": 304,
+        "work": {
+          "sampleCount": 135168,
+          "siteEvaluations": 3648976,
+          "sceneLookups": 20260123
+        },
+        "sha256": "dd23aa732935ebb44ffcad0d3ff66f4e48a10321379bfe01e039436b2bae7c6f",
+        "width": 768,
+        "height": 11,
+        "fastApplied": {
+          "lens.diffraction": false,
+          "sensor.antiAliasing": false,
+          "sensor.pixelAperture.box": false,
+          "output.demosaic.ahd": false
+        },
+        "load": [
+          11.2,
+          11.2
+        ],
+        "commit": "a9ce2056"
+      },
+      "b": {
+        "id": "sensor-aps-c",
+        "flag": "exact",
+        "engine": "2.30.0",
+        "node": "v26.13.1",
+        "arch": "arm64",
+        "prepareCpu": 0.143,
+        "renderCpu": 1.326,
+        "wall": 0.86,
+        "maxRssMB": 295,
+        "work": {
+          "sampleCount": 135168,
+          "siteEvaluations": 3648976,
+          "sceneLookups": 20260123
+        },
+        "sha256": "dd23aa732935ebb44ffcad0d3ff66f4e48a10321379bfe01e039436b2bae7c6f",
+        "width": 768,
+        "height": 11,
+        "fastApplied": {
+          "lens.diffraction": false,
+          "sensor.antiAliasing": false,
+          "sensor.pixelAperture.box": false,
+          "output.demosaic.ahd": false
+        },
+        "load": [
+          11.2,
+          11.2
+        ],
+        "commit": "a6c778eb"
+      },
+      "ratio": 0.993,
+      "samplesEqual": true
+    },
+    {
+      "tier": "pair",
+      "id": "rolling-yaw",
+      "flag": "default",
+      "a": {
+        "id": "rolling-yaw",
+        "flag": "default",
+        "engine": "2.29.0",
+        "node": "v26.13.1",
+        "arch": "arm64",
+        "prepareCpu": 0.115,
+        "renderCpu": 1.197,
+        "wall": 0.972,
+        "maxRssMB": 187,
+        "work": {
+          "sampleCount": 69918,
+          "siteEvaluations": 1888234,
+          "sceneLookups": 6613005
+        },
+        "sha256": "627f8911ea845e8c3cdc8e569f54c40d999fd4f79570ae5ff97524097f782fa7",
+        "width": 768,
+        "height": 11,
+        "fastApplied": {
+          "output.demosaic.ahd": false,
+          "sensor.temporalSampleCount": true
+        },
+        "load": [
+          11.2,
+          11.2
+        ],
+        "commit": "a9ce2056"
+      },
+      "b": {
+        "id": "rolling-yaw",
+        "flag": "default",
+        "engine": "2.30.0",
+        "node": "v26.13.1",
+        "arch": "arm64",
+        "prepareCpu": 0.112,
+        "renderCpu": 1.165,
+        "wall": 0.937,
+        "maxRssMB": 183,
+        "work": {
+          "sampleCount": 69918,
+          "siteEvaluations": 1888234,
+          "sceneLookups": 6613005
+        },
+        "sha256": "627f8911ea845e8c3cdc8e569f54c40d999fd4f79570ae5ff97524097f782fa7",
+        "width": 768,
+        "height": 11,
+        "fastApplied": {
+          "output.demosaic.ahd": false,
+          "sensor.temporalSampleCount": true
+        },
+        "load": [
+          11.2,
+          11.2
+        ],
+        "commit": "a6c778eb"
+      },
+      "ratio": 0.977,
+      "samplesEqual": true
+    },
+    {
+      "tier": "pair",
+      "id": "sensor-aps-c",
+      "flag": "default",
+      "a": {
+        "id": "sensor-aps-c",
+        "flag": "default",
+        "engine": "2.29.0",
+        "node": "v26.13.1",
+        "arch": "arm64",
+        "prepareCpu": 0.133,
+        "renderCpu": 0.853,
+        "wall": 0.597,
+        "maxRssMB": 277,
+        "work": {
+          "sampleCount": 73608,
+          "siteEvaluations": 1987260,
+          "sceneLookups": 13042543
+        },
+        "sha256": "65972a9f137381efb869783165b13bb1ecc9c65e670e8ee31385b5e3daa525d6",
+        "width": 768,
+        "height": 11,
+        "fastApplied": {
+          "lens.diffraction": true,
+          "sensor.antiAliasing": false,
+          "sensor.pixelAperture.box": false,
+          "output.demosaic.ahd": false
+        },
+        "load": [
+          10.9,
+          10.9
+        ],
+        "commit": "a9ce2056"
+      },
+      "b": {
+        "id": "sensor-aps-c",
+        "flag": "default",
+        "engine": "2.30.0",
+        "node": "v26.13.1",
+        "arch": "arm64",
+        "prepareCpu": 0.134,
+        "renderCpu": 0.78,
+        "wall": 0.592,
+        "maxRssMB": 252,
+        "work": {
+          "sampleCount": 73608,
+          "siteEvaluations": 1987260,
+          "sceneLookups": 13042543
+        },
+        "sha256": "65972a9f137381efb869783165b13bb1ecc9c65e670e8ee31385b5e3daa525d6",
+        "width": 768,
+        "height": 11,
+        "fastApplied": {
+          "lens.diffraction": true,
+          "sensor.antiAliasing": false,
+          "sensor.pixelAperture.box": false,
+          "output.demosaic.ahd": false
+        },
+        "load": [
+          10.9,
+          10.9
+        ],
+        "commit": "a6c778eb"
+      },
+      "ratio": 0.919,
+      "samplesEqual": true
+    }
+  ],
+  "notes": [
+    "Samples are equal in 41 of 44 pairs. The three that differ are the intended 2.30.0 output changes recorded in test/figure-batch-hash-locks.test.mjs: catalogue-corrected with the default flag (#808: the fast corrected view now equals the exact method bit for bit) and layered-tabletop with both flags (#813, #816: the preset's depth labels print their unit and its cards have a border).",
+    "catalogue-corrected's default flag is 1.23x the CPU time of 2.29.0 (2.77 -> 3.42 s), the cost of #808's exact-equal fast view; every other pair is within 0.92x to 1.10x, inside this machine's run-to-run noise."
+  ]
+}

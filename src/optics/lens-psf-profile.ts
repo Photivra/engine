@@ -1240,7 +1240,9 @@ function queryCoordinate(
 function bracketCoordinate(
   axes: LensPsfGridAxes,
   coordinate:
-    LensSampledPsfGridCoordinate
+    LensSampledPsfGridCoordinate,
+  // In rotational mode the field axis carries the field radius √(x² + y²), not fieldPointMm.x (#768).
+  fieldXPath: string
 ): Record<AxisKey, AxisBracket> {
   return {
     focalLengthMm:
@@ -1265,7 +1267,7 @@ function bracketCoordinate(
       bracketAxis(
         axes.fieldXmm,
         coordinate.fieldXmm,
-        "fieldPointMm.x"
+        fieldXPath
       ),
     fieldYmm:
       bracketAxis(
@@ -1643,7 +1645,10 @@ function resolveParsed(
       profile.axes,
       rotational
         ? { ...query.coordinate, fieldXmm: fieldRadiusMm, fieldYmm: 0 }
-        : query.coordinate
+        : query.coordinate,
+      rotational
+        ? "The field radius of fieldPointMm"
+        : "fieldPointMm.x"
     );
   const weighted =
     resolveWeightedNodes(

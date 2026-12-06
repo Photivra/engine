@@ -40,9 +40,11 @@ off from a real lamp or window (no inverse-square law, no cosine falloff, no sha
 ## Point sources
 
 A point source is `{ illuminant, position: { xM, yM, heightM }, intensity }`: its spectrum, its position in metres (`xM`, `yM`
-on the plane from the optical axis, +x right and +y up as seen from the camera; `heightM` > 0 in front of the plane, toward the
-camera) and its luminous intensity, either `{ candela }` (up to 1e9) or `{ illuminanceLux, distanceM }`, the illuminance it gives
-at normal incidence at that distance (I = E·r²). Its spectral intensity c·S(λ) has 683 lm/W · ∫ c·S(λ)·ȳ(λ) dλ = I. A plane point
+on the plane from the optical axis, +x right and +y up as seen from the camera; `heightM` from 1 mm (0.001) in front of the
+plane, toward the camera) and its luminous intensity, either `{ candela }` (up to 1e9) or `{ illuminanceLux, distanceM }`, the
+illuminance it gives at normal incidence at that distance (I = E·r², up to 1e9 cd, the candela form's limit). From 2.30.0
+([#790](https://github.com/Photivra/engine/issues/790)) both limits are checked, for point sources and the flash; a source
+below 1 mm or above 1e9 cd by either form is refused. Its spectral intensity c·S(λ) has 683 lm/W · ∫ c·S(λ)·ȳ(λ) dλ = I. A plane point
 at distance d from it, at angle θ from the plane's normal, receives
 
 E(p, λ) = c·S(λ)·cos θ / d², with cos θ = heightM / d:

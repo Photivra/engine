@@ -43,8 +43,7 @@
  *   take `share` one by one (the direct sum), whatever the kernel; points that see one surface still sum by runs.
  * - The visibility is read only through `rowIntervals`, `rowBreaks`, `rowsHold` and `share` (buffers sized from the published
  *   `rowIntervalsCapacity` and `rowBreaksCapacity`, and grown to any larger count returned),
- *   card edges only through `layeredBoxRelation`; the tap-to-pupil scale ρ_k is taken in one place per kernel group
- *   (`pupilScale`), so #741 (group LC) may give a kernel group its own.
+ *   card edges only through `layeredBoxRelation`; the tap-to-pupil scale ρ_k is read once per kernel group (in `surfaceAt`).
  * - #741 (group LC) passes several kernel groups per surface (a kernel per spectral node or per node group for axial color);
  *   the wave-4 wiring builds them in `layered-scene-setup.ts`. The order of the sum per node does not depend on the grouping.
  */
@@ -127,19 +126,16 @@ export interface LayeredLayerKernel { radius: number; weights: Float64Array; sha
  * validation order): the weight count, the edge bound in a scene of more than one surface, and field zones' axis kernel.
  */
 export function checkLayeredSurfaceKernel(layer: { readonly kernel: LayeredLayerKernel | null; readonly zones?: unknown }, surfaces: number): void {
-  const R = layer.kernel ? layer.kernel.radius : 0, bound = layer.kernel?.shaped ? LAYERED_EDGE_MAXIMUM_KERNEL_RADIUS_SITES.shaped : LAYERED_EDGE_MAXIMUM_KERNEL_RADIUS_SITES.disc;
-  if (layer.kernel && layer.kernel.weights.length !== (2 * R + 1) ** 2) fail("Layered scene: a kernel must have (2R + 1)² taps.");
-  if (surfaces > 1 && R > bound)
-    fail("Layered scene: a surface's blur needs a kernel radius of " + R + " sites; at card edges the layered sum takes at most " +
-      bound + (layer.kernel?.shaped ? " for a shaped kernel" : "") + ". Reduce the defocus or the f-number's aperture.");
-  if (layer.zones && !layer.kernel) fail("Layered scene: field zones need the surface's axis kernel (its radius).");
+  // The facade refuses a kernel above the edge bound before building it (layered-scene-setup.ts), naming its radius; here it is an invariant.
+  const R = layer.kernel ? layer.kernel.radius : 0, bound = LAYERED_EDGE_MAXIMUM_KERNEL_RADIUS_SITES[layer.kernel?.shaped ? "shaped" : "disc"];
+  if (layer.kernel && layer.kernel.weights.length !== (2 * R + 1) ** 2 || surfaces > 1 && R > bound || layer.zones && !layer.kernel) fail("Layered scene: invalid kernel.");
 }
 
 /** Internal: kernel groups cover each surface's nodes [0, nodes) in order, each of radius at most the surface kernel's. */
 export function checkLayeredKernelGroups(kernelGroups: readonly (readonly LayeredKernelGroup[])[], layers: readonly { readonly kernel: { readonly radius: number } | null }[], nodes: number): void {
   if (kernelGroups.length !== layers.length || kernelGroups.some((groups, k) => groups.length < 1 || groups.some((g, i) => g.nodes.from !== (i === 0 ? 0 : groups[i - 1]!.nodes.to) ||
     !(g.nodes.to > g.nodes.from) || !Number.isInteger(g.kernel.radius) || g.kernel.radius < 0 || g.kernel.radius > (layers[k]!.kernel ? layers[k]!.kernel!.radius : 0)) ||
-    groups[groups.length - 1]!.nodes.to !== nodes)) fail("Layered scene: each surface's kernel groups must cover the spectral nodes in order, each within the surface's kernel radius.");
+    groups[groups.length - 1]!.nodes.to !== nodes)) fail("Layered scene: invalid kernel.");
 }
 
 /**
@@ -155,7 +151,7 @@ export function layeredKernelGroups(layers: readonly { readonly kernel: LayeredL
     let w = zoneCache.get(key);
     if (!w) {
       w = layers[k]!.zones!.kernelOf(zone);
-      if (w.length !== layers[k]!.kernel!.weights.length) fail("Layered scene: a zone kernel must have the surface's kernel radius.");
+      if (w.length !== layers[k]!.kernel!.weights.length) fail("Layered scene: invalid kernel.");
       zoneCache.set(key, w);
       if (zoneCache.size > 256) zoneCache.delete(zoneCache.keys().next().value!);
     }
@@ -233,11 +229,6 @@ export function createLayeredEdgeSum(input: LayeredEdgeSumInput): LayeredEdgeSum
     if (!r) { r = kernelRowsOf(weights, R); rowsCache.set(weights, r); }
     return r;
   };
-  /**
-   * The tap-to-pupil scale of surface k's kernel groups: tap t covers the pupil region cell(t)/s. The one place it is taken (once
-   * per kernel group), so that a kernel group may have its own scale later (#741).
-   */
-  const pupilScale = (k: number): number => rho[k]!;
   let acc = new Float64Array(0);
   /** Σ_{x = x0 … x1} L_k(x, y) at nodes [from, to) from the tiles' row sums, times w, added into out. */
   function addRun(k: number, group: number, x0: number, x1: number, y: number, w: number, from: number, to: number, out: Float64Array, at: number): void {
@@ -393,10 +384,10 @@ export function createLayeredEdgeSum(input: LayeredEdgeSumInput): LayeredEdgeSum
   function surfaceAt(group: number, p: number, q: number, k: number, single: number, out: Float64Array, at: number): boolean {
     const x = p, y = q;
     {
-      const rect = geometry.edges(group, p, q)[k]!;
-      if (single < 0 && rect !== null && layeredBoxRelation(rect, x - reachOf[k]!, y - reachOf[k]!, x + reachOf[k]!, y + reachOf[k]!) === 0) return false;
+      const rect = geometry.edges(group, p, q)[k]!, h = reachOf[k]!, relation = single < 0 && rect !== null ? layeredBoxRelation(rect, x - h, y - h, x + h, y + h) : -1;
+      if (relation === 0) return false;
       for (const kernelGroup of kernelGroups[k]!) {
-        const { nodes: { from, to }, kernel } = kernelGroup, s = pupilScale(k);
+        const { nodes: { from, to }, kernel } = kernelGroup, s = rho[k]!;
         const weights = kernel.weightsAt(p, q), R = weights ? kernel.radius : 0;
         if (!weights || direct || (single < 0 && (s === 0 || !rowsHold(group, p, q)))) { directSum(group, k, x, y, s, single, weights, R, from, to, out, at); continue; }
         const rows = rowsOf(weights, R);
@@ -429,15 +420,14 @@ export function createLayeredEdgeSum(input: LayeredEdgeSumInput): LayeredEdgeSum
                 if (s < 0) [a0, a1] = [a1, a0];
                 const vis = visibility.share(group, k, x, y, a0, a1, b0, b1);
                 if (vis === 0) continue;
-                const f = w * vis, o = surfaces.at(k, group, p - t, yy), L = surfaces.tile;
-                for (let n = from; n < to; n++) out[at + n] = out[at + n]! + f * L[o + n]!;
+                addTap(k, group, p - t, yy, w * vis, from, to, out, at);
               }
             }
           }
         }
       }
       // Every ray of this point reaches surface k or a nearer one: farther surfaces add nothing.
-      return single < 0 && rect !== null && layeredBoxRelation(rect, x - reachOf[k]!, y - reachOf[k]!, x + reachOf[k]!, y + reachOf[k]!) === 1;
+      return relation === 1;
     }
   }
   // sumRows: each point's surfaces in the order of sumAt, surface by surface over the block (the reads of one surface together).
@@ -456,10 +446,7 @@ export function createLayeredEdgeSum(input: LayeredEdgeSumInput): LayeredEdgeSum
   /** Taps u0 … u1 of a kernel row (weight w) whose whole pupil regions reach surface k: one run, or tap by tap when short. */
   function addOpen(group: number, k: number, p: number, yy: number, u0: number, u1: number, w: number, from: number, to: number, out: Float64Array, at: number): void {
     if (runs && u1 - u0 + 1 >= MINIMUM_RUN) { addRun(k, group, p - u1, p - u0, yy, w, from, to, out, at); return; }
-    for (let t = u0; t <= u1; t++) {
-      const o = surfaces.at(k, group, p - t, yy), L = surfaces.tile;
-      for (let n = from; n < to; n++) out[at + n] = out[at + n]! + w * L[o + n]!;
-    }
+    for (let t = u0; t <= u1; t++) addTap(k, group, p - t, yy, w, from, to, out, at);
   }
   /** The direct sum over every tap (a unit tap in focus, or ρ = 0 at an edge point: every tap's region is the whole pupil). */
   function directSum(group: number, k: number, x: number, y: number, s: number, single: number, weights: Float64Array | null, R: number, from: number, to: number,
@@ -475,9 +462,13 @@ export function createLayeredEdgeSum(input: LayeredEdgeSumInput): LayeredEdgeSum
         if (vis === 0) continue;
         f = w * vis;
       }
-      const o = surfaces.at(k, group, x - tu, y - tv), L = surfaces.tile;
-      for (let n = from; n < to; n++) out[at + n] = out[at + n]! + f * L[o + n]!;
+      addTap(k, group, x - tu, y - tv, f, from, to, out, at);
     }
+  }
+  /** Surface k's radiance at lattice point (p, q), times f, added into out at nodes [from, to). */
+  function addTap(k: number, group: number, p: number, q: number, f: number, from: number, to: number, out: Float64Array, at: number): void {
+    const o = surfaces.at(k, group, p, q), L = surfaces.tile;
+    for (let n = from; n < to; n++) out[at + n] = out[at + n]! + f * L[o + n]!;
   }
   return { sumAt, sumRows, get edgePoints(): number { return edgePoints; } };
 }

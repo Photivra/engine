@@ -1,6 +1,6 @@
 # Public API reference
 
-Generated from the exact root exports for **@photivra/engine 2.29.0 / root contract 2.29.0** by `node scripts/generate-api-reference.mjs`. No module deep import is supported.
+Generated from the exact root exports for **@photivra/engine 2.30.0 / root contract 2.30.0** by `node scripts/generate-api-reference.mjs`. No module deep import is supported.
 
 Use [the developer guide](https://github.com/Photivra/engine/blob/main/docs/DEVELOPERS.md) for executable paths and scientific boundaries. Types are contracts, not runtime validation: parse untrusted data, preserve units/reference frames, read assessment blockers, and retain evidence/limitations. Optional properties do not imply a universal default. Model/schema IDs remain independent of the distribution.
 
@@ -941,6 +941,14 @@ Start here to find a function by task. [Using Photivra from an agent](AGENT_GUID
 | --- | --- |
 | [`InvalidConfigurationError`](api/core-configuration-error.md#invalidconfigurationerror) | Runtime |
 
+## core/distance-text.ts
+
+[Detailed contracts](api/core-distance-text.md) · [Source](https://github.com/Photivra/engine/blob/main/src/core/distance-text.ts)
+
+| Export | Kind |
+| --- | --- |
+| [`DistanceErrorDetails`](api/core-distance-text.md#distanceerrordetails) | Type |
+
 ## core/execution-error.ts
 
 [Detailed contracts](api/core-execution-error.md) · [Source](https://github.com/Photivra/engine/blob/main/src/core/execution-error.ts)
@@ -1082,27 +1090,62 @@ Start here to find a function by task. [Using Photivra from an agent](AGENT_GUID
 | [`GENERIC_THIRD_STOP_ISO_SETTINGS`](api/equipment-generic-iso-settings.md#generic_third_stop_iso_settings) | Runtime |
 | [`GENERIC_WHOLE_STOP_ISO_SETTINGS`](api/equipment-generic-iso-settings.md#generic_whole_stop_iso_settings) | Runtime |
 
+## equipment/generic-lens-catalogue-data.ts
+
+[Detailed contracts](api/equipment-generic-lens-catalogue-data.md) · [Source](https://github.com/Photivra/engine/blob/main/src/equipment/generic-lens-catalogue-data.ts)
+
+| Export | Kind |
+| --- | --- |
+| [`GENERIC_LENS_CATALOGUE`](api/equipment-generic-lens-catalogue-data.md#generic_lens_catalogue) | Runtime |
+| [`GENERIC_LENS_IDS`](api/equipment-generic-lens-catalogue-data.md#generic_lens_ids) | Runtime |
+| [`GENERIC_LENS_SET_BASELINES`](api/equipment-generic-lens-catalogue-data.md#generic_lens_set_baselines) | Runtime |
+| [`GenericLensAdjustments`](api/equipment-generic-lens-catalogue-data.md#genericlensadjustments) | Type |
+| [`GenericLensCatalogueEntry`](api/equipment-generic-lens-catalogue-data.md#genericlenscatalogueentry) | Type |
+
+## equipment/generic-lens-catalogue-record.ts
+
+[Detailed contracts](api/equipment-generic-lens-catalogue-record.md) · [Source](https://github.com/Photivra/engine/blob/main/src/equipment/generic-lens-catalogue-record.ts)
+
+| Export | Kind |
+| --- | --- |
+| [`resolveGenericLensRecord`](api/equipment-generic-lens-catalogue-record.md#resolvegenericlensrecord) | Runtime |
+
 ## equipment/generic-lens-catalogue.ts
 
 [Detailed contracts](api/equipment-generic-lens-catalogue.md) · [Source](https://github.com/Photivra/engine/blob/main/src/equipment/generic-lens-catalogue.ts)
 
 | Export | Kind |
 | --- | --- |
-| [`GENERIC_LENS_CATALOGUE`](api/equipment-generic-lens-catalogue.md#generic_lens_catalogue) | Runtime |
-| [`GENERIC_LENS_IDS`](api/equipment-generic-lens-catalogue.md#generic_lens_ids) | Runtime |
-| [`GENERIC_LENS_SET_BASELINES`](api/equipment-generic-lens-catalogue.md#generic_lens_set_baselines) | Runtime |
-| [`GenericLensAdjustments`](api/equipment-generic-lens-catalogue.md#genericlensadjustments) | Type |
-| [`GenericLensCatalogueEntry`](api/equipment-generic-lens-catalogue.md#genericlenscatalogueentry) | Type |
-| [`GenericLensCharacter`](api/equipment-generic-lens-catalogue.md#genericlenscharacter) | Type |
-| [`GenericLensCharacterValues`](api/equipment-generic-lens-catalogue.md#genericlenscharactervalues) | Type |
-| [`GenericLensFocusError`](api/equipment-generic-lens-catalogue.md#genericlensfocuserror) | Type |
-| [`GenericLensKind`](api/equipment-generic-lens-catalogue.md#genericlenskind) | Type |
-| [`GenericLensSet`](api/equipment-generic-lens-catalogue.md#genericlensset) | Type |
-| [`ResolvedGenericLens`](api/equipment-generic-lens-catalogue.md#resolvedgenericlens) | Type |
 | [`resolveGenericLens`](api/equipment-generic-lens-catalogue.md#resolvegenericlens) | Runtime |
 | [`ResolveGenericLensInput`](api/equipment-generic-lens-catalogue.md#resolvegenericlensinput) | Type |
 | [`simulateGenericLensFocusError`](api/equipment-generic-lens-catalogue.md#simulategenericlensfocuserror) | Runtime |
 | [`SimulateGenericLensFocusErrorInput`](api/equipment-generic-lens-catalogue.md#simulategenericlensfocuserrorinput) | Type |
+
+## equipment/generic-lens-record-check.ts
+
+[Detailed contracts](api/equipment-generic-lens-record-check.md) · [Source](https://github.com/Photivra/engine/blob/main/src/equipment/generic-lens-record-check.ts)
+
+| Export | Kind |
+| --- | --- |
+| [`GENERIC_LENS_RECORD_RANGES`](api/equipment-generic-lens-record-check.md#generic_lens_record_ranges) | Runtime |
+| [`GenericLensValues`](api/equipment-generic-lens-record-check.md#genericlensvalues) | Type |
+| [`parseGenericLensRecord`](api/equipment-generic-lens-record-check.md#parsegenericlensrecord) | Runtime |
+
+## equipment/generic-lens-record.ts
+
+[Detailed contracts](api/equipment-generic-lens-record.md) · [Source](https://github.com/Photivra/engine/blob/main/src/equipment/generic-lens-record.ts)
+
+| Export | Kind |
+| --- | --- |
+| [`GenericLensCharacter`](api/equipment-generic-lens-record.md#genericlenscharacter) | Type |
+| [`GenericLensCharacterValues`](api/equipment-generic-lens-record.md#genericlenscharactervalues) | Type |
+| [`GenericLensFocusError`](api/equipment-generic-lens-record.md#genericlensfocuserror) | Type |
+| [`GenericLensKind`](api/equipment-generic-lens-record.md#genericlenskind) | Type |
+| [`GenericLensRecord`](api/equipment-generic-lens-record.md#genericlensrecord) | Type |
+| [`GenericLensSet`](api/equipment-generic-lens-record.md#genericlensset) | Type |
+| [`ResolvedGenericLens`](api/equipment-generic-lens-record.md#resolvedgenericlens) | Type |
+| [`resolveGenericLensFromRecord`](api/equipment-generic-lens-record.md#resolvegenericlensfromrecord) | Runtime |
+| [`ResolveGenericLensFromRecordInput`](api/equipment-generic-lens-record.md#resolvegenericlensfromrecordinput) | Type |
 
 ## equipment/generic-prime-lenses.ts
 
@@ -1687,7 +1730,24 @@ Start here to find a function by task. [Using Photivra from an agent](AGENT_GUID
 | Export | Kind |
 | --- | --- |
 | [`calculateLayeredChartSurfaceAtPixel`](api/facade-layered-chart-pixel.md#calculatelayeredchartsurfaceatpixel) | Runtime |
+| [`calculateLayeredChartSurfaceAtPixelWithCatalogueLens`](api/facade-layered-chart-pixel.md#calculatelayeredchartsurfaceatpixelwithcataloguelens) | Runtime |
 | [`LayeredChartSurfaceAtPixelInput`](api/facade-layered-chart-pixel.md#layeredchartsurfaceatpixelinput) | Type |
+| [`LayeredChartSurfaceAtPixelWithCatalogueLensInput`](api/facade-layered-chart-pixel.md#layeredchartsurfaceatpixelwithcataloguelensinput) | Type |
+
+## facade/layered-chart-preset.ts
+
+[Detailed contracts](api/facade-layered-chart-preset.md) · [Source](https://github.com/Photivra/engine/blob/main/src/facade/layered-chart-preset.ts)
+
+| Export | Kind |
+| --- | --- |
+| [`calculateLayeredChartPresetFocusLimit`](api/facade-layered-chart-preset.md#calculatelayeredchartpresetfocuslimit) | Runtime |
+| [`LAYERED_CHART_PRESET_SCALES`](api/facade-layered-chart-preset.md#layered_chart_preset_scales) | Runtime |
+| [`LAYERED_CHART_PRESET_STEP_RATIO`](api/facade-layered-chart-preset.md#layered_chart_preset_step_ratio) | Runtime |
+| [`LayeredChartPresetCard`](api/facade-layered-chart-preset.md#layeredchartpresetcard) | Type |
+| [`LayeredChartPresetDepthRange`](api/facade-layered-chart-preset.md#layeredchartpresetdepthrange) | Type |
+| [`LayeredChartPresetScene`](api/facade-layered-chart-preset.md#layeredchartpresetscene) | Type |
+| [`LayeredChartPresetSpacing`](api/facade-layered-chart-preset.md#layeredchartpresetspacing) | Type |
+| [`resolveLayeredChartPreset`](api/facade-layered-chart-preset.md#resolvelayeredchartpreset) | Runtime |
 
 ## facade/layered-chart-query.ts
 
@@ -1707,8 +1767,7 @@ Start here to find a function by task. [Using Photivra from an agent](AGENT_GUID
 | [`calculateLayeredChartDepths`](api/facade-layered-chart-scene.md#calculatelayeredchartdepths) | Runtime |
 | [`calculateLayeredChartKernelRadii`](api/facade-layered-chart-scene.md#calculatelayeredchartkernelradii) | Runtime |
 | [`LAYERED_CHART_LIMITS`](api/facade-layered-chart-scene.md#layered_chart_limits) | Runtime |
-| [`LAYERED_CHART_PRESET_SCALES`](api/facade-layered-chart-scene.md#layered_chart_preset_scales) | Runtime |
-| [`LAYERED_CHART_PRESET_STEP_RATIO`](api/facade-layered-chart-scene.md#layered_chart_preset_step_ratio) | Runtime |
+| [`LAYERED_VIEW_CPU_SECONDS_BOUND`](api/facade-layered-chart-scene.md#layered_view_cpu_seconds_bound) | Runtime |
 | [`LayeredChartBackPlane`](api/facade-layered-chart-scene.md#layeredchartbackplane) | Type |
 | [`LayeredChartCard`](api/facade-layered-chart-scene.md#layeredchartcard) | Type |
 | [`LayeredChartDepth`](api/facade-layered-chart-scene.md#layeredchartdepth) | Type |
@@ -1718,7 +1777,6 @@ Start here to find a function by task. [Using Photivra from an agent](AGENT_GUID
 | [`LayeredFrameRectangle`](api/facade-layered-chart-scene.md#layeredframerectangle) | Type |
 | [`ResolvedLayeredChartScene`](api/facade-layered-chart-scene.md#resolvedlayeredchartscene) | Type |
 | [`ResolvedLayeredSurface`](api/facade-layered-chart-scene.md#resolvedlayeredsurface) | Type |
-| [`resolveLayeredChartPreset`](api/facade-layered-chart-scene.md#resolvelayeredchartpreset) | Runtime |
 
 ## facade/layered-scene-enable.ts
 

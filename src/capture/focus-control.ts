@@ -126,6 +126,11 @@ export interface FocusControlState {
     FocusPlane;
   activeTargetId?: string;
   activeFocusAreaId?: string;
+  /**
+   * Time of the last applied event (#777). A new event must not be earlier than it. An ignored event (a single-AF
+   * update after acquisition, an observation while locked, a lock or unlock that changes nothing) returns the state
+   * unchanged and does not advance it.
+   */
   lastEventTimeSeconds: number;
   focusResolvedAtSeconds:
     number;

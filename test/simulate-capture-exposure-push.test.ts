@@ -126,7 +126,9 @@ describe("development exposure push (#556)", { timeout: scaledTimeout(120_000) }
 
   it("JPEG, PNG, the developed samples, the ideal reference and the display view honour it; the DNG does not", async () => {
     const brighter = (pushed: { mean: number[] }, plain: { mean: number[] }, gain: number): void => {
-      for (let c = 0; c < 3; c++) expect(pushed.mean[c]! / plain.mean[c]!).toBeCloseTo(gain, 0);
+      // #795: the two captures share the noise seed, so the noise cancels in the ratio; what is left is code rounding and the JPEG's
+      // lossy coding (measured at most 0.22 % here). 2 % still fails a push off by 0.03 stop (2^0.03 = 1.021); ±0.5 passed 0.19 stop.
+      for (let c = 0; c < 3; c++) expect(Math.abs(pushed.mean[c]! / plain.mean[c]! / gain - 1)).toBeLessThan(0.02);
     };
     const run = (stops: number, output: SimulateCaptureOptions["output"]): Promise<SimulateCaptureResult> => simulateCapture(base({ width: 24, height: 16, ...output, exposureCompensationStops: stops }, { shutterSeconds: 1 / 1000 }));
 

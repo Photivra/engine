@@ -7,8 +7,8 @@
  * - actual focal length = equivalent focal length ÷ the sensor's diagonal crop factor
  *   (`calculateEquivalentFocalLength35Mm`, 36 × 24 mm reference);
  * - an f-number range by focal-length class (widest aperture) and focal length (narrowest aperture);
- * - a minimum focus distance max(0.10 m, f·(1 + 1/0.15)): the thin-lens object distance at 0.15×
- *   magnification (d = f(1 + 1/m)), but never closer than 10 cm. A generic thin-lens approximation, not a
+ * - a minimum focus distance max(100 mm, f·(1 + 1/0.15)): the thin-lens object distance at 0.15×
+ *   magnification (d = f(1 + 1/m)), but never closer than 100 mm. A generic thin-lens approximation, not a
  *   measured lens.
  * @see docs/QUICK_START.md, "Generic prime lenses".
  */
@@ -47,7 +47,7 @@ export interface GenericPrimeLens {
   narrowestFNumber: number;
   /** The marked third-stop f-numbers within the range. */
   fNumbers: readonly number[];
-  /** max(0.10 m, f·(1 + 1/0.15)), metres from the lens (thin lens). */
+  /** max(100 mm, f·(1 + 1/0.15)), metres from the lens (thin lens). */
   minimumFocusDistanceM: number;
   /** Magnification at the minimum focus distance, f/(d − f). */
   maximumMagnification: number;
@@ -55,7 +55,7 @@ export interface GenericPrimeLens {
   limitations: readonly string[];
 }
 
-/** Minimum focus distance of a generic prime of physical focal length `focalLengthMm`: max(0.10 m, f·(1 + 1/0.15)). */
+/** Minimum focus distance of a generic prime of physical focal length `focalLengthMm`: max(100 mm, f·(1 + 1/0.15)). */
 export function calculateGenericPrimeMinimumFocusDistanceM(focalLengthMm: number): number {
   if (typeof focalLengthMm !== "number" || !Number.isFinite(focalLengthMm) || focalLengthMm <= 0) throw new InvalidConfigurationError("focalLengthMm must be a positive finite number.");
   return Math.max(GENERIC_PRIME_MINIMUM_FOCUS.minimumDistanceM, focalLengthMm / 1000 * (1 + 1 / GENERIC_PRIME_MINIMUM_FOCUS.magnification));
@@ -81,5 +81,5 @@ export function resolveGenericPrimeLens(input: { equivalentFocalLengthMm: number
     fNumbers: Object.freeze(GENERIC_PRIME_THIRD_STOP_F_NUMBERS.filter((n) => n >= widest && n <= narrowest)), minimumFocusDistanceM,
     maximumMagnification: f / (minimumFocusDistanceM - f), scientificStatus: "approximation" as const,
     limitations: Object.freeze(["Generic educational prime defined by focal length, f-number range and a thin-lens minimum-focus rule; not a real product.",
-      "Minimum focus max(0.10 m, f·(1 + 1/0.15)) is a thin-lens approximation measured from the lens; real lenses differ (internal focusing, pupil positions, focus breathing)."]) });
+      "Minimum focus max(100 mm, f·(1 + 1/0.15)) is a thin-lens approximation measured from the lens; real lenses differ (internal focusing, pupil positions, focus breathing)."]) });
 }

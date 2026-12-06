@@ -137,6 +137,8 @@ describe("root exports reject malformed input with domain errors (API review #4)
     "getColorPatchSet",
     // #554: a sensor profile by its string id.
     "resolveSensorProfile",
+    // 2.30.0 (#809): a catalogue lens written as a record, by its string id.
+    "resolveGenericLensRecord",
     // 2.21 (#581): loads the image-plane scene's module; no argument.
     "prepareImagePlaneScenes",
     // 2.27.0 (#652): loads the layered chart scene's code; no argument.

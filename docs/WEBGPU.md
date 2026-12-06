@@ -955,6 +955,15 @@ From 2.14 (#536) the published package carries the engine's WGSL without comment
 - a line holding an interpolation and a comment or an escape, the literal's first and last lines, and any literal where a
   block comment or an escape could interact with them are left exactly as written.
 
+Since 2.30.0 ([#658](https://github.com/Photivra/engine/issues/658)) the build also renames the names the shaders declare
+(functions, structs, aliases, constants, variables, parameters and struct fields) to shorter ones, through one global,
+one-to-one map built by one scan of `src/` (`wgslRenames`, `scripts/lib/wgsl-minify.mjs`). A new name is never a word of
+any literal, a kept word, a WGSL keyword, reserved word or predeclared name, so no scope or reference changes; words that
+code reads or builds shader text with stay as written. The build, the Vitest and bundle plugin and the conformance page's
+server use the same map; the build's token check maps the shipped tokens back through it before comparing, and
+`PHOTIVRA_WGSL_MINIFY=0` runs the source text with the source names. Tests compare WGSL
+through the map (`test/helpers/wgsl-text.ts`).
+
 WGSL treats comments and whitespace only as token separators, and the build fails if any literal's tokens (read by a WGSL
 lexer, `wgslTokens`), line count or count of tagged literals changes. The tests and the WebGPU suites run the same minified
 text (a Vite plugin in the Vitest configs, and the conformance page's server); `PHOTIVRA_WGSL_MINIFY=0` runs the source text

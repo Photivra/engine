@@ -513,7 +513,8 @@ describe("logical release sequencing", () => {
       createCancelledReleaseSequence({
         sequence,
         completedFrameCount: 2,
-        cancelledAtSeconds: 0.45
+        // #778: frames end at 0.008, 0.208, 0.408 and 0.608 s; two are complete from 0.208 s until 0.408 s.
+        cancelledAtSeconds: 0.3
       });
 
     expect(cancelled).toMatchObject({
@@ -836,5 +837,22 @@ describe("createCancelledReleaseSequence checks its sequence (capture-32, #698)"
     const cancelled = createCancelledReleaseSequence({ sequence, completedFrameCount: 1, cancelledAtSeconds: 0.1 });
     for (const bad of [cancelled, undefined, null, { status: "scheduled", frames: "abcd", sequenceId: 7 }, { ...sequence, frames: "abcd" }, { ...sequence, sequenceId: 7 }])
       expect(() => createCancelledReleaseSequence({ sequence: bad as never, completedFrameCount: 1, cancelledAtSeconds: 0.1 }), JSON.stringify(bad)?.slice(0, 40)).toThrow(InvalidConfigurationError);
+  });
+});
+
+describe("createCancelledReleaseSequence checks the cancel time against the completed count (#778)", () => {
+  it("accepts a time between the end of the last completed frame and the end of the next, and refuses others", () => {
+    // Frames start at 0.5, 0.7 and 0.9 s (release request 0.5 s, 5 fps) and end 1/125 s later.
+    const sequence = resolveReleaseSequence({ sequenceId: "c-778", releaseRequestTimeSeconds: 0.5, sequenceSeedUint32: 7, drive: { kind: "burst", frameCount: 3 },
+      bracket: { kind: "none" }, requestedCadenceFps: 5, baseState: baseState(), releaseCapabilities: releaseCapabilities(), exposureCapabilities: exposureCapabilities() });
+    const ends = sequence.frames.map((f) => f.exposureEndTimeSeconds);
+    const cancel = (completedFrameCount: number, cancelledAtSeconds: number): unknown => createCancelledReleaseSequence({ sequence, completedFrameCount, cancelledAtSeconds });
+    const message = "cancelledAtSeconds must not be before the release request";
+    // Valid: at the request with nothing complete, at a frame's end (that frame complete), just before the next end, after the last frame.
+    for (const [count, at] of [[0, 0.5], [0, ends[0]! - 1e-6], [1, ends[0]!], [2, ends[2]! - 1e-6], [3, ends[2]!], [3, 10]] as const)
+      expect(() => cancel(count, at), count + " at " + at).not.toThrow();
+    // Invalid: before the request, a completed count the time has not reached, a count lower than the frames already ended.
+    for (const [count, at] of [[0, 0.4], [1, ends[0]! - 1e-6], [3, ends[2]! - 1e-6], [0, ends[0]!], [1, 0.9], [2, 5]] as const)
+      expect(() => cancel(count, at), count + " at " + at).toThrow(message);
   });
 });

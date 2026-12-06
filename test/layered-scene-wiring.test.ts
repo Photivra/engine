@@ -96,6 +96,17 @@ describe("layered chart scenes, 2.29.0 wiring (LW1)", () => {
     await expect(simulateCapture(fisheye(10))).rejects.toThrow(/this request reads points outside the image circle/);
   }, scaledTimeout(240_000));
 
+  it("#797: with camera rotation the refusal reads every temporal midpoint (a later midpoint turns the corner farther off the axis)", async () => {
+    // 17 mm: the still corner looks about 79° off the axis; yawing 5 rad/s over 1/125 s turns the rays about 2.3° by the last midpoint.
+    const angleOf = async (request: SimulateCaptureOptions): Promise<number> => {
+      const error = await simulateCapture(request).then(() => undefined, (e: unknown) => e as Error);
+      return Number(/reads points (\d+\.\d)° off the axis/u.exec(error!.message)![1]);
+    };
+    const still = await angleOf(fisheye(17));
+    for (const motion of [{ angularVelocityRadPerSec: { yaw: 5 } }, { angularVelocityRadPerSec: { yaw: 5 }, shutter: "rolling" }] as const)
+      expect(await angleOf({ ...fisheye(17), motion }), JSON.stringify(motion)).toBeGreaterThan(still + 1);
+  }, scaledTimeout(60_000));
+
   it("#745: mixed illumination lights every surface by the blend at its own frame point; capture equals view per site within 1e-9", async () => {
     const illumination = { sources: [{ illuminant: { kind: "cie-a" }, illuminanceLux: 800 }, { illuminant: { kind: "planckian", temperatureKelvin: 6500 }, illuminanceLux: 1600 }],
       blend: { kind: "linear-gradient", from: { u: -0.8, v: 0 }, to: { u: 0.8, v: 0 } } };

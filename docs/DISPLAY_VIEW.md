@@ -316,6 +316,13 @@ diagonal / 1500, as `scene.layers`). A score above 0 is "within the depth of fie
   and GPU routes, and a region's mask equals the same pixels of the whole view's. `label` says it is a geometric thin-lens guide
   without diffraction or aberrations.
 
+Without a render (2.30.0, [#821](https://github.com/Photivra/engine/issues/821)): `PreparedDisplayView.focusMask({ width, height,
+region?, circleOfConfusionMm? })` returns the same `DisplayViewFocusMask` for a view of the prepared request, equal value for value
+to `render`'s `view.focusMask` for the same view on the CPU and the GPU (`render` calls the same function). The view is checked as
+`render` checks it. It reads no pixels and uses no GPU, so it still answers after `dispose()`. Measured on the tabletop preset
+(1000 × 666 frame, 384 × 256 view, CPU time, median of 9): 2.2 ms at f/2 and 2.0 ms at f/8, against 1,405 ms and 1,142 ms for the
+render (`test/layered-scene-focus-mask-view.test.ts`).
+
 ### Lens projection, distortion, vignetting and rotation
 
 (2.22.0, #551: `motion.subject` takes this path too. Its sideways motion, under a global shutter, is read at each temporal
@@ -387,8 +394,12 @@ the kernel spreads its light, as for any environment PSF.
   `unsupported-on-backend` (the limitation names #563), and no device is requested; `"require"` fails with that reason.
   An app can show "estimated on the CPU" from `diagnostics.fast.execution`. No `src/gpu` code changed.
 - **Caches** change memory only: site values in a ring of native rows, and with a kernel each lattice point's material
-  (or radiance per node) and field factor per lattice group and temporal midpoint, in a ring tagged with the point, at
-  most 2²² entries.
+  (or radiance per node) and field factor per lattice group and temporal midpoint, in a ring tagged with the point. A
+  material ring (a chart) has power-of-two rows and columns, at most 2²² entries. From 2.30.0
+  ([#798](https://github.com/Photivra/engine/issues/798)) a radiance ring (a scene read as spectral radiance, such as a moving
+  subject) is sized exactly to the window, its rows and columns wrapping by modulo, and an entry counts its nodes at half, so it
+  holds up to 2 × 2²² values: 64 MiB of values plus 24 B an entry, 73 MiB at 21 nodes. Exact sizing applies to radiance rings
+  only; a material ring keeps its power-of-two sizes, which the kernel's inline ring read relies on.
 
 **Validation** (`test/display-view-lens.test.ts`):
 
@@ -473,13 +484,17 @@ projection; `rotation` yaw 0.05 and pitch 0.03 rad/s at 1/125 s, the default eig
   November 23, 2026, commit a23aa32, Node 26.13.1, Apple M5 Pro, load average 5.6–8.2 from other work, two repeats. Each site
   sums 8 midpoints × 4 lattice groups × 49 taps (the fast kernel window) per spectral node, each tap with its own field factor,
   so it is the slowest row; a whole 2028 × 1352 view takes about 17 minutes on one thread. It stays on the CPU reference.
-- **Coarse views of a moving subject are slow.** A moving subject is read as spectral radiance, so the lens signal's lattice
-  cache holds about 21 times fewer points than for a chart (at 16 midpoints, 4 lattice groups and 21 nodes, a window of
-  about 32 × 64 lattice points). Where one display pixel's window does not fit, the points are read as needed, without the
-  cache: correct and bounded, but about an order of magnitude slower. Measured on a 6000 × 4000 frame (6 µm, f/8, slanted
-  edge, 4 display pixels on the edge, K = 16; a shared machine, load average 4 to 6, so upper bounds): 192 display pixels
-  wide, a moving subject takes 0.5 s fast and 15.6 s with `fast: false` (11.7 s without the filter); 96 wide, 8.9 s and
-  21.9 s; camera yaw at `fast: false` takes 0.5 s and 0.8 s. The same holds without the filter, before and after 2.29.0.
+- **Coarse views of a moving subject** (2.30.0, [#798](https://github.com/Photivra/engine/issues/798)). A moving subject is
+  read as spectral radiance, one value per spectral node in each ring entry. Up to 2.29.0 a coarse view's window (16
+  midpoints, 4 lattice groups, 21 nodes, dozens of real pixels a side) did not fit the ring, and the points were read again
+  for each kernel tap: correct, about an order of magnitude slower. The radiance ring is now sized to the window (above), so
+  these views read each lattice point about once per midpoint, group and node; pixels are unchanged (a tagged cache).
+  Measured on a 6000 × 4000 frame (6 µm, 50 mm f/8 with `lens.diffraction`, the four-spot filter and a 2 × 2 box, slanted
+  edge, a 2 × 2 display-pixel region on the edge; moving subject 0.5 m/s at 1/60 s; paired and alternating on a machine at load
+  average 16 to 25, so upper bounds; every pair gave the same samples), CPU s before → after: 192 wide, `fast: false`
+  14.1–14.3 → 1.5–1.9; 96 wide, fast 7.7–8.0 → 1.2–1.4, `fast: false` 25.6–28.0 → 2.8–3.8. Camera yaw (a chart) and the
+  192-wide fast view are unchanged within the scatter. Peak memory of the process 202 to 217 MiB for these views
+  (`test/display-view-lens-radiance-ring.test.ts` checks the lookups).
 - The capture's own cost with these options (#548's table in [Quick start, Optics](QUICK_START.md#optics)) is far higher;
   the view's follows the display pixels as before.
 
@@ -540,7 +555,12 @@ and the noise covariance from the green pass (the channels' footprints differ by
   maps of its edges' midpoints (neighbouring display pixels share those points, so the rectangles tile the frame along rows and
   columns), area-averaged with the exact overlap weights or the stratified samples, each developed pixel with the gain at its own centre.
   Approximations: the rectangle for the mapped quadrilateral, the gain at the developed pixel's centre for the one at each source point,
-  and the area mean of rendered pixels for the capture's bilinear reading of developed ones.
+  and, on the exact area mean, the area mean of rendered pixels for the capture's bilinear reading of developed ones. Since 2.30.0
+  ([#808](https://github.com/Photivra/engine/issues/808)), on the stratified estimate (a display pixel of more than 25 real pixels or
+  more than samplesPerAxis²) each sample is one of the exact method's output pixels (the same jitter), read at its source point on the
+  rectangle's linear map with the capture's bilinear weights: within mean 0.04 and worst 2 ΔE00 of the exact method on #808's band
+  (AHD; 2.29.0: 0.28 and 12.9), and worst 4.7 with the bilinear demosaic (2.29.0: 18.7). This takes 30 to 60 % more CPU time than
+  2.29.0 where the stratified estimate runs (about 30 % on #808's band, where it stays about 11 times faster than exact).
 - **Exact (`fast: false`).** Each output pixel of the display pixel reads its source point's four developed pixels with the capture's
   bilinear weights and gain. With the bilinear demosaic and a per-component tone curve the output pixel's expected value is rendered from
   the weighted sum of its sources' developed moments (independent sources: the means add with b, the variances with b², the third
@@ -573,7 +593,7 @@ edge (20°) on a 192 × 128 frame at 187.5 µm, 8-bit codes of each component's 
 
 | Request | View | Fast: RMS, largest | Exact: RMS, largest |
 | --- | --- | --- | --- |
-| PV 24 1.8 wide open, distortion + lateral colour + vignetting (the uncorrected view is 25.8 codes RMS from it) | 24 × 16 (8×) | 0.16, 2.2 | 0.011, 0.057 |
+| PV 24 1.8 wide open, distortion + lateral color + vignetting (the uncorrected view is 25.8 codes RMS from it) | 24 × 16 (8×) | 0.077, 1.3 (2.30.0, #808; 2.29.0: 0.16, 2.2) | 0.011, 0.057 |
 | the same | 96 × 64 (2×) | 0.26, 12.1 | 0.031, 0.18 |
 | the same | 192 × 128 (1:1) | 1.15, 85 | |
 | 50 mm prime at f/8, `sharpening: { radiusPixels: 1, amount: 1 }` (the unsharpened view: 1.47, 12.5 at 8×; 2.35, 39.9 at 2×) | 8×, 2×, 1:1 | 0.010, 0.054; 0.039, 0.24; 0.054, 0.40 (one method) | |
@@ -1312,7 +1332,8 @@ stratified estimator applies and the cost follows the detailed display pixels ×
 
 `estimateDisplayViewRender(prepared, view)` (#660) counts the work a CPU render of `view` by a view from `prepareDisplayView`
 would do, without rendering it, so a caller can choose a view size, a region or `fast` before paying for it, or balance the
-regions of a batch across workers. It is synchronous and returns counts, not seconds:
+regions of a batch across workers. It is synchronous and returns counts, not seconds (except `cpuSeconds` for layered scenes,
+below):
 
 - `passes`: the renderer's passes at the view's size (one per distinct channel map of `output.lensCorrections`, one with
   `output.sharpening`) and at 1:1 (with `output.sharpening`).
@@ -1326,6 +1347,14 @@ regions of a batch across workers. It is synchronous and returns counts, not sec
   and taps per site, the defocus disc's radius when it is applied by runs, the query offsets, spectral nodes and temporal midpoints,
   the rolling-shutter band rows (#651), and the catalogue PSF's zone size and uniform windows (#655).
 - `chainPointsPerAxis`: the development chain's rule (`"3-or-6"` fast, 16 full; #656), or null.
+- `cpuSeconds` (2.30.0, [#807](https://github.com/Photivra/engine/issues/807)): for a layered chart scene, the estimated CPU
+  seconds of a render of the view; null for other scenes. A CPU render estimated above 600 s (`LAYERED_VIEW_CPU_SECONDS_BOUND`)
+  is refused when it opens its first window, before any site is computed, with a message naming the estimate, the f-number and
+  the largest defocus kernel; a render on the GPU is not bounded. A region is estimated at its share of the frame's sites, so a
+  region of a refused view can render (a region's own cost can be several times off its estimate in either direction). The
+  estimate is fitted on one machine (seven whole-frame fast views of the layered preset, Apple M5 Pro) and is within about 21 %
+  on those frames; it scales with the machine's speed, and a render can cost more with `fast: false`, a lens map, a catalogue
+  lens or a moving camera. See [Layered scenes, render cost](LAYERED_SCENES.md#render-cost-of-whole-views-2300).
 
 It checks `view` as `render` does and refuses a handle that `prepareDisplayView` did not return. Each call builds the view's setup
 (allocation, and on stratified views the pilot's scene reads), as a render does before its first site. A GPU render reports its

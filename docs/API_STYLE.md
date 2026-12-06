@@ -169,6 +169,7 @@ From package 2.0.0 the two input error classes follow one rule. `test/error-clas
 - `InvalidConfigurationError` (`TypeError`, `code: "INVALID_CONFIGURATION"`): the input has the wrong shape. An argument or nested field that must be an object, array, string, boolean or function is something else; a required sub-object is missing; a field is unknown; a kind, mode, policy, version or other enumerated string is not one of the allowed values; or an identifier is malformed. Any defect found while parsing a versioned configuration record (a profile, schema record or `simulateCapture()` options) is also a configuration error, including an out-of-range number inside it.
 - `InvalidScientificInputError` (`RangeError`, `code: "INVALID_SCIENTIFIC_INPUT"`): a numeric input of a calculation is missing, not finite, or outside its physical or mathematical domain, including cross-field constraints such as a focus distance inside the focal length. A well-formed request that the selected capability profile cannot serve (an unsupported drive mode, bracket axis, ISO setting or flash sync mode) also stays a scientific-input error.
 - `InvalidScientificResultError` (`RangeError`, `code: "INVALID_SCIENTIFIC_RESULT"`): a computed result would not be finite.
+- From 2.30.0 ([#820](https://github.com/Photivra/engine/issues/820)), an error whose message states a distance carries it as data: `InvalidConfigurationError.details` and `InvalidScientificInputError.details` = `{ option, valueM, limitM? }` (`DistanceErrorDetails`), in meters, `option` being the option or input the message names. Texts a person may read write distances one way: whole millimeters under 1 m (tenths under 10 mm), meters with three significant figures from 1 m, whole meters from 100 m, never centimeters; option names and API values stay in meters.
 - The published source throws no plain `Error`, `TypeError` or `RangeError`. The one internal exception is the lean native executor's "outside lean scope" signal, which is caught at once and falls back to the full path.
 
 ### Read-only results
@@ -258,7 +259,8 @@ have a fast method, a measured and bounded approximation of it. One flag style s
   (the display view's regrouped defocus, #612, and per-tap chart signal, #643, were fast methods in 2.25.0 to 2.27.0; from 2.28.0
   every CPU render takes them, as regroupings that differ only by rounding, owner decision 2026-11-21, #670);
   the display view's lens corrections (#628, `output.lensCorrections/view-footprint`: each display pixel's developed rectangle
-  area-averaged fast, each output pixel's four bilinear sources rendered from their combined moments exact); the catalogue fast method's
+  area-averaged fast, from 2.30.0 (#808) on the stratified estimate each sample one of the exact method's output pixels read bilinearly
+  at its source point, each output pixel's four bilinear sources rendered from their combined moments exact); the catalogue fast method's
   box pixel aperture (#629, part of `lens.catalogue/field-grid`: each lattice point's box-integrated spectral radiance, one kernel per site);
   a print under mixed lighting on the GPU (#597, `illumination/image-plane-gpu`: `gpu` `"auto"`
   lights each lattice point on WebGPU, `"off"` the CPU reference); the default spectral step (#590, `sensor.spectralStepNanometers`: 5 nm on

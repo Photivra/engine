@@ -80,6 +80,9 @@ describe("WebAssembly boundary (#659)", () => {
       .filter((file) => /^(?:test|scripts|\.github)\//u.test(file) && /\.(?:[cm]?[jt]s)$/u.test(file) && !boundaryFiles.has(file))
       .filter((file) => {
         const text = readFileSync(file, "utf8");
+        // Exact pre-check: every hit below needs "wasm" (the package name or a .wasm path) or "WebAssembly" in the text.
+        // It skips the parse for the rest of the tree, which kept this test near its CI timeout as the tree grew.
+        if (!text.includes("wasm") && !text.includes("WebAssembly")) return false;
         return extractSpecifiers(text).some((specifier) => specifier === "jxl-oxide-wasm" || specifier.endsWith(".wasm")) ||
           findWebAssemblyUse(text).some((hit) => hit.endsWith(": identifier WebAssembly"));
       });

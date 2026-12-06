@@ -104,7 +104,9 @@ export function calculateSunnySixteenExposure(input: CalculateSunnySixteenExposu
   const row = Object.prototype.hasOwnProperty.call(SUNNY_SIXTEEN_CONDITIONS, input.condition) ? SUNNY_SIXTEEN_CONDITIONS[input.condition] : undefined;
   if (!row) throw new InvalidConfigurationError("condition must be one of " + Object.keys(SUNNY_SIXTEEN_CONDITIONS).join(", ") + ".");
   requirePositiveFinite("iso", input.iso);
-  const aperture = 2 ** (4 - row.stopsFromSunny / 2), shutterSeconds = 1 / input.iso;
+  // #803: 2^(4 − s/2) as 2^(4 − ⌈s/2⌉)·√2 for an odd s (an integer power and the correctly rounded √2), the same bits on every
+  // JavaScript engine; `2 ** (4 - s / 2)` rounded 2^3.5 differently on Node 22 and Node 24/26.
+  const s = row.stopsFromSunny, aperture = 2 ** (4 - ((s + 1) >> 1)) * (s % 2 ? Math.SQRT2 : 1), shutterSeconds = 1 / input.iso;
   const exposureValue = calculateExposureValue100({ aperture, shutterSeconds }).value;
   const dial = dialValue(input.shutterDialSeconds, shutterSeconds, false);
   return approximationResult(

@@ -130,7 +130,7 @@ field curvature 0.5 and axial colour 0.3 waves, lateral colour 0.04 % of the hal
 (phones correct it in software; the correction profile applies as for the other lenses), 1.2 stops of natural and 0.5 of
 optical vignetting (always present: the aperture is fixed), veiling glare 3 % and ghosts 1 %, breathing −5 %, focus
 scatter σ = 0.3 of the depth of focus and close-focus factor 0.5. The close-focus row assumes full frame, like the table
-above; on the phone sensor the 0.10 m floor applies.
+above; on the phone sensor the 100 mm floor applies.
 
 ### Models
 
@@ -341,6 +341,125 @@ It is an approximation: a generic lens, single effective channel wavelengths whe
 ## Focus consistency
 
 `simulateGenericLensFocusError({ lensId, activeImagingArea, fNumber, focusDistanceM, seed, shotIndex?, circleOfConfusionMm? })` returns a seeded autofocus error for one shot: the image-side error z·σ·2Nc, with z a standard normal draw from (seed, shot index) (the MurmurHash3 stream seed, xorshift32 and Box–Muller generators of the capture's sensor noise, so a seed gives the same error every time), σ the lens's focus scatter as a fraction of the depth of focus, and c the circle of confusion (default: the diagonal / 1500). The thin-lens image distance moves by it and the focus distance is read back, held between the minimum focus distance and 1000 m. It is off unless called; `simulateCapture`'s `lens.focusScatter: { seed, shotIndex? }` (with `lens.catalogue`) applies it to the focus distance and records it in the `lens.focusScatter` assumption; it shows only with `lens.defocus`. Since 2.28.0 (#687) a missing `focusDistanceM` fails with `InvalidScientificInputError`, and a circle of confusion so large that the error or the depth of focus is not finite fails with `InvalidScientificResultError`; before, they returned NaN or Infinity.
+
+## Lens records
+
+From 2.30.0 (#809) a lens can be a record (`GenericLensRecord`) instead of a catalogue id: the basics (`lensId`, `name`, `set`, `kind`,
+`equivalentFocalLengthMm`, `widestFNumber`, `narrowestFNumber`, `maximumMagnification`, `projection`, `fisheyeImage`), the character
+values at the widest aperture and infinity focus (`values`: the `GenericLensCharacterValues` fields, with `distortionMagnitude` the
+signed corner k1, negative for barrel) and the bokeh (`bokeh.blades`: `count`, `curvature`, `circularAtOrBelowFNumber`; `bokeh.catsEye`:
+whether the lens has the catalogue's cat's eye, rectilinear lenses only), plus `note` and `summary`. Every field is required.
+
+- `resolveGenericLensRecord(id)` writes a catalogue lens as a record: its set's baseline times its adjustments, and its set's bokeh rule
+  (9 blades at 0.7 for the professional set, 7 at 0.3 otherwise; the cat's eye on the f/2-or-faster rectilinear lenses of at most 50 mm
+  equivalent). Passed back, it gives the same `ResolvedGenericLens` as the id on every sensor, f-number and focus, apart from two fields
+  that say the values are the caller's: `evidence` keeps only the two model references, and the first `limitations` line says it is a
+  caller's record. An id resolves through its record, so a catalogue lens and a caller's lens take one code path.
+- `parseGenericLensRecord(record, path?)` checks a record as `sensor.profile` is checked: every field present, no unknown field, each
+  value in its range (`GENERIC_LENS_RECORD_RANGES`, below), a whole blade count, the widest f-number no larger than the narrowest,
+  `kind` "fisheye" and a `fisheyeImage` exactly with the fisheye projection, at most 2.5 stops of natural and optical vignetting together,
+  and a cat's eye only on a rectilinear lens with at most 1.35 stops of optical vignetting (the catalogue's largest is 1.27; above
+  1.35 the clipping circle's center leaves the pupil's at the frame corner, so stopped down it closes the pupil there). A refusal is an
+  `InvalidConfigurationError` that names the field (and its range); an unknown field is refused as `record has unknown field "x".`
+- `resolveGenericLens` and `simulateGenericLensFocusError` take `record` in place of `lensId` (exactly one of them), and the framing
+  functions take `catalogue: { record, breathing? }` in place of `{ kind, breathing? }`. `resolveGenericLensFromRecord` resolves a record
+  without the catalogue's data: a bundle that calls only it does not carry the 33 entries or the set baselines.
+- `simulateCapture`, `simulateDisplayView`, `prepareDisplayView` and `simulateIdealReference` take `lens.catalogue: { record, fast?,
+  flare?, breathing? }` in place of `{ kind, ... }` (exactly one of `kind` and `record`). The record is copied when the request is read
+  (a change the caller makes while the capture runs does not reach it) and checked once, with refusals naming
+  `lens.catalogue.record.<field>`; the check is loaded on demand with the other opt-in code, so a capture with an id never loads it.
+  `resolveGenericLensRecord(id)` passed as the record gives the id's pixels on every path (the capture's fast and exact methods, the
+  display view on the CPU and on the GPU, layered scenes, focus scatter and DNG opcodes); the `lens.catalogue` assumption says the lens
+  is the caller's record. The fast method's finer grid for the fisheye `pv-15-2.8-fisheye-pro` follows the record's `lensId`.
+
+| Field | Range | Catalogue |
+| --- | --- | --- |
+| `equivalentFocalLengthMm` | 1–4000 | 8–1200 |
+| `widestFNumber`, `narrowestFNumber` | 0.7–32 | f/1.2–f/32 |
+| `maximumMagnification` | 0.01–1 | 0.15 or 1 |
+| `values.sphericalWaves`, `comaWaves`, `astigmatismWaves`, `fieldCurvatureWaves`, `axialColorWaves` | 0–2 waves | at most 1.2 |
+| `values.lateralColorFraction` | 0–0.001 | at most 0.0006 |
+| `values.distortionMagnitude` (signed) | −0.1 to 0.1 | −0.045 to 0.018 |
+| `values.naturalVignettingStops`, `opticalVignettingStops` | 0–2.5 each, 2.5 together | at most 2.16 together |
+| `values.veilingGlareFraction`, `ghostFraction` | 0–1 | at most 0.036 |
+| `values.breathingFraction` | −0.5 to 0.5 | −0.08 to 0 |
+| `values.focusScatterDepthOfFocusFraction` | 0–5 | at most 0.3 |
+| `values.closeFocusFactor` | 0–1 | at most 0.5 |
+| `bokeh.blades.count` | 3–32, whole | 7 or 9 |
+| `bokeh.blades.curvature` | 0–1 | 0.3 or 0.7 |
+| `bokeh.blades.circularAtOrBelowFNumber` | 0.5–128 | the widest f-number |
+
+The ranges are design bounds, not measurements. Each holds every catalogue lens with room to spare and keeps the models valid: the
+vignetting stays positive and the distortion monotonic out to the profiles' reach (1.25 half-diagonals), the breathing scale stays
+positive, and the PSF builder's transform stays within its 2048 limit with every aberration and color term at its maximum at minimum
+focus, checked at 1, 2 and 6 µm and f/0.7 and f/1.4 (`test/generic-lens-record.test.ts`). Large values on fine pitches leave energy
+outside the PSF's 12-site window, as the slow consumer telephotos already do (up to 59 % for PV 800 9 wide open at 2 µm); it is put back by
+renormalization and reported, as for every catalogue lens.
+
+### A request's values (#810)
+
+From 2.30.0 a request can change some of a catalogue lens's values without writing a whole record: `values` (a partial
+`GenericLensCharacterValues`) and `bokeh` (`{ blades?: partial blades, catsEye? }`) next to the id, as in
+`lens: { catalogue: { kind: "pv-50-1.8", values: { comaWaves: 0.8 } } }` or `resolveGenericLens({ lensId, values, bokeh, ... })`. They
+are merged over the lens's own record (`resolveGenericLensRecord(id)`, field by field; the basics are the lens's) and the result is
+checked once, as a record is (`parseGenericLensRecord`, the ranges above): a refusal names the option, for example
+`lens.catalogue.values.comaWaves`. A merged lens resolves as a record does; its first `limitations` line names the values given, and the
+`lens.catalogue` assumption lists them (`callerValues`). The lens's own values passed back, or an empty `values`, give the id's result
+bit for bit. `values` and `bokeh` change a catalogue lens: with `record` they are refused (a record gives its own values).
+
+Where each value is rendered (go) or refused (no). A value that needs an option is reported, not rendered, without it, as the lens's own is.
+
+| Value | Capture, exact | Capture, fast | Display view (CPU) | Display view (GPU) | Layered scene |
+| --- | --- | --- | --- | --- | --- |
+| `sphericalWaves`, `comaWaves`, `astigmatismWaves`, `fieldCurvatureWaves`, `closeFocusFactor`, `axialColorWaves`, `lateralColorFraction` | go | go | go | go (the CPU above its PSF radius) | go |
+| `distortionMagnitude`, `naturalVignettingStops`, `opticalVignettingStops` | go | go | go | go | go |
+| `veilingGlareFraction` | go with `flare` | go with `flare` | go with `flare` | go with `flare` (renders on the CPU) | no: `lens.catalogue.flare` is refused |
+| `breathingFraction` | go with `breathing` | go with `breathing` | go with `breathing` | go with `breathing` | go with `breathing` |
+| `focusScatterDepthOfFocusFraction` | go with `lens.focusScatter` (seen with `lens.defocus`) | go with `lens.focusScatter` (seen with `lens.defocus`) | go with `lens.focusScatter` (seen with `lens.defocus`) | go with `lens.focusScatter` (seen with `lens.defocus`) | go with `lens.focusScatter` |
+| `ghostFraction` | no | no | no | no | no |
+| `bokeh.blades` (`count`, `curvature`, `circularAtOrBelowFNumber`) | go with `lens.defocus` | go with `lens.defocus` | go with `lens.defocus` | go with `lens.defocus` | go |
+| `bokeh.catsEye` | go with `lens.defocus` | left out and reported, as the lens's own is (the `fast.lens.catalogue.catsEye` assumption) | go with `lens.defocus` | go with `lens.defocus` | go |
+
+- `ghostFraction` is not rendered on any path (ghosts are reported numbers only, above); a value other than the lens's own is refused
+  as `lens.catalogue.values.ghostFraction`. `breathing` stays refused with `motion.subject`, and the GPU view keeps its CPU fallbacks
+  (flare, the fisheyes, a PSF radius over its maximum).
+- Tests (`test/generic-lens-values.test.ts`, `test/lens-catalogue-values.test.ts`): per value, a changed value changes the image and the
+  resolved lens; the lens's own value passed back equals the id; the fast method stays within its bounds of the exact one
+  (`lateralColorFraction` is tested at 0.0008 on 768 × 512, see the exception below, and at 0.001 in a 6 µm corner region).
+- `resolveGenericLens`'s close-focus refusal states its distances by the distance rule (#820: mm under 1 m, m from 1 m) and carries them
+  as `details` (`{ option: "focusDistanceM", valueM, limitM }`, meters).
+- The merge and the record check are one module, loaded with the capture's opt-in code only when a request gives `record`, `values` or
+  `bokeh`; a capture with a catalogue id alone does not load it.
+
+**The fast method with changed values.** The field grid is built per capture from the resolved PSF, for the lens's own values too, so a
+changed value costs what the lens's own does unless it moves the PSF more across the field: `lateralColorFraction` refines the grid
+(29 × 21 points instead of 17 × 17 for *PV 50 1.8* at 768 × 512), about 15 % more time. Measured with the grid's blend against each site's
+exact kernels (768 × 512, *PV 50 1.8* at f/1.8 and f/4, each value at its range maximum): within the bounds above (1e-3 of the peak, 5e-3
+of a site on exact requests; 2e-3 and 3 % on fast ones), with one exception. **`lateralColorFraction` from 0.0009 is outside the per-site
+bound on the 10-cell grid of an exact request:** at 0.001 the largest difference is 0.53 % of a site's own value at f/1.8 and 0.51 % at
+f/4, against the 0.5 % bound (0.51 % and 0.49 % at 0.0009; at most 3.5e-4 of the peak, inside the 1e-3 bound). The run-time check does
+not catch it: it reads its eight sites only, where the difference is about 0.07 %, so the fast method is kept. The catalogue's own lenses
+(at most 0.0006) and values up to 0.0008 (0.49 %) are within the bound; a request that needs the bound to hold above 0.0008 sets
+`lens.catalogue.fast: false`. The range is kept at 0.001. The display view's cross-view PSF zone cache is keyed by the PSF, so a new value resolves its zones again: 1.09× the cached
+view (96 × 64 of 768 × 512).
+
+`node scripts/benchmark-catalogue-capture.mjs` with `MODE=values` (Siemens star, full frame, *PV 50 1.8*, fast, medians of 5 after a
+warm-up, December 6, 2026, Apple M5 Pro, Node.js 26.13.1, load average 21–23, a shared machine; each value against the id, flare and
+breathing against the id with the same option):
+
+| Request | 192 × 128, f/8 | 768 × 512, f/8 | Field grid at 768 |
+| --- | --- | --- | --- |
+| id | 0.463 s | 0.365 s | 17 × 17 |
+| as a record (`resolveGenericLensRecord(id)`) | 1.00 | 1.01 | 17 × 17 |
+| the lens's own values passed back | 0.97 | 0.99 | 17 × 17 |
+| `sphericalWaves`, `comaWaves`, `astigmatismWaves`, `fieldCurvatureWaves`, `closeFocusFactor` | 0.96–0.99 | 1.00–1.04 | 17 × 17 |
+| `axialColorWaves` | 0.96 | 1.07 | 17 × 17 |
+| `lateralColorFraction` 0.0008 | 1.01 | 1.15 | 29 × 21 |
+| `distortionMagnitude`, `naturalVignettingStops`, `opticalVignettingStops` | 1.03–1.08 | 0.95–1.00 | 17 × 17 |
+| `veilingGlareFraction` (with `flare`), `breathingFraction` (with `breathing`) | 1.04 | 0.95–0.97 | 17 × 17 |
+
+Ratios within about 5 % are within the run-to-run spread on that machine. At f/1.8 (load up to 128) `lateralColorFraction` was 1.13 and
+the others 0.90–1.08.
 
 ## Correction profiles
 

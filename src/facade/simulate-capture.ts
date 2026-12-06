@@ -32,6 +32,7 @@
 
 import { markInternalNativeTileReader, markInternalSceneRadianceEvaluator, registerInternalRadianceAccess } from "../core/internal-radiance-evaluator.js";
 import { InvalidConfigurationError } from "../core/configuration-error.js";
+import { formatDistance, type DistanceErrorDetails } from "../core/distance-text.js";
 import { InvalidScientificResultError } from "../core/validation.js";
 import { requireInputObject } from "../core/record-validation.js";
 import { ENGINE_API_VERSION } from "../core/version.js";
@@ -108,7 +109,7 @@ import type { DefocusBokehOptions, DefocusBokehSiteKernel, ResolvedDefocusBokehO
 import type { DefocusBokehZonePlan } from "./defocus-bokeh-zones.js";
 import { resolveGenericPrimeLens, type GenericPrimeLens } from "../equipment/generic-prime-lenses.js";
 import { IDEAL_LENS_LIMITS } from "../equipment/ideal-lens.js";
-import type { ResolvedGenericLens } from "../equipment/generic-lens-catalogue.js";
+import type { GenericLensRecord, GenericLensValues, ResolvedGenericLens } from "../equipment/generic-lens-catalogue.js";
 import { calculateChannelElectronsPerRadiance } from "./channel-response.js";
 import { calculateSiteEffectiveSaturationCode } from "../capture/raw-white-level.js";
 import { prepareSensorColorDevelopment } from "../color/sensor-color-development.js";
@@ -124,7 +125,7 @@ import { sumFixedPatternSites } from "../sensor/fixed-pattern-noise.js";
 import { sensorProfileFrame } from "../equipment/sensor-profile-frame.js";
 import type { SimulateCaptureSubjectMotion, SubjectMotion } from "../motion/subject-motion.js";
 import type { HandShakeOptions } from "../motion/hand-shake.js";
-import { exportKit, kitLoader, loadedKit, OK_CATALOGUE_OPTICS_ASSUMPTIONS, OK_CREATE_SUBJECT_MOTION_PROVIDER, OK_FLASH_ALONE_SHUTTER, OK_HAND_SHAKE_ASSUMPTION, OK_HAND_SHAKE_QUADRUPLES, OK_METER_FLASH, OK_PARSE_SENSOR_PROFILE, OK_REBIND_FLASH_ASSUMPTIONS, OK_REQUIRE_FLASH_ROWS, OK_RESOLVE_HAND_SHAKE, OK_RESOLVE_LENS_FILTER, OK_RESOLVE_MIXED_ILLUMINATION, OK_SENSOR_PROFILE_BODY, OK_SENSOR_PROFILE_SATURATION_ISO, OK_SOLVE_FLASH_SHUTTER, OK_SUBJECT_TRAVEL_M, optInKit, QK_CALCULATE_DEFOCUS_FIELD_VARIATION, QK_CREATE_AHD_DEMOSAIC_TASK, QK_CREATE_DEFOCUS_BOKEH_SITE_KERNEL, QK_CREATE_DEFOCUS_IMAGE_SPACE_PROVIDER, QK_CREATE_DIFFRACTION_LIMITED_PSF_PROFILE, QK_CREATE_OFFSET_EXPANSION, QK_NEIGHBOR_HIGHLIGHT_RING, QK_NEIGHBOR_HIGHLIGHT_THRESHOLD, QK_PLAN_DEFOCUS_BOKEH_ZONES, QK_PREPARE_DEFOCUS_IMAGE_SPACE_GEOMETRY, QK_RECONSTRUCT_HIGHLIGHTS_FROM_NEIGHBORS, QK_REGISTER_DIFFRACTION_PSF_KEY, QK_RESOLVE_DEFOCUS_BOKEH_OPTIONS, QK_RESOLVE_LENS_PSF_KERNELS_AT, QK_SITE_DIFFRACTION_KERNEL, qualityKit } from "./on-demand-kits.js";
+import { exportKit, kitLoader, loadedKit, OK_CATALOGUE_OPTICS_ASSUMPTIONS, OK_CREATE_SUBJECT_MOTION_PROVIDER, OK_FLASH_ALONE_SHUTTER, OK_HAND_SHAKE_ASSUMPTION, OK_HAND_SHAKE_QUADRUPLES, OK_MERGE_LENS_VALUES, OK_METER_FLASH, OK_PARSE_LENS_RECORD, OK_PARSE_SENSOR_PROFILE, OK_REBIND_FLASH_ASSUMPTIONS, OK_REQUIRE_FLASH_ROWS, OK_RESOLVE_HAND_SHAKE, OK_RESOLVE_LENS_FILTER, OK_RESOLVE_MIXED_ILLUMINATION, OK_SENSOR_PROFILE_BODY, OK_SENSOR_PROFILE_SATURATION_ISO, OK_SOLVE_FLASH_SHUTTER, OK_SUBJECT_TRAVEL_M, optInKit, QK_CALCULATE_DEFOCUS_FIELD_VARIATION, QK_CREATE_AHD_DEMOSAIC_TASK, QK_CREATE_DEFOCUS_BOKEH_SITE_KERNEL, QK_CREATE_DEFOCUS_IMAGE_SPACE_PROVIDER, QK_CREATE_DIFFRACTION_LIMITED_PSF_PROFILE, QK_CREATE_OFFSET_EXPANSION, QK_NEIGHBOR_HIGHLIGHT_RING, QK_NEIGHBOR_HIGHLIGHT_THRESHOLD, QK_PLAN_DEFOCUS_BOKEH_ZONES, QK_PREPARE_DEFOCUS_IMAGE_SPACE_GEOMETRY, QK_RECONSTRUCT_HIGHLIGHTS_FROM_NEIGHBORS, QK_REGISTER_DIFFRACTION_PSF_KEY, QK_RESOLVE_DEFOCUS_BOKEH_OPTIONS, QK_RESOLVE_LENS_PSF_KERNELS_AT, QK_SITE_DIFFRACTION_KERNEL, qualityKit } from "./on-demand-kits.js";
 import { characterizeReadout, parseSensorCharacteristics, sensorReport, SENSOR_CHARACTERISTIC_KEYS, type SimulateCaptureSensorCharacteristics, type SimulateCaptureSensorReport } from "../sensor/sensor-characteristics.js";
 import { resolveChartScene, chartMaterialInputs, CHART_SCENE_PRESETS, type ChartScene, type ResolvedChartScene } from "./chart-scenes.js";
 import { resolveChartMaterialLayers, type ChartMaterialLayerScene, type ResolvedChartMaterialLayers } from "./chart-material-layers.js";
@@ -265,14 +266,32 @@ export type SimulateCaptureColorEncoding = "srgb" | "display-p3" | "rec2020";
  */
 export type SimulateCaptureDemosaic = "bilinear" | "ahd";
 /**
- * `lens.catalogue` as a record (#568): the lens id as `kind` and the `fast` override (see {@link SimulateCaptureOptions.fast}).
+ * `lens.catalogue` as a record (#568): the lens id as `kind`, or (#809) a whole lens as `record`, and the `fast` override (see
+ * {@link SimulateCaptureOptions.fast}).
  * Fast: the tabulated fast method (#568), and with `lens.defocus` the lens's bokeh without its cat's eye (#567; fast wides and
  * normals only), whose field-varying PSF needs a finer fast grid (measured 2.2–3.4× slower); with camera rotation under
  * `motion.shutter: "rolling"`, the per-tap PSF points instead of the lattice reading (#588). Exact: the per-site PSF with the
  * cat's eye, read on the lattice. Blades and spherical aberration always apply (they cost nothing).
  */
 export interface SimulateCaptureLensCatalogueRecord {
-  kind: string;
+  /** A catalogue lens id (`GENERIC_LENS_IDS`). Exactly one of `kind` and `record`. */
+  kind?: string;
+  /**
+   * #809: a lens record in place of `kind` ({@link GenericLensRecord}, checked as `parseGenericLensRecord` checks it; refusals name
+   * `lens.catalogue.record.<field>`). `resolveGenericLensRecord(id)` passed here renders as the id does; a caller's record differs only
+   * in its evidence and first limitation (the `lens.catalogue` assumption says the lens is the caller's). docs/LENS_CATALOGUE.md, "Lens records".
+   */
+  record?: GenericLensRecord;
+  /**
+   * #810, with `kind`: character values in place of the lens's own, merged over its record (`resolveGenericLensRecord(kind)`) and checked
+   * with it (ranges `GENERIC_LENS_RECORD_RANGES`; refusals name `lens.catalogue.values.<field>`). `distortionMagnitude` is the signed corner
+   * k1. Each value renders on every path the lens's own does (docs/LENS_CATALOGUE.md, "A request's values"); a `ghostFraction` other than
+   * the lens's own is refused (ghosts are not rendered). `veilingGlareFraction` renders with `flare`, `breathingFraction` with `breathing`,
+   * `focusScatterDepthOfFocusFraction` with `lens.focusScatter`; otherwise they are reported as not rendered, as the lens's own are.
+   */
+  values?: GenericLensValues["values"];
+  /** #810, with `kind`: blades (`count`, `curvature`, `circularAtOrBelowFNumber`) and the cat's eye in place of the lens's own; they render with `lens.defocus` and on layered scenes. */
+  bokeh?: GenericLensValues["bokeh"];
   fast?: boolean;
   /**
    * #632, opt-in: render the lens's veiling glare: E′ = (1 − g)·E + g·Ē, g its veiling-glare fraction and Ē the frame's mean image
@@ -753,7 +772,10 @@ export interface SimulateCaptureOptions {
   fast?: boolean;
   /** Aborting cancels the running task; the promise rejects with a domain error and returns no partial image. */
   signal?: AbortSignal;
-  /** Called after each committed RAW, development, detail or JPEG tile (see {@link SimulateCaptureProgress}). Cannot change output. */
+  /**
+   * Called after each committed RAW, development, detail or JPEG tile (see {@link SimulateCaptureProgress}). Cannot change output.
+   * Not called once `signal` is aborted (#784), although the capture runs on to its next yield before it rejects.
+   */
   onProgress?: (progress: SimulateCaptureProgress) => void;
 }
 
@@ -940,7 +962,8 @@ export interface SimulateCaptureResult {
      * SHA-256 of the canonical scene description, recorded as the capture source digest. Caller spectra (a
      * `spectrum` or `daylight` illuminant, chart reflectance spectra) are part of the description: tabulated
      * data exactly, function spectra sampled at 1 nm over 380-780 nm, plus the daylight basis datasetId.
-     * The body of a caller scene's evaluate function is not hashed.
+     * The body of a caller scene's evaluate function is not hashed. It identifies the static scene: `motion.subject` (#785) is not
+     * part of it, so a capture with a moving subject reports the digest of the same scene at rest.
      */
     sourceSha256: string;
   };
@@ -1189,7 +1212,8 @@ const XYZ_TO_CAMERA = [[EQE_SCALE.red / EQE_SCALE.green, 0, 0], [0, 1, 0], [0, 0
 export const DARK_CURRENT_ELECTRONS_PER_SECOND = 1;
 const OPERATING_TEMPERATURE_C = 20;
 
-export function fail(message: string): never { throw new InvalidConfigurationError(message); }
+/** Throws the facade's InvalidConfigurationError; #820: with `details` when the message states a distance. */
+export function fail(message: string, details?: DistanceErrorDetails): never { throw Object.assign(new InvalidConfigurationError(message), details && { details }); }
 /** Where `output.metadata` goes in each file format (reported in the `output.metadata` assumption). */
 const TEXT_METADATA_LAYOUT = /* @__PURE__ */ Object.freeze({
   jpeg: "XMP packet in APP1 (dc:description, xmp:CreatorTool, dc:rights, exif:UserComment), plus a COM segment holding the comment",
@@ -1656,6 +1680,8 @@ function joinNativeRawParts(value: unknown, plan: NativeRawOutput["plan"], width
  * distortion, vignetting, anti-aliasing filter, mosaic or demosaic, noise, dark signal or motion), at the capture's
  * own exposure and developed with its white balance, colour matrices, tone curve and encoding (the
  * `reference.exposure` assumption). Deterministic and cheap: no RAW is simulated. Formats srgb-8, srgb-16 and png.
+ * The reference renders neither a catalogue lens's flare nor its focus breathing (#783): with `lens.catalogue.breathing: true`
+ * the capture's field of view is scaled by 1 + Δ and the reference's is not, so their framing differs (docs/LENS_CATALOGUE.md).
  * The result is labelled `kind: "ideal-reference"`; it is not a capture.
  * @see docs/QUICK_START.md, "Ideal reference".
  */
@@ -2026,9 +2052,11 @@ export async function runCapture(options: SimulateCaptureOptions, run: CaptureRu
   requireInputObject(options, "simulateCapture options");
   const top = allowKeys(options, "simulateCapture options", ["camera", "lens", "exposure", "scene", "subjectDistanceM", "chartSize", "illuminant",
     "illuminanceLux", "illumination", "output", "sensor", "motion", "fast", "signal", "onProgress"]);
-  const signal = top.signal as AbortSignal | undefined, onProgress = top.onProgress as SimulateCaptureOptions["onProgress"];
+  const signal = top.signal as AbortSignal | undefined, callerProgress = top.onProgress as SimulateCaptureOptions["onProgress"];
   if (signal !== undefined && (typeof signal !== "object" || signal === null || typeof (signal as AbortSignal).aborted !== "boolean")) fail("signal must be an AbortSignal.");
-  if (onProgress !== undefined && typeof onProgress !== "function") fail("onProgress must be a function.");
+  if (callerProgress !== undefined && typeof callerProgress !== "function") fail("onProgress must be a function.");
+  // #784: no progress event once the signal is aborted (the abort itself takes effect at the next yield).
+  const onProgress = (progress: SimulateCaptureProgress): void => { if (!signal?.aborted) callerProgress?.(progress); };
   const assumptions: SimulateCaptureAssumption[] = [];
   const assume = (id: string, kind: SimulateCaptureAssumption["kind"], value: unknown, explanation: string): void => { assumptions.push({ id, kind, value, explanation }); };
   function pick<T>(record: Record<string, unknown>, key: string, path: string, fallback: T, explanation: string): T {
@@ -2092,7 +2120,7 @@ export async function runCapture(options: SimulateCaptureOptions, run: CaptureRu
     assume("lens.prime", "model", { lensId: prime.lensId, equivalentFocalLengthMm: prime.equivalentFocalLengthMm, focalLengthMm: prime.focalLengthMm, cropFactor35Mm: prime.cropFactor35Mm,
       widestFNumber: prime.widestFNumber, narrowestFNumber: prime.narrowestFNumber, minimumFocusDistanceM: prime.minimumFocusDistanceM },
     "Generic prime (not a real product): focal length = equivalent ÷ the simulated frame's diagonal crop factor, f/" + prime.widestFNumber + "–f/" + prime.narrowestFNumber +
-      ", minimum focus max(0.10 m, f·(1 + 1/0.15)) (thin-lens approximation). It replaces the tier lens's focal length and f-number range; the tier lens's transmission is kept.");
+      ", minimum focus max(100 mm, f·(1 + 1/0.15)) (thin-lens approximation). It replaces the tier lens's focal length and f-number range; the tier lens's transmission is kept.");
   }
   // Ideal lens (#576): a physical focal length on any frame, every f-number within IDEAL_LENS_LIMITS.
   let ideal: { id: string; name: string; focalLengthMm: number; widestFNumber: number; narrowestFNumber: number } | undefined;
@@ -2111,13 +2139,20 @@ export async function runCapture(options: SimulateCaptureOptions, run: CaptureRu
   }
   // Generic lens catalogue (#549): resolved on the simulated frame like the prime; its character is built once the f-number is known.
   let catalogue: ResolvedGenericLens | undefined, catalogueFrame: { widthMm: number; heightMm: number } | undefined;
-  let lensKit: typeof import("./generic-lens-capture.js") | undefined;
-  // #568: the shorthand id or the record { kind: <id>, fast }.
-  let catalogueId: string | undefined, catalogueFast: boolean | undefined, catalogueFlare = false, catalogueBreathing = false;
+  let lensKit: typeof import("./generic-lens-capture.js") | undefined, resolveCatalogue: ReturnType<typeof import("./generic-lens-capture.js")["genericLensResolver"]> | undefined;
+  // #568: the shorthand id or the record { kind: <id>, fast }; #809: or { record: <lens record> }, copied here (before any await, so a
+  // caller's later change cannot reach it) and checked once by the opt-in kit's parser; #810: or { kind, values, bokeh }, copied likewise,
+  // merged over the id's record and checked once by the kit.
+  let catalogueId: string | undefined, catalogueRecord: unknown, catalogueFast: boolean | undefined, catalogueFlare = false, catalogueBreathing = false;
+  let catalogueOver: [values: unknown, bokeh: unknown] | undefined, catalogueGiven: readonly string[] | undefined;
   if (lensOptions.catalogue !== undefined && typeof lensOptions.catalogue === "object" && lensOptions.catalogue !== null) {
-    const record = allowKeys(lensOptions.catalogue, "lens.catalogue", ["kind", "fast", "flare", "breathing"]);
-    if (typeof record.kind !== "string") fail("lens.catalogue.kind must be a catalogue lens id (GENERIC_LENS_IDS).");
-    catalogueId = record.kind; catalogueFast = fastOverride(record, "lens.catalogue");
+    const record = allowKeys(lensOptions.catalogue, "lens.catalogue", ["kind", "record", "values", "bokeh", "fast", "flare", "breathing"]);
+    catalogueRecord = plainDataCopy(record.record);
+    if (record.values !== undefined || record.bokeh !== undefined) catalogueOver = [plainDataCopy(record.values), plainDataCopy(record.bokeh)];
+    if (catalogueRecord !== undefined && catalogueOver) fail("lens.catalogue.values and .bokeh change a catalogue lens (kind); a record gives its own.");
+    if (catalogueRecord !== undefined ? record.kind !== undefined : typeof record.kind !== "string")
+      fail(catalogueRecord !== undefined ? "lens.catalogue takes kind or record, not both." : "lens.catalogue.kind must be a catalogue lens id (GENERIC_LENS_IDS).");
+    catalogueId = record.kind as string | undefined; catalogueFast = fastOverride(record, "lens.catalogue");
     for (const key of ["flare", "breathing"]) if (record[key] !== undefined && typeof record[key] !== "boolean") fail("lens.catalogue." + key + " must be a boolean.");
     catalogueFlare = record.flare === true; catalogueBreathing = record.breathing === true;
   } else if (lensOptions.catalogue !== undefined) catalogueId = lensOptions.catalogue as string;
@@ -2126,16 +2161,21 @@ export async function runCapture(options: SimulateCaptureOptions, run: CaptureRu
       if (lensOptions[key] !== undefined) fail("lens.catalogue cannot be combined with lens." + key + ": the catalogue lens sets its own optics.");
     // #554: with a sensor profile, the lens is resolved on the profile's sensor (sensor.profileView), the capture being its centred frame.
     catalogueFrame = profileSensor ?? frameMm();
+    if (catalogueRecord !== undefined) catalogueRecord = (await optInKit.load())[OK_PARSE_LENS_RECORD](catalogueRecord, "lens.catalogue.record");
     // #730 facade-18: through the kit loader, so a failed load is ImageKernelExecutionError "quality-code-unavailable" as documented.
     lensKit = await kitLoader("catalogue lens", () => import("./generic-lens-capture.js")).load();
-    catalogue = lensKit.resolveGenericLens({ lensId: catalogueId as string, activeImagingArea: catalogueFrame });
+    if (catalogueOver)
+      ({ record: catalogueRecord, given: catalogueGiven } = (await optInKit.load())[OK_MERGE_LENS_VALUES](lensKit.resolveGenericLensRecord(catalogueId as string), ...catalogueOver, "lens.catalogue", true));
+    resolveCatalogue = lensKit.genericLensResolver(catalogueId, catalogueRecord as GenericLensRecord | undefined, catalogueGiven);
+    catalogue = resolveCatalogue(catalogueFrame);
     // #554: the phone lenses are fixed to a phone sensor profile, and it takes only them.
     if ((catalogue.set === "phone") !== (profile?.fixedLenses === "phone")) fail("lens.catalogue: the phone lenses go only with a phone sensor.profile (fixedLenses \"phone\"), which takes only them.");
     assume("lens.catalogue", "model", { lensId: catalogue.lensId, name: catalogue.name, set: catalogue.set, kind: catalogue.kind, equivalentFocalLengthMm: catalogue.equivalentFocalLengthMm,
       focalLengthMm: catalogue.focalLengthMm, cropFactor35Mm: catalogue.cropFactor35Mm, widestFNumber: catalogue.widestFNumber, narrowestFNumber: catalogue.narrowestFNumber,
-      minimumFocusDistanceM: catalogue.minimumFocusDistanceM, maximumMagnification: catalogue.maximumMagnification, projection: catalogue.projection, fisheyeImage: catalogue.fisheyeImage },
-    "Generic catalogue lens " + catalogue.name + " (#549; Photivra's own design, not a real product): focal length = equivalent ÷ the simulated frame's diagonal crop factor, f/" +
-      catalogue.widestFNumber + "–f/" + catalogue.narrowestFNumber + ", minimum focus max(0.10 m, f·(1 + 1/" + catalogue.maximumMagnification + ")) (thin lens). Its character is a labelled " +
+      minimumFocusDistanceM: catalogue.minimumFocusDistanceM, maximumMagnification: catalogue.maximumMagnification, projection: catalogue.projection, fisheyeImage: catalogue.fisheyeImage,
+      ...(catalogueGiven?.length ? { callerValues: catalogueGiven } : {}) },
+    (catalogueRecord && !catalogueGiven ? "The caller's lens record " + catalogue.name : "Generic catalogue lens " + catalogue.name + " (#549; Photivra's own design, not a real product)") + ": focal length = equivalent ÷ the simulated frame's diagonal crop factor, f/" +
+      catalogue.widestFNumber + "–f/" + catalogue.narrowestFNumber + ", minimum focus max(100 mm, f·(1 + 1/" + catalogue.maximumMagnification + ")) (thin lens). Its character is a labelled " +
       "approximation (the lens.catalogue.character assumption). It replaces the tier lens's focal length and f-number range; the tier lens's transmission is kept.");
   } else if (lensOptions.focusScatter !== undefined) fail("lens.focusScatter needs lens.catalogue: the focus scatter is a catalogue lens's own.");
   const listed = prime ?? catalogue, lensRange = listed ? { id: listed.lensId, name: catalogue ? catalogue.name : listed.lensId, focalLengthMm: listed.focalLengthMm,
@@ -2150,17 +2190,20 @@ export async function runCapture(options: SimulateCaptureOptions, run: CaptureRu
   if (subjectDistanceM * 1000 < focalLengthMm * 2) fail("subjectDistanceM must be at least twice the focal length.");
   let focusDistanceM = positive(pick(lensOptions, "focusDistanceM", "lens.focusDistanceM", subjectDistanceM, "Focused on the scene plane."), "lens.focusDistanceM");
   if (focusDistanceM * 1000 <= focalLengthMm) fail("lens.focusDistanceM must exceed the focal length.");
-  if (prime && (subjectDistanceM < prime.minimumFocusDistanceM || focusDistanceM < prime.minimumFocusDistanceM))
-    fail("The " + prime.lensId + " focuses no closer than " + prime.minimumFocusDistanceM + " m (max(0.10 m, f·(1 + 1/0.15))); subjectDistanceM and lens.focusDistanceM must be at least that.");
+  // #820: a refused distance in the unit rule's text and as data (the option that is too close, its value and the limit).
+  const closeFocus = (name: string, limitM: number, magnification: number): void => {
+    const subject = subjectDistanceM < limitM;
+    if (subject || focusDistanceM < limitM) fail("The " + name + " focuses no closer than " + formatDistance(limitM) + " (max(100 mm, f·(1 + 1/" + magnification +
+      "))); subjectDistanceM and lens.focusDistanceM must be at least that.", { option: subject ? "subjectDistanceM" : "lens.focusDistanceM", valueM: subject ? subjectDistanceM : focusDistanceM, limitM });
+  };
+  if (prime) closeFocus(prime.lensId, prime.minimumFocusDistanceM, 0.15);
   // #632: focus breathing at the requested focus as the plane distance the renderers read: a ray at tan θ meets the plane where a thin-lens ray at
   // (1 + Δ)·tan θ would, so the frame spans 1 + Δ times the plane (scene coordinates and every other use of the subject distance unchanged).
   // #632: the opt-in kit holds the opt-in optics' reports.
   if (catalogueFlare || catalogueBreathing) await optInKit.load();
   const breathing = catalogueBreathing && !idealReference, breathingScale = breathing ? lensKit!.genericLensBreathingScale(catalogue!, focusDistanceM) : 1;
   const planeDistanceM = breathing ? subjectDistanceM * breathingScale : subjectDistanceM;
-  if (catalogue && (subjectDistanceM < catalogue.minimumFocusDistanceM || focusDistanceM < catalogue.minimumFocusDistanceM))
-    fail("The " + catalogue.name + " focuses no closer than " + catalogue.minimumFocusDistanceM + " m (max(0.10 m, f·(1 + 1/" + catalogue.maximumMagnification +
-      "))); subjectDistanceM and lens.focusDistanceM must be at least that.");
+  if (catalogue) closeFocus(catalogue.name, catalogue.minimumFocusDistanceM, catalogue.maximumMagnification);
   let pupil: { radialSamples: number; angularSamples: number } | undefined;
   if (lensOptions.pupilSampling === undefined) assume("lens.pupilSampling", "default", null, lensOptions.defocus === undefined ?
     "No pupil sampling: each scene query follows the central (chief) ray, so defocus and depth of field are not rendered. Enable lens.pupilSampling for an ideal circular pupil." :
@@ -2783,6 +2826,9 @@ export async function runCapture(options: SimulateCaptureOptions, run: CaptureRu
   const compensation = exposureOptions.compensationStops === undefined ? DEFAULTS.compensationStops : exposureOptions.compensationStops;
   if (typeof compensation !== "number" || !Number.isFinite(compensation) || Math.abs(compensation) > 10) fail("exposure.compensationStops must be within ±10.");
   if (exposureOptions.compensationStops === undefined) assume("exposure.compensationStops", "default", 0, "No exposure compensation.");
+  // #730 facade-04 (owner decision 2026-11-23: note, not refuse): manual mode with a fixed ISO sets no exposure from the target.
+  else if (compensation && mode === "manual" && !automaticIso) assume("exposure.compensationStops", "model", compensation,
+    "Manual mode with a fixed ISO: the compensation moves only the meter target (exposure.resolution.targetResidual), not the settings.");
   // #569: a lens whose range excludes f/8 (the catalogue's PV 800 9, f/9–f/32; an ideal lens with a narrowed range) takes the same reference
   // exposure at the aperture of its range nearest f/8, N0 with t = 1/125 s × (N0/8)², which has the same N²/t and so the same reference
   // luminance; every other request keeps f/8, 1/125 s. #585: when that t is shorter than the body's shortest shutter (N0 below about f/1),
@@ -3016,20 +3062,19 @@ export async function runCapture(options: SimulateCaptureOptions, run: CaptureRu
   // its distortion and vignetting profiles over the field the PSF and the queries reach, and its PSF profile.
   let catalogueTaps: number | undefined, catalogueDefocusApplied = false, catalogueKernelRadius = 0, catalogueCornerStops = 0, catalogueWorkingFNumber: number | undefined;
   if (catalogue && lensKit) {
-    const { GENERIC_LENS_EVIDENCE, genericLensDistortionProfile, genericLensVignettingProfile, resolveGenericLens, simulateGenericLensFocusError, createGenericLensPsfProfile,
+    const { GENERIC_LENS_EVIDENCE, genericLensDistortionProfile, genericLensVignettingProfile, createGenericLensPsfProfile,
       genericLensPsfKernelRadius, GENERIC_LENS_PSF_MAXIMUM_COMBINED_RADIUS_SITES, genericLensBokehKernel } = lensKit;
     checkFNumber();
     if (lensOptions.focusScatter !== undefined) {
       const scatterOptions = allowKeys(lensOptions.focusScatter, "lens.focusScatter", ["seed", "shotIndex"]);
-      const sample = simulateGenericLensFocusError({ lensId: catalogue.lensId, activeImagingArea: catalogueFrame!, fNumber, focusDistanceM, seed: scatterOptions.seed as number,
-        ...(scatterOptions.shotIndex === undefined ? {} : { shotIndex: scatterOptions.shotIndex as number }) });
+      const sample = lensKit.genericLensFocusErrorFor(resolveCatalogue!(catalogueFrame!, fNumber, focusDistanceM), scatterOptions.seed, scatterOptions.shotIndex, undefined);
       assume("lens.focusScatter", "model", { ...sample },
         "Seeded autofocus error (an approximation of focus consistency): image-side error z·σ·2Nc with z a standard normal draw from the seed and shot index, σ = " + sample.depthOfFocusFraction +
-        " of the depth of focus 2·N·c (c = the frame diagonal / 1500), read back through the thin lens. The focus distance " + sample.intendedFocusDistanceM + " m becomes " + sample.focusDistanceM + " m" +
+        " of the depth of focus 2·N·c (c = the frame diagonal / 1500), read back through the thin lens. The focus distance " + formatDistance(sample.intendedFocusDistanceM) + " becomes " + formatDistance(sample.focusDistanceM) +
         (lensOptions.defocus === undefined ? "; without lens.defocus the capture renders no defocus, so the image does not change." : "."));
       focusDistanceM = sample.focusDistanceM;
     }
-    const character = resolveGenericLens({ lensId: catalogue.lensId, activeImagingArea: catalogueFrame!, fNumber, focusDistanceM });
+    const character = resolveCatalogue!(catalogueFrame!, fNumber, focusDistanceM);
     // #630: the working f-number z/D of the lens's own uniform circular pupil (D = f/N), the one its PSF diffracts through.
     catalogueWorkingFNumber = lensKit.pupilGeometry(character, focusDistanceM).workingF;
     // The vignetting depends on the f-number only (output.lensCorrections reads it).
@@ -3243,7 +3288,7 @@ export async function runCapture(options: SimulateCaptureOptions, run: CaptureRu
   const nativeScale = chargeScaleAt(nativePitch);
   // sensor.readNoise is per photosite on a tier and a profile alike (owner decision 2026-11-11): the native report takes it as given.
   const nativeSensor = { profile: characterizeReadout(body.readout.find((a) => a.profile.channelId === "green")!.profile, nativeScale, characteristics, 1 / profileReadNoiseScale),
-    capacityElectrons: capacityOf(nativeScale), pixelPitchMicrometers: nativePitch, framePhotosites: width * height * pitch * pitch / (nativePitch * nativePitch) };
+    capacityElectrons: capacityOf(nativeScale), pixelPitchMicrometers: nativePitch, framePhotosites: width * height * (pitch / nativePitch) ** 2 };
   assume("sensor.capacityElectrons", "derived", capacityElectrons, "Physical charge capacity set to the body's largest declared pre-ADC saturation (its base-ISO saturation signal), so storage never clips before the declared readout white.");
   if (areaScale !== 1 && !fullWell) {
     assume("sensor.isoAreaNormalization", "model", { referenceApertureAreaSquareMicrometers: referenceArea,
@@ -3710,6 +3755,8 @@ export async function runCapture(options: SimulateCaptureOptions, run: CaptureRu
   let rawProviderBuilt: PlanarSceneRadianceProvider | undefined;
   // #652: a layered scene's provider answers each query with the layered sum (no environment PSF; never the single-plane tables).
   const rawProvider = (): PlanarSceneRadianceProvider => (rawProviderBuilt ??= layered?.multi ? layered.provider(context) : diffractedProvider(regionNative));
+  // #733, #791: the tabulated check's provider for the frame's 2 × 2 block at (x, y), so every region takes the frame's method.
+  const frameChecks = (x: number, y: number): PlanarSceneRadianceProvider["evaluateRadiance"] => diffractedProvider({ x, y, width: 2, height: 2 }).evaluateRadiance;
   // #730 facade-19: a capture over the bound is refused here, with its factors (before: only with the filter; the display view keeps that).
   if ((antiAliasing || !displayView) && perSite > 1e5) fail("These options need " + perSite + " scene queries per site (temporal samples × spectral nodes × pupil rays × filter spots × " +
     "pixel-aperture nodes × PSF taps: " + [temporalSampleCount, ...queryFactors, perSite / queriesPerSite * psfTaps].join(" × ") + "); the environment admits at most 100000.");
@@ -3960,7 +4007,7 @@ export async function runCapture(options: SimulateCaptureOptions, run: CaptureRu
   })) : undefined;
   const progress = (stage: SimulateCaptureProgress["stage"], total: number) => {
     let completed = 0;
-    return (): void => { completed++; onProgress?.({ stage, completedTileCount: completed, totalTileCount: total }); };
+    return (): void => { completed++; onProgress({ stage, completedTileCount: completed, totalTileCount: total }); };
   };
   const rawTick = progress("raw", regionNative ? regionNative.height * Math.ceil(regionNative.width / tileWidth) : plan.tileCount);
   // #394: siteInput builds fresh site records per call (#722: the site-independent nested ones shared and frozen) and never changes
@@ -4020,7 +4067,7 @@ export async function runCapture(options: SimulateCaptureOptions, run: CaptureRu
         // #629: the box pixel aperture's N × N nodes (midpoint rule, equal weights), folded into each lattice point's scene value.
         ...(boxSamples > 1 ? { queryOffsets: apertureNodeOffsets(boxSamples).map((o) => ({ ...o, weight: 1 / (boxSamples * boxSamples) })) } : {}) });
       const out = await renderTabulatedNativeRaw({ input: environmentRaw, region: regionNative, siteInput, evaluateRadiance: rawProvider().evaluateRadiance,
-        electrons: signal, relativeTolerance: lensKit!.CATALOGUE_FAST_VERIFICATION_TOLERANCE, frameChecks: (x, y) => diffractedProvider({ x, y, width: 2, height: 2 }).evaluateRadiance, onTile: rawTick, tileWidth, yieldControl: () => yieldControl(), checkAbort,
+        electrons: signal, relativeTolerance: lensKit!.CATALOGUE_FAST_VERIFICATION_TOLERANCE, frameChecks, onTile: rawTick, tileWidth, yieldControl: () => yieldControl(), checkAbort,
         ...(signal.veiled ? { adjust: signal.veiled } : {}) });
       if (out && !exactKernels) catalogueFastRun = { ...signal.grid, verificationRelativeDifference: out.verificationRelativeDifference, subdivisions: gridSubdivisions, boxSamples };
       return out;
@@ -4050,14 +4097,13 @@ export async function runCapture(options: SimulateCaptureOptions, run: CaptureRu
       delete lattice.queryPoint;
       signalInput = { ...lattice, kernels: { radius: defocusSiteKernels.radius, perNode: wavelengths.map((nm) => defocusSiteKernels!.at(nm)) } };
     }
-    // The verification reads only the region's top-left 2 × 2 block, so its diffraction convolves only that block's lattice; the
-    // window never changes a value (see diffraction-provider.ts), so the chain it runs is the whole render's.
-    const verificationProvider = diffractedProvider({ x: regionNative?.x ?? 0, y: regionNative?.y ?? 0, width: 2, height: 2 });
+    // #791: the verification reads the whole frame's top-left and centre 2 × 2 blocks (as #733), each through a provider windowed
+    // to that block, so a region and the whole frame take the same path; the window never changes a value (see diffraction-provider.ts).
     // #731 (owner decision 2026-11-21: fast and exact requests): with kernels, a chart or material scene's sites take the display view's
     // per-tap sum of the pre-integrated spectral radiance (#643, #653), one set of (2R + 1)² taps per site instead of one per lattice
     // group (N² groups for an N × N box): the same sum regrouped, within the verification's 1e-9.
     perTapSum = signalInput.kernels !== undefined && signalInput.scene.kind === "materials" && !signalInput.largeKernel;
-    tabulated = await renderTabulatedNativeRaw({ input: environmentRaw, region: regionNative, siteInput, evaluateRadiance: verificationProvider.evaluateRadiance,
+    tabulated = await renderTabulatedNativeRaw({ input: environmentRaw, region: regionNative, siteInput, evaluateRadiance: sceneProvider.evaluateRadiance, frameChecks,
       electrons: createDisplayViewExpectedSignal(perTapSum ? { ...signalInput, perTapSum } : signalInput), onTile: rawTick, tileWidth, yieldControl: () => yieldControl(), checkAbort });
   }
   // #751: a layered scene's sites take the layered sum its provider answers with (layered-scene-setup.ts), checked per CFA phase against the chain.
@@ -4158,7 +4204,7 @@ export async function runCapture(options: SimulateCaptureOptions, run: CaptureRu
       return [channel, { conversionGainElectronsPerCode: resolved.regime.systemConversionGainElectronsPerCode.value / (resolved.regime.adc.digitalGain ?? 1),
         readNoiseRmsElectrons: resolved.combinedReadNoiseRmsElectrons }];
     }));
-    const dngStarted = clockMs(), opcodes = dngOpcodeSelection && lensKit!.createDngLensCorrectionOpcodes(lensKit!.resolveGenericLens({ lensId: catalogue!.lensId, activeImagingArea: catalogueFrame!, fNumber }),
+    const dngStarted = clockMs(), opcodes = dngOpcodeSelection && lensKit!.createDngLensCorrectionOpcodes(resolveCatalogue!(catalogueFrame!, fNumber),
       dngOpcodeSelection, width, height, pitch / 1000, captureChannelDispersion());
     dng = await serializeNativeRawDng({ raw: rawOutput.raw, colorProfile, noise, ...(dngCapturedAtUtc === undefined ? {} : { capturedAtUtc: dngCapturedAtUtc }),
       ...(textMetadata ? { textMetadata } : {}), ...(opcodes ? { opcodeList3: opcodes.opcodeList3 } : {}) });
@@ -4224,7 +4270,7 @@ export async function runCapture(options: SimulateCaptureOptions, run: CaptureRu
   const rowProgress = (stage: SimulateCaptureProgress["stage"]) => {
     let lastYield = Date.now();
     return async (completed: number, total: number): Promise<void> => {
-      onProgress?.({ stage, completedTileCount: completed, totalTileCount: total });
+      onProgress({ stage, completedTileCount: completed, totalTileCount: total });
       if (Date.now() - lastYield >= 8) { await yieldControl(); checkAbort(); lastYield = Date.now(); }
     };
   };
@@ -4288,7 +4334,7 @@ export async function runCapture(options: SimulateCaptureOptions, run: CaptureRu
     } else developed = encodeLinear(rgb, linear.highlight);
   } else if (!linearPath) {
     const devTask = createNativeRawDevelopmentTask({ ...development, raw: rawOutput.raw }, { yieldControl,
-      onProgress: (p) => onProgress?.({ stage: "development", completedTileCount: p.completedTileCount, totalTileCount: p.totalTileCount }) });
+      onProgress: (p) => onProgress({ stage: "development", completedTileCount: p.completedTileCount, totalTileCount: p.totalTileCount }) });
     await runTask(devTask);
     developed = devTask.takeOutput();
   } else {

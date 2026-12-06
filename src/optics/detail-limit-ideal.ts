@@ -150,12 +150,11 @@ function firstHalfCrossing(f: (s: number) => number, step: number): number {
   return 1;
 }
 
-/** The diffraction-limited MTF50 as a fraction of the cut-off: (2/π)(acos s − s√(1 − s²)) = 0.5, s ≈ 0.40397. */
-function diffractionMtf50Fraction(): number {
-  let a = 0, b = 1;
-  for (let it = 0; it < 60; it++) { const m = (a + b) / 2; if (diffractionMtf(m) <= 0.5) b = m; else a = m; }
-  return (a + b) / 2;
-}
+/**
+ * The diffraction-limited MTF50 as a fraction of the cut-off: the root of (2/π)(acos s − s√(1 − s²)) = 0.5. The value is the one
+ * 60 bisection steps of that equation on [0, 1] return (the computation this constant replaced in 2.30.0, #772); the test computes it again.
+ */
+const DIFFRACTION_MTF50_FRACTION = 0.4039727532995172;
 
 function sinc(x: number): number {
   return x === 0 ? 1 : Math.abs(Math.sin(Math.PI * x) / (Math.PI * x));
@@ -186,14 +185,15 @@ export function parseDetailLimitSettings(input: CalculateDetailLimitInput, name:
   requirePositiveFinite("sensor.widthMm", input.sensor.widthMm);
   requirePositiveFinite("sensor.heightMm", input.sensor.heightMm);
   requirePositiveInteger("sensor.pixelWidth", input.sensor.pixelWidth);
-  const cfa = input.sensor.colorFilterArray ?? "bayer";
+  // Only an omitted field takes its default; null is refused like any other value of the wrong type (docs/API_STYLE.md).
+  const cfa = input.sensor.colorFilterArray === undefined ? "bayer" : input.sensor.colorFilterArray;
   if (cfa !== "bayer" && cfa !== "none") throw new InvalidConfigurationError("sensor.colorFilterArray must be \"bayer\" or \"none\".");
   requirePositiveFinite("fNumber", input.fNumber);
-  const wavelengthNm = input.wavelengthNm ?? 550;
+  const wavelengthNm = input.wavelengthNm === undefined ? 550 : input.wavelengthNm;
   if (typeof wavelengthNm !== "number" || !(wavelengthNm >= DETAIL_LIMIT_LIMITS.minimumWavelengthNm && wavelengthNm <= DETAIL_LIMIT_LIMITS.maximumWavelengthNm)) {
     throw new InvalidScientificInputError("wavelengthNm must be a number from 380 through 780.");
   }
-  const fieldPosition = input.fieldPosition ?? 0;
+  const fieldPosition = input.fieldPosition === undefined ? 0 : input.fieldPosition;
   if (typeof fieldPosition !== "number" || !(fieldPosition >= 0 && fieldPosition <= 1)) {
     throw new InvalidScientificInputError("fieldPosition must be a number from 0 (center) through 1 (corner).");
   }
@@ -252,7 +252,7 @@ export function detailLimitOf(input: CalculateDetailLimitInput, settings: Detail
   const system50 = symmetric ? systemTangential50 : Math.min(systemTangential50, firstHalfCrossing((s) => systemAt(s, false), step) * cutoff);
   const sNyquist = nyquist / cutoff;
   const opticsAtNyquist = symmetric ? opticsAt(sNyquist, true) : Math.min(opticsAt(sNyquist, true), opticsAt(sNyquist, false));
-  const mtf50 = Math.min(tangential50, sagittal50), fraction50 = diffractionMtf50Fraction();
+  const mtf50 = Math.min(tangential50, sagittal50), fraction50 = DIFFRACTION_MTF50_FRACTION;
 
   const limitedBy: DetailLimitedBy = mtf50 >= nyquist ? "sensor" : "lens";
   const limitingFactor: DetailLimitingFactor = limitedBy === "sensor" ? "pixel-pitch"

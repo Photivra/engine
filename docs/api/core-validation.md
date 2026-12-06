@@ -9,6 +9,11 @@ Error thrown when a public scientific calculation receives invalid input.
 ```ts
 export class InvalidScientificInputError extends RangeError {
   readonly code = "INVALID_SCIENTIFIC_INPUT";
+  /**
+   * 2.30.0 (#820): on an error whose message states a distance, that distance as data (the option, its value and the limit, in
+   * meters), so a caller can word the message in its own units; absent on other errors.
+   */
+  declare readonly details?: DistanceErrorDetails;
 
   constructor(message: string) {
     super(message);

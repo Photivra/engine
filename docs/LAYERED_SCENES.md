@@ -71,7 +71,13 @@ const focused = await simulateCapture({ ...options, lens: { ...options.lens, foc
 `calculateLayeredChartSurfaceAtPixel({ scene, output: { width, height }, pixel: { x, y }, sensor: { pixelPitchMicrometers }, lens:
 { focalLengthMm, focusDistanceM?, projection?, distortion? }, subjectDistanceM, chartSize? })` maps the output pixel's center through
 the request's lens with the engine's own mapping (the one the view's pilot reads) and returns the same record, or null where the
-pixel sees no scene (90° and beyond, or outside a fisheye's image circle). It does not take `lens.catalogue`.
+pixel sees no scene (90° and beyond, or outside a fisheye's image circle). For a catalogue lens or a lens record, call
+`calculateLayeredChartSurfaceAtPixelWithCatalogueLens` (2.30.0, [#811](https://github.com/Photivra/engine/issues/811)) with the
+same input and `lens: { catalogue, focusDistanceM? }` (an id, `{ kind, breathing? }` or `{ record, breathing? }`), `sensor:
+{ pixelPitchMicrometers?, profile? }`. It resolves them as a capture does: the lens on the frame or on the profile's whole sensor,
+with its projection, distortion, image circle and, with `breathing: true`, its focus breathing. Of a capture's `lens.catalogue`
+record it takes only `kind`, `record` and `breathing`. It is a separate function so that an application using only
+`calculateLayeredChartSurfaceAtPixel` bundles no lens catalogue.
 
 ## The scene
 
@@ -79,7 +85,7 @@ pixel sees no scene (90° and beyond, or outside a fisheye's image circle). It d
 scene: {
   kind: "layered-chart";
   cards: { distanceM: number; centerU: number; centerV: number; width: number; height: number;
-           scene: ChartScene; depthLabel?: boolean }[];
+           scene: ChartScene; depthLabel?: boolean; border?: boolean }[];
   backPlane?: { distanceM: number; reflectance?: ChartReflectance;
                 pointLights?: { seed: number; columns: number; rows: number; jitter?: number;
                                 luminousIntensityCandela: number; spectrum?: CaptureIlluminant } };
@@ -90,8 +96,14 @@ scene: {
   from the lens** (u = ±1 at the frame's left and right edges, v up): a frame unit is the same angle at every depth, so a
   farther card covers more metres for the same frame units. A card's `scene` is any chart preset, resolved in the card's
   own frame (u = ±1 at its left and right edges, aspect = height / width), as a composite element is. Cards are opaque.
-  `depthLabel: true` prints the card's distance in millimetres (seven-segment digits, dark on a light plate) in its top-right
-  corner.
+  `depthLabel: true` prints the card's distance with its unit (seven-segment-style glyphs, dark on a light plate) in its
+  top-right corner (2.30.0, #813): whole millimeters and `mm` under 1 m (tenths under 10 mm), meters and `m` from 1 m with
+  three significant figures (whole meters from 100 m), and, where two labeled cards of the scene would print the same text,
+  the fewest extra decimals (up to three) that tell them apart. The glyphs shrink if the text would not fit the card's width.
+  `border: true` (2.30.0, #816) prints a dark border (reflectance 0.05, the label's ink) along the card's four edges, 2 % of
+  its shorter side wide, over the chart and the label; it is part of the card's print, so it takes the card's distance,
+  defocus and light. A card's print is drawn by code loaded with `prepareLayeredChartScenes()` (a chunk of its own, shared
+  with the preset).
 - **The back plane** is an unbounded surface beyond the farthest card, neutral or spectral (default reflectance 0.18), lit
   by the scene's illuminant like the cards.
 - **The far surface** (the back plane, or the farthest card without one) has no edge: its print continues beyond its
@@ -215,8 +227,11 @@ sum (within 1e-9 relative, `test/layered-scene-wiring.test.ts`). The display vie
 maps to.
 
 Fisheyes: the frame coordinate (tan θ) grows without bound toward the horizon, so a layered request with a fisheye projection is
-refused when any point it reads (the outer sites widened by the lattice's reach) looks 75° or more off the axis (2.29.0;
-follow-up #797). The two catalogue fisheyes read such points on every frame (their focal lengths scale with the frame), so a
+refused when any point it reads (the outer sites widened by the lattice's reach) looks 75° or more off the axis at any temporal
+midpoint (2.29.0; from 2.30.0 every midpoint of a global shutter is checked, and each row's own under a rolling shutter, so camera
+rotation or hand shake that turns the rays past 75° during the exposure is refused; #797). The limit stays in 2.30.0: measured
+against a brute-force integration of the aperture on a 12 mm equisolid fisheye, card edges are within the layered bounds under
+85° (0.33 % full, 0.90 % fast) but not from 85° to 90° (2.2 %) or where a site's reach crosses the horizon (32 % to 60 %). The two catalogue fisheyes read such points on every frame (their focal lengths scale with the frame), so a
 layered request with either is refused.
 
 ### A catalogue lens (2.29.0)
@@ -285,19 +300,101 @@ of the pupil on its own.
 
 ## Presets
 
-`resolveLayeredChartPreset({ scale, cards?, focusDistanceM, lens, aspect?, pointLights? })` lays out a staircase: `cards`
+`resolveLayeredChartPreset({ scale, cards?, focusDistanceM, lens, aspect?, pointLights?, spacing?, border? })` lays out a staircase: `cards`
 cards (default 5) with one at the focus distance, each farther card up and to the right of the one in front and overlapping
-it, each showing a Siemens star and its depth label, and a back plane with a 12-column grid of point lights two steps beyond
+it, each showing a Siemens star and its depth label inside a dark border (`border: false` leaves the border out; 2.30.0,
+#816, which changed the preset's pictures for every caller, as the label's unit did), and a back plane with a 12-column grid of point lights two steps beyond
 the farthest card (the steps continue the geometric series behind the focus plane: the back plane is at the distance the
 series would give a card two places farther back).
 
 - **Spacing** (owner decision): behind the focus plane the steps grow geometrically from the scale's first step by a ratio of
-  1.5, d_i = s + first·(1 + 1.5 + … + 1.5^(i−1)): `macro` 1 mm, `tabletop` 1 cm (at about 1 m), `large` 0.25 m (at about 5 m).
+  1.5, d_i = s + first·(1 + 1.5 + … + 1.5^(i−1)): `macro` 1 mm, `tabletop` 10 mm (at about 1 m), `large` 250 mm (at about 5 m).
   In front of it the cards are symmetric in defocus: c is proportional to |s − d|/d, so the card matching d_i is at
   s·d_i / (2·d_i − s), whatever the lens. More cards therefore sit where sharpness changes fastest.
+- **A caller-set spacing** (2.30.0, #812): `spacing: { firstStepM?, stepRatio? }` replaces the scale's first step and the
+  ratio (1 to 100; 1 gives equal steps); either may be left out, and without `spacing` the scene is the same as before, bit
+  for bit. The mirroring in front and the back plane two steps beyond the farthest card stay. A wider spacing shows more of
+  the change in blur and costs more to render: each surface's blur grows with its distance from the focus plane, the layered
+  sum's work at a card edge grows with the square of the kernel radius, and a scene whose largest kernel radius is beyond
+  `LAYERED_CHART_LIMITS.maximumEdgeKernelRadiusSites` is refused. `calculateLayeredChartKernelRadii` gives every surface's
+  radius for a lens, aperture and pixel pitch before rendering; [Render cost of whole views](#render-cost-of-whole-views-2300)
+  gives the measured cost against aperture and spacing and the practical range. Refused, naming the option: a first step that is not above
+  0, a ratio under 1, a nearest card within 1 % of the focal length, steps so small that two surfaces fall at one
+  distance, and a back plane beyond 1e6 m.
+- **What each card shows** (2.30.0, #819): every preset card also carries `depthLabelText`, the characters its label
+  prints ("976 mm", "1.01 m"), and `starCenter`, the center of its Siemens star in frame units, where a distortion-free
+  rectilinear capture renders it. Both are derived from the code that draws them; a scene ignores them as input.
+- **The closest focus distance** (2.30.0, #818): `calculateLayeredChartPresetFocusLimit({ scale, cards?, lens, spacing?,
+  nearestCardDistanceM, focusDistanceM? })` returns `minimumFocusDistanceM`, the smallest focus distance at which the preset
+  with the same inputs puts its nearest card at or beyond `nearestCardDistanceM` (a lens's minimum focus distance, say), and
+  `depthRange` (the nearest and farthest card and the back plane) at `focusDistanceM`, or at the returned distance without
+  it. The nearest card stands at s(s + S)/(s + 2S), S the sum of the first ⌊(cards − 1)/2⌋ steps, so the answer is a closed
+  form; it is never a focus distance the preset refuses.
 - The lights' intensity, 0.05 cd per square metre of back-plane distance, gives each scale the same illuminance at the lens;
   it is a starting value, to be revisited with the spacing once the presets can be looked at.
 - A preset whose nearest card would be within 1 % of the focal length is refused.
+
+## Render cost of whole views (2.30.0)
+
+A layered display view's CPU cost follows the scene's largest defocus kernel radius far more than the view's size: the layered
+sum runs on the frame's sites at card edges, whatever the display size, and its work at an edge site grows with the square of the
+radius. The radius grows with the aperture (about 1/N) and with each surface's distance from the focus plane, so a wider
+`spacing` ([Presets](#presets)) and a back plane far behind the focus cost the most. `calculateLayeredChartKernelRadii` gives every
+surface's radius before rendering.
+
+**The bound (#807).** A CPU render of a layered view whose estimated cost is above 600 CPU seconds
+(`LAYERED_VIEW_CPU_SECONDS_BOUND`) is refused when it opens its first window, before any site is computed, with a message naming
+the estimate, the f-number and the largest kernel's radius. `estimateDisplayViewRender(prepared, view).cpuSeconds` returns the
+estimate without rendering (null for other scenes). A region is estimated at its share of the frame's sites, so a region of a
+refused view can render (the cost itself is concentrated at card edges with large kernels: sixteen 96 × 64 regions that tile the
+#807 frame's 384 × 256 view at f/8, each estimated at 15.8 s, took 2.0 to 58.9 CPU s (Apple M5 Pro, four at a time, under
+load)); temporal midpoints multiply the cost. A render on the GPU reads the signal's lattice, opens no CPU window and is not
+bounded. The estimate is per frame
+
+t = 1.76·10⁻⁸·G·E·R + 1.39·R + 15.1 s (the last two terms per site of a 6000 × 4000 frame),
+
+for the largest kernel radius R, G lattice groups (query offsets) and E point rows in the card edges' bands, fitted by least
+squares in relative error to seven whole-frame fast views at 384 px (tabletop 1x and 4x f/2, macro 1x f/2 and 2x f/4, large 4x
+f/2, and the #807 frame at f/8 and f/2; 6000 × 4000 sites, an Apple M5 Pro under load). It is within 21 % on all seven (large 4x
+f/2 is the worst at −21 %; the #807 frame: 225 s estimated against 218 s measured at f/8, 9,945 s against 10,178 s at f/2). It
+scales with the machine's speed, and a render can cost more with `fast: false`, a lens map, a catalogue lens or a moving camera,
+which the fit did not measure.
+
+Measured cost (#822's sweep, the 2.30.0 record `docs/benchmarks/2026-12-06-layered-scenes-sweep-after.json`): whole 384 × 256
+views of `resolveLayeredChartPreset` scenes on a 6000 × 4000 sensor of 6 µm sites, an ideal 50 mm lens, a 2 × 2 box pixel aperture,
+`fast: true`, on the CPU; each cell is the largest kernel radius in sites and the CPU seconds of prepare and render (Apple M5 Pro,
+Node 26.13.1, December 6, 2026, three paired processes at a time, load average mostly under the core count). "Refused (cost)" is
+the 600 s bound above, "refused (kernel)" the 128-site bound of a shaped kernel, "> 240 s" a render stopped at the sweep's bound,
+and "not run" a case whose chain with smaller kernels did not finish within 240 s (at 768 px the same requests are refused by the
+cost bound). The 768 × 512 view of the same request costs 1.0 to 1.4 times as much.
+
+| Scene, spacing | f/8 | f/4 | f/2.8 | f/2 | f/1.4 | f/8, 7 blades | f/2, 7 blades |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| macro at 0.2 m, default | 7: 20 s | 14: 34 s | 19: 46 s | 27: 72 s | 39: 122 s | 7: 22 s | 29: 106 s |
+| macro at 0.2 m, 2x first step | 13: 32 s | 26: 71 s | 37: 119 s | 52: 215 s | 75: refused (cost) | 14: 40 s | 56: > 240 s |
+| macro at 0.2 m, 4x first step | 24: 62 s | 49: 200 s | 69: > 240 s | 97: not run | 139: not run | 26: 89 s | 104: refused (cost) |
+| tabletop at 1 m, default | 2: 15 s | 4: 17 s | 6: 19 s | 8: 22 s | 12: 29 s | 2: 15 s | 9: 25 s |
+| tabletop at 1 m, 2x first step | 4: 16 s | 8: 22 s | 11: 27 s | 15: 36 s | 22: 56 s | 4: 16 s | 16: 46 s |
+| tabletop at 1 m, 4x first step | 7: 20 s | 13: 32 s | 19: 49 s | 27: 78 s | 38: 137 s | 7: 21 s | 29: 115 s |
+| large at 5 m, default | 2: 14 s | 3: 16 s | 4: 18 s | 6: 20 s | 9: 25 s | 2: 14 s | 7: 20 s |
+| large at 5 m, 2x first step | 2: 15 s | 5: 19 s | 7: 22 s | 9: 26 s | 13: 36 s | 3: 16 s | 10: 29 s |
+| large at 5 m, 4x first step | 3: 16 s | 7: 22 s | 9: 29 s | 13: 41 s | 19: 67 s | 3: 17 s | 14: 49 s |
+| large at 0.6333 m (#807), default | 34: 222 s | 68: refused (cost) | 97: refused (cost) | 136: refused (cost) | 194: refused (cost) | 36: > 240 s | 146: refused (kernel) |
+| large at 0.6333 m (#807), 2x first step | 39: > 240 s | 77: not run | 110: not run | 154: not run | 221: not run | 41: > 240 s | 166: refused (kernel) |
+| large at 0.6333 m (#807), 4x first step | 41: > 240 s | 83: not run | 118: not run | 166: not run | 237: not run | 44: refused (cost) | 178: refused (kernel) |
+
+Against 2.29.0 in the same paired run (CPU s of 2.29.0 over 2.30.0, the 104 cases that finished on both): about the same where the
+largest radius is up to 8 sites (0.87 to 1.33, median 0.96), 1.4 times faster at 9 to 16 sites, 2.2 times at 17 to 30 and 3.7 at
+37 (macro 2x f/2.8, 768 px); 16 cases finish only on 2.30.0, among them the #807 frame at f/8 (222 CPU s; 915 s on 2.29.0 in the
+before record).
+
+**Practical spacing range.** The table is the guide; a rule of thumb is a largest kernel radius under about 50 sites for a
+whole view within a few minutes of CPU time, and the 600 s bound near 70 to 75 sites. On a 6 µm, 6000 × 4000 sensor with a 50 mm
+lens: the tabletop and large scales render at every measured spacing (up to 4 times the first step) and aperture (f/1.4 to f/8)
+within about 2.5 minutes; the macro scale at the default spacing at every aperture, at 2 times the first step from f/2 (f/1.4 is
+refused) and at 4 times the first step from f/4. A scene whose back plane is far behind a close focus (the #807 frame) renders as
+a whole view only at f/8 and the default spacing; render a region of it at wider apertures. Other lenses, pixel pitches and
+focus distances move these limits: check `calculateLayeredChartKernelRadii` or `cpuSeconds` first.
 
 ## Limits and refusals (2.29.0)
 
@@ -307,7 +404,7 @@ series would give a card two places farther back).
   `lens.pupilSampling`, `lens.psf` (a caller PSF), and `lens.defocus.catsEye` with `lens.diffraction` (as for any scene). A
   single card without a back plane renders on the single-plane path, so `simulateDisplayView` refuses the cat's eye for it. Also
   refused: two lights that can fall in one site (closer than one site on both axes); a fisheye that reads a point 75° or more off
-  the axis; `chartSize.surroundReflectance`; and `illumination` with `chartSize` (in 2.29.0: the blend would be placed in chart
+  the axis at any temporal midpoint; `chartSize.surroundReflectance`; and `illumination` with `chartSize` (in 2.29.0: the blend would be placed in chart
   units while the scene's metering reads the frame); a rolling shutter that scans by columns; a moving camera's work above 2²⁴
   layered sums.
 - Kernel bounds in a scene of more than one surface (#749): a disc's kernel radius above 512 sites (the single-plane bound,

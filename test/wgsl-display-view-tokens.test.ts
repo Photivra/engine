@@ -3,6 +3,9 @@
  * #658: the display view's assembled shaders as WGSL token streams, pinned. Candidate 1 of #658 writes the helper functions the
  * Speed and Quality kernels share once and interpolates them into both; the shader text then differs by blank lines only, and
  * every token, in order, is the same. A change that moves a token of these shaders changes a hash here and must say why.
+ * 2.30.0 (#658): the shipped shaders have shorter names (`wgslRenames`), so the tokens are hashed with the source's names, mapped back
+ * through the rename map; the pins are unchanged, so every assembled shader maps back to its source tokens exactly. And no source
+ * name that is renamed is left in a shipped shader.
  */
 import { createHash } from "node:crypto";
 import { describe, expect, it } from "vitest";
@@ -14,11 +17,12 @@ import { CHART_RADIANCE_WGSL } from "../src/gpu/wgsl-chart-kernel.js";
 import { CHART_COMPOSITE_PROBE_WGSL, chartCompositeWgsl } from "../src/gpu/wgsl-chart-composite-kernel.js";
 import { chartPresetMaterialWgsl } from "../src/gpu/display-view-chart-material-module.js";
 import { chartCompositeMaterialWgsl, displayViewModuleCommonWgsl } from "../src/gpu/display-view-composite-material-module.js";
-import { wgslTokens } from "../scripts/lib/wgsl-minify.mjs";
+import { wgslRenames, wgslTokens } from "../scripts/lib/wgsl-minify.mjs";
+import { wgslSourceTokens } from "./helpers/wgsl-text.js";
 
 const MATERIAL = "fn material_at(p: vec2<f32>) -> u32 { return 0u; }";
 const hash = (code: string): string => {
-  const tokens = wgslTokens(code) as string[];
+  const tokens = wgslSourceTokens(code);
   return createHash("sha256").update(JSON.stringify(tokens)).digest("hex").slice(0, 16) + ":" + tokens.length;
 };
 
@@ -44,6 +48,13 @@ describe("display-view shader tokens (#658)", () => {
       "module-common-dekker": displayViewModuleCommonWgsl("dekker")
     };
     expect(Object.fromEntries(Object.entries(shaders).map(([name, code]) => [name, hash(code)]))).toEqual(PINNED);
+    if (process.env.PHOTIVRA_WGSL_MINIFY === "0") return;
+    const renames = wgslRenames(), inverse = new Set(renames.values());
+    for (const [name, code] of Object.entries(shaders)) {
+      const tokens = wgslTokens(code) as string[];
+      expect(tokens.filter((token) => renames.has(token)), name).toEqual([]);
+      expect(tokens.some((token) => inverse.has(token)), name).toBe(true);
+    }
   });
 });
 
