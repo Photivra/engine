@@ -7,7 +7,8 @@
  *
  * Updates package.json and the package-lock.json root fields (through `npm version`),
  * ENGINE_API_VERSION in src/core/version.ts, CITATION.cff, the current-release mentions
- * in README.md and docs/DEVELOPERS.md, and regenerates docs/api. It never touches
+ * in README.md and docs/DEVELOPERS.md, the copyright years of NOTICE's second line and the LICENSE appendix line
+ * (the range from the first year to this year in UTC, #815), and regenerates docs/api. It never touches
  * POC_SIMULATION_API_VERSION or any schema/model version, and never tags or publishes.
  * Release records, changelog entries and publication dates stay manual review items.
  */
@@ -15,6 +16,7 @@ import process from "node:process";
 import console from "node:console";
 import { execFileSync } from "node:child_process";
 import { readFileSync, writeFileSync } from "node:fs";
+import { withCopyrightYears } from "./lib/copyright-years.mjs";
 
 const usage = "Usage: npm run release:prepare -- <major.minor.patch>";
 const args = process.argv.slice(2);
@@ -52,6 +54,12 @@ for (const [path, pattern] of rules) {
   files.set(path, text.replace(pattern, `$1${next}$2`));
 }
 
+// #815: the package is not rebuilt yearly, so each release carries the copyright range to its own year.
+const year = new Date().getUTCFullYear();
+const copyright = withCopyrightYears({ notice: readFileSync("NOTICE", "utf8"), license: readFileSync("LICENSE", "utf8") }, year);
+files.set("NOTICE", copyright.notice);
+files.set("LICENSE", copyright.license);
+
 const npmVersion = ["version", next, "--no-git-tag-version", "--ignore-scripts"];
 // Under `npm run`, npm_execpath is npm's own CLI script; reuse it instead of resolving a shell shim.
 if (process.env.npm_execpath) execFileSync(process.execPath, [process.env.npm_execpath, ...npmVersion], { stdio: "inherit" });
@@ -65,7 +73,7 @@ for (const path of ["README.md", "docs/DEVELOPERS.md"]) {
     if ((line.includes(current) || line.includes(next)) && /published|release record/iu.test(line)) review.push(`  ${path}:${index + 1}: ${line.trim().slice(0, 160)}`);
   });
 }
-console.log(`Prepared ${current} -> ${next}: package.json, package-lock.json, src/core/version.ts, CITATION.cff, README.md, docs/DEVELOPERS.md and docs/api.`);
+console.log(`Prepared ${current} -> ${next}: package.json, package-lock.json, src/core/version.ts, CITATION.cff, README.md, docs/DEVELOPERS.md, NOTICE and LICENSE (copyright years to ${year}) and docs/api.`);
 console.log("Review manually: the CHANGELOG entry, the release record, publication dates and these release-record lines:");
 console.log(review.join("\n") || "  (none)");
 console.log("Then run npm run check, npm run coverage, npm run build, npm run docs:check and npm run pack:check.");

@@ -9,6 +9,7 @@ import { readFileSync, existsSync } from "node:fs";
 import { dirname, posix } from "node:path";
 import { pathToFileURL } from "node:url";
 import { anchors } from "./lib/anchors.mjs";
+import { copyrightYearViolations, releaseYear } from "./lib/copyright-years.mjs";
 
 /** The repository's web address from `package.json`'s `repository.url` (#694: never a literal, so a rename cannot blind the check). */
 export function repositoryWebUrl(repositoryUrl) {
@@ -65,6 +66,11 @@ function main() {
   if (sourceVersion !== pkg.version) throw new Error("Package/root API version drift");
   const manifest = JSON.parse(readFileSync("docs/api/exports.json", "utf8"));
   if (manifest.packageVersion !== pkg.version || manifest.engineApiVersion !== pkg.version) throw new Error("Aligned release/API identity drift");
+  // #815: NOTICE's and the LICENSE appendix's last copyright year is the year of this version's changelog section.
+  const year = releaseYear(readFileSync("CHANGELOG.md", "utf8"), pkg.version);
+  if (year === null) throw new Error(`CHANGELOG.md: no dated "## ${pkg.version} — published <date>" or "unreleased (prepared <date>)" heading`);
+  const copyrightProblems = copyrightYearViolations({ notice: readFileSync("NOTICE", "utf8"), license: readFileSync("LICENSE", "utf8") }, year);
+  if (copyrightProblems.length > 0) throw new Error(`Copyright year drift:\n${copyrightProblems.join("\n")}`);
   const tracked = execFileSync("git", ["ls-files", "--cached", "--others", "--exclude-standard"], { encoding: "utf8" }).trim().split("\n");
   const docs = tracked.filter(p => p.endsWith(".md") && !p.startsWith(".release-"));
   const { links, repositoryLinks } = checkLinks(docs, (path) => readFileSync(path, "utf8"), existsSync, repositoryWebUrl(pkg.repository.url));

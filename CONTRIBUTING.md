@@ -47,6 +47,7 @@ Benchmark and browser-native profiling evidence runs in `native-performance.yml`
 To align a release candidate's version numbers, run `npm run release:prepare -- <major.minor.patch>`. It:
 
 - updates `package.json` and the lockfile root, `ENGINE_API_VERSION`, `CITATION.cff`, and the current-release mentions in `README.md` and `docs/DEVELOPERS.md`;
+- writes the copyright years of `NOTICE`'s second line and the `LICENSE` appendix line as the range from 2026 to the current year ("Copyright 2026–2027 Shackelford Creative, LLC" in 2027), since the package is not rebuilt yearly; `npm run docs:check` fails when their last year is not the year of the version's changelog heading ([#815](https://github.com/Photivra/engine/issues/815));
 - then regenerates `docs/api`.
 
 It never changes `POC_SIMULATION_API_VERSION` or any schema or model version, and it never tags or publishes. The changelog, release record and publication dates stay manual.
