@@ -504,7 +504,7 @@ export function resolveLayeredRequest(input: { top: Record<string, unknown>; len
   }
   /**
    * The lattice's input. With `mapped` and a lens geometry (#744): the lens map, and as `marginSites` the reach of the readers beyond the
-   * raster's outer site centres (the query offsets and the diffraction kernel); a fisheye is checked against the 75° limit there.
+   * raster's outer site centres (the query offsets and the diffraction kernel); a fisheye is checked against the 75° limit there, at every temporal midpoint (#797).
    */
   function latticeInputOf(context: LayeredRequestContext, wavelengths: readonly number[], layers: LayeredSceneLayer[], diffraction: LayeredDiffraction | undefined,
     offsets: readonly { x: number; y: number }[], mapped: boolean): Parameters<typeof createLayeredSceneLattice>[0] {
@@ -516,7 +516,7 @@ export function resolveLayeredRequest(input: { top: Record<string, unknown>; len
     const geometry = context.lensGeometry!, backward = { x: 0, y: 0, z: -1 };
     // #797: a catalogue fisheye too (its projection comes from the lens, not from lens.projection).
     if (map && (fisheye || cat !== undefined && cat.lens.projection !== "rectilinear")) checkLayeredFisheyeFieldAngle({ geometry: { lookOf: (x, y, t) => { try { return geometry.lookOf(x, y, t); } catch { return backward; } } }, pitchMicrometers: context.pitch, nativeWidth: context.nativeWidth, nativeHeight: context.nativeHeight,
-      reachSites: createLayeredLatticeGeometry(input).lensReachSites });
+      reachSites: createLayeredLatticeGeometry(input).lensReachSites, ...instantsOf() });
     return input;
   }
   function lattice(context: LayeredRequestContext, wavelengths: readonly number[], white: Float64Array, diffraction: LayeredDiffraction | undefined,
