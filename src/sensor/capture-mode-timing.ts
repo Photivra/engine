@@ -24,6 +24,7 @@ import type {
 import {
   calculateCaptureExposureWindows,
   parseDirectionFact,
+  scanVector,
   type CaptureExposureWindows,
   type ExposureBoundarySchedule,
   type SourcedCaptureBoundaryDirection,
@@ -147,14 +148,19 @@ function parseBoundarySchedule(
   value: unknown,
   path: string
 ): ExposureBoundarySchedule {
+  // #774: unitVectorNative is the derived field of a resolved schedule (CaptureExposureWindows.opening/closing.schedule).
+  // It may be passed back under the same rule as exposure-window.ts's parser: omitted for a simultaneous boundary, equal
+  // to the direction's unit vector otherwise.
   const record =
-    requireRecord(value, path, ["kind", "directionNative", "traversalDurationSeconds"]);
+    requireRecord(value, path, ["kind", "directionNative", "traversalDurationSeconds", "unitVectorNative"]);
 
   if (record.kind === "simultaneous") {
     if (
       record.directionNative !==
         undefined ||
       record.traversalDurationSeconds !==
+        undefined ||
+      record.unitVectorNative !==
         undefined
     ) {
       throw new InvalidConfigurationError(
@@ -171,14 +177,26 @@ function parseBoundarySchedule(
     record.kind ===
     "uniform-linear-native-scan"
   ) {
+    const directionNative =
+      parseDirectionFact(
+        record.directionNative,
+        path + ".directionNative"
+      ) as SourcedCaptureBoundaryDirection;
+    if (record.unitVectorNative !== undefined) {
+      const supplied =
+        requireRecord(record.unitVectorNative, path + ".unitVectorNative", ["x", "y"]);
+      const derived =
+        scanVector(directionNative.value);
+      if (supplied.x !== derived.x || supplied.y !== derived.y) {
+        throw new InvalidConfigurationError(
+          path + ".unitVectorNative must match directionNative."
+        );
+      }
+    }
     return {
       kind:
         "uniform-linear-native-scan",
-      directionNative:
-        parseDirectionFact(
-          record.directionNative,
-          path + ".directionNative"
-        ) as SourcedCaptureBoundaryDirection,
+      directionNative,
       traversalDurationSeconds:
         parseSecondsFact(
           record.traversalDurationSeconds,
