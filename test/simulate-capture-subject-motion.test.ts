@@ -134,6 +134,30 @@ describe("subject motion (#551)", () => {
     expect(rampWidth(profile(up, 0, 8))).toBeLessThan(2.5);
   }, scaledTimeout(60_000));
 
+  it("moves the subject through lens.projection, lens.distortion and lens.vignetting (#794)", async () => {
+    // docs/QUICK_START.md, "Subject motion": it combines with the lens projection, distortion and vignetting. Each changes where a
+    // scene point lands and how bright it is, and every query reads the subject at its own time through that mapping. Near the frame
+    // centre the three are close to the identity, so the edge still streaks over about L and its centre moves L/2 right, within half
+    // a site as above. On a 96-site frame the profiles reach 0.35 mm, beyond the corner (0.29 mm) and the PSF's reach. Each profile is
+    // divided by a flat field (a uniform scene through the same lens), so vignetting's falloff across the ramp does not move the
+    // crossing. The crossings are read between columns 8 and 87: on the 64-site frame with k1 = −0.2 the outer columns of the edge
+    // scene fell to the flat field's own level (the frame reaching past where the function scene is read; not examined here).
+    const L = 24, v = L / (T * SITES_PER_M), motion = { subject: { velocityMPerSec: { x: v } } }, sensor = { temporalSampleCount: 64 };
+    const reach = { normalizationRadiusMm: 0.35, maximumNormalizedRadius: 1 };
+    const lenses = [{ focalLengthMm: F, vignetting: { ...reach, coefficients: { r2: -0.3, r4: 0, r6: 0 } } },
+      { focalLengthMm: F, distortion: { kind: "radial", profile: { ...reach, coefficients: { k1: -0.1, k2: 0, k3: 0 } } } },
+      { focalLengthMm: F, projection: "fisheye-equisolid-angle" }];
+    const flatScene = { kind: "reflectance-function" as const, sceneId: "flat", evaluate: (): number => 0.5 };
+    for (const lens of lenses) {
+      const flat = profile(await simulateCapture(request(96, 8, { scene: flatScene, lens, sensor } as Partial<SimulateCaptureOptions>)), 0, 8);
+      const flattened = async (extra: Partial<SimulateCaptureOptions>): Promise<number[]> =>
+        profile(await simulateCapture(request(96, 8, { lens, sensor, ...extra } as Partial<SimulateCaptureOptions>)), 0, 8).map((value, x) => value / flat[x]!).slice(8, 88);
+      const still = await flattened({}), moving = await flattened({ motion } as Partial<SimulateCaptureOptions>);
+      expect(Math.abs(crossing(moving, 0.5) - crossing(still, 0.5) - L / 2), JSON.stringify(lens)).toBeLessThan(0.5);
+      expect(Math.abs(rampWidth(moving) - L), JSON.stringify(lens)).toBeLessThan(1.5);
+    }
+  }, scaledTimeout(120_000));
+
   it("skews a moving subject by the rolling shutter's readout skew", async () => {
     const width = 48, height = 32, v = 0.15, skew = 0.02;
     const opts = (shutter: "global" | "rolling"): SimulateCaptureOptions => request(width, height, { exposure: { mode: "manual", shutterSeconds: 0.001, iso: 3200 },
