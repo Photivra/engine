@@ -285,7 +285,7 @@ of the pupil on its own.
 
 ## Presets
 
-`resolveLayeredChartPreset({ scale, cards?, focusDistanceM, lens, aspect?, pointLights? })` lays out a staircase: `cards`
+`resolveLayeredChartPreset({ scale, cards?, focusDistanceM, lens, aspect?, pointLights?, spacing? })` lays out a staircase: `cards`
 cards (default 5) with one at the focus distance, each farther card up and to the right of the one in front and overlapping
 it, each showing a Siemens star and its depth label, and a back plane with a 12-column grid of point lights two steps beyond
 the farthest card (the steps continue the geometric series behind the focus plane: the back plane is at the distance the
@@ -295,6 +295,15 @@ series would give a card two places farther back).
   1.5, d_i = s + first·(1 + 1.5 + … + 1.5^(i−1)): `macro` 1 mm, `tabletop` 1 cm (at about 1 m), `large` 0.25 m (at about 5 m).
   In front of it the cards are symmetric in defocus: c is proportional to |s − d|/d, so the card matching d_i is at
   s·d_i / (2·d_i − s), whatever the lens. More cards therefore sit where sharpness changes fastest.
+- **A caller-set spacing** (2.30.0, #812): `spacing: { firstStepM?, stepRatio? }` replaces the scale's first step and the
+  ratio (1 to 100; 1 gives equal steps); either may be left out, and without `spacing` the scene is the same as before, bit
+  for bit. The mirroring in front and the back plane two steps beyond the farthest card stay. A wider spacing shows more of
+  the change in blur and costs more to render: each surface's blur grows with its distance from the focus plane, the layered
+  sum's work at a card edge grows with the square of the kernel radius, and a scene whose largest kernel radius is beyond
+  `LAYERED_CHART_LIMITS.maximumEdgeKernelRadiusSites` is refused. `calculateLayeredChartKernelRadii` gives every surface's
+  radius for a lens, aperture and pixel pitch before rendering. Refused, naming the option: a first step that is not above
+  0, a ratio under 1, a nearest card within 1 % of the focal length, steps so small that two surfaces fall at one
+  distance, and a back plane beyond 1e6 m.
 - The lights' intensity, 0.05 cd per square metre of back-plane distance, gives each scale the same illuminance at the lens;
   it is a starting value, to be revisited with the spacing once the presets can be looked at.
 - A preset whose nearest card would be within 1 % of the focal length is refused.

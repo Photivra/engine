@@ -78,36 +78,85 @@ export const LAYERED_CHART_PRESET_SCALES = /* @__PURE__ */ Object.freeze({ macro
 /** Growth of successive depth steps away from the focus plane (owner decision 5 of the 2.27.0 plan). */
 export const LAYERED_CHART_PRESET_STEP_RATIO = 1.5;
 
-/**
- * The staircase preset: `cards` cards (default 5, 1 to 9) with one at the focus distance, the rest stepping back and to the right,
- * each overlapping the one behind it, and a back plane with a grid of point lights two steps beyond the farthest card (the next two
- * steps of the series behind the focus plane).
- *
- * Spacing. Behind the focus plane the steps grow geometrically from the scale's first step (`macro` 1 mm, `tabletop` 1 cm,
- * `large` 0.25 m) by {@link LAYERED_CHART_PRESET_STEP_RATIO}: d_i = s + first·(1 + 1.5 + … + 1.5^(i−1)). In front of it the cards
- * are placed symmetric in defocus: the blur diameter c = f²·|s − d|/(N·d·(s − f)) is proportional to |s − d|/d, so the front
- * card matching d_i is at s·d_i/(2·d_i − s), whatever the lens. More cards then sit where sharpness changes fastest.
- * Each card shows a Siemens star and its depth label. The lights' intensity, 0.05 cd per square metre of distance, gives every
- * scale the same illuminance at the lens (a starting value, to be revisited once the presets can be looked at).
- */
-export function resolveLayeredChartPreset(input: { scale: keyof typeof LAYERED_CHART_PRESET_SCALES; cards?: number; focusDistanceM: number;
-  lens: { focalLengthMm: number }; aspect?: number; pointLights?: boolean }): LayeredChartScene {
-  const record = allow(input, "resolveLayeredChartPreset input", ["scale", "cards", "focusDistanceM", "lens", "aspect", "pointLights"]);
+/** From 2.30.0 (#812): the preset's depth spacing, `resolveLayeredChartPreset`'s `spacing`. */
+export interface LayeredChartPresetSpacing {
+  /** The first depth step behind the focus plane, metres, above 0. Default: the scale's ({@link LAYERED_CHART_PRESET_SCALES}). */
+  firstStepM?: number;
+  /** Growth of each further step, 1 (equal steps) to 100. Default {@link LAYERED_CHART_PRESET_STEP_RATIO}. */
+  stepRatio?: number;
+}
+
+/** The preset's inputs that fix its distances. */
+interface PresetDepthInput { scale: keyof typeof LAYERED_CHART_PRESET_SCALES; cards?: number; lens: { focalLengthMm: number }; spacing?: LayeredChartPresetSpacing }
+/** Validated distance inputs: card count, focal length (m), first step (m), step ratio, and whether a spacing was given. */
+interface PresetDepths { n: number; f: number; first: number; ratio: number; spaced: boolean }
+
+function presetDepthInput(record: Record<string, unknown>): PresetDepths {
   const first = LAYERED_CHART_PRESET_SCALES[record.scale as keyof typeof LAYERED_CHART_PRESET_SCALES];
   if (typeof record.scale !== "string" || !Object.hasOwn(LAYERED_CHART_PRESET_SCALES, record.scale) || first === undefined)
     fail("scale must be \"macro\", \"tabletop\" or \"large\".");
   const count = record.cards === undefined ? 5 : record.cards;
   if (typeof count !== "number" || !Number.isInteger(count) || count < 1 || count > 9) fail("cards must be an integer from 1 to 9.");
-  const s = finite(record.focusDistanceM, "focusDistanceM", 0, 1e6, true);
   const lens = allow(record.lens, "lens", ["focalLengthMm"]), f = finite(lens.focalLengthMm, "lens.focalLengthMm", 0, 1e5, true) / 1000;
+  if (record.spacing === undefined) return { n: count as number, f, first: first!, ratio: LAYERED_CHART_PRESET_STEP_RATIO, spaced: false };
+  const spacing = allow(record.spacing, "spacing", ["firstStepM", "stepRatio"]);
+  return { n: count as number, f, spaced: true,
+    first: spacing.firstStepM === undefined ? first! : finite(spacing.firstStepM, "spacing.firstStepM", 0, 1e6, true),
+    ratio: spacing.stepRatio === undefined ? LAYERED_CHART_PRESET_STEP_RATIO : finite(spacing.stepRatio, "spacing.stepRatio", 1, 100) };
+}
+
+/**
+ * The preset's distances at focus distance s: the cards nearest first and the back plane. Behind the focus plane
+ * d_i = s + first·(1 + r + … + r^(i−1)); in front, the card matching d_i is at s·d_i/(2·d_i − s). Refuses (naming `spacing` when one
+ * was given) a nearest card within 1.01 focal lengths, cards that rounding leaves at one distance, and a back plane beyond 1e6 m.
+ */
+function presetDistances(s: number, input: PresetDepths): { distances: number[]; backPlaneDistanceM: number } {
+  const { n, f, first, ratio, spaced } = input, front = Math.floor((n - 1) / 2), behind = n - 1 - front;
+  const behindDistances: number[] = [];
+  let d = s, step = first;
+  for (let i = 0; i < Math.max(behind, front) + 1; i++) { d += step; behindDistances.push(d); step *= ratio; }
+  const distances = [...behindDistances.slice(0, front).map((b) => s * b / (2 * b - s)).reverse(), s, ...behindDistances.slice(0, behind)];
+  const backPlaneDistanceM = behindDistances[behindDistances.length - 1]! + step;
+  if (distances[0]! <= 1.01 * f) fail("The nearest card (" + distances[0]!.toPrecision(3) + " m) is within the lens's focal length; focus farther or use a smaller " +
+    (spaced ? "spacing.firstStepM or spacing.stepRatio." : "scale."));
+  if (spaced) {
+    const all = [...distances, backPlaneDistanceM];
+    for (let k = 1; k < all.length; k++) if (!(all[k]! > all[k - 1]!))
+      fail("spacing.firstStepM is too small for the focus distance: two of the preset's surfaces fall at one distance (" + all[k]! + " m).");
+    if (!(backPlaneDistanceM <= 1e6)) fail("spacing puts the preset's back plane beyond 1e6 m (" + backPlaneDistanceM.toPrecision(3) + " m); use a smaller spacing.firstStepM or spacing.stepRatio.");
+  }
+  return { distances, backPlaneDistanceM };
+}
+
+/**
+ * The staircase preset: `cards` cards (default 5, 1 to 9) with one at the focus distance, the rest stepping back and to the right,
+ * each overlapping the one behind it, and a back plane with a grid of point lights two steps beyond the farthest card (the next two
+ * steps of the series behind the focus plane).
+ *
+ * Spacing. Behind the focus plane the steps grow geometrically from a first step by a ratio r: d_i = s + first·(1 + r + … + r^(i−1)).
+ * Without `spacing` the first step is the scale's (`macro` 1 mm, `tabletop` 1 cm, `large` 0.25 m) and r is
+ * {@link LAYERED_CHART_PRESET_STEP_RATIO} (1.5). In front of the focus plane the cards are placed symmetric in defocus: the blur
+ * diameter c = f²·|s − d|/(N·d·(s − f)) is proportional to |s − d|/d, so the front card matching d_i is at s·d_i/(2·d_i − s),
+ * whatever the lens. More cards then sit where sharpness changes fastest.
+ *
+ * From 2.30.0 (#812), `spacing: { firstStepM, stepRatio }` sets either number (the other keeps its default); omitted, the scene is
+ * the same as before, bit for bit. A wider spacing shows more of the change in blur, and costs more to render: each card's blur
+ * diameter grows with its distance from the focus plane (the formula above), the layered sum's work at a card edge grows with the
+ * square of the kernel radius, and a scene whose largest kernel radius is beyond `LAYERED_CHART_LIMITS.maximumEdgeKernelRadiusSites`
+ * is refused. `calculateLayeredChartKernelRadii` gives each surface's radius for a lens, aperture and pixel pitch before rendering.
+ * Refused, naming the option: a first step that is not above 0, a ratio under 1, a nearest card within 1.01 focal lengths, steps so
+ * small that two surfaces fall at one distance, and a back plane beyond 1e6 m.
+ *
+ * Each card shows a Siemens star and its depth label. The lights' intensity, 0.05 cd per square metre of distance, gives every
+ * scale the same illuminance at the lens (a starting value, to be revisited once the presets can be looked at).
+ */
+export function resolveLayeredChartPreset(input: PresetDepthInput & { focusDistanceM: number; aspect?: number; pointLights?: boolean }): LayeredChartScene {
+  const record = allow(input, "resolveLayeredChartPreset input", ["scale", "cards", "focusDistanceM", "lens", "aspect", "pointLights", "spacing"]);
+  const depths = presetDepthInput(record);
+  const s = finite(record.focusDistanceM, "focusDistanceM", 0, 1e6, true);
   const aspect = record.aspect === undefined ? 2 / 3 : finite(record.aspect, "aspect", 0.1, 10);
   if (record.pointLights !== undefined && typeof record.pointLights !== "boolean") fail("pointLights must be a boolean.");
-  const n = count as number, front = Math.floor((n - 1) / 2), behind = n - 1 - front;
-  const behindDistances: number[] = [];
-  let d = s, step = first!;
-  for (let i = 0; i < Math.max(behind, front) + 1; i++) { d += step; behindDistances.push(d); step *= LAYERED_CHART_PRESET_STEP_RATIO; }
-  const distances = [...behindDistances.slice(0, front).map((b) => s * b / (2 * b - s)).reverse(), s, ...behindDistances.slice(0, behind)];
-  if (distances[0]! <= 1.01 * f) fail("The nearest card (" + distances[0]!.toPrecision(3) + " m) is within the lens's focal length; focus farther or use a smaller scale.");
+  const { distances, backPlaneDistanceM: backPlaneDistance } = presetDistances(s, depths), n = depths.n;
   // Staircase: nearest card at the bottom left, each farther card up and to the right, overlapping it.
   const width = Math.min(0.9, 3 / (n + 2)), height = Math.min(1.2 * width, 2 * aspect * 0.6), margin = 0.05;
   const spanU = 2 - width - 2 * margin, spanV = 2 * aspect - height - 2 * margin;
@@ -117,7 +166,6 @@ export function resolveLayeredChartPreset(input: { scale: keyof typeof LAYERED_C
       scene: { preset: "composite", background: { preset: "uniform", reflectance: 0.6 },
         elements: [{ scene: { preset: "siemens-star" }, centerU: 0.35, centerV: 0.1 * cardAspect, width: 1.1, height: 1.1, mask: "ellipse" }] } };
   });
-  const backPlaneDistance = behindDistances[behindDistances.length - 1]! + step;
   return { kind: "layered-chart", cards,
     backPlane: { distanceM: backPlaneDistance, reflectance: 0.05, ...(record.pointLights === false ? {} :
       { pointLights: { seed: 652, columns: 12, rows: Math.max(1, Math.round(12 * aspect)), jitter: 0.5, luminousIntensityCandela: 0.05 * backPlaneDistance * backPlaneDistance } }) } };
