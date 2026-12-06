@@ -1102,6 +1102,14 @@ Start here to find a function by task. [Using Photivra from an agent](AGENT_GUID
 | [`GenericLensAdjustments`](api/equipment-generic-lens-catalogue-data.md#genericlensadjustments) | Type |
 | [`GenericLensCatalogueEntry`](api/equipment-generic-lens-catalogue-data.md#genericlenscatalogueentry) | Type |
 
+## equipment/generic-lens-catalogue-record.ts
+
+[Detailed contracts](api/equipment-generic-lens-catalogue-record.md) · [Source](https://github.com/Photivra/engine/blob/main/src/equipment/generic-lens-catalogue-record.ts)
+
+| Export | Kind |
+| --- | --- |
+| [`resolveGenericLensRecord`](api/equipment-generic-lens-catalogue-record.md#resolvegenericlensrecord) | Runtime |
+
 ## equipment/generic-lens-catalogue.ts
 
 [Detailed contracts](api/equipment-generic-lens-catalogue.md) · [Source](https://github.com/Photivra/engine/blob/main/src/equipment/generic-lens-catalogue.ts)
@@ -1110,7 +1118,6 @@ Start here to find a function by task. [Using Photivra from an agent](AGENT_GUID
 | --- | --- |
 | [`resolveGenericLens`](api/equipment-generic-lens-catalogue.md#resolvegenericlens) | Runtime |
 | [`ResolveGenericLensInput`](api/equipment-generic-lens-catalogue.md#resolvegenericlensinput) | Type |
-| [`resolveGenericLensRecord`](api/equipment-generic-lens-catalogue.md#resolvegenericlensrecord) | Runtime |
 | [`simulateGenericLensFocusError`](api/equipment-generic-lens-catalogue.md#simulategenericlensfocuserror) | Runtime |
 | [`SimulateGenericLensFocusErrorInput`](api/equipment-generic-lens-catalogue.md#simulategenericlensfocuserrorinput) | Type |
 

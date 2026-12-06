@@ -8164,7 +8164,7 @@
     },
     {
       "name": "resolveGenericLensRecord",
-      "source": "src/equipment/generic-lens-catalogue.ts",
+      "source": "src/equipment/generic-lens-catalogue-record.ts",
       "kind": "runtime"
     },
     {

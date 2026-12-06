@@ -30,9 +30,12 @@ export interface DisplayViewLensGpuFixture { cpu: DisplayViewRenderResult; setup
  * and vignetting profiles for the request's frame, its focal length, and the focus distance (the subject's unless the request names one).
  */
 export function catalogueLensGeometry(options: SimulateCaptureOptions): DisplayViewLensGpuInput["geometry"] {
-  const lens = options.lens as { catalogue: string; fNumber: number; focusDistanceM?: number }, output = options.output as { width: number; height: number };
+  const lens = options.lens as { catalogue: string | { kind: string; values?: object; bokeh?: object }; fNumber: number; focusDistanceM?: number }, output = options.output as { width: number; height: number };
   const pitch = (options.sensor as { pixelPitchMicrometers: number }).pixelPitchMicrometers, focusDistanceM = lens.focusDistanceM ?? (options.subjectDistanceM as number);
-  const resolved = resolveGenericLens({ lensId: lens.catalogue, activeImagingArea: { widthMm: output.width * pitch / 1000, heightMm: output.height * pitch / 1000 }, fNumber: lens.fNumber, focusDistanceM });
+  // #810: the record form with the request's values.
+  const catalogue = typeof lens.catalogue === "string" ? { lensId: lens.catalogue } : { lensId: lens.catalogue.kind, ...lens.catalogue.values ? { values: lens.catalogue.values } : {},
+    ...lens.catalogue.bokeh ? { bokeh: lens.catalogue.bokeh } : {} };
+  const resolved = resolveGenericLens({ ...catalogue, activeImagingArea: { widthMm: output.width * pitch / 1000, heightMm: output.height * pitch / 1000 }, fNumber: lens.fNumber, focusDistanceM });
   const character = resolved.character as unknown as { distortion: { profile: unknown }; vignetting: { profile: NonNullable<DisplayViewLensGpuInput["geometry"]["vignetting"]> } };
   return { focalLengthMm: resolved.focalLengthMm, focusDistanceM, angularVelocityRadPerSec: { pitch: 0, yaw: 0, roll: 0 },
     lensMapping: prepareEnvironmentLensFieldMapping({ projectionModel: "rectilinear", distortion: { kind: "radial", profile: character.distortion.profile }, radiometricAreaCorrection: "inverse-distortion-jacobian" }),

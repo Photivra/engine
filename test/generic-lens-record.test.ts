@@ -210,6 +210,7 @@ describe("lens records (#809)", () => {
       await build.close();
       const modules = output.flatMap((c) => (c.type === "chunk" ? Object.keys(c.modules) : [])).map((id) => id.replace(/\\/gu, "/").replace(/^.*\/src\//u, ""));
       expect(modules).toContain("equipment/generic-lens-record.ts");
+      expect(modules).toContain("equipment/generic-lens-record-check.ts");
       expect(modules.filter((id) => /generic-lens-catalogue/u.test(id))).toEqual([]);
     } finally {
       rmSync(dir, { recursive: true, force: true });

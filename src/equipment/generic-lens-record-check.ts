@@ -1,15 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
 
 /**
- * The lens record's check (#809): its field ranges and `parseGenericLensRecord`, in a module of their own (2.30.0, group W) so that
- * `simulateCapture` loads them with the opt-in kit only when `lens.catalogue.record` is given; a capture with a catalogue id never
- * carries the parser. Re-exported unchanged from `generic-lens-record.ts` and the package root.
+ * The lens record's check (#809): its field ranges and `parseGenericLensRecord`, and (#810) a request's values merged over a lens's own
+ * record and checked with it, in a module of their own (2.30.0) so that `simulateCapture` loads them with the opt-in kit only when
+ * `lens.catalogue.record`, `.values` or `.bokeh` is given; a capture with a catalogue id alone never carries them. It imports no code
+ * from the record or the catalogue (types only), so the kit's chunk does not reach the catalogue lens's. The parser is re-exported
+ * unchanged from `generic-lens-record.ts` and the package root.
  */
 
 import { InvalidConfigurationError } from "../core/configuration-error.js";
 import { rejectUnknownFields, requireInputObject } from "../core/record-validation.js";
 import { checkFieldRanges, type FieldRange } from "../sensor/sensor-characteristics.js";
-import type { GenericLensRecord } from "./generic-lens-record.js";
+import type { GenericLensCharacterValues, GenericLensRecord } from "./generic-lens-record.js";
 
 /**
  * #809: the numeric ranges of a lens record's fields, [minimum, maximum], by path. Design bounds, not measurements: each holds every
@@ -63,4 +65,40 @@ function knownFields(record: Record<string, unknown>, prefix: string, path: stri
     const child = record[key];
     if (SCHEMA[prefix + key] === 0 && typeof child === "object" && child !== null) knownFields(child as Record<string, unknown>, prefix + key + ".", path + "." + key);
   }
+}
+
+/**
+ * #810: the values a request may give in place of a catalogue lens's own: any of its character values and its bokeh, each optional.
+ * Merged over the lens's record (`resolveGenericLensRecord(id)`) and checked with it as one record, so each value has the record's range
+ * ({@link GENERIC_LENS_RECORD_RANGES}) and the record's rules. `distortionMagnitude` is the signed corner k1, as in the record.
+ */
+export interface GenericLensValues {
+  values?: Partial<GenericLensCharacterValues>;
+  bokeh?: { blades?: Partial<GenericLensRecord["bokeh"]["blades"]>; catsEye?: boolean };
+}
+
+/**
+ * @internal #810: `values` and `bokeh` (a {@link GenericLensValues}) merged over `base` (a catalogue lens's record) and checked once, as
+ * one record, by {@link parseGenericLensRecord}: refusals name `path` + ".values.<field>" or ".bokeh.<field>". An undefined field keeps
+ * the lens's own value. With `render` (a capture or a view), a `values.ghostFraction` other than the lens's own is refused: ghosts are
+ * reported numbers, rendered on no path (the lens's own value passed back is accepted, so its whole record can be). Returns the merged
+ * record and the paths of the values given ("values.comaWaves", "bokeh.blades.count", "bokeh.catsEye"), in the order given.
+ */
+export function mergeGenericLensValues(base: GenericLensRecord, values: unknown, bokeh: unknown, path: string, render: boolean): { record: GenericLensRecord; given: string[] } {
+  const given: string[] = [];
+  // `over` (the request's object at `at`) laid over the lens's own: an undefined field keeps the lens's, `bokeh.blades` is laid over likewise.
+  const merge = (own: object, over: unknown, at: string): object => {
+    if (over === undefined) return own;
+    requireInputObject(over, path + "." + at);
+    const out: Record<string, unknown> = { ...own };
+    for (const key of Object.keys(over as object)) {
+      const value = (over as Record<string, unknown>)[key], to = at + "." + key;
+      if (value !== undefined) out[key] = to === "bokeh.blades" ? merge(out[key] as object, value, to) : (given.push(to), value);
+    }
+    return out;
+  };
+  const record = parseGenericLensRecord({ ...base, values: merge(base.values, values, "values"), bokeh: merge(base.bokeh, bokeh, "bokeh") }, path);
+  if (render && record.values.ghostFraction !== base.values.ghostFraction)
+    throw new InvalidConfigurationError(path + ".values.ghostFraction is not rendered on any path (ghosts are reported numbers only). Omit it, or give the lens's own.");
+  return { record, given };
 }
