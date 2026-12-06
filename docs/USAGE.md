@@ -4775,6 +4775,12 @@ White-balance bracketing is not forced to mean several physical exposures. Varyi
 
 Use `createCancelledReleaseSequence()` to record explicitly which frames were completed and which were left out, without changing the scheduled source sequence.
 
+The cancel time and the completed count are checked against the schedule (#778). A frame is completed when its
+exposure has ended at or before `cancelledAtSeconds`, so `cancelledAtSeconds` must not be before
+`releaseRequestTimeSeconds`, must not be before the `exposureEndTimeSeconds` of frame `completedFrameCount − 1`, and
+must be before the `exposureEndTimeSeconds` of frame `completedFrameCount` (when there is one). Other combinations
+fail with a domain error.
+
 ## Generic equipment exposure capabilities
 
 Use the equipment-capability API (#109) to describe **what a generic Photivra body and lens allow**, before [exposure control](#manual-and-auto-iso-exposure-resolution) (#99) chooses any setting.
