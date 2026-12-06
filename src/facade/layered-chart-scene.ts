@@ -112,6 +112,19 @@ export interface LayeredChartScene {
  */
 export const LAYERED_CHART_LIMITS = /* @__PURE__ */ Object.freeze({ maximumCards: 16, maximumLightsAcross: 256, maximumCandela: 1e7,
   maximumEdgeKernelRadiusSites: /* @__PURE__ */ Object.freeze({ disc: DEFOCUS_DISC_KERNEL_MAXIMUM_RADIUS_SITES, shaped: 128 }) });
+/**
+ * #807 (2.30.0): the most CPU seconds a display-view render of a layered scene may be estimated at; above it a CPU render is refused
+ * before any site is computed (when it opens its first window; a render the GPU covers opens none and is not bounded), naming the
+ * estimate, the aperture and the largest kernel. The estimate (`estimateDisplayViewRender`'s `cpuSeconds`) is
+ * fitted to seven whole-frame renders of the preset (#822's sweep scenes, 6000 × 4000 sites, 384 px, f/2 to f/8, largest kernel radius 8 to
+ * 136 sites; Apple M5 Pro under load), within 21 %: per frame 1.76·10⁻⁸·G·E·R + 1.39·R + 15.1 s, for the largest kernel radius R, G
+ * lattice groups (query offsets) and E point rows in the card edges' bands; a region costs its share of the frame's sites, times the
+ * temporal midpoints. The second and third terms are per site of the fitted frame (÷ 24·10⁶), so a smaller sensor's frame costs less:
+ * measured on a 600 × 400 frame (96 px, fast, under load) 18.7 s at f/8 and 64.9 s at f/4 against estimates of 17 and 123 s (the edge
+ * term is high where bands of neighboring cards overlap). Paths the fit did not measure (a lens map, a catalogue lens, a moving camera,
+ * `fast: false`) can cost more.
+ */
+export const LAYERED_VIEW_CPU_SECONDS_BOUND = 600;
 /** Default reflectance of the back plane. */
 export const LAYERED_CHART_DEFAULT_BACK_PLANE_REFLECTANCE = 0.18;
 

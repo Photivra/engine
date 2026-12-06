@@ -1953,7 +1953,7 @@ export { PHOTOPIC_MAXIMUM_LUMINOUS_EFFICACY_LM_PER_W, resolveCaptureIlluminant, 
 export { prepareImagePlaneScenes } from "./facade/image-plane-enable.js";
 export { prepareLayeredChartScenes } from "./facade/layered-scene-enable.js";
 // 2.27.0 (#652): layered chart scenes (docs/LAYERED_SCENES.md); the layered sum and its provider load on demand, for such a request only.
-export { calculateLayeredChartDepths, LAYERED_CHART_LIMITS,
+export { calculateLayeredChartDepths, LAYERED_CHART_LIMITS, LAYERED_VIEW_CPU_SECONDS_BOUND,
   type LayeredChartScene, type LayeredChartCard, type LayeredChartBackPlane, type LayeredChartPointLights, type LayeredChartDepth,
   type ResolvedLayeredChartScene, type ResolvedLayeredSurface, type LayeredFrameRectangle, calculateLayeredChartKernelRadii,
   type LayeredChartKernelRadius } from "./facade/layered-chart-scene.js";

@@ -44,6 +44,8 @@ describe("estimateDisplayViewRender (#660)", () => {
       if (corrections) expect(estimate.passes.view).toBe(corrections.passes);
       if (options.output?.sharpening) expect(estimate.passes).toEqual({ view: 1, realPixels: 1 });
       expect(estimate.nativeSites).toBeGreaterThan(0);
+      // #807: only a layered chart scene's view has a CPU estimate.
+      expect(estimate.cpuSeconds).toBeNull();
     } finally { prepared.dispose(); }
   }, scaledTimeout(120_000));
 

@@ -58,7 +58,7 @@ import { resolveCaptureIlluminant, resolvePortableCaptureIlluminant, type Captur
   type ResolvedCaptureIlluminant } from "./scene-radiance.js";
 import type { DiffractionLimitedPsfProfile } from "../optics/diffraction-psf-profile.js";
 import type { SimulateCaptureAssumption } from "./simulate-capture.js";
-import { LAYERED_CHART_LIMITS, layeredChartDepths, layeredSurfaceScene, resolveLayeredChartScene, type LayeredChartDepth, type LayeredChartScene,
+import { LAYERED_CHART_LIMITS, LAYERED_VIEW_CPU_SECONDS_BOUND, layeredChartDepths, layeredSurfaceScene, resolveLayeredChartScene, type LayeredChartDepth, type LayeredChartScene,
   type ResolvedLayeredChartScene, type ResolvedLayeredSurface } from "./layered-chart-scene.js";
 import { LAYERED_OCCLUSION_SAMPLES, createLayeredSceneLattice, createLayeredSceneSignal, type LayeredDiffractionZones, type LayeredSceneLattice, type LayeredSceneLayer } from "./layered-scene-signal.js";
 import { createLayeredSceneProvider } from "./layered-scene-provider.js";
@@ -149,19 +149,6 @@ interface LayeredMotion {
  * 15 to 22 µs per site and midpoint on the layered benchmark's region (group LM's record, 2.29.0), about 4 to 6 minutes of CPU there.
  */
 export const LAYERED_MOTION_WORK_LIMIT = 2 ** 24;
-/**
- * #807 (2.30.0): the most CPU seconds a display-view render of a layered scene may be estimated at; above it a CPU render is refused
- * before any site is computed (when it opens its first window; a render the GPU covers opens none and is not bounded), naming the
- * estimate, the aperture and the largest kernel. The estimate (the expected signal's `cpuSeconds`) is
- * fitted to seven whole-frame renders of the preset (#822's sweep scenes, 6000 × 4000 sites, 384 px, f/2 to f/8, largest kernel radius 8 to
- * 136 sites; Apple M5 Pro under load), within 21 %: per frame 1.76·10⁻⁸·G·E·R + 1.39·R + 15.1 s, for the largest kernel radius R, G
- * lattice groups (query offsets) and E point rows in the card edges' bands; a region costs its share of the frame's sites, times the
- * temporal midpoints. The second and third terms are per site of the fitted frame (÷ 24·10⁶), so a smaller sensor's frame costs less:
- * measured on a 600 × 400 frame (96 px, fast, under load) 18.7 s at f/8 and 64.9 s at f/4 against estimates of 17 and 123 s (the edge
- * term is high where bands of neighboring cards overlap). Paths the fit did not measure (a lens map, a catalogue lens, a moving camera,
- * `fast: false`) can cost more.
- */
-export const LAYERED_VIEW_CPU_SECONDS_BOUND = 600;
 
 /** A layered request, resolved (see the module comment). */
 export interface LayeredRequest {

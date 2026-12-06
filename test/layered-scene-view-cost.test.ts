@@ -10,10 +10,9 @@
  * whole frame refused, with a message naming the estimate, the aperture and the largest kernel's radius.
  */
 import { beforeAll, describe, expect, it } from "vitest";
-import { prepareDisplayView, prepareLayeredChartScenes, resolveLayeredChartPreset, type PreparedDisplayView, type SimulateCaptureOptions } from "../src/index.js";
+import { estimateDisplayViewRender, LAYERED_VIEW_CPU_SECONDS_BOUND, prepareDisplayView, prepareLayeredChartScenes, resolveLayeredChartPreset, type PreparedDisplayView, type SimulateCaptureOptions } from "../src/index.js";
 import { preparedDisplayViewParts } from "../src/facade/simulate-display-view.js";
 import { parseDisplayViewOption } from "../src/facade/simulate-capture.js";
-import { LAYERED_VIEW_CPU_SECONDS_BOUND } from "../src/facade/layered-scene-setup.js";
 import type { DisplayViewExpectedSignal } from "../src/facade/expected-signal.js";
 import { scaledTimeout } from "./helpers/test-timeout.js";
 
@@ -94,5 +93,17 @@ describe("#807: a layered view's CPU estimate and its bound", () => {
     await expect(rolling.render({ width: 96, height: 64, region: { x: 40, y: 30, width: 2, height: 2 } })).rejects.toThrow(
       /^scene\.kind "layered-chart": a rolling shutter's row reads more than 2048 lattice frames\. Use fewer midpoints \(sensor\.temporalSampleCount\)\.$/u);
     rolling.dispose();
+  }, scaledTimeout(60_000));
+
+  it("reports the estimate in estimateDisplayViewRender: the signal's value for a region, the refusal's number for the whole frame", async () => {
+    const prepared = await prepareDisplayView(issue807(2), { gpu: "off" });
+    const view = { width: 384, height: 256, region: { x: 0, y: 0, width: 8, height: 8 } }, region = estimateDisplayViewRender(prepared, view).cpuSeconds;
+    expect(region).toBe(cpuSecondsOf(prepared, view));
+    expect(region).toBeGreaterThan(0);
+    expect(region).toBeLessThan(LAYERED_VIEW_CPU_SECONDS_BOUND);
+    const whole = estimateDisplayViewRender(prepared, { width: 384, height: 256 }).cpuSeconds!;
+    expect(whole).toBeGreaterThan(LAYERED_VIEW_CPU_SECONDS_BOUND);
+    await expect(prepared.render({ width: 384, height: 256 })).rejects.toThrow("this render is estimated at " + Math.round(whole) + " CPU seconds");
+    prepared.dispose();
   }, scaledTimeout(60_000));
 });

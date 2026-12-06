@@ -57,6 +57,14 @@ export interface DisplayViewRenderEstimate {
   };
   /** #656: points per axis of the development chain's rule (`view.rendering`), or null when the view has no coupled steps. */
   chainPointsPerAxis: "3-or-6" | 16 | null;
+  /**
+   * 2.30.0 (#807): the estimated CPU seconds of a render of a layered chart scene's view, or null for other scenes. A CPU render estimated
+   * above 600 s (`LAYERED_VIEW_CPU_SECONDS_BOUND`) is refused before any site is computed, with a message naming the estimate, the f-number and the largest defocus kernel; a
+   * render on the GPU is not bounded. Render a region (it costs its share of the frame) or use a larger f-number. This is an estimate fitted
+   * on one machine (whole-frame `fast` renders of the layered preset), within about 21 % on the measured frames; it scales with that
+   * machine's speed, and a render can cost more with `fast: false`, a lens map, a catalogue lens or a moving camera.
+   */
+  cpuSeconds: number | null;
 }
 
 /**
@@ -71,7 +79,7 @@ export function estimateDisplayViewRender(prepared: PreparedDisplayView, view: S
     method: regrouped ? "regrouped" : large ? "runs" : input.kernels ? "taps" : "point", radius: input.kernels?.radius ?? 0,
     disc: regrouped ? input.largeKernel!.radius : large ? large.radius : null, offsets: input.offsets.length, nodes: input.wavelengthsNm.length, midpoints: lens?.midpoints ?? context.layered?.midpoints ?? 1,
     bandRows: regrouped ? lens?.bandRows ?? null : null, zoneSites: lensPsf ? lensPsf.zoneSites : null, uniformWindows: lensPsf ? context.lensUniformWindows === true : null,
-    chain: rendering ? (rendering.fast ? "3-or-6" : 16) : null });
+    chain: rendering ? (rendering.fast ? "3-or-6" : 16) : null, cpuSeconds: (signal as { cpuSeconds?: number }).cpuSeconds ?? null });
 }
 
 type Detail = { lens?: { hook(channel: number, viewWidth: number, viewHeight: number): DisplayViewCorrection; channels: readonly number[] }; sharpening?: { radiusPixels: number } };
@@ -81,7 +89,7 @@ export interface DisplayViewEstimateFacts {
   /** The renderer's own `overlaps` and exact-area-mean threshold (passed in so this module does not import the renderer). */
   overlaps: typeof overlaps; exactMaximum: number;
   method: DisplayViewRenderEstimate["signal"]["method"]; radius: number; disc: number | null; offsets: number; nodes: number; midpoints: number; bandRows: number | null;
-  zoneSites: number | null; uniformWindows: boolean | null; chain: DisplayViewRenderEstimate["chainPointsPerAxis"];
+  zoneSites: number | null; uniformWindows: boolean | null; chain: DisplayViewRenderEstimate["chainPointsPerAxis"]; cpuSeconds: number | null;
 }
 
 /** {@link estimateDisplayViewRender}'s result from the facts of one render. */
@@ -90,11 +98,11 @@ function estimateFromFacts(f: DisplayViewEstimateFacts): DisplayViewRenderEstima
   return Object.freeze({ ...estimateDisplayViewPasses(f.setup, f.signal, f.detail, f.overlaps, f.exactMaximum),
     nativeSites: Math.min(nativeWidth, Math.ceil(region.width * W / VW) + 2 * reachSites) * Math.min(nativeHeight, Math.ceil(region.height * H / VH) + 2 * reachSites),
     signal: Object.freeze({ method: f.method, kernelRadiusSites: f.radius, tapsPerSite: (2 * f.radius + 1) ** 2, discRadiusSites: f.disc, queryOffsets: f.offsets, spectralNodes: f.nodes,
-      temporalMidpoints: f.midpoints, rollingBandRows: f.bandRows, lensPsfZoneSites: f.zoneSites, uniformWindows: f.uniformWindows }), chainPointsPerAxis: f.chain });
+      temporalMidpoints: f.midpoints, rollingBandRows: f.bandRows, lensPsfZoneSites: f.zoneSites, uniformWindows: f.uniformWindows }), chainPointsPerAxis: f.chain, cpuSeconds: f.cpuSeconds });
 }
 
 /** The real pixels a pass reads for display pixel (vx, vy) of a view, and the pilot's choice (see {@link estimateDisplayViewPasses}). */
-type DisplayViewEstimateCounts = Omit<DisplayViewRenderEstimate, "nativeSites" | "signal" | "chainPointsPerAxis">;
+type DisplayViewEstimateCounts = Omit<DisplayViewRenderEstimate, "nativeSites" | "signal" | "chainPointsPerAxis" | "cpuSeconds">;
 /**
  * #651: counts the renderer's passes of one view without rendering (`renderDisplayView` and, with lens corrections or sharpening,
  * `renderDisplayViewDetail`), with the renderer's own rules: the exact area mean below EXACT_AREA_MEAN_MAX_PIXELS and K² real pixels per
