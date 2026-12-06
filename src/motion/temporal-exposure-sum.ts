@@ -151,6 +151,11 @@ export function calculateTemporalExposureSumPlan(input: TemporalExposureSumInput
 export function sumTemporalExposureRows(plan: TemporalExposureSumPlan, samples: Float32Array | Float64Array, rowWeights: Float32Array | Float64Array,
   y0: number, y1: number, output: Float64Array): void {
   const { width, height, nodes } = plan;
+  // #776: the row range and the array lengths are checked once per call, so a caller bug is a domain error, not NaN or a short write.
+  if (!Number.isSafeInteger(y0) || !Number.isSafeInteger(y1) || y0 < 0 || y1 > height || y0 > y1 ||
+      samples.length < width * height || rowWeights.length < nodes.length * height || output.length < (y1 - y0) * width) {
+    throw new InvalidConfigurationError("Temporal exposure sum rows or arrays do not match the plan.");
+  }
   for (let y = y0; y < y1; y++) {
     for (let x = 0; x < width; x++) {
       let sum = 0;

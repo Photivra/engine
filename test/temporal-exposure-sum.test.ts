@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import { calculateIrradianceConvolution, calculateTemporalExposureSum, calculateTemporalExposureSumPlan, composeRelativeErrorBounds, createImageKernelAccelerator,
   type ImageKernelRelativeErrorBound, type TemporalExposureSumInput } from "../src/index.js";
 import { temporalExposureSumErrorBound } from "../src/gpu/temporal-sum-gpu.js";
+import { sumTemporalExposureRows } from "../src/motion/temporal-exposure-sum.js";
 import { createFakeGpu } from "./helpers/fake-webgpu.js";
 import { convolutionCorpus } from "./helpers/webgpu-fixtures.js";
 import { corpusRandom, temporalCorpus } from "./helpers/sensor-stage-fixtures.js";
@@ -53,6 +54,19 @@ describe("temporal exposure sum reference", () => {
       (v): void => { v.rowWeights[0] = 2 ** 17; }, (v): void => { v.displacements = new Float64Array(2 * 257); }, (v): void => { (v as unknown as Record<string, unknown>).x = 1; }
     ];
     for (const mutate of bad) { const v = temporalCorpus(6, 5, 3, 1); mutate(v); expect(() => calculateTemporalExposureSumPlan(v)).toThrow(); }
+  });  it("refuses a row range or arrays the plan does not cover in the shared row sum (#776)", () => {
+    const v = input(4, 3, [0, 0, 1, 0], () => 0.5), plan = calculateTemporalExposureSumPlan(v), message = "rows or arrays do not match the plan";
+    const rows = (y0: number, y1: number, samples = v.samples, weights = v.rowWeights, output = new Float64Array(12)): void =>
+      sumTemporalExposureRows(plan, samples, weights, y0, y1, output);
+    for (const [y0, y1] of [[-1, 2], [0, 4], [2, 1], [0.5, 2], [0, NaN]] as const) expect(() => rows(y0, y1)).toThrow(message);
+    expect(() => rows(0, 3, v.samples.subarray(0, 11))).toThrow(message);
+    expect(() => rows(0, 3, v.samples, v.rowWeights.subarray(0, 5))).toThrow(message);
+    expect(() => rows(1, 3, v.samples, v.rowWeights, new Float64Array(7))).toThrow(message);
+    // In range: a band equals the matching rows of the whole frame, and an empty range writes nothing.
+    const whole = calculateTemporalExposureSum(v).values, band = new Float64Array(8);
+    rows(1, 3, v.samples, v.rowWeights, band);
+    expect(Array.from(band)).toEqual(Array.from(whole.subarray(4)));
+    expect(() => rows(3, 3, v.samples, v.rowWeights, new Float64Array(0))).not.toThrow();
   });
 });
 
