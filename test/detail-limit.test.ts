@@ -144,4 +144,26 @@ describe("calculateDetailLimit (#575)", () => {
     expect(() => calculateDetailLimit({ ...ok, lens: { kind: "catalogue", lensId: "pv-50-1.8" }, fNumber: 1.4 })).toThrow(InvalidScientificInputError);
     expect(() => calculateDetailLimit({ ...ok, fNumber: 1.4, focus: { focusDistanceM: 3, subjectDistanceM: 1 } })).toThrow(/geometric/u);
   });
+
+  it("refuses null for the defaulted fields; only an omitted field takes its default (#772)", () => {
+    const ok = { sensor: FULL_FRAME_24MP, lens: { kind: "ideal", focalLengthMm: 50 } as const, fNumber: 8 };
+    expect(() => calculateDetailLimit({ ...ok, wavelengthNm: null as never })).toThrow(new InvalidScientificInputError("wavelengthNm must be a number from 380 through 780."));
+    expect(() => calculateDetailLimit({ ...ok, fieldPosition: null as never }))
+      .toThrow(new InvalidScientificInputError("fieldPosition must be a number from 0 (center) through 1 (corner)."));
+    expect(() => calculateDetailLimit({ ...ok, sensor: { ...FULL_FRAME_24MP, colorFilterArray: null as never } }))
+      .toThrow(new InvalidConfigurationError("sensor.colorFilterArray must be \"bayer\" or \"none\"."));
+    const omitted = calculateDetailLimit(ok).value;
+    expect(omitted.wavelengthNm).toBe(550);
+    expect(omitted.fieldPosition).toBe(0);
+    expect(omitted.sampling.colorFilterArray).toBe("bayer");
+    expect(calculateDetailLimit({ ...ok, wavelengthNm: undefined, fieldPosition: undefined, sensor: { ...FULL_FRAME_24MP, colorFilterArray: undefined } }).value).toEqual(omitted);
+  });
+
+  it("uses the diffraction MTF50 fraction that bisection of the diffraction MTF returns", () => {
+    const mtf = (s: number): number => s >= 1 ? 0 : (2 / Math.PI) * (Math.acos(s) - s * Math.sqrt(1 - s * s));
+    let a = 0, b = 1;
+    for (let it = 0; it < 60; it++) { const m = (a + b) / 2; if (mtf(m) <= 0.5) b = m; else a = m; }
+    const r = calculateDetailLimit({ sensor: FULL_FRAME_24MP, lens: { kind: "ideal", focalLengthMm: 50 }, fNumber: 8 }).value;
+    expect(r.optics.diffractionMtf50CyclesPerMm).toBe(((a + b) / 2) * r.optics.cutoffCyclesPerMm);
+  });
 });
