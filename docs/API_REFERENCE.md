@@ -1082,27 +1082,41 @@ Start here to find a function by task. [Using Photivra from an agent](AGENT_GUID
 | [`GENERIC_THIRD_STOP_ISO_SETTINGS`](api/equipment-generic-iso-settings.md#generic_third_stop_iso_settings) | Runtime |
 | [`GENERIC_WHOLE_STOP_ISO_SETTINGS`](api/equipment-generic-iso-settings.md#generic_whole_stop_iso_settings) | Runtime |
 
+## equipment/generic-lens-catalogue-data.ts
+
+[Detailed contracts](api/equipment-generic-lens-catalogue-data.md) · [Source](https://github.com/Photivra/engine/blob/main/src/equipment/generic-lens-catalogue-data.ts)
+
+| Export | Kind |
+| --- | --- |
+| [`GENERIC_LENS_CATALOGUE`](api/equipment-generic-lens-catalogue-data.md#generic_lens_catalogue) | Runtime |
+| [`GENERIC_LENS_IDS`](api/equipment-generic-lens-catalogue-data.md#generic_lens_ids) | Runtime |
+| [`GENERIC_LENS_SET_BASELINES`](api/equipment-generic-lens-catalogue-data.md#generic_lens_set_baselines) | Runtime |
+| [`GenericLensAdjustments`](api/equipment-generic-lens-catalogue-data.md#genericlensadjustments) | Type |
+| [`GenericLensCatalogueEntry`](api/equipment-generic-lens-catalogue-data.md#genericlenscatalogueentry) | Type |
+
 ## equipment/generic-lens-catalogue.ts
 
 [Detailed contracts](api/equipment-generic-lens-catalogue.md) · [Source](https://github.com/Photivra/engine/blob/main/src/equipment/generic-lens-catalogue.ts)
 
 | Export | Kind |
 | --- | --- |
-| [`GENERIC_LENS_CATALOGUE`](api/equipment-generic-lens-catalogue.md#generic_lens_catalogue) | Runtime |
-| [`GENERIC_LENS_IDS`](api/equipment-generic-lens-catalogue.md#generic_lens_ids) | Runtime |
-| [`GENERIC_LENS_SET_BASELINES`](api/equipment-generic-lens-catalogue.md#generic_lens_set_baselines) | Runtime |
-| [`GenericLensAdjustments`](api/equipment-generic-lens-catalogue.md#genericlensadjustments) | Type |
-| [`GenericLensCatalogueEntry`](api/equipment-generic-lens-catalogue.md#genericlenscatalogueentry) | Type |
-| [`GenericLensCharacter`](api/equipment-generic-lens-catalogue.md#genericlenscharacter) | Type |
-| [`GenericLensCharacterValues`](api/equipment-generic-lens-catalogue.md#genericlenscharactervalues) | Type |
-| [`GenericLensFocusError`](api/equipment-generic-lens-catalogue.md#genericlensfocuserror) | Type |
-| [`GenericLensKind`](api/equipment-generic-lens-catalogue.md#genericlenskind) | Type |
-| [`GenericLensSet`](api/equipment-generic-lens-catalogue.md#genericlensset) | Type |
-| [`ResolvedGenericLens`](api/equipment-generic-lens-catalogue.md#resolvedgenericlens) | Type |
 | [`resolveGenericLens`](api/equipment-generic-lens-catalogue.md#resolvegenericlens) | Runtime |
 | [`ResolveGenericLensInput`](api/equipment-generic-lens-catalogue.md#resolvegenericlensinput) | Type |
 | [`simulateGenericLensFocusError`](api/equipment-generic-lens-catalogue.md#simulategenericlensfocuserror) | Runtime |
 | [`SimulateGenericLensFocusErrorInput`](api/equipment-generic-lens-catalogue.md#simulategenericlensfocuserrorinput) | Type |
+
+## equipment/generic-lens-record.ts
+
+[Detailed contracts](api/equipment-generic-lens-record.md) · [Source](https://github.com/Photivra/engine/blob/main/src/equipment/generic-lens-record.ts)
+
+| Export | Kind |
+| --- | --- |
+| [`GenericLensCharacter`](api/equipment-generic-lens-record.md#genericlenscharacter) | Type |
+| [`GenericLensCharacterValues`](api/equipment-generic-lens-record.md#genericlenscharactervalues) | Type |
+| [`GenericLensFocusError`](api/equipment-generic-lens-record.md#genericlensfocuserror) | Type |
+| [`GenericLensKind`](api/equipment-generic-lens-record.md#genericlenskind) | Type |
+| [`GenericLensSet`](api/equipment-generic-lens-record.md#genericlensset) | Type |
+| [`ResolvedGenericLens`](api/equipment-generic-lens-record.md#resolvedgenericlens) | Type |
 
 ## equipment/generic-prime-lenses.ts
 

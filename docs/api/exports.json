@@ -4269,7 +4269,7 @@
     },
     {
       "name": "GENERIC_LENS_CATALOGUE",
-      "source": "src/equipment/generic-lens-catalogue.ts",
+      "source": "src/equipment/generic-lens-catalogue-data.ts",
       "kind": "runtime"
     },
     {
@@ -4279,12 +4279,12 @@
     },
     {
       "name": "GENERIC_LENS_IDS",
-      "source": "src/equipment/generic-lens-catalogue.ts",
+      "source": "src/equipment/generic-lens-catalogue-data.ts",
       "kind": "runtime"
     },
     {
       "name": "GENERIC_LENS_SET_BASELINES",
-      "source": "src/equipment/generic-lens-catalogue.ts",
+      "source": "src/equipment/generic-lens-catalogue-data.ts",
       "kind": "runtime"
     },
     {
@@ -4404,22 +4404,22 @@
     },
     {
       "name": "GenericLensAdjustments",
-      "source": "src/equipment/generic-lens-catalogue.ts",
+      "source": "src/equipment/generic-lens-catalogue-data.ts",
       "kind": "type"
     },
     {
       "name": "GenericLensCatalogueEntry",
-      "source": "src/equipment/generic-lens-catalogue.ts",
+      "source": "src/equipment/generic-lens-catalogue-data.ts",
       "kind": "type"
     },
     {
       "name": "GenericLensCharacter",
-      "source": "src/equipment/generic-lens-catalogue.ts",
+      "source": "src/equipment/generic-lens-record.ts",
       "kind": "type"
     },
     {
       "name": "GenericLensCharacterValues",
-      "source": "src/equipment/generic-lens-catalogue.ts",
+      "source": "src/equipment/generic-lens-record.ts",
       "kind": "type"
     },
     {
@@ -4434,17 +4434,17 @@
     },
     {
       "name": "GenericLensFocusError",
-      "source": "src/equipment/generic-lens-catalogue.ts",
+      "source": "src/equipment/generic-lens-record.ts",
       "kind": "type"
     },
     {
       "name": "GenericLensKind",
-      "source": "src/equipment/generic-lens-catalogue.ts",
+      "source": "src/equipment/generic-lens-record.ts",
       "kind": "type"
     },
     {
       "name": "GenericLensSet",
-      "source": "src/equipment/generic-lens-catalogue.ts",
+      "source": "src/equipment/generic-lens-record.ts",
       "kind": "type"
     },
     {
@@ -7909,7 +7909,7 @@
     },
     {
       "name": "ResolvedGenericLens",
-      "source": "src/equipment/generic-lens-catalogue.ts",
+      "source": "src/equipment/generic-lens-record.ts",
       "kind": "type"
     },
     {
