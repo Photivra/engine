@@ -943,7 +943,8 @@ export interface SimulateCaptureResult {
      * SHA-256 of the canonical scene description, recorded as the capture source digest. Caller spectra (a
      * `spectrum` or `daylight` illuminant, chart reflectance spectra) are part of the description: tabulated
      * data exactly, function spectra sampled at 1 nm over 380-780 nm, plus the daylight basis datasetId.
-     * The body of a caller scene's evaluate function is not hashed.
+     * The body of a caller scene's evaluate function is not hashed. It identifies the static scene: `motion.subject` (#785) is not
+     * part of it, so a capture with a moving subject reports the digest of the same scene at rest.
      */
     sourceSha256: string;
   };

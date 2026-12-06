@@ -1831,6 +1831,8 @@ rectangle of it (`region: { centerXM, centerYM, widthM, heightM }` in metres at 
   `sensor.temporalSampleCount` always wins. Fast is the default for sRGB samples and the display view, exact for DNG,
   JPEG and PNG.
 - Off by default: a request without `motion.subject` is byte-identical to 2.20.0.
+- `scene.sourceSha256` identifies the static scene: subject motion is not part of it, so a moving-subject capture
+  reports the same digest as the scene at rest (#785).
 
 ```ts
 import { simulateCapture } from "@photivra/engine";

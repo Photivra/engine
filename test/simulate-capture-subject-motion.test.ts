@@ -115,6 +115,12 @@ describe("subject motion (#551)", () => {
     }
   }, scaledTimeout(120_000));
 
+  it("reports the static scene's sourceSha256 with or without a moving subject (#785)", async () => {
+    const still = await simulateCapture(request(16, 8)), moving = await simulateCapture(request(16, 8, { motion: { subject: { velocityMPerSec: { x: 0.2 } } } }));
+    expect(samples(moving)).not.toEqual(samples(still));
+    expect(moving.scene.sourceSha256).toBe(still.scene.sourceSha256);
+  }, scaledTimeout(60_000));
+
   it("blurs a moving edge over v·T·m on the sensor", async () => {
     const still = await simulateCapture(request(64, 8));
     const L = 24, v = L / (T * SITES_PER_M);
