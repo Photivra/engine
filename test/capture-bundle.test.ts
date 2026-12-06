@@ -235,9 +235,9 @@ describe("the app's capture-worker shape", () => {
     // 2.28.0 input bounds merged (owner decision 2026-11-21, at most 52,000 B): 51,977 B on the release tree, limit rounded up to
     // the next 100 B (2.27.0's limit).
     // 2.30.0 (the release's last merge; #658's savings, #808's fast corrected view and #790, and the lens record ranges frozen all the
-    // way down, #683): 51,984 B on the release tree (2.29.0:
+    // way down, #683): 51,980 B on the release tree (2.29.0:
     // 51,743 B), limit lowered to the measured row. The #658 target stays 49,400 B.
-    expect(sum(onDemand)).toBeLessThanOrEqual(51_984);
+    expect(sum(onDemand)).toBeLessThanOrEqual(51_980);
     // 2.26.0 (owner decision 2026-11-16, "Move export code out"): the export kit's row, measured at 10,403 B on release-2.26.0 (the JPEG
     // and PNG encoders, the export JPEG coder and the text-metadata writers), limit rounded up to the next 100 B. With it the fast row
     // measured 331,482 B (340,300 B before the move: the split costs 1,585 B in all, the kit compressing without the entry's dictionary

@@ -110,7 +110,7 @@ the #820 refusals (December 6, 2026).
 | Row | 2.29.0 | 2.30.0 | Limit |
 | --- | --- | --- | --- |
 | fast worker | 338,820 B | **338,893 B** | 338,893 B (was 338,900 B) |
-| on demand | 51,743 B | **51,984 B** | 51,984 B (was 52,000 B; #658's target: 49,400 B) |
+| on demand | 51,743 B | **51,980 B** | 51,980 B (was 52,000 B; #658's target: 49,400 B) |
 | export kit | 10,393 B | **10,395 B** | 10,400 B |
 | lens passes | 9,919 B | **9,778 B** | 10,200 B |
 | false-color body; entry delta | 5,094 B; 355 B | **5,094 B; 374 B** | 5,100 B; 400 B |

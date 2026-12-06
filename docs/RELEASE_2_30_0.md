@@ -22,7 +22,7 @@
   - 16 new root exports, 2,133 → 2,149 (runtime exports 730 → 737), new options and result fields. Nothing is removed from the
     root, no export changes kind and no fast method is added.
   - Some outputs, messages and refusals change ([Default and output changes](#default-and-output-changes)).
-- **Capture-worker sizes:** fast worker 338,893 B, on demand 51,984 B; both limits lowered to these rows, no limit raised by the
+- **Capture-worker sizes:** fast worker 338,893 B, on demand 51,980 B; both limits lowered to these rows, no limit raised by the
   integration ([Sizes](#sizes)). #658's 49,400 B target is not met and #658 stays open.
 
 ## Scope
@@ -101,7 +101,7 @@ raised it from 2,698 B to 2,737 B for the #820 refusals on December 6, 2026.
 | Row | 2.29.0 | 2.30.0 | Limit |
 | --- | --- | --- | --- |
 | fast worker | 338,820 B | **338,893 B** | 338,893 B (was 338,900 B) |
-| on demand | 51,743 B | **51,984 B** | 51,984 B (was 52,000 B; #658's target: 49,400 B) |
+| on demand | 51,743 B | **51,980 B** | 51,980 B (was 52,000 B; #658's target: 49,400 B) |
 | export kit | 10,393 B | **10,395 B** | 10,400 B |
 | lens passes | 9,919 B | **9,778 B** | 10,200 B |
 | false-color body; entry delta | 5,094 B; 355 B | **5,094 B; 374 B** | 5,100 B; 400 B |
@@ -140,7 +140,7 @@ value other than the lens's own is refused.
 - **#807:** the CPU cost is bounded, not removed: wide-aperture whole views of distant back planes are refused above 600
   estimated CPU seconds (the #807 frame at f/2 is estimated at 9,945 s). The estimate is within about 21 % on its seven fitted frames; GPU
   renders are not bounded.
-- **#658:** the on-demand row is 2,584 B over its 49,400 B target.
+- **#658:** the on-demand row is 2,580 B over its 49,400 B target.
 - **#810:** `lateralColorFraction` from 0.0009 is outside the exact request's per-site grid bound (0.53 % at 0.001 against
   0.5 %); `ghostFraction` is not rendered. `calculateLayeredChartSurfaceAtPixelWithCatalogueLens` refuses a capture's
   `lens.catalogue` `values`, `bokeh`, `fast` and `flare` (a caller passing a request's record on drops them).
