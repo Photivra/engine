@@ -26,6 +26,13 @@ export interface ResolveGenericLensInput {
   lensId?: string;
   /** #809: a lens record ({@link GenericLensRecord}, checked by `parseGenericLensRecord`) in place of `lensId`. */
   record?: GenericLensRecord;
+  /**
+   * #810, with `lensId` only: values in place of the lens's own, merged over its record (`resolveGenericLensRecord(lensId)`) and checked
+   * with it ({@link GENERIC_LENS_RECORD_RANGES}); `distortionMagnitude` is the signed corner k1. See docs/LENS_CATALOGUE.md, "A request's values".
+   */
+  values?: GenericLensValues["values"];
+  /** #810, with `lensId` only: blades (count, curvature, circularAtOrBelowFNumber) and the cat's eye in place of the lens's own. */
+  bokeh?: GenericLensValues["bokeh"];
   /** The sensor's active capture area, mm. */
   activeImagingArea: { widthMm: number; heightMm: number };
   /** Default: the widest aperture. Must lie in the lens's range. */
@@ -34,19 +41,6 @@ export interface ResolveGenericLensInput {
   focusDistanceM?: number;
 }
 ```
-
-## resolveGenericLensRecord
-
-#809: a catalogue lens as a lens record: its basics, its set's baseline times its adjustments (the distortion signed), and its set's
-bokeh rule (9 blades at curvature 0.7 for the professional set, 7 at 0.3 otherwise, open to a circle at the widest aperture; the cat's
-eye on the f/2-or-faster rectilinear wides and normals of at most 50 mm equivalent). Passed back to `resolveGenericLens` (or
-`lens.catalogue`), it resolves and renders as the id does. A domain error names the ids for an unknown one.
-
-```ts
-export function resolveGenericLensRecord(lensId: string): GenericLensRecord;
-```
-
-This call is synchronous; any supplied provider must follow its explicit synchronous contract.
 
 ## simulateGenericLensFocusError
 
