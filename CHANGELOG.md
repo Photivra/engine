@@ -1,5 +1,263 @@
 # Changelog
 
+## 2.30.0 — unreleased (prepared December 6, 2026)
+
+A minor release: the layered preset with a caller-set depth spacing, labels that print their unit, card borders, the closest
+focus distance and each card's label text and star center (#812, #813, #816, #818, #819); a bounded, faster CPU cost for layered
+display views (#807) with a sweep benchmark (#822) and the in-focus mask without a render (#821); lens records and a request's
+lens values for catalogue lenses (#809, #810) and the pixel query through a catalogue lens (#811); one rule for distances in
+texts, with the values as data (#820); faster coarse views of a moving subject (#798) and of corrected fast views (#808); smaller
+bundles (#658) and the fixes, tests and docs of #766, #768 to #785, #787 to #796, #800, #803 and #805; the documentation site's
+phone layout, headings, formulas and copyright range (#806, #814, #815, #824). It is minor because it adds 16 root exports (2,133
+→ 2,149; runtime exports 730 → 737) and new options and result fields, and changes some outputs and refusals (listed first
+below); nothing is removed from the root, no export changes kind and no fast method is added. See the
+[2.30.0 release record](https://github.com/Photivra/engine/blob/main/docs/RELEASE_2_30_0.md).
+
+### Output and behavior changes (migration)
+
+Each item is described in its entry below.
+
+- **Every `resolveLayeredChartPreset` scene's pixels change (#813, #816).** The depth labels print their unit (whole mm under
+  1 m, m from 1 m with the fewest decimals at which the preset's cards differ: "976 mm", "1.01 m"), and the cards print a dark
+  border by default (`border: false` leaves it out). Any card with `depthLabel: true` prints the unit. Without `spacing` the
+  preset's geometry is unchanged. The layered seam locks and the `layered-tabletop` figure-batch locks are re-recorded.
+- **Layered display views over 600 estimated CPU seconds are refused (#807).** A CPU render of a layered scene's view whose
+  estimate (`estimateDisplayViewRender(...).cpuSeconds`) is above `LAYERED_VIEW_CPU_SECONDS_BOUND` (600) is refused when it opens
+  its first window, before any site is computed: `scene.kind "layered-chart": this render is estimated at <n> CPU seconds, above
+  the bound of 600: at f/<N> the largest defocus kernel has a radius of <r> sites. Render a region, or use a larger f-number.` A
+  region costs its share of the frame; a render on the GPU is not bounded. These renders ran before, for over 10 minutes of CPU time
+  each.
+- **Layered fisheye refusal at every temporal midpoint (#797).** A fisheye request is now refused when it reads a point 75° or
+  more off the axis at any temporal midpoint (each row's own under a rolling shutter), not only at the first instant, so camera
+  rotation or hand shake that turns the rays past 75° during the exposure is refused.
+- **Layered message texts (#807).** The rolling shutter's row-frame refusal names `sensor.temporalSampleCount`; six internal
+  invariant messages are now `Layered scene: invalid input.` or `Layered scene: invalid kernel.`.
+- **Message texts with distances (#820).** The `lens.prime` and `lens.catalogue` close-focus refusals now read, for example,
+  `focuses no closer than 383 mm (max(100 mm, ...))` instead of `0.38333... m (max(0.10 m, ...))`; the `lens.focusScatter`
+  assumption writes its two distances in the same form, and the `lens.prime` and `lens.catalogue` assumptions write the
+  close-focus floor as 100 mm. `resolveGenericLens`'s close-focus message states mm under 1 m. The chart framing refusal for a
+  distance at or inside the focal length names the nearer of `subjectDistanceM` and `focusDistanceM` and states the focal length in
+  mm ("(50 mm)"); the framing calculations' `minimumFocus` rule and `resolveGenericPrimeLens`'s limitation write
+  `max(100 mm, f·(1 + 1/0.15))`. The layered preset's four distance refusals (nearest card within the focal length, two surfaces
+  at one distance, back plane beyond 1000000 m, focus beyond 1000000 m) write distances the same way. Each of these errors carries
+  the values as `details` (`{ option, valueM, limitM? }`, meters); a caller that matched on the texts reads `error.details`
+  instead.
+- **#808: corrected fast display views.** With `output.lensCorrections` and `fast` (the default), where a display pixel holds more
+  than 25 real pixels or more than samplesPerAxis², each sample now reads the exact method's output pixel and the developed pixels
+  around its source point bilinearly. Expected values, noise and samples of those views change and `sampleCount` counts the
+  developed pixels read; the fast view stays within mean 0.04 and worst 2 ΔE00 of `fast: false` on the issue's band (2.29.0: 0.28
+  and 12.9); with the bilinear demosaic the worst measured difference is 4.7 (2.29.0: 18.7). The fast view with corrections takes
+  30 to 60 % more CPU time on these views (about 30 % on the issue's band, where it stays about 11 times faster than exact). Locks
+  re-recorded: `test/display-view-detail-shared.test.ts` corrections-8x (samples, internals) and both-8x (internals), the
+  corrections-8x expected values within 0.077 code RMS and 1.34 at most of the exact method (2.29.0: 0.16, 2.18); the
+  `catalogue-corrected` figure-batch lock (default flag), whose samples are now the exact flag's.
+- **#798: coarse display views of a moving subject through the lens are much faster.** The radiance lattice ring is sized to the
+  view's window, so a coarse view no longer reads its lattice points again for each tap. Pixels are unchanged; a 96-wide
+  full-quality view of the measured case went from 25.6–28.0 to 2.8–3.8 CPU s (paired on a loaded machine).
+- **#803: identical bits across Node versions.** `calculateSunnySixteenExposure` on Node 22 only: the aperture for slight
+  overcast 11.31370849898476 → 11.313708498984761 and heavy overcast 5.65685424949238 → 5.656854249492381 (now Node 24 and 26's
+  values; EV and luminance follow). Durand–Dorsey tone mapping (fast and direct): 10^z is now `portablePow(10, z)`; no Float32
+  output changed in the test image on Node 22, 24 or 26, but a component may move by one Float32 ulp.
+- **Newly refused (#772, #778, #779, #781, #790).** `null` for `wavelengthNm`, `fieldPosition` and `sensor.colorFilterArray` in
+  `calculateDetailLimit` (was the default); a `cancelledAtSeconds` of `createCancelledReleaseSequence` before the release
+  request, before the end of the last completed frame, or at or after the end of the next frame; sites of
+  `createNativeEnvironmentRawTask` whose `lensFieldMapping` differs (as `simulateEnvironmentSensorRawFrame` refuses them); a point
+  source over 1e9 cd by `illuminanceLux`·`distanceM`² or with `position.heightM` below 1 mm (point sources and the flash; they
+  rendered before).
+- **#781: affine transforms by condition number.** `parseDigitalGeometricTransform` limits an affine matrix's condition number
+  (about 1e12) instead of its determinant (1e-12): small well-conditioned scales are accepted, nearly singular maps of normal scale
+  are refused.
+- **Error message texts (#768, #770, #771, #788).** The rotational PSF grid error names the field radius; a hole in
+  `createDiffractionLimitedPsfProfile`'s `wavelengthsNm` is refused by entry; the front-of-lens filter's two modeled-behavior
+  checks have their own messages; an unknown illuminant string or kind gets `illuminant.kind must be planckian, cie-a, daylight or
+  spectrum.`, and a caller illuminant is checked at every evaluation.
+- **#800: a new assumption.** In manual mode with a fixed ISO, a nonzero `exposure.compensationStops` adds a `model` assumption
+  `exposure.compensationStops` (value: the stops) saying the compensation moves only the meter target
+  (`exposure.resolution.targetResidual`), not the settings. Settings and samples are unchanged.
+- **#791: eight verification sites.** A tabulated capture runs eight verification sites instead of four (a region reads the
+  frame's two blocks, as the catalogue path does); pixels are unchanged, and the work counts of four figure-batch locks
+  (`detail-noise`, `detail-star-f8`, `detail-star-f22`, `detail-perceptual-png`) are re-recorded.
+- **Types (#809).** `ResolveGenericLensInput.lensId` and `SimulateGenericLensFocusErrorInput.lensId` are optional (exactly one of
+  `lensId` and `record`).
+- **Assumption digests.** The `lens.catalogue` assumption's text (#820) moves two digests in
+  `test/lens-catalogue-optics-pins.test.ts` (re-recorded).
+
+### New API
+
+- `resolveLayeredChartPreset`'s `spacing: { firstStepM?, stepRatio? }` (#812) and `border` (#816);
+  `calculateLayeredChartPresetFocusLimit` (#818); each preset card's `depthLabelText` and `starCenter` (#819);
+  `LayeredChartCard.border` (#816); types `LayeredChartPresetSpacing`, `LayeredChartPresetDepthRange`, `LayeredChartPresetCard` and
+  `LayeredChartPresetScene`. The preset's exports now come from its own module (`layered-chart-preset.js`), which loads as its own
+  chunk with `prepareLayeredChartScenes()`.
+- `PreparedDisplayView.focusMask({ width, height, region?, circleOfConfusionMm? })` (#821); `DisplayViewRenderEstimate.cpuSeconds`
+  and `LAYERED_VIEW_CPU_SECONDS_BOUND` (#807).
+- `calculateLayeredChartSurfaceAtPixelWithCatalogueLens` and `LayeredChartSurfaceAtPixelWithCatalogueLensInput` (#811).
+- Lens records (#809): `GenericLensRecord`, `parseGenericLensRecord`, `GENERIC_LENS_RECORD_RANGES`, `resolveGenericLensRecord`,
+  `resolveGenericLensFromRecord` and `ResolveGenericLensFromRecordInput`; `record` in `resolveGenericLens`,
+  `simulateGenericLensFocusError` and the framing functions' `catalogue`; `lens.catalogue.record` in `simulateCapture`, the display
+  view and `simulateIdealReference`.
+- A request's lens values (#810): `values` and `bokeh` next to a catalogue id in `resolveGenericLens` and `lens.catalogue`;
+  `GenericLensValues`.
+- `InvalidConfigurationError.details` and `InvalidScientificInputError.details`, typed `DistanceErrorDetails` (#820).
+
+### Sizes
+
+Measured on the capture worker's shape (`test/capture-bundle.test.ts`) with rolldown 1.2.14, Node 26, gzip level 9, on the
+integration tree. No limit is raised by this integration; the fast-worker, on-demand and layered limits are lowered to the
+measured rows. The layered preset's new row was set to its measurement (owner decision 2) and raised to 2,737 B by the owner for
+the #820 refusals (December 6, 2026).
+
+| Row | 2.29.0 | 2.30.0 | Limit |
+| --- | --- | --- | --- |
+| fast worker | 338,820 B | **338,893 B** | 338,893 B (was 338,900 B) |
+| on demand | 51,743 B | **51,958 B** | 51,958 B (was 52,000 B; #658's target: 49,400 B) |
+| export kit | 10,393 B | **10,395 B** | 10,400 B |
+| lens passes | 9,919 B | **9,778 B** | 10,200 B |
+| false-color body; entry delta | 5,094 B; 355 B | **5,094 B; 374 B** | 5,100 B; 400 B |
+| false-color noise | 3,572 B | **3,572 B** | 3,600 B |
+| layered chunk | 22,962 B | **22,788 B** | 22,800 B (was 23,000 B) |
+| layered preset (new) | — | **2,737 B** | 2,737 B |
+| layered GPU chunk | 8,331 B | **8,301 B** | 8,400 B |
+| typical processing: body; entry delta | 17,889 B; 1,331 B | **17,891 B; 1,360 B** | 17,900 B; 1,400 B |
+| `calculateProgramLine` | 14,500 B | **14,500 B** | 14,600 B |
+| `calculateIdealLensDetailLimit`; `calculateDetailLimit` | 4,954 B; 10,299 B | **4,956 B; 10,292 B** | 5,000 B; 10,300 B |
+| display view added to a capture bundle: minified; gzip | 45,124 B; 17,150 B | **45,333 B; 17,222 B** | 46,500 B; 18,550 B |
+
+### Benchmarks
+
+`docs/benchmarks/2026-12-06-layered-scenes-sweep-after.json` records #822's sweep after #807, every one of its 168 CPU cases
+(the 60 768 px cases the before record cut included) on 2.29.0 and 2.30.0 in pairs started together: 120 cases finish within the
+sweep's bound on 2.30.0 against 104 on 2.29.0, none finishes only on 2.29.0, and 26 are refused (20 by the 600 s bound, 6 by the
+shaped kernel bound, as before). CPU s of 2.29.0 over 2.30.0 where both finish: median 0.96 at a largest kernel radius up to 8
+sites (2.30.0 up to about 2 CPU s slower on these 12 to 25 s views), 1.38 at 9 to 16, 2.16 at 17 to 30, 3.71 at 37. The #807
+frame at f/8 renders in 222 CPU s (384 px; 915 s on 2.29.0 in the before record). FIGURE_BATCH Times are host-dependent and not
+run by CI.
+
+### Known limitations
+
+- **#797 (stays open): the 75° fisheye refusal is not lifted.** Measured against a brute-force integration of the aperture (64 ×
+  64 pupil points) on the 12 mm equisolid fisheye, five card placements: the curved card edges are within the layered bounds
+  (0.5 % full, 2 % fast) under 85° (worst 0.33 % full, 0.90 % fast), but not from 85° to 90° (2.21 % full, 2.20 % fast) or where
+  a site's reach crosses the horizon (32 % to 60 %). The refusal stays; only its check at every midpoint (above) ships.
+- **#799 (stays open): neither half is built.** The layered half (the kernel's cubic ray map in the visibility): a uniform scene
+  across card edges is off by 2.6 % (PV 20 1.4 Pro) to 23.4 % (PV 800 9) of the level today; a prototype that freezes each
+  surface's ray-map scale per tap made the uniform scene exact for all 33 catalogue lenses but was off a
+  brute-force integration of the cubic ray map (1.67 % to 11.4 % for four lenses; bounds 0.5 % full, 2 % fast), worse than today in front of a near-focus plane,
+  and 431 B over the layered chunk's limit; it was not kept. The axial-color half depends on it (the occlusion it needs is 4.9 %
+  off with the linear visibility), and the single-plane half applies the axial-color model, so both move too. A test pins
+  today's uniform-scene error at 4 % to 7 % of the level per site of blur, so a fix shows there.
+- **#807:** the cost is bounded, not removed: a layered view at f/2 of the #807 frame is still estimated at 9,945 CPU s
+  and is refused; render a region, a larger f-number or a narrower spacing (the cost table in docs/LAYERED_SCENES.md). The
+  estimate is within about 21 % on the fitted frames and can be low for `fast: false`, a lens map, a catalogue lens or a moving
+  camera.
+- **#658 (stays open):** the on-demand row is above its 49,400 B target.
+- **#810:** `ghostFraction` is not rendered on any path, and `veilingGlareFraction` is refused with layered scenes (flare);
+  `lateralColorFraction` from 0.0009 is outside the exact request's per-site grid bound (0.53 % at 0.001 against 0.5 %;
+  docs/LENS_CATALOGUE.md). `calculateLayeredChartSurfaceAtPixelWithCatalogueLens` takes a `lens.catalogue` id or record with
+  `kind`, `record` and `breathing` only: it refuses `values`, `bokeh`, `fast` and `flare`.
+
+### Layered chart scenes
+
+- **A caller-set spacing (#812).** `spacing: { firstStepM?, stepRatio? }` replaces the scale's first step and the ratio (1 to
+  100); without it the scene is the same as before, bit for bit. Refused, naming the option: a first step not above 0, a ratio
+  under 1, a nearest card within 1 % of the focal length, steps so small that two surfaces fall at one distance, a back plane
+  beyond 1e6 m. docs/LAYERED_SCENES.md gives the render cost against aperture and spacing.
+- **The closest focus distance (#818).** `calculateLayeredChartPresetFocusLimit({ scale, cards?, lens, spacing?,
+  nearestCardDistanceM, focusDistanceM? })` returns the smallest focus distance at which the preset puts its nearest card at or
+  beyond a distance, in closed form, and the depth range.
+- **Labels, borders and what each card shows (#813, #816, #819).** Above; each preset card reports `depthLabelText` and
+  `starCenter`, derived from the code that draws them.
+- **Faster layered views (#807).** A site whose lattice points all see one surface applies that surface's defocus by runs, and
+  the layered sum is kept in tiles of 8 lattice points a side (was 32). Results are unchanged (within 1e-9 relative per site; the
+  seam locks keep their image and RAW bits). Whole-frame views at f/2 to f/4 take about a third of the time, and the f/8 frame of
+  #807 about a quarter (915 → 218 CPU s, loaded machine). Above the cost bound a CPU render is refused (above).
+- **The in-focus mask without a render (#821).** `PreparedDisplayView.focusMask(...)` returns the mask of a view, equal value for
+  value to `render`'s `view.focusMask` on the CPU and the GPU, in a few milliseconds (2.2 ms against 1,405 ms for the render on
+  the measured view); it uses no GPU and answers after `dispose()`.
+- **The pixel query through a catalogue lens (#811).** `calculateLayeredChartSurfaceAtPixelWithCatalogueLens` is
+  `calculateLayeredChartSurfaceAtPixel` through a catalogue lens or a lens record: `lens: { catalogue, focusDistanceM? }` (an id,
+  `{ kind, breathing? }` or `{ record, breathing? }`) and `sensor: { pixelPitchMicrometers?, profile? }`, resolved as
+  `simulateCapture` resolves them (on the frame or the profile's whole sensor; focal length, projection, distortion, image circle,
+  and focus breathing with `breathing: true`); null outside a circular fisheye's image circle. It is a separate function, so
+  `calculateLayeredChartSurfaceAtPixel` alone bundles no lens catalogue; that function is unchanged and still refuses
+  `lens.catalogue`.
+- **Fisheye midpoints (#797).** Above.
+
+### Catalogue lenses
+
+- **Lens records (#809).** A lens described by the catalogue's fields (`GenericLensRecord`), checked strictly
+  (`parseGenericLensRecord`, `GENERIC_LENS_RECORD_RANGES`). `resolveGenericLensRecord(id)` writes a catalogue lens as a record;
+  `resolveGenericLens` and `simulateGenericLensFocusError` take `record` in place of `lensId`, the framing functions `catalogue: {
+  record }`, and `resolveGenericLensFromRecord` resolves a record without the catalogue's data. An id and its record resolve to the
+  same lens. `lens.catalogue.record`: `simulateCapture`, the display view and `simulateIdealReference` take a record in place of a
+  catalogue id, checked as `parseGenericLensRecord` checks it and copied when the request is read; `resolveGenericLensRecord(id)`
+  passed as the record renders as the id does on every path. The record check loads on demand only when a record is given.
+- **A request's values (#810).** `resolveGenericLens` and `lens.catalogue` take `values` and `bokeh`: a catalogue lens with some
+  of its values changed, merged over its record and checked once. docs/LENS_CATALOGUE.md lists where each value is rendered
+  (the go/no-go table per value and path) and the measured cost (`node scripts/benchmark-catalogue-capture.mjs` with
+  `MODE=values`: within 0.95 to 1.08 of the id's time, 1.15 for `lateralColorFraction`, whose finer field grid it needs).
+
+### Capture and display view
+
+- **#798, #808:** above.
+- **#791:** a region's tabulated RAW check reads the frame's two blocks, as the catalogue path does since #733, so a region and
+  the whole frame take the same path.
+- **#784:** `onProgress` is not called after the signal is aborted.
+- **#775:** `normalized8Megapixel.framePhotosites` is exact at a profile's own pitch.
+- **#792, #793 (WebGPU).** A WebGPU buffer allocation that fails now reports out-of-memory instead of a validation error,
+  releases every buffer of the pass, and the next operation runs; GPU temporal exposure sums keep the per-row weight buffer within
+  the band budget by splitting rows further.
+
+### Fixes by area
+
+- **Optics and light (#768 to #772, #788, #790).** The messages and refusals above; PSF node and Newton inverse exactness
+  statements match the code (#769).
+- **Capture (#774, #776 to #779, #781).** The capture-mode-timing profile parser accepts a resolved boundary's `unitVectorNative`
+  (#774); the shared temporal row sum checks its row range and array lengths (#776); the focus-control event clock is documented
+  (#777); #778, #779 and #781 above.
+- **Portable powers (#803).** The sunny-16 aperture and the Durand–Dorsey last pass give the same bits on every Node version, and
+  a static check (`test/portable-powers.test.ts`) flags new non-integer powers in `src/`.
+- **Documentation (#773, #780, #782, #783, #785, #787).** NUMERICAL_CORRECTNESS.md scopes the RAW-code identity (#773); the
+  lens-correction JSDoc states the coordinates of a gain without `distortionAreaFactor` (#780); PRINT_CONTRAST_REFERENCE.md
+  records the transcription check (#782); `scene.sourceSha256` identifies the static scene, `motion.subject` not being part of it
+  (#785); `simulateIdealReference` renders neither flare nor focus breathing (#783); the camera preset comment names the readout
+  timing `simulateCapture` reads (#787).
+
+### Bundles
+
+- **#658.** The on-demand bundle is 471 B smaller and the fast worker 102 B smaller: WGSL layout offsets are folded into the
+  shader text, the Speed and Quality kernels share the footprint's axis-sum block, and two duplicate validation helpers are
+  shared. The build's WGSL minifier also gives the shaders' own names shorter ones (one global, one-to-one rename to unused
+  names, the same in tests, bundles and the package); words that code reads or builds shader text with stay as written. The WGSL
+  token streams map back to the source's exactly; output is unchanged. Fast worker −556 B, on demand −526 B, lens passes −141 B,
+  layered GPU chunk −32 B. Both changes alter the text of every shader (SwiftShader and hardware runs: Gates). The on-demand
+  target is not met; #658 stays open.
+- **The layered preset's own chunk (owner decision 2).** The preset and the cards' prints load as their own chunk with
+  `prepareLayeredChartScenes()`; a bundle that imports `resolveLayeredChartPreset` no longer carries the layered scene module in
+  its first load.
+
+### Gates, tests and CI
+
+- **Tests (#789, #794, #795).** Bokeh orientation in a render and flash with Auto ISO, compensation, build-up and a rolling
+  shutter (#789); a moving subject through the lens projection, distortion and vignetting, and the distortion streak kept below
+  the white clip (#794); the wide absolute tolerances derived from noise or rounding (#795).
+- **Benchmarks (#766, #822).** A manual `Benchmark record` workflow (`.github/workflows/benchmark-record.yml`,
+  `scripts/record-benchmark-pair.mjs`) runs a named benchmark on a hosted runner in the paired, alternating way;
+  docs/DEVELOPERS.md, "Benchmark records". `scripts/benchmark-layered-scenes.mjs` gains the #822 sweep (`sweep`, `pair`, `radii`)
+  and a `--quick` case, which CI runs after the build (`verify (lts/*)`).
+- **Shard weights.** Each new 2.30.0 test file is entered by hand at its local time under coverage × 2.8.
+- `vh-branch.txt` is removed (#796); the README says how to pronounce Photivra (#805).
+
+### Site and docs
+
+The documentation site has a phone header with one row of links, no breadcrumb on top-level pages, edges on code blocks, a
+section-heading color in light and dark mode, formula blocks from math fences, list numbers kept on screen and a cleaner home
+figure card (#824, #806, #814). The footer carries the copyright range and the site is rebuilt each January 1 when its sources
+match the newest release (#815); NOTICE and LICENSE carry the range "Copyright 2026[–<year>] Shackelford Creative, LLC", written
+by `npm run release:prepare`, and docs:check fails when the last year is not the release year. docs/LAYERED_SCENES.md has the
+render cost table of #822 and the practical spacing range; docs/DISPLAY_VIEW.md, docs/LENS_CATALOGUE.md, docs/WEBGPU.md,
+docs/MIXED_ILLUMINATION.md, docs/NUMERICAL_CORRECTNESS.md and docs/API_STYLE.md describe the changes above.
+
 ## 2.29.0 — published November 23, 2026
 
 A minor release: layered chart scenes through a lens (projection, distortion, vignetting, a catalogue lens), under mixed light,

@@ -1,0 +1,170 @@
+# 2.30.0 release
+
+> **Prepared December 6, 2026; not yet published.** npm publishing runs only from the owner's `v2.30.0` tag
+> ([Before the tag](#before-the-tag)).
+
+## At a glance
+
+- **What is proposed:** publish `@photivra/engine@2.30.0`, with `ENGINE_API_VERSION = "2.30.0"`. `POC_SIMULATION_API_VERSION` stays `1.0.0`.
+- **The issues:**
+  - the layered preset: a caller-set depth spacing, labels with their unit, card borders, the closest focus distance and each
+    card's label text and star center (#812, #813, #816, #818, #819);
+  - layered display views: a CPU cost estimate and a refusal above 600 s, faster views by runs (#807), the sweep benchmark
+    (#822), the in-focus mask without a render (#821) and the fisheye refusal at every temporal midpoint (#797);
+  - catalogue lenses: lens records (#809), a request's lens values (#810) and the pixel query through a catalogue lens (#811);
+  - one rule for distances in texts, with the values as data (#820);
+  - faster coarse views of a moving subject (#798), the corrected fast view read from the exact method's samples (#808);
+  - smaller bundles (#658), the fixes, tests and docs of #766, #768 to #785, #787 to #796, #800, #803 and #805;
+  - the documentation site's phone layout, headings, formulas, home card and copyright range (#806, #814, #815, #824).
+- **Measured no-gos that stay open:** #797 (lifting the 75° fisheye refusal) and #799 (axial color and the shaped kernels' ray
+  map) ([Known limits](#known-limits)).
+- **Why a minor version:**
+  - 16 new root exports, 2,133 → 2,149 (runtime exports 730 → 737), new options and result fields. Nothing is removed from the
+    root, no export changes kind and no fast method is added.
+  - Some outputs, messages and refusals change ([Default and output changes](#default-and-output-changes)).
+- **Capture-worker sizes:** fast worker 338,893 B, on demand 51,958 B; both limits lowered to these rows, no limit raised by the
+  integration ([Sizes](#sizes)). #658's 49,400 B target is not met and #658 stays open.
+
+## Scope
+
+The `release-2.30.0` branch is cut from `main` at `721d1f0` (2.29.0 and its publication record). Each group built on its own
+branch (`e230-<group>`) and was merged without rebasing (`git log --first-parent 721d1f0..release-2.30.0`), following the plan
+(`docs/plans/2.30.0.md` on the `plan-2.30.0` branch) and its maintainer decisions.
+
+| Wave | Change | Issues | Merge |
+| --- | --- | --- | --- |
+| 1 | WGSL layout offsets, shared axis-sum block and helpers | #658 | `f6a6838` |
+| 1 | The layered preset: its own chunk, spacing, focus limit, labels with units, borders, label text and star center | #812, #813, #816, #818, #819 | `0dc476e`, `25e7bb3` |
+| 1 | Site: copyright range, phone header, breadcrumb, code edge, headings, formulas, home card | #815, #806, #824, #814 | `4c52571` |
+| 1 | The corrected fast display view from the exact method's samples | #808 | `ff410e0`, `f0141a7` |
+| 1 | Optics, light and portable-power fixes | #768 to #772, #788, #790, #803 | `064950a` |
+| 1 | Capture fixes, docs, the benchmark record workflow, the README | #766, #773 to #782, #796, #805 | `20a9715` |
+| 1 | Lens records | #809 | `da33a8a`, `a998357` |
+| 1 | The layered sweep benchmark and its before record | #822 | `ff6dc06`, `2f1892f` |
+| 2 | WGSL identifier shortening | #658 | `c63b2e3` |
+| 2 | Facade wiring: lens records in captures and views, distances in texts, fixes and docs | #775, #783 to #785, #787, #791, #809, #820 | `4145b02` |
+| 2 | The pixel query through a catalogue lens | #811 | `e9f77f6` |
+| 2 | The manual-mode assumption and the remaining distance messages | #800, #820 | `8f0ba4e` |
+| 2 | A request's lens values | #810 | `cbbf917`, `7b3573c` |
+| 2 | GPU allocation and band fixes, the radiance ring, tests | #792, #793, #798, #789, #794, #795 | `5d17993` |
+| 2 | Layered views by runs, the CPU estimate and refusal, the focus mask's setup | #807, #821 | `7bcd59d`, `eacee2a` |
+| 2 | `PreparedDisplayView.focusMask` | #821 | `ddaeeb2` |
+| 3 | The fisheye refusal at every temporal midpoint (lifting it: no-go) | #797 | `43e440c` |
+| 3 | #799's go/no-go (no-go) and its known-limitation test | #799 | `cb3a398` |
+| 4 | Integration: root exports, registry, changelog, docs, bundle rows, shard weights, version surfaces, this record | — | this branch |
+
+The entry is in [CHANGELOG.md](../CHANGELOG.md) under 2.30.0, by area, with the migration list first. The changes are
+documented in [LAYERED_SCENES.md](LAYERED_SCENES.md), [DISPLAY_VIEW.md](DISPLAY_VIEW.md), [LENS_CATALOGUE.md](LENS_CATALOGUE.md),
+[MIXED_ILLUMINATION.md](MIXED_ILLUMINATION.md), [NUMERICAL_CORRECTNESS.md](NUMERICAL_CORRECTNESS.md), [WEBGPU.md](WEBGPU.md),
+[DEVELOPERS.md](DEVELOPERS.md) ("Benchmark records"), [API_STYLE.md](API_STYLE.md) and the generated
+[API reference](API_REFERENCE.md).
+
+## New exports
+
+16 root exports (7 runtime, 9 types), counted from `docs/api/exports.json` against the `v2.29.0` tag's; nothing is removed and
+no existing export changes kind.
+
+| Runtime exports | Types | Issue |
+| --- | --- | --- |
+| `calculateLayeredChartPresetFocusLimit` | `LayeredChartPresetSpacing`, `LayeredChartPresetDepthRange`, `LayeredChartPresetCard`, `LayeredChartPresetScene` | #812, #818, #819 |
+| `LAYERED_VIEW_CPU_SECONDS_BOUND` | — | #807 |
+| `calculateLayeredChartSurfaceAtPixelWithCatalogueLens` | `LayeredChartSurfaceAtPixelWithCatalogueLensInput` | #811 |
+| `parseGenericLensRecord`, `GENERIC_LENS_RECORD_RANGES`, `resolveGenericLensRecord`, `resolveGenericLensFromRecord` | `GenericLensRecord`, `ResolveGenericLensFromRecordInput` | #809 |
+| — | `GenericLensValues` | #810 |
+| — | `DistanceErrorDetails` | #820 |
+
+**New options and fields:** `resolveLayeredChartPreset`'s `spacing` and `border`, each preset card's `depthLabelText` and
+`starCenter`, `LayeredChartCard.border` (#812, #816, #819); `PreparedDisplayView.focusMask` (#821);
+`DisplayViewRenderEstimate.cpuSeconds` (#807); `record` in `resolveGenericLens`, `simulateGenericLensFocusError` and the framing
+functions, and `lens.catalogue.record` (#809); `values` and `bokeh` next to a catalogue id (#810); `details` on
+`InvalidConfigurationError` and `InvalidScientificInputError` (#820); the `exposure.compensationStops` model assumption (#800).
+
+## Default and output changes
+
+The full list is the changelog's "Output and behavior changes (migration)" under 2.30.0: every `resolveLayeredChartPreset`
+scene's pixels (labels with units, borders; #813, #816); the layered CPU cost refusal above 600 s (#807); the fisheye refusal at
+every temporal midpoint (#797); layered message texts (#807); message texts with distances and their `details` (#820); the
+corrected fast view's samples (#808); faster coarse moving-subject views (#798); #803's identical bits across Node versions; the
+new refusals of #772, #778, #779, #781 and #790; message texts of #768, #770, #771 and #788; the #800 assumption; #791's eight
+verification sites; #809's optional `lensId` types. Locks re-recorded, each named there: the layered seam locks and the
+`layered-tabletop` figure-batch locks (#813, #816), the corrected-view locks and the `catalogue-corrected` figure-batch lock
+(#808), four figure-batch work counts (#791), two `lens.catalogue` assumption digests (#820).
+
+## Sizes
+
+Measured on the capture worker's shape (`test/capture-bundle.test.ts`) and the calculation and typical-processing bundle tests,
+with rolldown 1.2.14, gzip level 9, on the release tree; the same bytes on Node 22.13.0, 24.19.0 and 26.13.1. No limit is raised
+by the integration: the fast-worker and on-demand limits are lowered to the measured rows at this last merge, and the layered
+limit was lowered at wave 1 (owner decision 2). The layered preset's row is new (owner decision 2: its measured size); the owner
+raised it from 2,698 B to 2,737 B for the #820 refusals on December 6, 2026.
+
+| Row | 2.29.0 | 2.30.0 | Limit |
+| --- | --- | --- | --- |
+| fast worker | 338,820 B | **338,893 B** | 338,893 B (was 338,900 B) |
+| on demand | 51,743 B | **51,958 B** | 51,958 B (was 52,000 B; #658's target: 49,400 B) |
+| export kit | 10,393 B | **10,395 B** | 10,400 B |
+| lens passes | 9,919 B | **9,778 B** | 10,200 B |
+| false-color body; entry delta | 5,094 B; 355 B | **5,094 B; 374 B** | 5,100 B; 400 B |
+| false-color noise | 3,572 B | **3,572 B** | 3,600 B |
+| layered chunk | 22,962 B | **22,788 B** | 22,800 B (was 23,000 B) |
+| layered preset (new) | — | **2,737 B** | 2,737 B |
+| layered GPU chunk | 8,331 B | **8,301 B** | 8,400 B |
+| typical processing: body; entry delta | 17,889 B; 1,331 B | **17,891 B; 1,360 B** | 17,900 B; 1,400 B |
+| `calculateProgramLine` | 14,500 B | **14,500 B** | 14,600 B |
+| `calculateIdealLensDetailLimit`; `calculateDetailLimit` | 4,954 B; 10,299 B | **4,956 B; 10,292 B** | 5,000 B; 10,300 B |
+| display view added to a capture bundle: minified; gzip | 45,124 B; 17,150 B | **45,333 B; 17,222 B** | 46,500 B; 18,550 B |
+
+The 2.29.0 column is measured again on the `v2.29.0` tag with the same script (it matches the 2.29.0 record).
+
+BENCHMARKS_SECTION
+
+## Lens values: go/no-go per term and path (#809, #810)
+
+#809: a record renders as its id on every path (the capture's fast and exact methods, the display view on the CPU and the GPU,
+layered scenes, focus scatter and DNG opcodes): go. #810, per value, from [LENS_CATALOGUE.md](LENS_CATALOGUE.md#a-requests-values-810):
+every PSF term, the distortion and both vignettings render on every path; `veilingGlareFraction` renders with `flare` (no on
+layered scenes, where `lens.catalogue.flare` is refused); `breathingFraction` with `breathing`; the focus scatter's depth fraction
+with `lens.focusScatter`; `bokeh.blades` with `lens.defocus` (layered scenes always); `bokeh.catsEye` with `lens.defocus`, except the
+fast capture method, which leaves it out and reports it as for the lens's own; `ghostFraction` is not rendered on any path, and a
+value other than the lens's own is refused.
+
+## Known limits
+
+- **#797 (no-go, stays open):** the 75° fisheye refusal is not lifted. Card edges against a brute-force integration of the
+  aperture on the 12 mm equisolid fisheye: within the layered bounds under 85° (0.33 % full, 0.90 % fast), not from 85° to 90°
+  (2.21 % full, 2.20 % fast) or where a site's reach crosses the horizon (32 % to 60 %).
+- **#799 (no-go, stays open):** the layered half's prototype made a uniform scene exact for all 33 catalogue lenses but was
+  1.67 % to 11.4 % off a brute-force integration of the cubic ray map (bounds 0.5 % full, 2 % fast), and 431 B over the layered
+  limit; not kept. Today's uniform-scene error is 2.6 % (PV 20 1.4 Pro) to 23.4 % (PV 800 9) of the level across card edges,
+  pinned by a test at 4 % to 7 % per site of blur. The axial-color and single-plane halves depend on it.
+- **#807:** the CPU cost is bounded, not removed: wide-aperture whole views of distant back planes are refused above 600
+  estimated CPU seconds (the #807 frame at f/2 is estimated at 9,945 s). The estimate is within about 21 % on its seven fitted frames; GPU
+  renders are not bounded.
+- **#658:** the on-demand row is 2,558 B over its 49,400 B target.
+- **#810:** `lateralColorFraction` from 0.0009 is outside the exact request's per-site grid bound (0.53 % at 0.001 against
+  0.5 %); `ghostFraction` is not rendered. `calculateLayeredChartSurfaceAtPixelWithCatalogueLens` refuses a capture's
+  `lens.catalogue` `values`, `bokeh`, `fast` and `flare` (a caller passing a request's record on drops them).
+- **WebGPU:** the hardware conformance run for #658's renamed shader text (every shader) and #792 and #793 is pending
+  ([Before the tag](#before-the-tag)).
+
+## Local runs on the integration branch
+
+LOCAL_RUNS_SECTION
+
+## Release gates
+
+1. **GitHub CI** on the exact commit that is tagged (CI and WebGPU). Tag it only when its CI is green.
+2. **The owner's explicit approval** to tag `v2.30.0` (AGENTS.md rule 3).
+
+Update the release branch to `main`'s tip before its last CI run and do not merge anything else first: a pull request's proofs
+count only when its head tree is `main`'s tree after the squash.
+
+## Before the tag
+
+- [ ] The hardware GPU run, recorded in [WEBGPU_DEVICES.md](WEBGPU_DEVICES.md) (#658's renamed shader text, #792, #793 and the
+  layered views of #807 and #821).
+- [ ] The release review of the whole diff and its fixes.
+- [ ] The pull request's CI run on the release commit.
+- [ ] The WebGPU conformance run on the release commit (all three parts; the publish workflow's `WebGPU conformance proofs` job
+  requires them).
+- [ ] The owner's approval to tag `v2.30.0` (AGENTS.md rule 3), and publication.

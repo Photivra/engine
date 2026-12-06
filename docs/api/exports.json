@@ -1,6 +1,6 @@
 {
-  "packageVersion": "2.29.0",
-  "engineApiVersion": "2.29.0",
+  "packageVersion": "2.30.0",
+  "engineApiVersion": "2.30.0",
   "exports": [
     {
       "name": "AbsoluteUncertaintyEstimate",
