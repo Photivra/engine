@@ -7,30 +7,19 @@
  * one surface (one uniform score). `render` takes the same mask on the GPU route (it is computed before the renderer is chosen), so
  * a view prepared with `gpu: "auto"` gives the same values.
  *
- * `maskWithoutRender` reads `PreparedDisplayView.focusMask` once the facade has it (group W's wiring), and until then forms the
- * same call: the view parsed as `render` parses it, the circle of confusion defaulting to the frame's diagonal / 1500.
+ * `PreparedDisplayView.focusMask` (group W's wiring) takes the view and circle of confusion `render` takes; it gives the same mask
+ * for a single-plane scene (one value from the thin-lens blur circle), still answers after `dispose()` (it uses no GPU), and checks
+ * the view as `render` does.
  */
 import { beforeAll, describe, expect, it } from "vitest";
-import { prepareDisplayView, prepareLayeredChartScenes, resolveLayeredChartPreset, type LayeredChartScene, type PreparedDisplayView, type SimulateCaptureOptions } from "../src/index.js";
-import { preparedDisplayViewParts } from "../src/facade/simulate-display-view.js";
-import { parseDisplayViewOption } from "../src/facade/simulate-capture.js";
-import type { DisplayViewFocusMask } from "../src/facade/layered-chart-query.js";
+import { prepareDisplayView, prepareLayeredChartScenes, resolveLayeredChartPreset, type DisplayViewFocusMask, type LayeredChartScene, type PreparedDisplayView, type SimulateCaptureOptions } from "../src/index.js";
 import { scaledTimeout } from "./helpers/test-timeout.js";
 
-type MaskOptions = { width: number; height: number; region?: { x: number; y: number; width: number; height: number }; circleOfConfusionMm?: number };
-
-function maskWithoutRender(prepared: PreparedDisplayView, options: MaskOptions): DisplayViewFocusMask {
-  const wired = (prepared as PreparedDisplayView & { focusMask?: (o: MaskOptions) => DisplayViewFocusMask }).focusMask;
-  if (typeof wired === "function") return wired.call(prepared, options);
-  const [{ context }] = preparedDisplayViewParts(prepared, "focusMask"), { circleOfConfusionMm, ...view } = options;
-  const v = parseDisplayViewOption({ ...view, focusMask: circleOfConfusionMm === undefined ? true : { circleOfConfusionMm } }, context.width, context.height);
-  const coc = v.focusMask || Math.hypot(context.width, context.height) * context.pitch / 1000 / 1500;
-  return context.layered!.focusMask(context, { width: v.width, height: v.height, region: v.region ?? { x: 0, y: 0, width: v.width, height: v.height } }, coc);
-}
+type MaskOptions = Parameters<PreparedDisplayView["focusMask"]>[0];
 
 async function expectMasksEqual(options: SimulateCaptureOptions, view: MaskOptions, gpu: "off" | "auto" = "off"): Promise<DisplayViewFocusMask> {
   const prepared = await prepareDisplayView(options, { gpu });
-  const mask = maskWithoutRender(prepared, view), { circleOfConfusionMm, ...rest } = view;
+  const mask = prepared.focusMask(view), { circleOfConfusionMm, ...rest } = view;
   const rendered = (await prepared.render({ ...rest, samplesPerAxis: 1, focusMask: circleOfConfusionMm === undefined ? true : { circleOfConfusionMm } })).view.focusMask!;
   expect(mask.width).toBe(rendered.width);
   expect(mask.height).toBe(rendered.height);
@@ -38,6 +27,7 @@ async function expectMasksEqual(options: SimulateCaptureOptions, view: MaskOptio
   expect(mask.label).toBe(rendered.label);
   expect(Array.from(mask.score)).toEqual(Array.from(rendered.score));
   prepared.dispose();
+  expect(Array.from(prepared.focusMask(view).score)).toEqual(Array.from(mask.score));
   return mask;
 }
 
@@ -69,5 +59,17 @@ describe("#821: a prepared layered view's focus mask without a render", () => {
     const mask = await expectMasksEqual({ scene: card, subjectDistanceM: 2, lens: { focalLengthMm: 50, fNumber: 4, focusDistanceM: 2 }, sensor: { spectralStepNanometers: 80 },
       output: { width: 48, height: 32 }, exposure }, { width: 12, height: 8 });
     expect(new Set(mask.score).size).toBe(1);
+  }, scaledTimeout(60_000));
+
+  it("gives a single-plane scene's uniform mask as render does, and checks the view as render does", async () => {
+    const plane: SimulateCaptureOptions = { scene: { preset: "siemens-star" }, subjectDistanceM: 3, lens: { focalLengthMm: 50, fNumber: 8, focusDistanceM: 1.95 },
+      sensor: { spectralStepNanometers: 80 }, output: { width: 48, height: 32 }, exposure };
+    const mask = await expectMasksEqual(plane, { width: 12, height: 8, region: { x: 1, y: 2, width: 5, height: 4 }, circleOfConfusionMm: 0.1 });
+    expect(mask.score.length).toBe(20);
+    expect(new Set(mask.score).size).toBe(1);
+    const prepared = await prepareDisplayView(plane, { gpu: "off" });
+    for (const view of [{ width: 0, height: 8 }, { width: 12, height: 8, circleOfConfusionMm: -1 }, { width: 12, height: 8, region: { x: 10, y: 0, width: 5, height: 4 } }, { width: 12, height: 8, extra: 1 }])
+      expect(() => prepared.focusMask(view as never)).toThrow();
+    prepared.dispose();
   }, scaledTimeout(60_000));
 });
