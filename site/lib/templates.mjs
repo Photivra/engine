@@ -64,12 +64,14 @@ function header(site, page) {
   const links = site.config.nav.map((item) => {
     const href = fill(item.href, site.placeholders);
     const current = href === page.url ? " aria-current=\"page\"" : item.section && item.section === page.section ? " aria-current=\"true\"" : "";
-    return `<li><a href="${escapeHtml(href)}"${current}>${escapeHtml(item.label)}</a></li>`;
+    // #824: a link without a section that leaves the site (GitHub) is drawn at the end of the brand row on phones.
+    const out = !item.section && /^https?:/u.test(href) && !href.startsWith(`${site.config.origin}/`) ? " class=\"out\"" : "";
+    return `<li${out}><a href="${escapeHtml(href)}"${current}>${escapeHtml(item.label)}</a></li>`;
   }).join("");
   return `<header class="site"><div class="wrap bar">
 <a class="brand" href="/"><span class="name">Photivra</span> <span class="sub">engine</span></a>
 <nav class="primary" aria-label="Site"><ul>${links}</ul></nav>
-<form class="search" role="search" aria-label="Search the documentation" action="/search/" method="get"><label class="sr-only" for="q">Search the API and guides</label><input type="search" id="q" name="q" placeholder="Search" autocomplete="off" spellcheck="false"><button type="submit">Search</button></form>
+<form class="search" role="search" aria-label="Search the documentation" action="/search/" method="get"><label class="sr-only" for="q">Search the API and guides</label><input type="search" id="q" name="q" placeholder="Search" autocomplete="off" spellcheck="false"><button class="quiet" type="submit">Search</button></form>
 </div></header>`;
 }
 
@@ -96,8 +98,12 @@ function breadcrumbData(site, page) {
   };
 }
 
-/** The visible breadcrumb; the last item is the current page. */
+/**
+ * The visible breadcrumb; the last item is the current page. A top-level page's one item would only repeat its h1, so it
+ * gets none (#824); its structured data (`page.breadcrumbs`) is unchanged.
+ */
 export function breadcrumbs(items) {
+  if (items.length < 2) return "";
   const list = items.map((item, index) => (index === items.length - 1
     ? `<li aria-current="page">${escapeHtml(item.label)}</li>`
     : `<li><a href="${escapeHtml(item.href)}">${escapeHtml(item.label)}</a></li>`)).join("");
