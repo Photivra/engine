@@ -187,8 +187,10 @@ Rules from package 2.0.0:
 - the simulated-capture and packed-RAW metadata identities;
 - crop and raster geometry;
 - seeds (`Math.imul`/fmix32 only);
-- RAW codes from the integer-safe noise and ADC paths (verified identical for a 512×512 native RAW task in Node and Bun);
-- every export identity derived from them — `rawDataUniqueId`, `simulationHash` and the DNG/JPEG SHA-256 values (verified identical in Node and Bun for a 23.6 × 15.7 mm sensor at 18 mm, which differed before 2.0.0).
+- the noise and ADC steps: given the same expected electrons, the integer-safe noise and ADC paths give the same RAW codes (verified identical for a 512×512 native RAW task in Node and Bun);
+- every export identity derived from the same RAW codes and metadata — `rawDataUniqueId`, `simulationHash` and the DNG/JPEG SHA-256 values (verified identical in Node and Bun for a 23.6 × 15.7 mm sensor at 18 mm, which differed before 2.0.0).
+
+The RAW-code identity covers those steps, not every RAW code of every capture (#773). A capture's expected electrons come from continuous inputs (PSF kernels, geometry, scene radiance) that pass through `Math` transcendental functions, which can differ by an ulp between engines and between x64 and arm64 ([#508](https://github.com/Photivra/engine/issues/508), "Test hash locks and platforms" below). Where they differ, a RAW code, and every export identity derived from it, can differ wherever an expected value lies within that difference of a quantization boundary. No test compares the RAW codes of whole captures across engines and CPU architectures; the verifications above are single cases.
 
 **Not guaranteed bit-identical across engines:** continuous results that pass through a transcendental function, such as field-of-view angles, rotation and distortion mappings, PSF (point-spread function) kernels and tone curves.
 
