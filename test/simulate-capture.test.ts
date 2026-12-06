@@ -5,16 +5,21 @@ import { InvalidConfigurationError, SIMULATE_CAPTURE_DEFAULT_ILLUMINANCE_LUX, ca
 import { setTabulatedNativeRawEnabled } from "../src/capture/native-environment-tabulated.js";
 
 /** Mean black-subtracted, white-normalized RAW level of one CFA channel over the active area. */
-function rawLevel(r: SimulateCaptureResult, channel: "red" | "green" | "blue"): number {
+/** The mean normalized RAW level of one channel's interior sites, and its standard error (the sites' standard deviation over √n). */
+function rawLevelStatistics(r: SimulateCaptureResult, channel: "red" | "green" | "blue"): { mean: number; standardError: number } {
   const raw = r.raw, w = r.plan.exposure.geometry.nativeRaster.pixelWidth, h = r.plan.exposure.geometry.nativeRaster.pixelHeight;
-  let sum = 0, n = 0;
+  let sum = 0, sum2 = 0, n = 0;
   for (let y = 1; y < h - 1; y++) for (let x = 1; x < w - 1; x++) {
     const c = (["red", "green", "green", "blue"] as const)[(y % 2) * 2 + (x % 2)];
     if (c !== channel) continue;
-    const i = y * w + x;
-    sum += (raw.codes[i]! - raw.blackLevels[i]!) / (raw.effectiveSaturationCodes[(y % 2) * 2 + (x % 2)]! - raw.blackLevels[i]!); n++;
+    const i = y * w + x, v = (raw.codes[i]! - raw.blackLevels[i]!) / (raw.effectiveSaturationCodes[(y % 2) * 2 + (x % 2)]! - raw.blackLevels[i]!);
+    sum += v; sum2 += v * v; n++;
   }
-  return sum / n;
+  const mean = sum / n;
+  return { mean, standardError: Math.sqrt(Math.max(0, (sum2 - n * mean * mean) / (n - 1)) / n) };
+}
+function rawLevel(r: SimulateCaptureResult, channel: "red" | "green" | "blue"): number {
+  return rawLevelStatistics(r, channel).mean;
 }
 function mean(r: SimulateCaptureResult): number[] {
   const s = r.image.samples, out = [0, 0, 0];
@@ -89,7 +94,9 @@ describe("simulateCapture facade", { timeout: 60_000 }, () => {
   it("links ISO to RAW gain: ISO 800 at the same exposure is three stops brighter in RAW", async () => {
     const base = await simulateCapture({ scene: { preset: "uniform" }, ...small, illuminanceLux: 2000 });
     const iso800 = await simulateCapture({ scene: { preset: "uniform" }, ...small, illuminanceLux: 2000, exposure: { iso: 800 } });
-    expect(rawLevel(iso800, "green") / rawLevel(base, "green")).toBeCloseTo(8, 0);
+    // #795: within four standard errors of the ratio of the two noisy means (measured 7.9993; ±0.5 passed a 6 % error).
+    const high = rawLevelStatistics(iso800, "green"), low = rawLevelStatistics(base, "green"), ratio = high.mean / low.mean;
+    expect(Math.abs(ratio - 8)).toBeLessThanOrEqual(4 * ratio * Math.hypot(high.standardError / high.mean, low.standardError / low.mean));
   });
 
   it("applies white balance choices through the engine's WB states", async () => {

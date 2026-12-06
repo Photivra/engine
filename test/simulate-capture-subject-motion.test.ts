@@ -125,7 +125,10 @@ describe("subject motion (#551)", () => {
     // Within sampling error: the 64 midpoints step by L/64 sites, and the demosaic widens the ramp by about a site.
     expect(Math.abs(rampWidth(m) - L)).toBeLessThan(1.5);
     // The edge moves right (+x): the ramp's middle sits L/2 right of the still edge.
-    expect(crossing(m, 0.5) - crossing(s, 0.5)).toBeCloseTo(L / 2, 0);
+    // #795: within half a site. Both crossings are read by linear interpolation between demosaicked output pixels, and the still
+    // ramp (under 2.5 sites) and the moving one (L wide) interpolate differently, so they differ by a fraction of a site (measured
+    // 0.33 site). A streak in the wrong direction, or one whose centre moves by more than about 0.2 site from here, fails.
+    expect(Math.abs(crossing(m, 0.5) - crossing(s, 0.5) - L / 2)).toBeLessThan(0.5);
     // Moving up (+y) leaves a vertical edge sharp.
     const up = await simulateCapture(request(64, 8, { sensor: { temporalSampleCount: 64 }, motion: { subject: { velocityMPerSec: { y: v } } } }));
     expect(rampWidth(profile(up, 0, 8))).toBeLessThan(2.5);
@@ -150,7 +153,8 @@ describe("subject motion (#551)", () => {
     for (const lens of [{ focalLengthMm: F, diffraction: "circular-aperture" }, { focalLengthMm: F, focusDistanceM: 1.9, defocus: { model: "geometric-disc" } }]) {
       const still = profile(await simulateCapture(request(48, 4, { lens, sensor } as Partial<SimulateCaptureOptions>)), 0, 4);
       const moving = profile(await simulateCapture(request(48, 4, { lens, sensor, motion } as Partial<SimulateCaptureOptions>)), 0, 4);
-      expect(crossing(moving, 0.5) - crossing(still, 0.5), JSON.stringify(lens)).toBeCloseTo(L / 2, 0);
+      // #795: within half a site, as above (measured 0.31 site with each lens).
+      expect(Math.abs(crossing(moving, 0.5) - crossing(still, 0.5) - L / 2), JSON.stringify(lens)).toBeLessThan(0.5);
       expect(rampWidth(moving), JSON.stringify(lens)).toBeGreaterThan(L - 1.5);
     }
     // 17.5 s alone on an Apple M5 Pro (68 s in the loaded coverage run); timed out at 60 s on CI's Node 22.13.0 leg (2.21.0 PR).
