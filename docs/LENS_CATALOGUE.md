@@ -418,21 +418,29 @@ Where each value is rendered (go) or refused (no). A value that needs an option 
 | `focusScatterDepthOfFocusFraction` | go with `lens.focusScatter` (seen with `lens.defocus`) | go with `lens.focusScatter` (seen with `lens.defocus`) | go with `lens.focusScatter` (seen with `lens.defocus`) | go with `lens.focusScatter` (seen with `lens.defocus`) | go with `lens.focusScatter` |
 | `ghostFraction` | no | no | no | no | no |
 | `bokeh.blades` (`count`, `curvature`, `circularAtOrBelowFNumber`) | go with `lens.defocus` | go with `lens.defocus` | go with `lens.defocus` | go with `lens.defocus` | go |
-| `bokeh.catsEye` | go with `lens.defocus` | not rendered, as for the lens's own (`fast.lens.catalogue`) | go with `lens.defocus` | go with `lens.defocus` | go |
+| `bokeh.catsEye` | go with `lens.defocus` | left out and reported, as the lens's own is (the `fast.lens.catalogue.catsEye` assumption) | go with `lens.defocus` | go with `lens.defocus` | go |
 
 - `ghostFraction` is not rendered on any path (ghosts are reported numbers only, above); a value other than the lens's own is refused
   as `lens.catalogue.values.ghostFraction`. `breathing` stays refused with `motion.subject`, and the GPU view keeps its CPU fallbacks
   (flare, the fisheyes, a PSF radius over its maximum).
 - Tests (`test/generic-lens-values.test.ts`, `test/lens-catalogue-values.test.ts`): per value, a changed value changes the image and the
-  resolved lens; the lens's own value passed back equals the id; the fast method stays within its bounds of the exact one.
+  resolved lens; the lens's own value passed back equals the id; the fast method stays within its bounds of the exact one
+  (`lateralColorFraction` is tested at 0.0008 on 768 × 512, see the exception below, and at 0.001 in a 6 µm corner region).
+- `resolveGenericLens`'s close-focus refusal states its distances by the distance rule (#820: mm under 1 m, m from 1 m) and carries them
+  as `details` (`{ option: "focusDistanceM", valueM, limitM }`, meters).
+- The merge and the record check are one module, loaded with the capture's opt-in code only when a request gives `record`, `values` or
+  `bokeh`; a capture with a catalogue id alone does not load it.
 
 **The fast method with changed values.** The field grid is built per capture from the resolved PSF, for the lens's own values too, so a
 changed value costs what the lens's own does unless it moves the PSF more across the field: `lateralColorFraction` refines the grid
 (29 × 21 points instead of 17 × 17 for *PV 50 1.8* at 768 × 512), about 15 % more time. Measured with the grid's blend against each site's
-exact kernels (768 × 512, *PV 50 1.8* at f/1.8 and f/8, each value at its range maximum): within the bounds above (1e-3 of the peak, 5e-3
-of a site on exact requests; 2e-3 and 3 % on fast ones), except `lateralColorFraction` from 0.0009 on the 10-cell grid of an exact
-request, 0.53 % of a site's own value at 0.001 (largest 3.5e-4 of the peak). The run-time check (0.5 % at its eight sites) still decides
-the method. The display view's cross-view PSF zone cache is keyed by the PSF, so a new value resolves its zones again: 1.09× the cached
+exact kernels (768 × 512, *PV 50 1.8* at f/1.8 and f/4, each value at its range maximum): within the bounds above (1e-3 of the peak, 5e-3
+of a site on exact requests; 2e-3 and 3 % on fast ones), with one exception. **`lateralColorFraction` from 0.0009 is outside the per-site
+bound on the 10-cell grid of an exact request:** at 0.001 the largest difference is 0.53 % of a site's own value at f/1.8 and 0.51 % at
+f/4, against the 0.5 % bound (0.51 % and 0.49 % at 0.0009; at most 3.5e-4 of the peak, inside the 1e-3 bound). The run-time check does
+not catch it: it reads its eight sites only, where the difference is about 0.07 %, so the fast method is kept. The catalogue's own lenses
+(at most 0.0006) and values up to 0.0008 (0.49 %) are within the bound; a request that needs the bound to hold above 0.0008 sets
+`lens.catalogue.fast: false`. The range is kept at 0.001. The display view's cross-view PSF zone cache is keyed by the PSF, so a new value resolves its zones again: 1.09× the cached
 view (96 × 64 of 768 × 512).
 
 `node scripts/benchmark-catalogue-capture.mjs` with `MODE=values` (Siemens star, full frame, *PV 50 1.8*, fast, medians of 5 after a

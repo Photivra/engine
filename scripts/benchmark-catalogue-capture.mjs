@@ -10,7 +10,7 @@
  * Environment: WIDTHS (default 48,192,384,768), EXACT_MAX_WIDTH (default 384), LENS (default pv-50-1.8, the app's default
  * lens), F (default 8), REPEATS (timed rounds after the warm-up, default 5; exact runs once per width).
  *
- * MODE=values (#809, #810; needs the facade wiring of `lens.catalogue.record` and `.values`): per width, the fast capture with the lens id
+ * MODE=values (#809, #810: `lens.catalogue.record` and `.values`): per width, the fast capture with the lens id
  * against the same lens as a record (`resolveGenericLensRecord(id)` as `lens.catalogue.record`), the lens's own values passed back, and
  * one changed value per term, alternating in each round; then the display view (VIEW_WIDTH of the frame, default 96) with the id against
  * a changed sharpness value, a new one each round, so the view's cross-view PSF zone cache cannot hold it. Default WIDTHS 192,768.
