@@ -11,9 +11,13 @@ profiles' reach, the breathing scale positive, and the PSF builder's transform w
 term at its maximum at minimum focus (checked at 1, 2 and 6 µm pitch, f/0.7 and f/1.4, in test/generic-lens-record.test.ts). Large
 values on fine pitches leave energy outside the PSF's 12-site window, as the slow consumer telephotos already do (up to 59 % for
 PV 800 9 wide open at 2 µm); the capture reports that fraction. The natural and optical vignetting together may not exceed 2.5 stops.
+Frozen all the way down, each range too (#683).
 
 ```ts
-GENERIC_LENS_RECORD_RANGES = Object.freeze({
+GENERIC_LENS_RECORD_RANGES = (<T extends object>(ranges: T): Readonly<T> => {
+  for (const range of Object.values(ranges)) Object.freeze(range);
+  return Object.freeze(ranges);
+})({
   equivalentFocalLengthMm: [1, 4000], widestFNumber: [0.7, 32], narrowestFNumber: [0.7, 32], maximumMagnification: [0.01, 1],
   "values.sphericalWaves": [0, 2], "values.comaWaves": [0, 2], "values.astigmatismWaves": [0, 2], "values.fieldCurvatureWaves": [0, 2], "values.axialColorWaves": [0, 2],
   "values.lateralColorFraction": [0, 0.001], "values.distortionMagnitude": [-0.1, 0.1], "values.naturalVignettingStops": [0, 2.5], "values.opticalVignettingStops": [0, 2.5],
