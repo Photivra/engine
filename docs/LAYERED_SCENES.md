@@ -71,7 +71,13 @@ const focused = await simulateCapture({ ...options, lens: { ...options.lens, foc
 `calculateLayeredChartSurfaceAtPixel({ scene, output: { width, height }, pixel: { x, y }, sensor: { pixelPitchMicrometers }, lens:
 { focalLengthMm, focusDistanceM?, projection?, distortion? }, subjectDistanceM, chartSize? })` maps the output pixel's center through
 the request's lens with the engine's own mapping (the one the view's pilot reads) and returns the same record, or null where the
-pixel sees no scene (90° and beyond, or outside a fisheye's image circle). It does not take `lens.catalogue`.
+pixel sees no scene (90° and beyond, or outside a fisheye's image circle). For a catalogue lens or a lens record, call
+`calculateLayeredChartSurfaceAtPixelWithCatalogueLens` (2.30.0, [#811](https://github.com/Photivra/engine/issues/811)) with the
+same input and `lens: { catalogue, focusDistanceM? }` (an id, `{ kind, breathing? }` or `{ record, breathing? }`), `sensor:
+{ pixelPitchMicrometers?, profile? }`. It resolves them as a capture does: the lens on the frame or on the profile's whole sensor,
+with its projection, distortion, image circle and, with `breathing: true`, its focus breathing. Of a capture's `lens.catalogue`
+record it takes only `kind`, `record` and `breathing`. It is a separate function so that an application using only
+`calculateLayeredChartSurfaceAtPixel` bundles no lens catalogue.
 
 ## The scene
 

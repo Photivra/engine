@@ -540,7 +540,12 @@ and the noise covariance from the green pass (the channels' footprints differ by
   maps of its edges' midpoints (neighbouring display pixels share those points, so the rectangles tile the frame along rows and
   columns), area-averaged with the exact overlap weights or the stratified samples, each developed pixel with the gain at its own centre.
   Approximations: the rectangle for the mapped quadrilateral, the gain at the developed pixel's centre for the one at each source point,
-  and the area mean of rendered pixels for the capture's bilinear reading of developed ones.
+  and, on the exact area mean, the area mean of rendered pixels for the capture's bilinear reading of developed ones. Since 2.30.0
+  ([#808](https://github.com/Photivra/engine/issues/808)), on the stratified estimate (a display pixel of more than 25 real pixels or
+  more than samplesPerAxis²) each sample is one of the exact method's output pixels (the same jitter), read at its source point on the
+  rectangle's linear map with the capture's bilinear weights: within mean 0.04 and worst 2 ΔE00 of the exact method on #808's band
+  (AHD; 2.29.0: 0.28 and 12.9), and worst 4.7 with the bilinear demosaic (2.29.0: 18.7). This takes 30 to 60 % more CPU time than
+  2.29.0 where the stratified estimate runs (about 30 % on #808's band, where it stays about 11 times faster than exact).
 - **Exact (`fast: false`).** Each output pixel of the display pixel reads its source point's four developed pixels with the capture's
   bilinear weights and gain. With the bilinear demosaic and a per-component tone curve the output pixel's expected value is rendered from
   the weighted sum of its sources' developed moments (independent sources: the means add with b, the variances with b², the third
@@ -573,7 +578,7 @@ edge (20°) on a 192 × 128 frame at 187.5 µm, 8-bit codes of each component's 
 
 | Request | View | Fast: RMS, largest | Exact: RMS, largest |
 | --- | --- | --- | --- |
-| PV 24 1.8 wide open, distortion + lateral colour + vignetting (the uncorrected view is 25.8 codes RMS from it) | 24 × 16 (8×) | 0.16, 2.2 | 0.011, 0.057 |
+| PV 24 1.8 wide open, distortion + lateral colour + vignetting (the uncorrected view is 25.8 codes RMS from it) | 24 × 16 (8×) | 0.077, 1.3 (2.30.0, #808; 2.29.0: 0.16, 2.2) | 0.011, 0.057 |
 | the same | 96 × 64 (2×) | 0.26, 12.1 | 0.031, 0.18 |
 | the same | 192 × 128 (1:1) | 1.15, 85 | |
 | 50 mm prime at f/8, `sharpening: { radiusPixels: 1, amount: 1 }` (the unsharpened view: 1.47, 12.5 at 8×; 2.35, 39.9 at 2×) | 8×, 2×, 1:1 | 0.010, 0.054; 0.039, 0.24; 0.054, 0.40 (one method) | |

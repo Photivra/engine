@@ -13,14 +13,18 @@ import { chartCompositeMaterialWgsl, DISPLAY_VIEW_LATTICE, displayViewLatticeCon
 import { SMALL_FRAME, SMALL_VIEW, displayViewGpuFixture } from "./helpers/display-view-gpu-fixture.js";
 import { FIXTURE_ASPECT, layeredScene } from "./helpers/chart-composite-fixtures.js";
 import { wgslTokens } from "../scripts/lib/wgsl-minify.mjs";
+import { wgslSourceText } from "./helpers/wgsl-text.js";
 
-/** Each shader that holds the arithmetic, with the expression of its zero word. */
+/**
+ * Each shader that holds the arithmetic, with the expression of its zero word. 2.30.0 (#658): with the source's names (the shipped
+ * text's shorter names mapped back), since the checks find functions by name.
+ */
 const SHADERS: [string, string, string][] = [
-  ["probe", CHART_COMPOSITE_PROBE_WGSL, "probe_zero.x"],
-  ["composite kernel (Dekker path)", chartCompositeWgsl("dekker"), "params.zero"],
-  ["composite kernel (fma path)", chartCompositeWgsl("fma"), "params.zero"],
-  ["display-view material module (Dekker path)", chartCompositeMaterialWgsl("dekker"), "lattice.zero"],
-  ["display-view material module (fma path)", chartCompositeMaterialWgsl("fma"), "lattice.zero"]
+  ["probe", wgslSourceText(CHART_COMPOSITE_PROBE_WGSL), "probe_zero.x"],
+  ["composite kernel (Dekker path)", wgslSourceText(chartCompositeWgsl("dekker")), "params.zero"],
+  ["composite kernel (fma path)", wgslSourceText(chartCompositeWgsl("fma")), "params.zero"],
+  ["display-view material module (Dekker path)", wgslSourceText(chartCompositeMaterialWgsl("dekker")), "lattice.zero"],
+  ["display-view material module (fma path)", wgslSourceText(chartCompositeMaterialWgsl("fma")), "lattice.zero"]
 ];
 const TRANSFORMS = ["two_sum", "quick_two_sum", "split", "two_prod_dekker", "d_mul_dekker", "two_prod_fma", "d_mul_fma", "d_add"];
 const BOUNDED_VALUES = ["badd", "bsub", "bmul", "bdiv"];

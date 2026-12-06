@@ -364,6 +364,13 @@ whether the lens has the catalogue's cat's eye, rectilinear lenses only), plus `
 - `resolveGenericLens` and `simulateGenericLensFocusError` take `record` in place of `lensId` (exactly one of them), and the framing
   functions take `catalogue: { record, breathing? }` in place of `{ kind, breathing? }`. `resolveGenericLensFromRecord` resolves a record
   without the catalogue's data: a bundle that calls only it does not carry the 33 entries or the set baselines.
+- `simulateCapture`, `simulateDisplayView`, `prepareDisplayView` and `simulateIdealReference` take `lens.catalogue: { record, fast?,
+  flare?, breathing? }` in place of `{ kind, ... }` (exactly one of `kind` and `record`). The record is copied when the request is read
+  (a change the caller makes while the capture runs does not reach it) and checked once, with refusals naming
+  `lens.catalogue.record.<field>`; the check is loaded on demand with the other opt-in code, so a capture with an id never loads it.
+  `resolveGenericLensRecord(id)` passed as the record gives the id's pixels on every path (the capture's fast and exact methods, the
+  display view on the CPU and on the GPU, layered scenes, focus scatter and DNG opcodes); the `lens.catalogue` assumption says the lens
+  is the caller's record. The fast method's finer grid for the fisheye `pv-15-2.8-fisheye-pro` follows the record's `lensId`.
 
 | Field | Range | Catalogue |
 | --- | --- | --- |

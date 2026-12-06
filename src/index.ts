@@ -1777,6 +1777,8 @@ export {
   parseSceneDefinition
 } from "./schema/validation.js";
 
+export type { DistanceErrorDetails } from "./core/distance-text.js";
+
 export { calculateSensorEqeLocalExposure, type CalculateSensorEqeLocalExposureInput,
   type SensorEqeLocalExposure } from "./sensor/eqe-local-exposure.js";
 
@@ -1958,7 +1960,8 @@ export { calculateLayeredChartDepths, LAYERED_CHART_LIMITS,
 export { resolveLayeredChartPreset, LAYERED_CHART_PRESET_SCALES, LAYERED_CHART_PRESET_STEP_RATIO, calculateLayeredChartPresetFocusLimit,
   type LayeredChartPresetSpacing, type LayeredChartPresetDepthRange, type LayeredChartPresetCard, type LayeredChartPresetScene } from "./facade/layered-chart-preset.js";
 export { calculateLayeredChartSurfaceAt, type LayeredChartSurfaceAt } from "./facade/layered-chart-query.js";
-export { calculateLayeredChartSurfaceAtPixel, type LayeredChartSurfaceAtPixelInput } from "./facade/layered-chart-pixel.js";
+export { calculateLayeredChartSurfaceAtPixel, calculateLayeredChartSurfaceAtPixelWithCatalogueLens, type LayeredChartSurfaceAtPixelInput,
+  type LayeredChartSurfaceAtPixelWithCatalogueLensInput } from "./facade/layered-chart-pixel.js";
 export type { DisplayViewFocusMask } from "./facade/focus-mask.js";
 export { prepareQualityPaths } from "./facade/quality-paths.js";
 export type { MixedIllumination, MixedIlluminationBlend, MixedIlluminationFlash, MixedIlluminationPoint, MixedIlluminationPointSource, MixedIlluminationSource } from "./facade/mixed-illumination.js";

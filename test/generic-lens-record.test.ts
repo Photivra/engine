@@ -204,7 +204,7 @@ describe("lens records (#809)", () => {
     const dir = mkdtempSync(join(tmpdir(), "photivra-lens-record-"));
     try {
       const entry = join(dir, "entry.mjs");
-      writeFileSync(entry, `import { resolveGenericLensFromRecord } from ${JSON.stringify(resolve("src/equipment/generic-lens-record-check.ts"))};\nglobalThis.keep = resolveGenericLensFromRecord;\n`);
+      writeFileSync(entry, `import { resolveGenericLensFromRecord } from ${JSON.stringify(resolve("src/equipment/generic-lens-record.ts"))};\nglobalThis.keep = resolveGenericLensFromRecord;\n`);
       const build = await rolldown({ input: entry, logLevel: "silent", resolve: { extensionAlias: { ".js": [".ts", ".js"] } } });
       const { output } = await build.generate({ format: "esm", minify: true });
       await build.close();

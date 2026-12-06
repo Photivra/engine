@@ -58,8 +58,10 @@ function versionedAssetList(value: unknown, path: string, parse: (profile: unkno
 /**
  * Checks a caller-supplied camera preset object and returns it unchanged. Throws InvalidConfigurationError
  * (or the profile parser's domain error) for a missing or malformed part or an unknown field.
- * Readout-timing declarations have no standalone parser; they are checked for shape only and are not
- * read by simulateCapture().
+ * Readout-timing declarations have no standalone parser; they are checked for shape only. simulateCapture()
+ * reads `body.rollingReadoutTiming` (#787): `motion.shutter: "rolling"` takes its readout timing, and its spatial
+ * sampling skew is the result's `sensor.readoutSeconds` when the request gives no `sensor.readoutSeconds`. It
+ * does not read `body.readoutTiming`.
  */
 export function parseCallerCameraPreset(value: unknown): GenericEquipmentTierPreset {
   const preset = objectWithFields(value, PRESET_FIELDS, "camera");

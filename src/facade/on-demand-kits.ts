@@ -49,6 +49,8 @@ export const OK_RENDER_DISPLAY_VIEW_DETAIL = 13;
 export const OK_HAND_SHAKE_ASSUMPTION = 14;
 export const OK_HAND_SHAKE_QUADRUPLES = 15;
 export const OK_RESOLVE_HAND_SHAKE = 16;
+export const OK_PARSE_LENS_RECORD = 17;
+export const OK_MERGE_LENS_VALUES = 18;
 
 export type QualityKit = typeof import("./quality-kit.js").QUALITY_KIT;
 export type OptInKit = typeof import("./opt-in-kit.js").OPT_IN_KIT;

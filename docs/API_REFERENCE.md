@@ -941,6 +941,14 @@ Start here to find a function by task. [Using Photivra from an agent](AGENT_GUID
 | --- | --- |
 | [`InvalidConfigurationError`](api/core-configuration-error.md#invalidconfigurationerror) | Runtime |
 
+## core/distance-text.ts
+
+[Detailed contracts](api/core-distance-text.md) · [Source](https://github.com/Photivra/engine/blob/main/src/core/distance-text.ts)
+
+| Export | Kind |
+| --- | --- |
+| [`DistanceErrorDetails`](api/core-distance-text.md#distanceerrordetails) | Type |
+
 ## core/execution-error.ts
 
 [Detailed contracts](api/core-execution-error.md) · [Source](https://github.com/Photivra/engine/blob/main/src/core/execution-error.ts)
@@ -1094,6 +1102,14 @@ Start here to find a function by task. [Using Photivra from an agent](AGENT_GUID
 | [`GenericLensAdjustments`](api/equipment-generic-lens-catalogue-data.md#genericlensadjustments) | Type |
 | [`GenericLensCatalogueEntry`](api/equipment-generic-lens-catalogue-data.md#genericlenscatalogueentry) | Type |
 
+## equipment/generic-lens-catalogue-record.ts
+
+[Detailed contracts](api/equipment-generic-lens-catalogue-record.md) · [Source](https://github.com/Photivra/engine/blob/main/src/equipment/generic-lens-catalogue-record.ts)
+
+| Export | Kind |
+| --- | --- |
+| [`resolveGenericLensRecord`](api/equipment-generic-lens-catalogue-record.md#resolvegenericlensrecord) | Runtime |
+
 ## equipment/generic-lens-catalogue.ts
 
 [Detailed contracts](api/equipment-generic-lens-catalogue.md) · [Source](https://github.com/Photivra/engine/blob/main/src/equipment/generic-lens-catalogue.ts)
@@ -1113,9 +1129,6 @@ Start here to find a function by task. [Using Photivra from an agent](AGENT_GUID
 | --- | --- |
 | [`GENERIC_LENS_RECORD_RANGES`](api/equipment-generic-lens-record-check.md#generic_lens_record_ranges) | Runtime |
 | [`parseGenericLensRecord`](api/equipment-generic-lens-record-check.md#parsegenericlensrecord) | Runtime |
-| [`resolveGenericLensFromRecord`](api/equipment-generic-lens-record-check.md#resolvegenericlensfromrecord) | Runtime |
-| [`ResolveGenericLensFromRecordInput`](api/equipment-generic-lens-record-check.md#resolvegenericlensfromrecordinput) | Type |
-| [`resolveGenericLensRecord`](api/equipment-generic-lens-record-check.md#resolvegenericlensrecord) | Runtime |
 
 ## equipment/generic-lens-record.ts
 
@@ -1130,6 +1143,8 @@ Start here to find a function by task. [Using Photivra from an agent](AGENT_GUID
 | [`GenericLensRecord`](api/equipment-generic-lens-record.md#genericlensrecord) | Type |
 | [`GenericLensSet`](api/equipment-generic-lens-record.md#genericlensset) | Type |
 | [`ResolvedGenericLens`](api/equipment-generic-lens-record.md#resolvedgenericlens) | Type |
+| [`resolveGenericLensFromRecord`](api/equipment-generic-lens-record.md#resolvegenericlensfromrecord) | Runtime |
+| [`ResolveGenericLensFromRecordInput`](api/equipment-generic-lens-record.md#resolvegenericlensfromrecordinput) | Type |
 
 ## equipment/generic-prime-lenses.ts
 
@@ -1714,7 +1729,9 @@ Start here to find a function by task. [Using Photivra from an agent](AGENT_GUID
 | Export | Kind |
 | --- | --- |
 | [`calculateLayeredChartSurfaceAtPixel`](api/facade-layered-chart-pixel.md#calculatelayeredchartsurfaceatpixel) | Runtime |
+| [`calculateLayeredChartSurfaceAtPixelWithCatalogueLens`](api/facade-layered-chart-pixel.md#calculatelayeredchartsurfaceatpixelwithcataloguelens) | Runtime |
 | [`LayeredChartSurfaceAtPixelInput`](api/facade-layered-chart-pixel.md#layeredchartsurfaceatpixelinput) | Type |
+| [`LayeredChartSurfaceAtPixelWithCatalogueLensInput`](api/facade-layered-chart-pixel.md#layeredchartsurfaceatpixelwithcataloguelensinput) | Type |
 
 ## facade/layered-chart-preset.ts
 

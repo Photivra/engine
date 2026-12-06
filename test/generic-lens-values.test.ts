@@ -2,14 +2,15 @@
 /**
  * #810: a request's values for a catalogue lens, merged over its own record (`resolveGenericLensRecord(id)`) and checked with it once.
  * Each value changes the resolved lens; the lens's own values passed back resolve as the id alone; refusals name the option. The
- * capture, display-view, GPU and layered paths take the values through the facade wiring (group W, 2.30.0), which adds their pixel tests
- * (test/lens-catalogue-values.test.ts).
+ * capture, display-view, GPU and layered paths take the values through `lens.catalogue.values` and `.bokeh`; their pixel tests are
+ * test/lens-catalogue-values.test.ts.
  */
 import { describe, expect, it } from "vitest";
-import { InvalidConfigurationError } from "../src/index.js";
+import { InvalidConfigurationError, InvalidScientificInputError } from "../src/index.js";
 import { GENERIC_LENS_RECORD_RANGES, resolveGenericLens, resolveGenericLensRecord, type GenericLensCharacterValues, type ResolvedGenericLens } from "../src/equipment/generic-lens-catalogue.js";
 import { catalogueRecord } from "../src/equipment/generic-lens-catalogue-record.js";
-import { checkedGenericLens, mergeGenericLensValues } from "../src/equipment/generic-lens-record-check.js";
+import { mergeGenericLensValues } from "../src/equipment/generic-lens-record-check.js";
+import { genericLensResolver } from "../src/facade/generic-lens-capture.js";
 import { resolveGenericLensRecordFor } from "../src/equipment/generic-lens-record.js";
 
 const FULL_FRAME = { widthMm: 36, heightMm: 24 };
@@ -64,16 +65,16 @@ describe("a request's values for a catalogue lens (#810)", () => {
   });
 
   it("merges over the record, not the catalogue entry, and lists the values given in order", () => {
-    const merged = mergeGenericLensValues(own, { comaWaves: 0.4, sphericalWaves: undefined }, { catsEye: false, blades: { count: 6 } }, "lens.catalogue");
+    const merged = mergeGenericLensValues(own, { comaWaves: 0.4, sphericalWaves: undefined }, { catsEye: false, blades: { count: 6 } }, "lens.catalogue", true);
     expect(merged.given).toEqual(["values.comaWaves", "bokeh.catsEye", "bokeh.blades.count"]);
     expect(merged.record).toStrictEqual({ ...own, values: { ...own.values, comaWaves: 0.4 }, bokeh: { blades: { ...own.bokeh.blades, count: 6 }, catsEye: false } });
     expect("adjustments" in catalogueRecord(LENS) && !("adjustments" in merged.record)).toBe(true);
   });
 
   it("refuses values out of range, unknown fields, values with a record and ghosts on a render, by option name", () => {
-    const refused = (values: unknown, bokeh: unknown, message: RegExp): void => {
-      expect(() => checkedGenericLens(LENS, undefined, values, bokeh, "lens.catalogue", true, catalogueRecord, resolveGenericLensRecordFor)).toThrow(InvalidConfigurationError);
-      expect(() => checkedGenericLens(LENS, undefined, values, bokeh, "lens.catalogue", true, catalogueRecord, resolveGenericLensRecordFor)).toThrow(message);
+    const refused = (values: unknown, bokeh: unknown, message: RegExp, base = own): void => {
+      expect(() => mergeGenericLensValues(base, values, bokeh, "lens.catalogue", true)).toThrow(InvalidConfigurationError);
+      expect(() => mergeGenericLensValues(base, values, bokeh, "lens.catalogue", true)).toThrow(message);
     };
     const [, comaMaximum] = GENERIC_LENS_RECORD_RANGES["values.comaWaves"];
     refused({ comaWaves: comaMaximum + 0.1 }, undefined, /^lens\.catalogue\.values\.comaWaves /u);
@@ -88,33 +89,29 @@ describe("a request's values for a catalogue lens (#810)", () => {
     // The record's rules hold for the merged record: the vignetting total, and the cat's eye's optical vignetting.
     refused({ naturalVignettingStops: 2, opticalVignettingStops: 1 }, undefined, /^lens\.catalogue\.values: naturalVignettingStops \+ opticalVignettingStops must not exceed 2\.5\.$/u);
     refused({ opticalVignettingStops: 1.4 }, undefined, /^lens\.catalogue\.bokeh\.catsEye needs values\.opticalVignettingStops of at most 1\.35\.$/u);
-    expect(() => checkedGenericLens("pv-8-3.5-fisheye-pro", undefined, undefined, { catsEye: true }, "lens.catalogue", true, catalogueRecord, resolveGenericLensRecordFor))
-      .toThrow(/^lens\.catalogue\.bokeh\.catsEye applies to rectilinear lenses only\.$/u);
+    refused(undefined, { catsEye: true }, /^lens\.catalogue\.bokeh\.catsEye applies to rectilinear lenses only\.$/u, resolveGenericLensRecord("pv-8-3.5-fisheye-pro"));
     refused({ ghostFraction: 0.01 }, undefined, /^lens\.catalogue\.values\.ghostFraction is not rendered on any path/u);
-    expect(checkedGenericLens(LENS, undefined, { ghostFraction: own.values.ghostFraction }, undefined, "lens.catalogue", true, catalogueRecord, resolveGenericLensRecordFor).given)
-      .toEqual(["values.ghostFraction"]);
+    // The lens's own ghost value passed back is accepted on a render, so its whole record's values can be.
+    expect(mergeGenericLensValues(own, { ghostFraction: own.values.ghostFraction }, undefined, "lens.catalogue", true).given).toEqual(["values.ghostFraction"]);
     // Resolving (not rendering) reports a ghost value.
+    expect(mergeGenericLensValues(own, { ghostFraction: 0.01 }, undefined, "lens.catalogue", false).record.values.ghostFraction).toBe(0.01);
     expect(resolveGenericLens({ lensId: LENS, values: { ghostFraction: 0.05 }, ...at }).character.strayLight.ghostFraction).toBe(0.05);
-    expect(() => checkedGenericLens(undefined, own, { comaWaves: 0.4 }, undefined, "lens.catalogue", true, catalogueRecord, resolveGenericLensRecordFor))
-      .toThrow(/^lens\.catalogue\.values and \.bokeh change a catalogue lens \(an id\); a record gives its own\.$/u);
-    expect(() => checkedGenericLens(undefined, { ...own, values: { ...own.values, comaWaves: 3 } }, undefined, undefined, "lens.catalogue", true, catalogueRecord, resolveGenericLensRecordFor))
-      .toThrow(/^lens\.catalogue\.record\.values\.comaWaves /u);
-    expect(() => checkedGenericLens("pv-1-1", undefined, { comaWaves: 0.4 }, undefined, "lens.catalogue", true, catalogueRecord, resolveGenericLensRecordFor)).toThrow(/GENERIC_LENS_IDS/u);
+    expect(() => resolveGenericLens({ lensId: "pv-1-1", values: { comaWaves: 0.4 }, activeImagingArea: FULL_FRAME })).toThrow(/GENERIC_LENS_IDS/u);
     // resolveGenericLens: values go with lensId alone.
     expect(() => resolveGenericLens({ record: own, values: { comaWaves: 0.4 }, activeImagingArea: FULL_FRAME })).toThrow(/give lensId without record/u);
     expect(() => resolveGenericLens({ lensId: LENS, record: own, bokeh: { catsEye: false }, activeImagingArea: FULL_FRAME })).toThrow(/give lensId without record/u);
     expect(() => resolveGenericLens({ lensId: LENS, values: { comaWaves: -1 }, activeImagingArea: FULL_FRAME })).toThrow(/^resolveGenericLens\.values\.comaWaves /u);
   });
 
-  it("a caller's record through the capture's path resolves as resolveGenericLens({ record })", () => {
+  it("the capture's resolver gives resolveGenericLens's lens for an id, a record and an id with values", () => {
     const record = { ...own, lensId: "my-lens", values: { ...own.values, comaWaves: 0.7 } };
-    const checked = checkedGenericLens(undefined, record, undefined, undefined, "lens.catalogue", true, catalogueRecord, resolveGenericLensRecordFor);
-    expect(checked.given).toBe("record");
-    expect(checked.resolve(FULL_FRAME, 2.8, 0.6)).toStrictEqual(resolveGenericLens({ record, ...at }));
-    const id = checkedGenericLens(LENS, undefined, { comaWaves: 0.4 }, undefined, "lens.catalogue", true, catalogueRecord, resolveGenericLensRecordFor);
-    expect(id.given).toEqual(["values.comaWaves"]);
-    expect(id.resolve(FULL_FRAME, 2.8, 0.6)).toStrictEqual(resolveGenericLens({ lensId: LENS, values: { comaWaves: 0.4 }, ...at }));
-    expect(checkedGenericLens(LENS, undefined, {}, undefined, "lens.catalogue", true, catalogueRecord, resolveGenericLensRecordFor).given).toBeNull();
+    expect(genericLensResolver(undefined, record)(FULL_FRAME, 2.8, 0.6)).toStrictEqual(resolveGenericLens({ record, ...at }));
+    const merged = mergeGenericLensValues(own, { comaWaves: 0.4 }, undefined, "lens.catalogue", true);
+    expect(genericLensResolver(LENS, merged.record, merged.given)(FULL_FRAME, 2.8, 0.6)).toStrictEqual(resolveGenericLens({ lensId: LENS, values: { comaWaves: 0.4 }, ...at }));
+    const none = mergeGenericLensValues(own, {}, undefined, "lens.catalogue", true);
+    expect(none.given).toEqual([]);
+    expect(genericLensResolver(LENS, none.record, none.given)(FULL_FRAME, 2.8, 0.6)).toStrictEqual(resolveGenericLens({ lensId: LENS, ...at }));
+    expect(genericLensResolver(LENS, undefined)(FULL_FRAME, 2.8, 0.6)).toStrictEqual(resolveGenericLens({ lensId: LENS, ...at }));
   });
 
   it("state the close-focus refusal's distances in mm under 1 m and m from 1 m (#820)", () => {
@@ -123,6 +120,10 @@ describe("a request's values for a catalogue lens (#810)", () => {
     const name = own.name.replace(/[.*+?^${}()|[\]\\/]/gu, "\\$&");
     // 50 mm at 0.15×: minimum focus 0.05 · (1 + 1/0.15) = 0.3833 m.
     expect(at(own, 0.2)).toThrow(new RegExp("^focusDistanceM 200 mm is closer than the " + name + " minimum focus distance 383 mm\\.$", "u"));
+    // The distances as data (`details`), in meters.
+    let details: unknown;
+    try { at(own, 0.2)(); } catch (error) { details = (error as InvalidScientificInputError).details; }
+    expect(details).toEqual({ option: "focusDistanceM", valueM: 0.2, limitM: 0.05 * (1 + 1 / 0.15) });
     expect(at({ ...own, equivalentFocalLengthMm: 1200 }, 5)).toThrow(new RegExp("^focusDistanceM 5\\.00 m is closer than the " + name + " minimum focus distance 9\\.20 m\\.$", "u"));
     expect(at({ ...own, equivalentFocalLengthMm: 4, maximumMagnification: 1 }, 0.0055)).toThrow(/^focusDistanceM 5\.5 mm is closer than .* minimum focus distance 100 mm\.$/u);
   });

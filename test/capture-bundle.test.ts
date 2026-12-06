@@ -6,7 +6,7 @@ import { join, resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 import { rolldown } from "rolldown";
 import { scaledTimeout as testTimeout } from "./helpers/test-timeout.js";
-import { wgslMinifyPlugin } from "../scripts/lib/wgsl-minify.mjs";
+import { wgslMinifyPlugin, wgslRenames } from "../scripts/lib/wgsl-minify.mjs";
 
 /**
  * 2.23.0 (#605, owner decision 2026-11-11): every row measures what ships. The published package carries its WGSL without
@@ -181,7 +181,7 @@ const CPU_QUALITY_KIT_MODULES = ["facade/quality-kit.ts", "optics/diffraction-ps
 // #628: the display view's lens corrections and sharpening (display-view-detail.ts) are opt-in features too; #641: motion.handheld (hand-shake.ts);
 // #646: the sensor-profile record and parser (sensor-profile-record.ts).
 const OPT_IN_KIT_MODULES = ["facade/opt-in-kit.ts", "facade/catalogue-lens-optics.ts", "equipment/sensor-profile-body.ts", "equipment/sensor-profile-record.ts", "facade/lens-filter.ts", "facade/mixed-illumination.ts", "motion/subject-motion.ts",
-  "facade/display-view-detail.ts", "motion/hand-shake.ts"];
+  "facade/display-view-detail.ts", "motion/hand-shake.ts", "equipment/generic-lens-record-check.ts"];
 /**
  * 2.26.0 (owner decision 2026-11-16, "Move export code out"): the JPEG and PNG writers and their text metadata are the export kit
  * (src/facade/export-kit.ts), one chunk that loads only for output.format "jpeg" or "png". It is its own measured row ("export"),
@@ -258,8 +258,12 @@ describe("the app's capture-worker shape", () => {
     // #165: the C2PA export writers load only when an application imports them, never in the capture worker.
     expect([...worker.lazyModules, ...worker.modules.keys()]).not.toContain("capture/c2pa-embed.ts");
     // #690: the GPU session uses only the irradiance convolution shader of src/gpu/wgsl-kernels.ts; the SDR and luminance shader
-    // preludes (fn render_sample, fn encode_srgb, the tone curves) are wrapped as pure so the bundler can drop them.
-    for (const c of worker.chunks) for (const fn of ["fn render_sample", "fn encode_srgb", "fn render_toned"]) expect(c.code.includes(fn), `${c.fileName}: ${fn}`).toBe(false);
+    // preludes (fn render_sample, fn encode_srgb, the tone curves) are wrapped as pure so the bundler can drop them. 2.30.0 (#658):
+    // looked for under the names they ship with (wgslRenames).
+    const shipped = (name: string): string => (MINIFY ? wgslRenames().get(name) : undefined) ?? name;
+    for (const c of worker.chunks) for (const name of ["render_sample", "encode_srgb", "render_toned"]) {
+      expect(new RegExp(`\\bfn ${shipped(name)}\\b`, "u").test(c.code), `${c.fileName}: fn ${name}`).toBe(false);
+    }
   }, testTimeout(120_000));
 
   // #594: the GPU Quality host is one chunk that only a dynamic import reaches, from the GPU session chunk; no other chunk imports
@@ -364,7 +368,8 @@ describe("the app's capture-worker shape", () => {
    * 2.30.0 (maintainer decision 2 of the 2.30.0 plan): the staircase preset and the card prints are their own on-demand chunk
    * ("layered preset", limit its measured size), loaded with prepareLayeredChartScenes(), and the layered limit is lowered. Measured on the
    * 2.30.0 integration tree: the layered chunk 22,795 B (167 B left it; the bundler's runtime helper is now in it), limit rounded up to
-   * the next 100 B; the preset chunk 2,698 B.
+   * the next 100 B; the preset chunk 2,698 B. Raised to its measured 2,737 B after the #820 messages (the four refusals and the label
+   * text use formatDistance, the refusals carry details; owner, 2026-12-06).
    */
   it("keeps the layered scene code and its GPU passes in their own on-demand chunks", async () => {
     const layered = await bundle([...WORKER_SHAPE, "prepareLayeredChartScenes"]);
@@ -378,7 +383,7 @@ describe("the app's capture-worker shape", () => {
     expect(preset[0]!.isEntry).toBe(false);
     for (const id of preset[0]!.modules) expect(layered.modules.has(id), id).toBe(false);
     expect(layered.chunks.filter((c) => c.dynamicImports.includes(preset[0]!.fileName)).every((c) => c.isEntry)).toBe(true);
-    expect(preset[0]!.gzip).toBeLessThanOrEqual(2_698);
+    expect(preset[0]!.gzip).toBeLessThanOrEqual(2_737);
     const gpu = layered.chunks.filter((c) => c.modules.has("gpu/display-view-layered-gpu.ts"));
     expect(gpu.map((c) => [...c.modules].sort())).toEqual([["gpu/display-view-layered-gpu.ts", "gpu/wgsl-display-view-layered-kernel.ts"]]);
     expect(layered.chunks.filter((c) => c.imports.includes(gpu[0]!.fileName))).toEqual([]);

@@ -182,6 +182,12 @@ describe("simulateCapture facade", { timeout: 60_000 }, () => {
     await expect(simulateCapture({ scene: { preset: "uniform" }, output: { width: 16, height: 16 }, signal: controller.signal,
       onProgress: (p) => { seen.push(p.stage); if (p.completedTileCount === 2) controller.abort(); } })).rejects.toThrow("aborted");
     expect(seen).toContain("raw");
+    // #784: no progress event after the abort, although the capture runs on to its next yield (about 8 ms) before it rejects.
+    const late = new AbortController();
+    let afterAbort = 0;
+    await expect(simulateCapture({ scene: { preset: "siemens-star" }, output: { width: 96, height: 64 }, signal: late.signal,
+      onProgress: (p) => { if (late.signal.aborted) afterAbort++; else if (p.completedTileCount === 2) late.abort(); } })).rejects.toThrow("aborted");
+    expect(afterAbort).toBe(0);
     const stages = new Set<string>();
     await simulateCapture({ scene: { preset: "uniform" }, ...small, output: { width: 4, height: 4, format: "jpeg", whiteBalance: "auto" }, onProgress: (p) => { stages.add(p.stage); } });
     expect([...stages]).toEqual(["raw", "white-balance", "development", "jpeg"]);

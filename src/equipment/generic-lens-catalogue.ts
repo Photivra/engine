@@ -40,20 +40,21 @@
 
 import { InvalidConfigurationError } from "../core/configuration-error.js";
 import { requireInputKeys, requireInputObject } from "../core/record-validation.js";
-import { catalogueRecord, resolveCatalogueLens } from "./generic-lens-catalogue-record.js";
-import { callerLensRecord, checkedGenericLens, parseGenericLensRecord, type GenericLensValues } from "./generic-lens-record-check.js";
-import { genericLensFocusErrorFor, positiveFinite, resolveGenericLensRecordFor, type GenericLensFocusError, type GenericLensRecord,
-  type ResolvedGenericLens } from "./generic-lens-record.js";
+import { catalogueRecord, resolveGenericLensRecord } from "./generic-lens-catalogue-record.js";
+import { mergeGenericLensValues, type GenericLensValues } from "./generic-lens-record-check.js";
+import { callerLensRecord, callerLensValues, genericLensFocusErrorFor, parseGenericLensRecord, positiveFinite, resolveGenericLensRecordFor, type GenericLensFocusError,
+  type GenericLensRecord, type ResolvedGenericLens } from "./generic-lens-record.js";
 
 export { GENERIC_LENS_CATALOGUE, GENERIC_LENS_IDS, GENERIC_LENS_SET_BASELINES, type GenericLensAdjustments, type GenericLensCatalogueEntry } from "./generic-lens-catalogue-data.js";
 // #810: a catalogue lens as a record, without the record check (the capture's catalogue chunk imports that module directly).
-export { genericLensAdjustedValues, genericLensEntry, resolveCatalogueLens } from "./generic-lens-catalogue-record.js";
+export { genericLensAdjustedValues, genericLensEntry, resolveCatalogueLens, resolveGenericLensRecord } from "./generic-lens-catalogue-record.js";
 // #809: the record, the resolution and the types shared with it live in generic-lens-record.ts, which imports none of the catalogue's data;
-// #810: the record check, the merge of a request's values and resolveGenericLensFromRecord in generic-lens-record-check.ts.
-export type { GenericLensCharacter, GenericLensCharacterValues, GenericLensFocusError, GenericLensKind, GenericLensRecord, GenericLensSet, ResolvedGenericLens } from "./generic-lens-record.js";
-export type { GenericLensValues, ResolveGenericLensFromRecordInput } from "./generic-lens-record-check.js";
-export { GENERIC_LENS_EVIDENCE, GENERIC_LENS_RESOLVED_PROFILE_REACH, genericLensDistortionProfile, genericLensVignettingProfile } from "./generic-lens-record.js";
-export { GENERIC_LENS_RECORD_RANGES, parseGenericLensRecord, resolveGenericLensFromRecord, resolveGenericLensRecord } from "./generic-lens-record-check.js";
+// the record check and (#810) the merge of a request's values in generic-lens-record-check.ts.
+export type { GenericLensCharacter, GenericLensCharacterValues, GenericLensFocusError, GenericLensKind, GenericLensRecord, GenericLensSet, ResolvedGenericLens,
+  ResolveGenericLensFromRecordInput } from "./generic-lens-record.js";
+export type { GenericLensValues } from "./generic-lens-record-check.js";
+export { GENERIC_LENS_EVIDENCE, GENERIC_LENS_RECORD_RANGES, GENERIC_LENS_RESOLVED_PROFILE_REACH, genericLensDistortionProfile, genericLensVignettingProfile, parseGenericLensRecord,
+  resolveGenericLensFromRecord } from "./generic-lens-record.js";
 
 // #765 (2.29.0): the dispersion is generic-lens-dispersion.ts, so a module that needs only it does not import the catalogue.
 export { genericLensDispersion } from "./generic-lens-dispersion.js";
@@ -85,9 +86,11 @@ export interface ResolveGenericLensInput {
  */
 export function genericLensResolver(id: unknown, record: unknown, recordPath: string): (area: { widthMm: number; heightMm: number }, fNumber?: unknown, focusDistanceM?: unknown) => ResolvedGenericLens {
   if ((id === undefined) === (record === undefined)) throw new InvalidConfigurationError("Give exactly one lens: a catalogue id or a record.");
-  if (record === undefined) return (area, fNumber, focusDistanceM) => resolveCatalogueLens(id, area, fNumber, focusDistanceM);
-  const lens = parseGenericLensRecord(record, recordPath);
-  return (area, fNumber, focusDistanceM) => callerLensRecord(resolveGenericLensRecordFor(lens, area, fNumber, focusDistanceM));
+  const lens = record === undefined ? catalogueRecord(id) : parseGenericLensRecord(record, recordPath);
+  return (area, fNumber, focusDistanceM) => {
+    const resolved = resolveGenericLensRecordFor(lens, area, fNumber, focusDistanceM);
+    return record === undefined ? resolved : callerLensRecord(resolved);
+  };
 }
 
 /**
@@ -103,7 +106,8 @@ export function resolveGenericLens(input: ResolveGenericLensInput): ResolvedGene
   if (input.values !== undefined || input.bokeh !== undefined) {
     if (input.lensId === undefined || input.record !== undefined)
       throw new InvalidConfigurationError("resolveGenericLens values and bokeh change a catalogue lens: give lensId without record (a record gives its own values).");
-    return checkedGenericLens(input.lensId, undefined, input.values, input.bokeh, "resolveGenericLens", false, catalogueRecord, resolveGenericLensRecordFor).resolve(input.activeImagingArea, input.fNumber, input.focusDistanceM);
+    const merged = mergeGenericLensValues(resolveGenericLensRecord(input.lensId), input.values, input.bokeh, "resolveGenericLens", false);
+    return callerLensValues(resolveGenericLensRecordFor(merged.record, input.activeImagingArea, input.fNumber, input.focusDistanceM), merged.given);
   }
   return genericLensResolver(input.lensId, input.record, "record")(input.activeImagingArea, input.fNumber, input.focusDistanceM);
 }

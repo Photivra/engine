@@ -1,17 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
 
 /**
- * The lens record's check (#809), a catalogue lens written as a record, and a request's values merged over a lens's own record (#810).
- * Its own module: `simulateCapture` loads it on demand (`catalogueLens` in `generic-lens-capture.ts`) only with `lens.catalogue.record`,
- * `.values` or `.bokeh`, so a capture with a catalogue id alone does not carry it. The capture passes it the catalogue's functions it
- * needs, so this chunk imports nothing from the capture's catalogue chunk.
+ * The lens record's check (#809): its field ranges and `parseGenericLensRecord`, and (#810) a request's values merged over a lens's own
+ * record and checked with it, in a module of their own (2.30.0) so that `simulateCapture` loads them with the opt-in kit only when
+ * `lens.catalogue.record`, `.values` or `.bokeh` is given; a capture with a catalogue id alone never carries them. It imports no code
+ * from the record or the catalogue (types only), so the kit's chunk does not reach the catalogue lens's. The parser is re-exported
+ * unchanged from `generic-lens-record.ts` and the package root.
  */
 
 import { InvalidConfigurationError } from "../core/configuration-error.js";
-import { rejectUnknownFields, requireInputKeys, requireInputObject } from "../core/record-validation.js";
+import { rejectUnknownFields, requireInputObject } from "../core/record-validation.js";
 import { checkFieldRanges, type FieldRange } from "../sensor/sensor-characteristics.js";
-import { resolveGenericLensRecordFor, type GenericLensCharacterValues, type GenericLensRecord, type ResolvedGenericLens } from "./generic-lens-record.js";
-import { catalogueRecord } from "./generic-lens-catalogue-record.js";
+import type { GenericLensCharacterValues, GenericLensRecord } from "./generic-lens-record.js";
 
 /**
  * #809: the numeric ranges of a lens record's fields, [minimum, maximum], by path. Design bounds, not measurements: each holds every
@@ -78,102 +78,27 @@ export interface GenericLensValues {
 }
 
 /**
- * @internal #810: `values` and `bokeh` (a {@link GenericLensValues}) merged over `base` and checked once as a record (refusals name
- * `path` + ".values.<field>" or ".bokeh.<field>"). An undefined field keeps the lens's own value. Returns the merged record and the
- * paths of the values given ("values.comaWaves", "bokeh.blades.count", "bokeh.catsEye"), in the order given.
+ * @internal #810: `values` and `bokeh` (a {@link GenericLensValues}) merged over `base` (a catalogue lens's record) and checked once, as
+ * one record, by {@link parseGenericLensRecord}: refusals name `path` + ".values.<field>" or ".bokeh.<field>". An undefined field keeps
+ * the lens's own value. With `render` (a capture or a view), a `values.ghostFraction` other than the lens's own is refused: ghosts are
+ * reported numbers, rendered on no path (the lens's own value passed back is accepted, so its whole record can be). Returns the merged
+ * record and the paths of the values given ("values.comaWaves", "bokeh.blades.count", "bokeh.catsEye"), in the order given.
  */
-export function mergeGenericLensValues(base: GenericLensRecord, values: unknown, bokeh: unknown, path: string): { record: GenericLensRecord; given: string[] } {
+export function mergeGenericLensValues(base: GenericLensRecord, values: unknown, bokeh: unknown, path: string, render: boolean): { record: GenericLensRecord; given: string[] } {
   const given: string[] = [];
-  const pick = (value: unknown, at: string): Record<string, unknown> => {
-    if (value === undefined) return {};
-    requireInputObject(value, path + "." + at);
-    const out: Record<string, unknown> = {};
-    for (const key of Object.keys(value as object)) if ((value as Record<string, unknown>)[key] !== undefined) {
-      out[key] = (value as Record<string, unknown>)[key];
-      if (at + "." + key !== "bokeh.blades") given.push(at + "." + key);
+  // `over` (the request's object at `at`) laid over the lens's own: an undefined field keeps the lens's, `bokeh.blades` is laid over likewise.
+  const merge = (own: object, over: unknown, at: string): object => {
+    if (over === undefined) return own;
+    requireInputObject(over, path + "." + at);
+    const out: Record<string, unknown> = { ...own };
+    for (const key of Object.keys(over as object)) {
+      const value = (over as Record<string, unknown>)[key], to = at + "." + key;
+      if (value !== undefined) out[key] = to === "bokeh.blades" ? merge(out[key] as object, value, to) : (given.push(to), value);
     }
     return out;
   };
-  const v = pick(values, "values"), b = pick(bokeh, "bokeh"), blades = pick(b.blades, "bokeh.blades");
-  const record = parseGenericLensRecord({ ...base, values: { ...base.values, ...v }, bokeh: { ...base.bokeh, ...b, blades: { ...base.bokeh.blades, ...blades } } }, path);
-  return { record, given };
-}
-
-/** The input of {@link resolveGenericLensFromRecord}: a lens record in place of `resolveGenericLens`'s `lensId`. */
-export interface ResolveGenericLensFromRecordInput {
-  /** A lens record ({@link GenericLensRecord}), checked by {@link parseGenericLensRecord}. */
-  record: GenericLensRecord;
-  /** The sensor's active capture area, mm. */
-  activeImagingArea: { widthMm: number; heightMm: number };
-  /** Default: the widest aperture. Must lie in the lens's range. */
-  fNumber?: number;
-  /** Default: infinity. At least the minimum focus distance. */
-  focusDistanceM?: number;
-}
-
-/**
- * #809: resolves a caller's lens record as `resolveGenericLens` resolves a catalogue id, without the catalogue's data (a bundle that
- * calls only this does not carry the 33 entries). `resolveGenericLens({ record, ... })` gives the same result.
- */
-export function resolveGenericLensFromRecord(input: ResolveGenericLensFromRecordInput): ResolvedGenericLens {
-  requireInputObject(input, "resolveGenericLensFromRecord input");
-  requireInputKeys(input, "resolveGenericLensFromRecord", ["record", "activeImagingArea", "fNumber", "focusDistanceM"]);
-  return callerLensRecord(resolveGenericLensRecordFor(parseGenericLensRecord(input.record), input.activeImagingArea, input.fNumber, input.focusDistanceM));
-}
-
-/**
- * @internal #809: a caller's record resolved: the same lens with only the model evidence (its values are the caller's, not Photivra's
- * choices; a resolved lens carries `GENERIC_LENS_EVIDENCE`, whose first entry is Photivra's choice of values) and a first limitation that says so. Every other field, and so every rendered value, is the resolution's.
- */
-export function callerLensRecord(lens: ResolvedGenericLens): ResolvedGenericLens {
-  return Object.freeze({ ...lens, evidence: Object.freeze(lens.evidence.slice(1)),
-    limitations: Object.freeze(["A caller's lens record: the caller's values through the catalogue's generic models.", ...lens.limitations.slice(1)]) });
-}
-
-/**
- * #809: a catalogue lens as a lens record: its basics, its set's baseline times its adjustments (the distortion signed), and its set's
- * bokeh rule (9 blades at curvature 0.7 for the professional set, 7 at 0.3 otherwise, open to a circle at the widest aperture; the cat's
- * eye on the f/2-or-faster rectilinear wides and normals of at most 50 mm equivalent). Passed back to `resolveGenericLens` (or
- * `lens.catalogue`), it resolves and renders as the id does. A domain error names the ids for an unknown one.
- */
-export function resolveGenericLensRecord(lensId: string): GenericLensRecord {
-  return asLensRecord(catalogueRecord(lensId));
-}
-/** The record fields of a catalogue entry with its record's values (`catalogueRecord`): without `adjustments`, `fisheyeImage` null when absent. */
-function asLensRecord(r: GenericLensRecord): GenericLensRecord {
-  return { lensId: r.lensId, name: r.name, set: r.set, kind: r.kind, equivalentFocalLengthMm: r.equivalentFocalLengthMm, widestFNumber: r.widestFNumber,
-    narrowestFNumber: r.narrowestFNumber, maximumMagnification: r.maximumMagnification, projection: r.projection, fisheyeImage: r.fisheyeImage ?? null, values: r.values,
-    bokeh: r.bokeh, note: r.note, summary: r.summary };
-}
-
-type Area = { widthMm: number; heightMm: number };
-/** @internal #810: a checked lens: its resolution on a sensor at an f-number and focus distance, and whose values it renders. */
-export interface CheckedGenericLens {
-  resolve(area: Area, fNumber?: unknown, focusDistanceM?: unknown): ResolvedGenericLens;
-  /** null: the catalogue lens's own values; "record": a caller's record; else the paths of the request's values ("values.comaWaves", ...). */
-  readonly given: readonly string[] | "record" | null;
-}
-
-/**
- * @internal #809, #810: the lens of `id` (a catalogue id) with `values` and `bokeh` merged over its record (`resolveGenericLensRecord`), or
- * the caller's `record`; checked once (refusals name `path`: `path.values.<field>`, `path.bokeh.<field>`, `path.record.<field>`). The values
- * go with an id only (a record carries its own). With `render` (a capture or a view), a `values.ghostFraction` other than the lens's own is
- * refused: ghosts are reported numbers, rendered on no path (the lens's own value passed back is accepted, so its whole record can be). `entryOf` and `resolveFor` are `catalogueRecord` and `resolveGenericLensRecordFor`, passed by the capture so
- * that this chunk imports nothing from its catalogue chunk.
- */
-export function checkedGenericLens(id: unknown, record: unknown, values: unknown, bokeh: unknown, path: string, render: boolean,
-  entryOf: (id: unknown) => GenericLensRecord, resolveFor: typeof resolveGenericLensRecordFor): CheckedGenericLens {
-  if (record !== undefined) {
-    if (values !== undefined || bokeh !== undefined) throw new InvalidConfigurationError(path + ".values and .bokeh change a catalogue lens (an id); a record gives its own.");
-    const lens = parseGenericLensRecord(record, path + ".record");
-    return { resolve: (area, fNumber, focus) => callerLensRecord(resolveFor(lens, area, fNumber, focus)), given: "record" };
-  }
-  const base = asLensRecord(entryOf(id)), { record: lens, given } = mergeGenericLensValues(base, values, bokeh, path);
-  if (render && lens.values.ghostFraction !== base.values.ghostFraction)
+  const record = parseGenericLensRecord({ ...base, values: merge(base.values, values, "values"), bokeh: merge(base.bokeh, bokeh, "bokeh") }, path);
+  if (render && record.values.ghostFraction !== base.values.ghostFraction)
     throw new InvalidConfigurationError(path + ".values.ghostFraction is not rendered on any path (ghosts are reported numbers only). Omit it, or give the lens's own.");
-  return { resolve: !given.length ? (area, fNumber, focus): ResolvedGenericLens => resolveFor(lens, area, fNumber, focus) : (area, fNumber, focus): ResolvedGenericLens => {
-    const resolved = resolveFor(lens, area, fNumber, focus);
-    return Object.freeze({ ...resolved, limitations: Object.freeze(["A catalogue lens with the caller's values for " + given.join(", ") +
-      "; its other values are Photivra's choices, not measurements.", ...resolved.limitations.slice(1)]) });
-  }, given: given.length ? given : null };
+  return { record, given };
 }

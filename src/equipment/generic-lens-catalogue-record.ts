@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 
 /**
- * A catalogue entry with its record's values and bokeh (#809), and an id resolved through it. Its own module (#810): the capture's
- * catalogue chunk imports this, not `generic-lens-catalogue.ts`, so it carries neither the record check nor the merge of a request's values
- * (`generic-lens-record-check.ts`), which the capture loads on demand. See `generic-lens-catalogue.ts` for the models.
+ * A catalogue entry with its record's values and bokeh (#809), a catalogue lens as a record, and an id resolved through it. Its own
+ * module (#810): the capture's catalogue chunk imports this, not `generic-lens-catalogue.ts`; neither the record check nor the merge of a
+ * request's values (`generic-lens-record-check.ts`) is imported here, and the capture loads those on demand. See
+ * `generic-lens-catalogue.ts` for the models.
  */
 
 import { InvalidConfigurationError } from "../core/configuration-error.js";
@@ -12,7 +13,8 @@ import { resolveGenericLensRecordFor, type GenericLensCharacterValues, type Gene
 
 /** @internal The catalogue entry of an id, or a domain error naming the ids. */
 export function genericLensEntry(lensId: unknown): GenericLensCatalogueEntry {
-  const found = typeof lensId === "string" ? GENERIC_LENS_CATALOGUE.find((lens) => lens.lensId === lensId) : undefined;
+  // Strict equality with an entry's id (a string): a value that is not a string finds none.
+  const found = GENERIC_LENS_CATALOGUE.find((lens) => lens.lensId === lensId);
   if (!found) throw new InvalidConfigurationError("lensId must be a generic lens catalogue id (GENERIC_LENS_IDS), for example \"pv-50-1.2-pro\" or \"pv-50-1.8\".");
   return found;
 }
@@ -42,3 +44,16 @@ export function resolveCatalogueLens(lensId: unknown, area: { widthMm: number; h
   return resolveGenericLensRecordFor(catalogueRecord(lensId), area, fNumber, focusDistanceM);
 }
 
+/**
+ * #809: a catalogue lens as a lens record: its basics, its set's baseline times its adjustments (the distortion signed), and its set's
+ * bokeh rule (9 blades at curvature 0.7 for the professional set, 7 at 0.3 otherwise, open to a circle at the widest aperture; the cat's
+ * eye on the f/2-or-faster rectilinear wides and normals of at most 50 mm equivalent). Passed back to `resolveGenericLens` (or
+ * `lens.catalogue`), it resolves and renders as the id does. A domain error names the ids for an unknown one.
+ */
+export function resolveGenericLensRecord(lensId: string): GenericLensRecord {
+  // The record fields of the entry (`catalogueRecord`): without `adjustments`, `fisheyeImage` null when absent.
+  const r = catalogueRecord(lensId);
+  return { lensId: r.lensId, name: r.name, set: r.set, kind: r.kind, equivalentFocalLengthMm: r.equivalentFocalLengthMm, widestFNumber: r.widestFNumber,
+    narrowestFNumber: r.narrowestFNumber, maximumMagnification: r.maximumMagnification, projection: r.projection, fisheyeImage: r.fisheyeImage ?? null, values: r.values,
+    bokeh: r.bokeh, note: r.note, summary: r.summary };
+}
