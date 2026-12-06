@@ -609,15 +609,22 @@ export function parseFrontOfLensFilterProfile(
       'frontOfLensFilterProfile.position must be "front-of-lens".'
     );
   }
+  // #771: two checks, two messages. Wavelength-changing behavior is unmodeled in every schema version; polarization only in 0.1.0.
   if (
     record.wavelengthChangingBehaviorModeled !==
-      false ||
-    (schemaVersion ===
-      FRONT_OF_LENS_FILTER_PROFILE_SCHEMA_VERSION &&
-      record.polarizationModeled !== false)
+      false
   ) {
     throw new InvalidConfigurationError(
-      "frontOfLensFilterProfile must explicitly keep polarization and wavelength-changing behavior unmodeled in schema 0.1.0."
+      "frontOfLensFilterProfile.wavelengthChangingBehaviorModeled must be false."
+    );
+  }
+  if (
+    schemaVersion ===
+      FRONT_OF_LENS_FILTER_PROFILE_SCHEMA_VERSION &&
+    record.polarizationModeled !== false
+  ) {
+    throw new InvalidConfigurationError(
+      "frontOfLensFilterProfile.polarizationModeled must be false in schema 0.1.0."
     );
   }
 

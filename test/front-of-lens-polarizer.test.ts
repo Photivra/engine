@@ -143,6 +143,31 @@ describe("front-of-lens linear polarizer", () => {
     expect(() => resolveFrontOfLensFilterTransmission(null as never)).toThrow(/object/);
     expect(() => composeFrontOfLensFilterTransmission(null as never)).toThrow(/object/);
   });
+
+  it("names the field and the schema it applies to when a modeled-behavior flag is wrong (#771)", () => {
+    const raw = {
+      schemaVersion: "0.2.0",
+      filterId: "x",
+      profileVersion: "1",
+      identityScope: "photivra-generic-unbranded",
+      position: "front-of-lens",
+      scientificStatus: "approximation",
+      wavelengthBasis: "air",
+      wavelengthRangeNanometers: { minimum: 400, maximum: 700 },
+      transmission: { kind: "linear-polarizer", principalTransmittance: { value: 0.8, evidence }, extinctionRatio: { value: 100, evidence }, transmissionAxisDegrees: 0 },
+      uncertainty: { kind: "not-quantified", limitation: "x" },
+      polarizationModeled: true,
+      wavelengthChangingBehaviorModeled: true,
+      evidence,
+      limitations: ["x"]
+    };
+    const wavelengthChanging = "frontOfLensFilterProfile.wavelengthChangingBehaviorModeled must be false.";
+    expect(() => parseFrontOfLensFilterProfile(raw)).toThrow(wavelengthChanging);
+    const nd = { ...raw, schemaVersion: "0.1.0", transmission: { kind: "neutral-linear-transmission", linearTransmissionFactor: { value: 0.5, evidence } } };
+    expect(() => parseFrontOfLensFilterProfile({ ...nd, polarizationModeled: false })).toThrow(wavelengthChanging);
+    expect(() => parseFrontOfLensFilterProfile({ ...nd, wavelengthChangingBehaviorModeled: false }))
+      .toThrow("frontOfLensFilterProfile.polarizationModeled must be false in schema 0.1.0.");
+  });
 });
 
 describe("polarization angles near the top of the double range (optics-23, #700)", () => {
