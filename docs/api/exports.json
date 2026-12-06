@@ -5174,12 +5174,12 @@
     },
     {
       "name": "LAYERED_CHART_PRESET_SCALES",
-      "source": "src/facade/layered-chart-scene.ts",
+      "source": "src/facade/layered-chart-preset.ts",
       "kind": "runtime"
     },
     {
       "name": "LAYERED_CHART_PRESET_STEP_RATIO",
-      "source": "src/facade/layered-chart-scene.ts",
+      "source": "src/facade/layered-chart-preset.ts",
       "kind": "runtime"
     },
     {
@@ -8129,7 +8129,7 @@
     },
     {
       "name": "resolveLayeredChartPreset",
-      "source": "src/facade/layered-chart-scene.ts",
+      "source": "src/facade/layered-chart-preset.ts",
       "kind": "runtime"
     },
     {

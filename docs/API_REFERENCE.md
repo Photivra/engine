@@ -1689,6 +1689,16 @@ Start here to find a function by task. [Using Photivra from an agent](AGENT_GUID
 | [`calculateLayeredChartSurfaceAtPixel`](api/facade-layered-chart-pixel.md#calculatelayeredchartsurfaceatpixel) | Runtime |
 | [`LayeredChartSurfaceAtPixelInput`](api/facade-layered-chart-pixel.md#layeredchartsurfaceatpixelinput) | Type |
 
+## facade/layered-chart-preset.ts
+
+[Detailed contracts](api/facade-layered-chart-preset.md) · [Source](https://github.com/Photivra/engine/blob/main/src/facade/layered-chart-preset.ts)
+
+| Export | Kind |
+| --- | --- |
+| [`LAYERED_CHART_PRESET_SCALES`](api/facade-layered-chart-preset.md#layered_chart_preset_scales) | Runtime |
+| [`LAYERED_CHART_PRESET_STEP_RATIO`](api/facade-layered-chart-preset.md#layered_chart_preset_step_ratio) | Runtime |
+| [`resolveLayeredChartPreset`](api/facade-layered-chart-preset.md#resolvelayeredchartpreset) | Runtime |
+
 ## facade/layered-chart-query.ts
 
 [Detailed contracts](api/facade-layered-chart-query.md) · [Source](https://github.com/Photivra/engine/blob/main/src/facade/layered-chart-query.ts)
@@ -1707,8 +1717,6 @@ Start here to find a function by task. [Using Photivra from an agent](AGENT_GUID
 | [`calculateLayeredChartDepths`](api/facade-layered-chart-scene.md#calculatelayeredchartdepths) | Runtime |
 | [`calculateLayeredChartKernelRadii`](api/facade-layered-chart-scene.md#calculatelayeredchartkernelradii) | Runtime |
 | [`LAYERED_CHART_LIMITS`](api/facade-layered-chart-scene.md#layered_chart_limits) | Runtime |
-| [`LAYERED_CHART_PRESET_SCALES`](api/facade-layered-chart-scene.md#layered_chart_preset_scales) | Runtime |
-| [`LAYERED_CHART_PRESET_STEP_RATIO`](api/facade-layered-chart-scene.md#layered_chart_preset_step_ratio) | Runtime |
 | [`LayeredChartBackPlane`](api/facade-layered-chart-scene.md#layeredchartbackplane) | Type |
 | [`LayeredChartCard`](api/facade-layered-chart-scene.md#layeredchartcard) | Type |
 | [`LayeredChartDepth`](api/facade-layered-chart-scene.md#layeredchartdepth) | Type |
@@ -1718,7 +1726,6 @@ Start here to find a function by task. [Using Photivra from an agent](AGENT_GUID
 | [`LayeredFrameRectangle`](api/facade-layered-chart-scene.md#layeredframerectangle) | Type |
 | [`ResolvedLayeredChartScene`](api/facade-layered-chart-scene.md#resolvedlayeredchartscene) | Type |
 | [`ResolvedLayeredSurface`](api/facade-layered-chart-scene.md#resolvedlayeredsurface) | Type |
-| [`resolveLayeredChartPreset`](api/facade-layered-chart-scene.md#resolvelayeredchartpreset) | Runtime |
 
 ## facade/layered-scene-enable.ts
 

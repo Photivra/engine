@@ -54,22 +54,6 @@ LAYERED_CHART_LIMITS = Object.freeze({ maximumCards: 16, maximumLightsAcross: 25
   maximumEdgeKernelRadiusSites: Object.freeze({ disc: DEFOCUS_DISC_KERNEL_MAXIMUM_RADIUS_SITES, shaped: 128 }) })
 ```
 
-## LAYERED_CHART_PRESET_SCALES
-
-Preset scales: the first depth step from the focus plane.
-
-```ts
-LAYERED_CHART_PRESET_SCALES = Object.freeze({ macro: 0.001, tabletop: 0.01, large: 0.25 })
-```
-
-## LAYERED_CHART_PRESET_STEP_RATIO
-
-Growth of successive depth steps away from the focus plane (owner decision 5 of the 2.27.0 plan).
-
-```ts
-LAYERED_CHART_PRESET_STEP_RATIO = 1.5
-```
-
 ## LayeredChartBackPlane
 
 The back plane: an unbounded, lit, neutral or spectral surface behind every card.
@@ -216,23 +200,3 @@ export interface ResolvedLayeredSurface {
   lights?: { u: Float64Array; v: Float64Array; pitchU: number; pitchV: number; columns: number; rows: number; intensityAt(nm: number): number };
 }
 ```
-
-## resolveLayeredChartPreset
-
-The staircase preset: `cards` cards (default 5, 1 to 9) with one at the focus distance, the rest stepping back and to the right,
-each overlapping the one behind it, and a back plane with a grid of point lights two steps beyond the farthest card (the next two
-steps of the series behind the focus plane).
-
-Spacing. Behind the focus plane the steps grow geometrically from the scale's first step (`macro` 1 mm, `tabletop` 1 cm,
-`large` 0.25 m) by {@link LAYERED_CHART_PRESET_STEP_RATIO}: d_i = s + first·(1 + 1.5 + … + 1.5^(i−1)). In front of it the cards
-are placed symmetric in defocus: the blur diameter c = f²·|s − d|/(N·d·(s − f)) is proportional to |s − d|/d, so the front
-card matching d_i is at s·d_i/(2·d_i − s), whatever the lens. More cards then sit where sharpness changes fastest.
-Each card shows a Siemens star and its depth label. The lights' intensity, 0.05 cd per square metre of distance, gives every
-scale the same illuminance at the lens (a starting value, to be revisited once the presets can be looked at).
-
-```ts
-export function resolveLayeredChartPreset(input: { scale: keyof typeof LAYERED_CHART_PRESET_SCALES; cards?: number; focusDistanceM: number;
-  lens: { focalLengthMm: number }; aspect?: number; pointLights?: boolean }): LayeredChartScene;
-```
-
-This call is synchronous; any supplied provider must follow its explicit synchronous contract.
