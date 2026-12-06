@@ -239,4 +239,13 @@ describe("sampled PSF field interpolation", () => {
     expect(() => profile("rotationally-symmetric-radial-field-centroid-aligned", [0, 10], () => ({ ...gaussian(0, 0), samplePitchMicrometersY: 2 }))).toThrow(/square/);
     expect(() => profile("bounded-regular-grid-bicubic" as never, [0, 10], shifted)).toThrow(/interpolation/);
   });
+
+  it("names the field radius, not fieldPointMm.x, when a rotational query's radius is outside the grid (#768)", () => {
+    const p = profile("rotationally-symmetric-radial-field-centroid-aligned", [0, 10], () => gaussian(0, 0));
+    // x = 1 mm is inside the field axis [0, 10]; the radius √(1² + 12²) is not.
+    expect(() => resolve(p, 1, 12)).toThrow("The field radius of fieldPointMm lies outside the declared PSF profile grid; extrapolation is not permitted.");
+    // The multilinear mode still names the coordinate it brackets.
+    const grid = profile("bounded-regular-grid-multilinear", [0, 10], () => gaussian(0, 0));
+    expect(() => resolve(grid, 11, 0)).toThrow("fieldPointMm.x lies outside the declared PSF profile grid; extrapolation is not permitted.");
+  });
 });
