@@ -156,7 +156,7 @@ describe("calculateDetailLimit (#575)", () => {
     expect(omitted.wavelengthNm).toBe(550);
     expect(omitted.fieldPosition).toBe(0);
     expect(omitted.sampling.colorFilterArray).toBe("bayer");
-    expect(calculateDetailLimit({ ...ok, wavelengthNm: undefined, fieldPosition: undefined, sensor: { ...FULL_FRAME_24MP, colorFilterArray: undefined } }).value).toEqual(omitted);
+    expect(calculateDetailLimit({ ...ok, wavelengthNm: undefined as never, fieldPosition: undefined as never, sensor: { ...FULL_FRAME_24MP, colorFilterArray: undefined as never } }).value).toEqual(omitted);
   });
 
   it("uses the diffraction MTF50 fraction that bisection of the diffraction MTF returns", () => {
