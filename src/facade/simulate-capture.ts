@@ -1660,6 +1660,8 @@ function joinNativeRawParts(value: unknown, plan: NativeRawOutput["plan"], width
  * distortion, vignetting, anti-aliasing filter, mosaic or demosaic, noise, dark signal or motion), at the capture's
  * own exposure and developed with its white balance, colour matrices, tone curve and encoding (the
  * `reference.exposure` assumption). Deterministic and cheap: no RAW is simulated. Formats srgb-8, srgb-16 and png.
+ * The reference renders neither a catalogue lens's flare nor its focus breathing (#783): with `lens.catalogue.breathing: true`
+ * the capture's field of view is scaled by 1 + Δ and the reference's is not, so their framing differs (docs/LENS_CATALOGUE.md).
  * The result is labelled `kind: "ideal-reference"`; it is not a capture.
  * @see docs/QUICK_START.md, "Ideal reference".
  */
