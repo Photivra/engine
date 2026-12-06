@@ -161,8 +161,9 @@ jobs:
     # Node.js release (#510), the shard skips that repeat; any other case runs it.
     name: coverage shard (${{ matrix.shard }}/10)
     runs-on: ubuntu-latest
-    # CI's shards took 7 to 13.5 minutes each before they were balanced by time.
-    timeout-minutes: 25
+    # CI's shards took 7 to 13.5 minutes each before they were balanced by time. 30 minutes, as ci.yml's coverage shards
+    # (owner decision 2026-12-06: the hosted runners' speed varies about 2x).
+    timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:

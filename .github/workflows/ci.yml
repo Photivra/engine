@@ -215,7 +215,7 @@ jobs:
     # 2.28.0 (#665, owner decision 2026-11-21): the "alone" list is empty. test/display-view-neighbors-gpu.test.ts took 18 to 23 s
     # under coverage on runs 44453452116 and 44533609809, so shard 1 ran one short file; all ten shards now share the suite.
     # The mechanism stays. A test file without a recorded time starts first in its shard, and a test fails until it has one.
-    # 2.31.0 (owner decision 2026-12-06): 30 minutes for every shard. The same shard files took 10 to 17 minutes on one run
+    # 2.31.0 (owner decision 2026-12-06): 30 minutes for every shard. The same shard files took 9 to 18 minutes on one run
     # and up to 20 on the next (runs 47710491350 and 47715603947, the same test files and weights): the hosted runners' speed
     # varies about 2x, so a shard near 20 minutes was cancelled at random.
     name: coverage shard (${{ matrix.shard }}/10)

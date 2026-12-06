@@ -57,8 +57,8 @@ describe("weighted coverage shards", () => {
   });
 
   // #693 (ci-02): the sequencer starts a part's longest file first, so no split makes a part shorter than its longest file. A file
-  // whose recorded time passes three quarters of the coverage shard's 20-minute limit (ci.yml) fails here, not in a CI job: split it.
-  it("records no file longer than 900 s, three quarters of a coverage shard's 20-minute limit", () => {
+  // whose recorded time passes half of the coverage shard's 30-minute limit (ci.yml) fails here, not in a CI job: split it.
+  it("records no file longer than 900 s, half of a coverage shard's 30-minute limit", () => {
     const longest = Object.entries(weights.files).sort(([, a], [, b]) => b - a)[0]!;
     expect(longest[1], longest[0]).toBeLessThanOrEqual(900_000);
   });
