@@ -109,7 +109,8 @@ describe("WGSL minification (#536)", () => {
     // display view's material modules and the image-plane Quality lattice pass (chart preset, composite: lattice bindings, lattice
     // point and module; image plane: material module and lattice pass).
     // 2.29.0 (#750): + the layered passes (the sum and the sites, src/gpu/wgsl-display-view-layered-kernel.ts).
-    expect(literals).toBe(54);
+    // 2.30.0 (#658): + the footprint's axis sums the Speed kernel and the Quality pixel pass share.
+    expect(literals).toBe(55);
     // #658: 2.28.0's minifier (comments and indentation) measured after < 0.86 · before.
     expect(after).toBeLessThan(0.78 * before);
   });
