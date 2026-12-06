@@ -4,7 +4,7 @@
  * labels, the seeded point lights and their lattice cells, the depth report and the staircase presets (geometric steps of ratio
  * 1.5 from the focus plane, symmetric in defocus, first steps 1 mm, 1 cm and 0.25 m).
  */
-import { describe, expect, it } from "vitest";
+import { beforeAll, describe, expect, it } from "vitest";
 import { calculateDefocusCircle, calculateDepthOfField } from "../src/optics/depth-of-field.js";
 import { InvalidConfigurationError, InvalidScientificInputError, calculateLayeredChartDepths, prepareLayeredChartScenes, simulateCapture, type SimulateCaptureOptions } from "../src/index.js";
 import { createDefocusDiscSiteKernel, DEFOCUS_DISC_KERNEL_MAXIMUM_RADIUS_SITES } from "../src/optics/defocus-disc-kernel.js";
@@ -50,6 +50,8 @@ describe("layered chart scenes: validation", () => {
 });
 
 describe("layered chart scenes: prints", () => {
+  // 2.30.0 (L0): the cards' prints load with the layered sum, in a chunk of their own (layered-chart-preset.ts).
+  beforeAll(async () => { await prepareLayeredChartScenes(); });
   it("places each card's chart in its own frame and draws its depth label", () => {
     const scene = resolveLayeredChartScene({ aspect, scene: { kind: "layered-chart", cards: [
       { distanceM: 1.25, centerU: 0.2, centerV: -0.1, width: 0.6, height: 0.6, scene: { preset: "slanted-edge", angleDegrees: 0 }, depthLabel: true }, card(2)] } });

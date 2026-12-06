@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 
 /**
- * `prepareLayeredChartScenes()` (2.27.0, #652), in a module of its own: the dynamic import below is the only reference to the
- * layered-scene code, so a bundler includes it (as a lazy chunk) only in bundles that import this function.
+ * `prepareLayeredChartScenes()` (2.27.0, #652), in a module of its own: the dynamic imports below are the only references to the
+ * layered-scene code, so a bundler includes it (as lazy chunks) only in bundles that import this function. 2.30.0 (L0): the preset
+ * and the cards' prints (layered-chart-preset.ts) are a second chunk, loaded beside the first.
  */
 
-import { layeredSceneSupport, setLayeredSceneSupport } from "./image-plane-support.js";
+import { layeredSceneSupport, setLayeredCardPrint, setLayeredSceneSupport } from "./image-plane-support.js";
 import { kitLoader } from "./on-demand-kits.js";
 
 /**
@@ -15,5 +16,9 @@ import { kitLoader } from "./on-demand-kits.js";
  */
 export async function prepareLayeredChartScenes(): Promise<void> {
   // #730 facade-18: a failed load is ImageKernelExecutionError "quality-code-unavailable", as for the kits.
-  if (!layeredSceneSupport()) setLayeredSceneSupport(await kitLoader("layered scene", () => import("./layered-scene-setup.js")).load());
+  if (layeredSceneSupport()) return;
+  const [setup, print] = await Promise.all([kitLoader("layered scene", () => import("./layered-scene-setup.js")).load(),
+    kitLoader("layered scene", () => import("./layered-chart-preset.js")).load()]);
+  setLayeredCardPrint(print);
+  setLayeredSceneSupport(setup);
 }

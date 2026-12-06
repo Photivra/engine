@@ -10,6 +10,7 @@
 import type { ResolvedImagePlaneScene } from "./scene-radiance.js";
 import type { DisplayViewGpuSetup } from "./display-view.js";
 import type { resolveLayeredRequest } from "./layered-scene-setup.js";
+import type { LayeredCardPrint } from "./layered-chart-preset.js";
 
 /** Internal: what the facade and the GPU display view take from the image-plane module once it is enabled. */
 export interface ImagePlaneSupport {
@@ -47,4 +48,13 @@ export const layeredSceneSupport = (): typeof layered => layered;
 /** Internal: records the loaded module (`prepareLayeredChartScenes`). */
 export function setLayeredSceneSupport(value: NonNullable<typeof layered>): void {
   layered = value;
+}
+
+/** 2.30.0 (L0): the layered cards' prints (layered-chart-preset.ts), loaded beside the layered-scene module by `prepareLayeredChartScenes`. */
+let cardPrint: LayeredCardPrint | undefined;
+/** Internal: the loaded card prints, or undefined. */
+export const layeredCardPrint = (): LayeredCardPrint | undefined => cardPrint;
+/** Internal: records the loaded card prints (`prepareLayeredChartScenes`). */
+export function setLayeredCardPrint(value: LayeredCardPrint): void {
+  cardPrint = value;
 }

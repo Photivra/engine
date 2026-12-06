@@ -2,8 +2,8 @@
 
 /**
  * Layered chart scenes (#652): flat, opaque, fronto-parallel cards at several distances in front of an optional back plane,
- * with optional point lights on the back plane. This module holds the scene's schema and validation, the staircase presets,
- * the depth report (per surface: distance, blur diameter and whether it lies within the depth of field) and each surface's
+ * with optional point lights on the back plane. This module holds the scene's schema and validation (the staircase preset and
+ * the card prints, such as the depth label, are in `layered-chart-preset.ts`, loaded on demand), the depth report (per surface: distance, blur diameter and whether it lies within the depth of field) and each surface's
  * scene at the spectral nodes, the form the layered sum (`layered-scene-signal.ts`) reads. The facade's wiring is
  * `layered-scene-setup.ts`, loaded by `prepareLayeredChartScenes()`.
  *
@@ -33,10 +33,12 @@ import { DEFOCUS_DISC_KERNEL_MAXIMUM_RADIUS_SITES, resolveDefocusDisc } from "..
 import { defocusBokehKernelRadius, resolveDefocusBokehOptions, type DefocusBokehOptions } from "../optics/defocus-bokeh-kernel.js";
 import { DEFOCUS_DIRECT_KERNEL_MAXIMUM_RADIUS_SITES } from "../optics/site-kernel-runs.js";
 import { createDeterministicUniformStream } from "../sensor/stochastic-seed.js";
-import { DIGIT_SEGMENTS, NUMERAL_ADVANCE, NUMERAL_WIDTH, SEGMENTS, resolveChartMaterial, resolveChartScene, type ChartReflectance, type ChartScene,
+import { resolveChartMaterial, resolveChartScene, type ChartReflectance, type ChartScene,
   type ResolvedChartScene } from "./chart-scenes.js";
 import { calculateIlluminantIrradianceScale, resolveCaptureIlluminant, type CaptureIlluminant } from "./scene-radiance.js";
 import type { DisplayViewScene } from "./expected-signal.js";
+import { layeredCardPrint } from "./image-plane-support.js";
+import { ImageKernelExecutionError } from "../core/execution-error.js";
 
 /** One opaque card, in frame units as seen from the lens. */
 export interface LayeredChartCard {
@@ -125,6 +127,7 @@ export interface ResolvedLayeredChartScene {
 }
 
 const fail = (message: string): never => { throw new InvalidConfigurationError(message); };
+const unloaded = (): never => { throw new ImageKernelExecutionError("quality-code-unavailable", "card print not loaded (an engine defect)"); };
 function finite(value: unknown, name: string, low: number, high: number, openLow = false): number {
   if (typeof value !== "number" || !Number.isFinite(value) || value < low || value > high || (openLow && value === low))
     fail(name + " must be a finite number " + (openLow ? "above " : "from ") + low + " to " + high + ".");
@@ -136,25 +139,6 @@ function allow(record: unknown, name: string, keys: readonly string[]): Record<s
   return record as Record<string, unknown>;
 }
 
-/** Depth label geometry in the card's frame: digits of height 0.12 × the card's height, 4 % inset from the top-right corner. */
-function depthLabel(distanceM: number, cardAspect: number): { text: string; u0: number; v0: number; height: number; plate: LayeredFrameRectangle } {
-  const text = String(Math.round(distanceM * 1000));
-  const height = 0.24 * cardAspect, units = text.length * NUMERAL_ADVANCE - (NUMERAL_ADVANCE - NUMERAL_WIDTH), inset = 0.04 * 2 * cardAspect;
-  const width = units * height, u1 = 1 - inset, v1 = cardAspect - inset, pad = 0.15 * height;
-  return { text, u0: u1 - width, v0: v1 - height, height, plate: { u0: u1 - width - pad, v0: v1 - height - pad, u1: u1 + pad, v1: v1 + pad } };
-}
-function numeralInk(label: { text: string; u0: number; v0: number; height: number }, u: number, v: number): boolean {
-  const x = (u - label.u0) / label.height, y = (v - label.v0) / label.height;
-  if (y < 0 || y > 1 || x < 0) return false;
-  const k = Math.floor(x / NUMERAL_ADVANCE);
-  if (k >= label.text.length) return false;
-  const cx = x - k * NUMERAL_ADVANCE;
-  for (const s of DIGIT_SEGMENTS[label.text.charCodeAt(k) - 48]!) {
-    const [x0, y0, x1, y1] = SEGMENTS[s]!;
-    if (cx >= x0 && cx <= x1 && y >= y0 && y <= y1) return true;
-  }
-  return false;
-}
 /** Label plate and ink reflectances. */
 const LABEL_PLATE = 0.8, LABEL_INK = 0.05;
 
@@ -170,6 +154,8 @@ export function resolveLayeredChartScene(input: { scene: LayeredChartScene; aspe
   if (!Array.isArray(cards) || cards.length < 1 || cards.length > LAYERED_CHART_LIMITS.maximumCards)
     fail("scene.cards must list 1 to " + LAYERED_CHART_LIMITS.maximumCards + " cards.");
   const surfaces: ResolvedLayeredSurface[] = [];
+  // The labeled cards' distances: a label's text depends on its neighbours' (layered-chart-preset.ts); drawn when a print is first sampled.
+  const labeled = (cards as LayeredChartCard[]).filter((c) => c.depthLabel === true).map((c) => c.distanceM);
   let last = 0;
   (cards as unknown[]).forEach((raw, index) => {
     const name = "scene.cards[" + index + "]";
@@ -181,11 +167,15 @@ export function resolveLayeredChartScene(input: { scene: LayeredChartScene; aspe
     const width = finite(card.width, name + ".width", 0, 8, true), height = finite(card.height, name + ".height", 0, 8, true);
     if (card.depthLabel !== undefined && typeof card.depthLabel !== "boolean") fail(name + ".depthLabel must be a boolean.");
     const cardAspect = height / width, chart = resolveChartScene({ scene: card.scene as ChartScene, aspect: cardAspect }), half = width / 2;
-    const label = card.depthLabel === true ? depthLabel(distanceM, cardAspect) : undefined, base = chart.materials.length;
+    const label = card.depthLabel === true, base = chart.materials.length;
     const materials = label ? [...chart.materials, { kind: "neutral" as const, reflectance: LABEL_PLATE }, { kind: "neutral" as const, reflectance: LABEL_INK }] : chart.materials;
+    let overlay: ((u: number, v: number) => number) | undefined;
     const materialAt = (u: number, v: number): number => {
       const cu = (u - centerU) / half, cv = (v - centerV) / half;
-      if (label && cu >= label.plate.u0 && cu <= label.plate.u1 && cv >= label.plate.v0 && cv <= label.plate.v1) return numeralInk(label, cu, cv) ? base + 1 : base;
+      if (label) {
+        const k = (overlay ??= (layeredCardPrint() ?? unloaded()).layeredCardOverlay({ cardAspect, labeledDistancesM: labeled, distanceM }))(cu, cv);
+        if (k >= 0) return base + k;
+      }
       return chart.materialAt(cu, cv);
     };
     surfaces.push({ kind: "card", index, distanceM, rect: { u0: centerU - half, v0: centerV - height / 2, u1: centerU + half, v1: centerV + height / 2 },
@@ -366,52 +356,5 @@ export function calculateLayeredChartKernelRadii(input: { scene: LayeredChartSce
   });
 }
 
-/** Preset scales: the first depth step from the focus plane. */
-export const LAYERED_CHART_PRESET_SCALES = /* @__PURE__ */ Object.freeze({ macro: 0.001, tabletop: 0.01, large: 0.25 });
-/** Growth of successive depth steps away from the focus plane (owner decision 5 of the 2.27.0 plan). */
-export const LAYERED_CHART_PRESET_STEP_RATIO = 1.5;
-
-/**
- * The staircase preset: `cards` cards (default 5, 1 to 9) with one at the focus distance, the rest stepping back and to the right,
- * each overlapping the one behind it, and a back plane with a grid of point lights two steps beyond the farthest card (the next two
- * steps of the series behind the focus plane).
- *
- * Spacing. Behind the focus plane the steps grow geometrically from the scale's first step (`macro` 1 mm, `tabletop` 1 cm,
- * `large` 0.25 m) by {@link LAYERED_CHART_PRESET_STEP_RATIO}: d_i = s + first·(1 + 1.5 + … + 1.5^(i−1)). In front of it the cards
- * are placed symmetric in defocus: the blur diameter c = f²·|s − d|/(N·d·(s − f)) is proportional to |s − d|/d, so the front
- * card matching d_i is at s·d_i/(2·d_i − s), whatever the lens. More cards then sit where sharpness changes fastest.
- * Each card shows a Siemens star and its depth label. The lights' intensity, 0.05 cd per square metre of distance, gives every
- * scale the same illuminance at the lens (a starting value, to be revisited once the presets can be looked at).
- */
-export function resolveLayeredChartPreset(input: { scale: keyof typeof LAYERED_CHART_PRESET_SCALES; cards?: number; focusDistanceM: number;
-  lens: { focalLengthMm: number }; aspect?: number; pointLights?: boolean }): LayeredChartScene {
-  const record = allow(input, "resolveLayeredChartPreset input", ["scale", "cards", "focusDistanceM", "lens", "aspect", "pointLights"]);
-  const first = LAYERED_CHART_PRESET_SCALES[record.scale as keyof typeof LAYERED_CHART_PRESET_SCALES];
-  if (typeof record.scale !== "string" || !Object.hasOwn(LAYERED_CHART_PRESET_SCALES, record.scale) || first === undefined)
-    fail("scale must be \"macro\", \"tabletop\" or \"large\".");
-  const count = record.cards === undefined ? 5 : record.cards;
-  if (typeof count !== "number" || !Number.isInteger(count) || count < 1 || count > 9) fail("cards must be an integer from 1 to 9.");
-  const s = finite(record.focusDistanceM, "focusDistanceM", 0, 1e6, true);
-  const lens = allow(record.lens, "lens", ["focalLengthMm"]), f = finite(lens.focalLengthMm, "lens.focalLengthMm", 0, 1e5, true) / 1000;
-  const aspect = record.aspect === undefined ? 2 / 3 : finite(record.aspect, "aspect", 0.1, 10);
-  if (record.pointLights !== undefined && typeof record.pointLights !== "boolean") fail("pointLights must be a boolean.");
-  const n = count as number, front = Math.floor((n - 1) / 2), behind = n - 1 - front;
-  const behindDistances: number[] = [];
-  let d = s, step = first!;
-  for (let i = 0; i < Math.max(behind, front) + 1; i++) { d += step; behindDistances.push(d); step *= LAYERED_CHART_PRESET_STEP_RATIO; }
-  const distances = [...behindDistances.slice(0, front).map((b) => s * b / (2 * b - s)).reverse(), s, ...behindDistances.slice(0, behind)];
-  if (distances[0]! <= 1.01 * f) fail("The nearest card (" + distances[0]!.toPrecision(3) + " m) is within the lens's focal length; focus farther or use a smaller scale.");
-  // Staircase: nearest card at the bottom left, each farther card up and to the right, overlapping it.
-  const width = Math.min(0.9, 3 / (n + 2)), height = Math.min(1.2 * width, 2 * aspect * 0.6), margin = 0.05;
-  const spanU = 2 - width - 2 * margin, spanV = 2 * aspect - height - 2 * margin;
-  const cards: LayeredChartCard[] = distances.map((distanceM, k) => {
-    const t = n === 1 ? 0.5 : k / (n - 1), cardAspect = height / width;
-    return { distanceM, centerU: -1 + margin + width / 2 + t * spanU, centerV: -aspect + margin + height / 2 + t * spanV, width, height, depthLabel: true,
-      scene: { preset: "composite", background: { preset: "uniform", reflectance: 0.6 },
-        elements: [{ scene: { preset: "siemens-star" }, centerU: 0.35, centerV: 0.1 * cardAspect, width: 1.1, height: 1.1, mask: "ellipse" }] } };
-  });
-  const backPlaneDistance = behindDistances[behindDistances.length - 1]! + step;
-  return { kind: "layered-chart", cards,
-    backPlane: { distanceM: backPlaneDistance, reflectance: 0.05, ...(record.pointLights === false ? {} :
-      { pointLights: { seed: 652, columns: 12, rows: Math.max(1, Math.round(12 * aspect)), jitter: 0.5, luminousIntensityCandela: 0.05 * backPlaneDistance * backPlaneDistance } }) } };
-}
+// 2.30.0 (L0): the staircase preset and the card prints are in layered-chart-preset.ts, a chunk of their own.
+export { LAYERED_CHART_PRESET_SCALES, LAYERED_CHART_PRESET_STEP_RATIO, resolveLayeredChartPreset } from "./layered-chart-preset.js";

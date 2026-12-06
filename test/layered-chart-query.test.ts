@@ -7,11 +7,12 @@
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { describe, expect, it } from "vitest";
+import { beforeAll, describe, expect, it } from "vitest";
 import { rolldown } from "rolldown";
-import { InvalidConfigurationError } from "../src/index.js";
+import { InvalidConfigurationError, prepareLayeredChartScenes } from "../src/index.js";
 import { calculateDefocusCircle } from "../src/optics/depth-of-field.js";
-import { layeredChartDepths, resolveLayeredChartPreset, resolveLayeredChartScene, type LayeredChartScene, type ResolvedLayeredChartScene } from "../src/facade/layered-chart-scene.js";
+import { layeredChartDepths, resolveLayeredChartScene, type LayeredChartScene, type ResolvedLayeredChartScene } from "../src/facade/layered-chart-scene.js";
+import { resolveLayeredChartPreset } from "../src/facade/layered-chart-preset.js";
 import { FOCUS_MASK_LABEL, calculateLayeredChartSurfaceAt, createLayeredFocusMask, focusMaskScore, layeredFocusScores } from "../src/facade/layered-chart-query.js";
 import { createLayeredSceneLattice } from "../src/facade/layered-scene-signal.js";
 import { scaledTimeout } from "./helpers/test-timeout.js";
@@ -35,6 +36,8 @@ function chiefSurfaceOf(resolved: ResolvedLayeredChartScene): (u: number, v: num
 }
 
 describe("the surface at a frame point (#747)", () => {
+  // 2.30.0 (L0): the depth label's print loads with the layered sum (layered-chart-preset.ts); the pilot below samples it.
+  beforeAll(async () => { await prepareLayeredChartScenes(); });
   it("is the surface the layered sum's pilot reads, at every point of a grid and on every card edge", () => {
     const resolved = resolveLayeredChartScene({ scene, aspect }), chief = chiefSurfaceOf(resolved);
     const points: [number, number][] = [];
