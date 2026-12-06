@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import { InvalidConfigurationError, prepareDisplayView, simulateCapture, simulateDisplayView, type SimulateCaptureOptions } from "../src/index.js";
 import { simulateDisplayViewWithInternals } from "../src/facade/simulate-display-view.js";
 import { scaledTimeout } from "./helpers/test-timeout.js";
+import { cielabOfXyz, deltaE2000 } from "../src/color/color-difference.js";
 
 /*
  * #628: output.lensCorrections and output.sharpening in the display view (src/facade/display-view-detail.ts). The reference is the
@@ -41,7 +42,7 @@ describe("display view with output.lensCorrections (#628)", () => {
     expect(uncorrected.rms).toBeGreaterThan(10);
     const fast = await against(lensRequest({ lensCorrections: all }, true), 24);
     expect(fast.assumptions).toContain("view.lensCorrections:developed-footprint");
-    // Measured: 0.16 code RMS, 2.2 at most.
+    // Measured: 0.077 code RMS, 1.3 at most (2.29.0: 0.16 and 2.2; #808 reads the exact method's samples).
     expect(fast.rms).toBeLessThan(0.6);
     expect(fast.max).toBeLessThan(3);
     const exact = await against(lensRequest({ lensCorrections: all }, false), 24);
@@ -88,6 +89,52 @@ describe("display view with output.lensCorrections (#628)", () => {
     const reconstruct = await simulateDisplayView(lensRequest({ lensCorrections: { distortion: true }, highlightMode: "reconstruct" }, true), { width: 24, height: 16 });
     expect(reconstruct.image.samples.length).toBe(24 * 16 * 3);
   }, scaledTimeout(300_000));
+});
+
+/*
+ * #808: the issue's request (catalogue lens wide open, every correction, AHD, four-spot filter, a 420 × 280 mm flat composite chart at
+ * 304 mm), scaled from 6000 × 4000 to 1536 × 1024 so a 192 × 128 view keeps the issue's 8 real pixels per display pixel and its
+ * stratified estimate (K = 4). Before #808 the fast method sampled its own points of the developed footprint while the exact method
+ * sampled output pixels, so near edges the two estimates differed by a sample's share of the edge's contrast: on the top 16 rows 2.29.0
+ * measured mean 0.55 and worst 7.6 ΔE00 between the two (119 of 3,072 pixels over 3). The fast method now takes the exact method's
+ * samples and reads each one's developed pixels bilinearly; what is left is where the gain is taken, the map's chord and (with the
+ * bilinear demosaic) the order of interpolation and tone curve.
+ */
+const compositeChart = { preset: "composite", background: { preset: "uniform", reflectance: 0.9 }, elements: [
+  { scene: { preset: "siemens-star" }, centerU: -0.75, centerV: 0.5, width: 0.3, height: 0.3 },
+  { scene: { preset: "bar-groups" }, centerU: -0.3, centerV: 0.55, width: 0.4, height: 0.2 },
+  { scene: { preset: "slanted-squares", columns: 4, rows: 1 }, centerU: 0.3, centerV: 0.58, width: 0.6, height: 0.15 },
+  { scene: { preset: "step-wedge", steps: 12 }, centerU: 0, centerV: 0, width: 1, height: 0.1 },
+  { scene: { preset: "point-grid", columns: 8, rows: 1 }, centerU: 0.8, centerV: 0.5, width: 0.3, height: 0.2 }
+] } as const satisfies SimulateCaptureOptions["scene"];
+const bandRequest = (fast: boolean): SimulateCaptureOptions => ({ scene: compositeChart, lens: { catalogue: "pv-24-1.8", fNumber: 1.8 }, camera: "professional",
+  exposure: { mode: "aperture-priority", metering: "grey-card", iso: 100 }, chartSize: { widthM: 0.42, heightM: 0.28 }, subjectDistanceM: 0.304, fast,
+  sensor: { pixelPitchMicrometers: 6 * 6000 / 1536, antiAliasing: { kind: "four-spot" } },
+  output: { width: 1536, height: 1024, format: "srgb-8", demosaic: "ahd", lensCorrections: all } });
+/** An 8-bit sRGB sample's CIELAB (D65). */
+const labOf = (s: ArrayLike<number>, i: number): ReturnType<typeof cielabOfXyz> => {
+  const [r, g, b] = [0, 1, 2].map((k) => decode(s[i + k]! * 257));
+  return cielabOfXyz({ x: 0.4124 * r! + 0.3576 * g! + 0.1805 * b!, y: 0.2126 * r! + 0.7152 * g! + 0.0722 * b!, z: 0.0193 * r! + 0.1192 * g! + 0.9505 * b! }, { x: 0.95047, y: 1, z: 1.08883 });
+};
+
+describe("display view with every lens correction: fast against exact on the issue's band (#808)", () => {
+  it("stays within mean 1 and worst 3 ΔE00 of the exact method on the top band", async () => {
+    const view = { width: 192, height: 128, samplesPerAxis: 4, region: { x: 0, y: 0, width: 192, height: 16 } };
+    const render = async (fast: boolean): Promise<Uint8Array | Uint16Array> => {
+      const prepared = await prepareDisplayView(bandRequest(fast), { gpu: "off" });
+      try {
+        const rendered = await prepared.render(view);
+        expect(rendered.assumptions.find((a) => a.id === "view.lensCorrections")!.value).toMatchObject({ passes: 3, method: fast ? "developed-footprint" : "bilinear-sources" });
+        return rendered.image.samples;
+      } finally { await prepared.dispose(); }
+    };
+    const fast = await render(true), exact = await render(false), n = view.region.width * view.region.height;
+    let sum = 0, worst = 0;
+    for (let p = 0; p < n; p++) { const d = deltaE2000(labOf(fast, 3 * p), labOf(exact, 3 * p)); sum += d; worst = Math.max(worst, d); }
+    // Measured: mean 0.084 and worst 1.9 ΔE00 (no pixel over 3); without the corrections the same band is mean 0.076 and worst 1.5.
+    expect(sum / n).toBeLessThan(1);
+    expect(worst).toBeLessThan(3);
+  }, scaledTimeout(600_000));
 });
 
 describe("display view with output.sharpening (#628)", () => {
