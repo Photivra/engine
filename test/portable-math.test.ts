@@ -5,7 +5,7 @@ import { describe, expect, it } from "vitest";
 import { calculateEquivalentFocalLength35Mm, calculateImagingAreaMetrics, calculateNativeRawPlan, createNativeRawDevelopmentTask, createSimulatedCapture, parseSimulatedCapture, type NativeRawOutput } from "../src/index.js";
 import { nativeRawFixture } from "./helpers/native-raw-fixture.js";
 import { createHash } from "node:crypto";
-import { equalWithinUlps, portableAsin, portableCbrt, portableCosTwoPi, portableExp, portableExp2, portableExpm1, portableHypot, portableLog, portableLog2, portablePow,
+import { equalWithinUlps, portableAsin, portableCbrt, portableCosTwoPi, portableExp, portableExp10, portableExp2, portableExpm1, portableHypot, portableLog, portableLog2, portablePow,
   portableSinTwoPi } from "../src/core/portable-math.js";
 import { encodeSrgbComponent, encodeSrgbComponentPortable } from "../src/color/srgb-transfer.js";
 import { loadSensorRawFrameInput } from "./helpers/sensor-raw-frame-fixture.js";
@@ -177,6 +177,31 @@ describe("engine-portable logarithm, exponential, power, cube root and cosine (d
       const x = i / 100_000, a = encodeSrgbComponent(x), b = encodeSrgbComponentPortable(x);
       if (x <= 0.0031308 || x === 1) expect(b).toBe(a); else expect(Math.abs(b - a)).toBeLessThanOrEqual(2 * Number.EPSILON);
     }
+  });
+
+  it("gives 10^x within 1 ulp of correctly rounded references, exactly for 10^0 … 10^22, and 0 or ∞ out of range (#803)", () => {
+    // Correctly rounded 10^x at these binary64 arguments (Python decimal, 60 digits: exp(x·ln 10)).
+    const references: [number, number][] = [[-3.7, 0.00019952623149688788], [-1.25, 0.05623413251903491], [0.3, 1.9952623149688795],
+      [0.5, 3.1622776601683795], [2.5, 316.22776601683796], [7.77, 58884365.53555884], [-0.000123, 0.999716822135984],
+      [300.25, 1.778279410038923e+300], [-300.5, 3.1622776601683794e-301]];
+    for (const [x, expected] of references) expect(ulps(portableExp10(x), expected), "exp10(" + x + ")").toBeLessThanOrEqual(1);
+    for (let k = 0; k <= 22; k++) expect(portableExp10(k)).toBe(Number("1e" + k));
+    expect(portableExp10(0)).toBe(1); expect(portableExp10(-0)).toBe(1);
+    expect(portableExp10(309)).toBe(Infinity); expect(portableExp10(Infinity)).toBe(Infinity); expect(portableExp10(1e308)).toBe(Infinity);
+    expect(portableExp10(-323.5)).toBe(Number.MIN_VALUE); expect(portableExp10(-330)).toBe(0); expect(portableExp10(-Infinity)).toBe(0);
+    expect(portableExp10(NaN)).toBeNaN();
+    let state = 803;
+    const next = (): number => { state ^= state << 13; state >>>= 0; state ^= state >>> 17; state ^= state << 5; state >>>= 0; return (state + 0.5) / 4294967296; };
+    for (let i = 0; i < 20_000; i++) { const x = (next() - 0.5) * 40; expect(ulps(portableExp10(x), 10 ** x)).toBeLessThanOrEqual(2); }
+  });
+
+  it("gives the same bits for 10^x on every Node version: one digest of 4 096 results (#803)", () => {
+    // Recorded on Node 26.13.1; the same digest was computed on Node 22.13.0 and 24.19.0.
+    const out = new DataView(new ArrayBuffer(8 * 4096));
+    let state = 0x2545f491;
+    const next = (): number => { state ^= state << 13; state >>>= 0; state ^= state >>> 17; state ^= state << 5; state >>>= 0; return (state + 0.5) / 4294967296; };
+    for (let i = 0; i < 4096; i++) out.setFloat64(8 * i, portableExp10((next() - 0.5) * 12), true);
+    expect(createHash("sha256").update(new Uint8Array(out.buffer)).digest("hex")).toBe("9b2f51db65f7d8ebab19f3ff5860179753b2b7aed1bb305240d7678399e96255");
   });
 
   it("gives the same bits in every JavaScript engine: one digest of 49 152 results", () => {

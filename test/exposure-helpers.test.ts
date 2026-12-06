@@ -20,6 +20,9 @@ describe("calculateSunnySixteenExposure (#616)", () => {
     expect(steps.map((s) => s.markedFNumber)).toEqual([16, 11, 8, 5.6, 4]);
     steps.forEach((s, i) => expect(s.ev100).toBeCloseTo(sunny.ev100 - i, 12));
     expect(steps[4]!.aperture).toBe(4);
+    // #803: the same bits on every Node version: 2^3.5 and 2^2.5 correctly rounded (8√2 and 4√2 with the correctly rounded √2).
+    // Node 22's `2 ** 3.5` gave 11.31370849898476 (1 ulp low).
+    expect(steps.map((s) => s.aperture)).toEqual([16, 11.313708498984761, 8, 5.656854249492381, 4]);
     expect(calculateSunnySixteenExposure({ condition: "overcast", iso: 200, shutterDialSeconds: GENERIC_THIRD_STOP_SHUTTER_SECONDS }).value.dialShutterSeconds).toBe(1 / 200);
     // Nearest in stops, the shorter on a tie: 1/141 s lies halfway between 1/100 and 1/200 on a whole-stop dial.
     expect(calculateSunnySixteenExposure({ condition: "sunny", iso: 100 * Math.SQRT2, shutterDialSeconds: [1 / 200, 1 / 100] }).value.dialShutterSeconds).toBe(1 / 200);

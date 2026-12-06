@@ -18,6 +18,7 @@
  */
 
 import { InvalidConfigurationError } from "../core/configuration-error.js";
+import { portableExp10 } from "../core/portable-math.js";
 import { InvalidScientificInputError, InvalidScientificResultError } from "../core/validation.js";
 import {
   autoLevels, collapse, collapseRows, convolveRows, convolveSeparable, gaussianKernel, gaussianPyramid, gaussianPyramidRows, laplacianPyramid,
@@ -233,7 +234,8 @@ function* durandDorseyCompress(d: Float32Array, W: number, H: number, [wr, wg, w
     for (let i = y * W; i < (y + 1) * W; i++) {
       const lw = wr * d[3 * i]! + wg * d[3 * i + 1]! + wb * d[3 * i + 2]!;
       if (!(lw > 0)) { out[3 * i] = 0; out[3 * i + 1] = 0; out[3 * i + 2] = 0; continue; }
-      const ratio = 10 ** (base[i]! * factor + (logL[i]! - base[i]!) - offset) / lw;
+      // #803: portableExp10, not `10 **`, whose last bit differs between V8 versions (Node 22 and Node 24/26).
+      const ratio = portableExp10(base[i]! * factor + (logL[i]! - base[i]!) - offset) / lw;
       for (let c = 0; c < 3; c++) { const v = (out[3 * i + c] = Math.max(0, d[3 * i + c]!) * ratio); if (v > 1) above++; }
     }
     requireFiniteOutput(out, 3 * y * W, 3 * (y + 1) * W, "Durand-Dorsey tone mapping");

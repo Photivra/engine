@@ -112,19 +112,19 @@ export function equalWithinUlps(a: number, b: number, maximumUlps: number): bool
 //   s carries a double-double correction; the series runs to s²³ (truncation below 2^-62 relative).
 // - 2^t: t = n + r with n = round(t), |r| ≤ ½; 2^r = e^(r·ln 2) by its Taylor series to degree 14 (truncation
 //   below 2^-57 relative), then an exact scaling by 2^n (Muller, ch. 11, "additive range reduction").
-// - x^y = 2^(y·log2 x) with log2 x and y·log2 x carried as double-double; e^x = 2^(x·log2 e) and
-//   ∛x = 2^(log2 x / 3) likewise; ln x = log2 x · ln 2; e^x − 1 by its Taylor series for |x| < 1.
+// - x^y = 2^(y·log2 x) with log2 x and y·log2 x carried as double-double; e^x = 2^(x·log2 e), 10^x = 2^(x·log2 10)
+//   and ∛x = 2^(log2 x / 3) likewise; ln x = log2 x · ln 2; e^x − 1 by its Taylor series for |x| < 1.
 // - cos(2πu), sin(2πu): u = q/4 + r with q = round(4u) and |r| ≤ ⅛ (exact), then the Taylor series of cos and
 //   sin of 2πr to degrees 18 and 19 (truncation below 2^-66).
 //
-// Error bounds (from the operation counts above): portableExp2, portableExp, portableLog, portableLog2 and
+// Error bounds (from the operation counts above): portableExp2, portableExp, portableExp10, portableLog, portableLog2 and
 // portableCbrt within 1 ulp; portableExpm1 within 2 ulps; portablePow within 1 ulp for |y| ≤ 4 (the double-double
 // logarithm has relative error below 2^-56, so the error of y·log2 x adds at most |y|·2^-57·ln 2 relative);
 // portableCosTwoPi and portableSinTwoPi within 2 ulps. Checked against 60-digit decimal references (Python decimal)
 // on 2·10⁵ pseudo-random arguments per function (6·10⁵ for portableLog; |y| ≤ 4 and y = 1/2.4, 1.4 for portablePow):
-// largest errors 0.53 ulp (log, log2), 0.86 (exp2), 0.94 (exp, cbrt, pow), 0.97 (pow with y = 1/2.4), 1.59 (cos,
-// sin of 2πu) and 1.66 (e^x − 1); spot values are in test/portable-math.test.ts. These are accuracy bounds;
-// determinism does not depend on them.
+// largest errors 0.53 ulp (log, log2), 0.86 (exp2), 0.92 (exp10; 2.30.0, #803: 1.5·10⁵ arguments with |x| ≤ 8 and
+// 5·10⁴ with |x| ≤ 300), 0.94 (exp, cbrt, pow), 0.97 (pow with y = 1/2.4), 1.59 (cos, sin of 2πu) and 1.66 (e^x − 1);
+// spot values are in test/portable-math.test.ts. These are accuracy bounds; determinism does not depend on them.
 
 /** Bit access to a double: the high 32-bit word is at index HIGH of the view (detected once, so either byte order works). */
 // The tables and constants below are built by expressions marked pure (/* @__PURE__ */), so a bundler drops them from a
@@ -297,6 +297,15 @@ export function portableLog(x: number): number {
 }
 /** 2^x, bit-identical in every JavaScript engine (within 1 ulp). */
 export function portableExp2(x: number): number { return exp2DoubleDouble(x, 0); }
+// log2 10 = LOG2_10_HI + LOG2_10_LO (60-digit decimal reference), and LOG2_10_HI's Veltkamp halves (splitHigh's values, as literals).
+const LOG2_10_HI = 3.321928094887362, LOG2_10_LO = 1.661617516973592e-16, LOG2_10_HI_H = 3.321928083896637, LOG2_10_HI_L = 1.0990725218817943e-8;
+/** 10^x, bit-identical in every JavaScript engine (within 1 ulp). */
+export function portableExp10(x: number): number {
+  // x·log2 10 = th + tl: x·LOG2_10_HI = th + te exactly (TwoProduct), plus x·LOG2_10_LO. Out-of-range th gives 0 or ∞ in exp2DoubleDouble.
+  const th = x * LOG2_10_HI, c = SPLITTER * x, ah = c - (c - x), al = x - ah;
+  const te = ((ah * LOG2_10_HI_H - th) + ah * LOG2_10_HI_L + al * LOG2_10_HI_H) + al * LOG2_10_HI_L;
+  return exp2DoubleDouble(th, te + x * LOG2_10_LO);
+}
 /** e^x, bit-identical in every JavaScript engine (within 1 ulp). */
 export function portableExp(x: number): number {
   if (x !== x) return NaN;
