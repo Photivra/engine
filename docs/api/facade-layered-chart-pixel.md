@@ -6,7 +6,9 @@ The package and root API versions are recorded once in [Navigation](../API_REFER
 
 From 2.29.0 (#747): the surface of a layered chart scene that output pixel (x, y)'s centre sees through the request's lens, or null
 where the pixel sees no scene (at 90° and beyond, or outside a circular fisheye's image circle). The lens is the rectilinear thin lens,
-or a `projection` and `distortion` as `simulateCapture` takes them (`lens.catalogue` is not taken). The answer is the surface the
+or a `projection` and `distortion` as `simulateCapture` takes them. For a catalogue lens or a lens record (`lens.catalogue`), and for
+`sensor.profile`, call `calculateLayeredChartSurfaceAtPixelWithCatalogueLens` (2.30.0, #811), a separate function so that this one
+bundles no lens catalogue; here `lens.catalogue` and `sensor.profile` are refused as unknown fields. The answer is the surface the
 display view's pilot and metering read at that pixel (`calculateLayeredChartSurfaceAt` at the mapped frame point; `framePoint` is that
 point, in the scene's units). `distanceM` is the distance along the axis, the value of a `finite-surface` focus target. Validation as
 `calculateLayeredChartSurfaceAt`, and `InvalidConfigurationError` for an invalid lens, pixel or size.
