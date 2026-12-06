@@ -190,7 +190,7 @@ export interface LayeredChartPresetScene extends LayeredChartScene {
  * steps of the series behind the focus plane).
  *
  * Spacing. Behind the focus plane the steps grow geometrically from a first step by a ratio r: d_i = s + first·(1 + r + … + r^(i−1)).
- * Without `spacing` the first step is the scale's (`macro` 1 mm, `tabletop` 1 cm, `large` 0.25 m) and r is
+ * Without `spacing` the first step is the scale's (`macro` 1 mm, `tabletop` 10 mm, `large` 250 mm) and r is
  * {@link LAYERED_CHART_PRESET_STEP_RATIO} (1.5). In front of the focus plane the cards are placed symmetric in defocus: the blur
  * diameter c = f²·|s − d|/(N·d·(s − f)) is proportional to |s − d|/d, so the front card matching d_i is at s·d_i/(2·d_i − s),
  * whatever the lens. More cards then sit where sharpness changes fastest.

@@ -60,7 +60,7 @@ export interface DisplayViewRenderEstimate {
   /**
    * 2.30.0 (#807): the estimated CPU seconds of a render of a layered chart scene's view, or null for other scenes. A CPU render estimated
    * above 600 s (`LAYERED_VIEW_CPU_SECONDS_BOUND`) is refused before any site is computed, with a message naming the estimate, the f-number and the largest defocus kernel; a
-   * render on the GPU is not bounded. Render a region (it costs its share of the frame) or use a larger f-number. This is an estimate fitted
+   * render on the GPU is not bounded. Render a region (it is estimated at its share of the frame) or use a larger f-number. This is an estimate fitted
    * on one machine (whole-frame `fast` renders of the layered preset), within about 21 % on the measured frames; it scales with that
    * machine's speed, and a render can cost more with `fast: false`, a lens map, a catalogue lens or a moving camera.
    */

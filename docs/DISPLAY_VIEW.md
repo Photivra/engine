@@ -593,7 +593,7 @@ edge (20°) on a 192 × 128 frame at 187.5 µm, 8-bit codes of each component's 
 
 | Request | View | Fast: RMS, largest | Exact: RMS, largest |
 | --- | --- | --- | --- |
-| PV 24 1.8 wide open, distortion + lateral colour + vignetting (the uncorrected view is 25.8 codes RMS from it) | 24 × 16 (8×) | 0.077, 1.3 (2.30.0, #808; 2.29.0: 0.16, 2.2) | 0.011, 0.057 |
+| PV 24 1.8 wide open, distortion + lateral color + vignetting (the uncorrected view is 25.8 codes RMS from it) | 24 × 16 (8×) | 0.077, 1.3 (2.30.0, #808; 2.29.0: 0.16, 2.2) | 0.011, 0.057 |
 | the same | 96 × 64 (2×) | 0.26, 12.1 | 0.031, 0.18 |
 | the same | 192 × 128 (1:1) | 1.15, 85 | |
 | 50 mm prime at f/8, `sharpening: { radiusPixels: 1, amount: 1 }` (the unsharpened view: 1.47, 12.5 at 8×; 2.35, 39.9 at 2×) | 8×, 2×, 1:1 | 0.010, 0.054; 0.039, 0.24; 0.054, 0.40 (one method) | |
@@ -1348,13 +1348,13 @@ below):
   the rolling-shutter band rows (#651), and the catalogue PSF's zone size and uniform windows (#655).
 - `chainPointsPerAxis`: the development chain's rule (`"3-or-6"` fast, 16 full; #656), or null.
 - `cpuSeconds` (2.30.0, [#807](https://github.com/Photivra/engine/issues/807)): for a layered chart scene, the estimated CPU
-  seconds of a render of the view; null for other scenes. A CPU render estimated above 600 s
-  (`LAYERED_VIEW_CPU_SECONDS_BOUND`) is refused when it opens its first window, before any site is computed, with a message
-  naming the estimate, the f-number and the largest defocus kernel; a render on the GPU is not bounded. A region costs its share
-  of the frame's sites, so a region of a refused view can render. The estimate is fitted on one machine (seven whole-frame fast
-  views of the layered preset, Apple M5 Pro) and is within about 21 % on those frames; it scales with the machine's speed, and a
-  render can cost more with `fast: false`, a lens map, a catalogue lens or a moving camera. See
-  [Layered scenes, render cost](LAYERED_SCENES.md#render-cost-of-whole-views-2300).
+  seconds of a render of the view; null for other scenes. A CPU render estimated above 600 s (`LAYERED_VIEW_CPU_SECONDS_BOUND`)
+  is refused when it opens its first window, before any site is computed, with a message naming the estimate, the f-number and
+  the largest defocus kernel; a render on the GPU is not bounded. A region is estimated at its share of the frame's sites, so a
+  region of a refused view can render (a region's own cost can be several times off its estimate in either direction). The
+  estimate is fitted on one machine (seven whole-frame fast views of the layered preset, Apple M5 Pro) and is within about 21 %
+  on those frames; it scales with the machine's speed, and a render can cost more with `fast: false`, a lens map, a catalogue
+  lens or a moving camera. See [Layered scenes, render cost](LAYERED_SCENES.md#render-cost-of-whole-views-2300).
 
 It checks `view` as `render` does and refuses a handle that `prepareDisplayView` did not return. Each call builds the view's setup
 (allocation, and on stratified views the pilot's scene reads), as a render does before its first site. A GPU render reports its

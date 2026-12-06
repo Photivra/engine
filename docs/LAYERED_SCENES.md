@@ -308,7 +308,7 @@ the farthest card (the steps continue the geometric series behind the focus plan
 series would give a card two places farther back).
 
 - **Spacing** (owner decision): behind the focus plane the steps grow geometrically from the scale's first step by a ratio of
-  1.5, d_i = s + first·(1 + 1.5 + … + 1.5^(i−1)): `macro` 1 mm, `tabletop` 1 cm (at about 1 m), `large` 0.25 m (at about 5 m).
+  1.5, d_i = s + first·(1 + 1.5 + … + 1.5^(i−1)): `macro` 1 mm, `tabletop` 10 mm (at about 1 m), `large` 250 mm (at about 5 m).
   In front of it the cards are symmetric in defocus: c is proportional to |s − d|/d, so the card matching d_i is at
   s·d_i / (2·d_i − s), whatever the lens. More cards therefore sit where sharpness changes fastest.
 - **A caller-set spacing** (2.30.0, #812): `spacing: { firstStepM?, stepRatio? }` replaces the scale's first step and the
@@ -345,8 +345,10 @@ surface's radius before rendering.
 **The bound (#807).** A CPU render of a layered view whose estimated cost is above 600 CPU seconds
 (`LAYERED_VIEW_CPU_SECONDS_BOUND`) is refused when it opens its first window, before any site is computed, with a message naming
 the estimate, the f-number and the largest kernel's radius. `estimateDisplayViewRender(prepared, view).cpuSeconds` returns the
-estimate without rendering (null for other scenes). A region costs its share of the frame's sites, so a region of a refused view
-can render; temporal midpoints multiply the cost. A render on the GPU reads the signal's lattice, opens no CPU window and is not
+estimate without rendering (null for other scenes). A region is estimated at its share of the frame's sites, so a region of a
+refused view can render (the cost itself is concentrated at card edges with large kernels: sixteen 96 × 64 regions that tile the
+#807 frame's 384 × 256 view at f/8, each estimated at 15.8 s, took 2.0 to 58.9 CPU s (Apple M5 Pro, four at a time, under
+load)); temporal midpoints multiply the cost. A render on the GPU reads the signal's lattice, opens no CPU window and is not
 bounded. The estimate is per frame
 
 t = 1.76·10⁻⁸·G·E·R + 1.39·R + 15.1 s (the last two terms per site of a 6000 × 4000 frame),

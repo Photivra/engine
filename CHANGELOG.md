@@ -22,11 +22,11 @@ Each item is described in its entry below.
   border by default (`border: false` leaves it out). Any card with `depthLabel: true` prints the unit. Without `spacing` the
   preset's geometry is unchanged. The layered seam locks and the `layered-tabletop` figure-batch locks are re-recorded.
 - **Layered display views over 600 estimated CPU seconds are refused (#807).** A CPU render of a layered scene's view whose
-  estimate (`estimateDisplayViewRender(...).cpuSeconds`) is above `LAYERED_VIEW_CPU_SECONDS_BOUND` (600) is refused when it opens
-  its first window, before any site is computed: `scene.kind "layered-chart": this render is estimated at <n> CPU seconds, above
-  the bound of 600: at f/<N> the largest defocus kernel has a radius of <r> sites. Render a region, or use a larger f-number.` A
-  region costs its share of the frame; a render on the GPU is not bounded. These renders ran before, for over 10 minutes of CPU time
-  each.
+  estimate (`estimateDisplayViewRender(...).cpuSeconds`) is above `LAYERED_VIEW_CPU_SECONDS_BOUND` (600) is refused when it
+  opens its first window, before any site is computed: `scene.kind "layered-chart": this render is estimated at <n> CPU seconds,
+  above the bound of 600: at f/<N> the largest defocus kernel has a radius of <r> sites. Render a region, or use a larger
+  f-number.` A region is estimated at its share of the frame; a render on the GPU is not bounded. These renders ran before, for
+  over 10 minutes of CPU time each.
 - **Layered fisheye refusal at every temporal midpoint (#797).** A fisheye request is now refused when it reads a point 75° or
   more off the axis at any temporal midpoint (each row's own under a rolling shutter), not only at the first instant, so camera
   rotation or hand shake that turns the rays past 75° during the exposure is refused.
@@ -81,6 +81,11 @@ Each item is described in its entry below.
   `lensId` and `record`).
 - **Assumption digests.** The `lens.catalogue` assumption's text (#820) moves two digests in
   `test/lens-catalogue-optics-pins.test.ts` (re-recorded).
+- **Other locks re-recorded, metadata and counts only.** `test/simulate-capture-optics.test.ts` (six metadata digests) and
+  `test/mixed-illumination-spectrum.test.ts` for `providerEvaluationCount` (#791); `test/program-line-lens-range.test.ts` (three
+  assumption digests) and the phone lens of `test/sensor-profile-pins.test.ts` for the minimum focus in millimeters (#820); two
+  sensor digests of `test/sensor-profile-pins.test.ts` for the exact `framePhotosites` (#775). Every image, RAW and output byte
+  digest in these files is unchanged.
 
 ### New API
 
@@ -149,10 +154,12 @@ CI.
   and 431 B over the layered chunk's limit; it was not kept. The axial-color half depends on it (the occlusion it needs is 4.9 %
   off with the linear visibility), and the single-plane half applies the axial-color model, so both move too. A test pins
   today's uniform-scene error at 4 % to 7 % of the level per site of blur, so a fix shows there.
-- **#807:** the cost is bounded, not removed: a layered view at f/2 of the #807 frame is still estimated at 9,945 CPU s
-  and is refused; render a region, a larger f-number or a narrower spacing (the cost table in docs/LAYERED_SCENES.md). The
-  estimate is within about 21 % on the fitted frames and can be low for `fast: false`, a lens map, a catalogue lens or a moving
-  camera.
+- **#807:** the cost is bounded, not removed: a layered view at f/2 of the #807 frame is still estimated at 9,945 CPU s and is
+  refused; render a region, a larger f-number or a narrower spacing (the cost table in docs/LAYERED_SCENES.md). The estimate is
+  within about 21 % on the fitted frames and can be low for `fast: false`, a lens map, a catalogue lens or a moving camera. A
+  region is estimated at its share of the frame's sites, while the cost is concentrated at card edges with large kernels:
+  sixteen 96 × 64 regions that tile the #807 frame's 384 × 256 view at f/8, each estimated at 15.8 s, took 2.0 to 58.9 CPU s
+  (Apple M5 Pro, four at a time, under load), so a region's estimate can be several times off in either direction.
 - **#658 (stays open):** the on-demand row is above its 49,400 B target.
 - **#810:** `ghostFraction` is not rendered on any path, and `veilingGlareFraction` is refused with layered scenes (flare);
   `lateralColorFraction` from 0.0009 is outside the exact request's per-site grid bound (0.53 % at 0.001 against 0.5 %;
@@ -249,6 +256,8 @@ CI.
   `scripts/record-benchmark-pair.mjs`) runs a named benchmark on a hosted runner in the paired, alternating way;
   docs/DEVELOPERS.md, "Benchmark records". `scripts/benchmark-layered-scenes.mjs` gains the #822 sweep (`sweep`, `pair`, `radii`)
   and a `--quick` case, which CI runs after the build (`verify (lts/*)`).
+- **Release review.** `test/public-surface-2-30-review.test.ts`: hostile and boundary input through the root exports (lens records
+  and values, the fisheye refusal with rotation and hand shake, `focusMask()` options, `cpuSeconds` against the refusal).
 - **Shard weights.** Each new 2.30.0 test file is entered by hand at its local time under coverage × 2.8.
 - `vh-branch.txt` is removed (#796); the README says how to pronounce Photivra (#805).
 

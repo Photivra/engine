@@ -119,10 +119,11 @@ The 2.29.0 column is measured again on the `v2.29.0` tag with the same script (i
 ## Benchmarks
 
 - **Layered scenes (#822):** `docs/benchmarks/2026-12-06-layered-scenes-sweep-after.json` pairs the 168-case CPU sweep on 2.29.0
-  (ed184572) and this tree (cb3a3988), the 60 cut 768 px cases included: 120 views finish within the 600 CPU s bound on 2.30.0
-  against 104 on 2.29.0, none finishes only on 2.29.0, and 26 are refused (20 by the bound, 6 by the shaped kernel bound). CPU s of
-  2.29.0 over 2.30.0 where both finish: median 0.96 at a largest radius up to 8 sites, 1.38 at 9 to 16, 2.16 at 17 to 30, 3.71 at
-  37. The #807 frame at f/8: 222 CPU s at 384 px, 242 s at 768 px. Of the 60 cut 768 px cases, 43 finished, 13 were refused, 3
+  (ed184572) and this tree (cb3a3988), the 60 cut 768 px cases included: 120 views finish within the sweep's bound (240 CPU s at
+  384 px, 480 at 768 px) on 2.30.0 against 104 on 2.29.0, none finishes only on 2.29.0, and 26 are refused (20 by the bound, 6
+  by the shaped kernel bound). CPU s of 2.29.0 over 2.30.0 where both finish: median 0.96 at a largest radius up to 8 sites,
+  1.38 at 9 to 16, 2.16 at 17 to 30, 3.71 at 37.
+  The #807 frame at f/8: 222 CPU s at 384 px, 242 s at 768 px. Of the 60 cut 768 px cases, 43 finished, 13 were refused, 3
   were not run and 1 did not finish. The GPU sweep was not run (every GPU case was refused in the before record). The machine was
   loaded (1-minute load mean 13.5); 24 results carry `underLoad`.
 - **Figure batch (#670):** `docs/benchmarks/2026-12-06-figure-batch-2.29.0-2.30.0.json` pairs the 22 cases × 2 flags on v2.29.0
@@ -147,16 +148,19 @@ value other than the lens's own is refused.
 
 ## Known limits
 
-- **#797 (no-go, stays open):** the 75° fisheye refusal is not lifted. Card edges against a brute-force integration of the
-  aperture on the 12 mm equisolid fisheye: within the layered bounds under 85° (0.33 % full, 0.90 % fast), not from 85° to 90°
-  (2.21 % full, 2.20 % fast) or where a site's reach crosses the horizon (32 % to 60 %).
-- **#799 (no-go, stays open):** the layered half's prototype made a uniform scene exact for all 33 catalogue lenses but was
-  1.67 % to 11.4 % off a brute-force integration of the cubic ray map (bounds 0.5 % full, 2 % fast), and 431 B over the layered
-  limit; not kept. Today's uniform-scene error is 2.6 % (PV 20 1.4 Pro) to 23.4 % (PV 800 9) of the level across card edges,
-  pinned by a test at 4 % to 7 % per site of blur. The axial-color and single-plane halves depend on it.
+- **#797 (no-go, stays open, milestone 2.31.0):** the 75° fisheye refusal is not lifted. Card edges against a brute-force
+  integration of the aperture on the 12 mm equisolid fisheye: within the layered bounds under 85° (0.33 % full, 0.90 % fast),
+  not from 85° to 90° (2.21 % full, 2.20 % fast) or where a site's reach crosses the horizon (32 % to 60 %).
+- **#799 (no-go, stays open, milestone 2.31.0):** the layered half's prototype made a uniform scene exact for all 33 catalogue
+  lenses but was 1.67 % to 11.4 % off a brute-force integration of the cubic ray map (bounds 0.5 % full, 2 % fast), and 431 B
+  over the layered limit; not kept. Today's uniform-scene error is 2.6 % (PV 20 1.4 Pro) to 23.4 % (PV 800 9) of the level
+  across card edges, pinned by a test at 4 % to 7 % per site of blur. The axial-color and single-plane halves depend on it.
 - **#807:** the CPU cost is bounded, not removed: wide-aperture whole views of distant back planes are refused above 600
-  estimated CPU seconds (the #807 frame at f/2 is estimated at 9,945 s). The estimate is within about 21 % on its seven fitted frames; GPU
-  renders are not bounded.
+  estimated CPU seconds (the #807 frame at f/2 is estimated at 9,945 s). The estimate is within about 21 % on its seven fitted
+  frames; GPU renders are not bounded. A region is estimated at its share of the frame's sites, but the cost is concentrated at
+  card edges with large kernels: sixteen 96 × 64 regions that tile the #807 frame's 384 × 256 view at f/8, each estimated at
+  15.8 s, took 2.0 to 58.9 CPU s (Apple M5 Pro, four at a time, under load), so a region's estimate can be several times off in
+  either direction (release review).
 - **#658:** the on-demand row is 2,580 B over its 49,400 B target.
 - **#810:** `lateralColorFraction` from 0.0009 is outside the exact request's per-site grid bound (0.53 % at 0.001 against
   0.5 %); `ghostFraction` is not rendered. `calculateLayeredChartSurfaceAtPixelWithCatalogueLens` refuses a capture's
@@ -181,9 +185,11 @@ tree of this record before its benchmark and run sections were filled in:
 
 The first coverage run, on cb3a3988 with the integration's documents, found 11 failing tests in 6 files, each fixed rather than
 rerun: four lock files whose metadata digests or counts moved with merged changes (#775, #791, #820; every image, RAW and output
-byte digest unchanged, each checked against a build of c63b2e31), `GENERIC_LENS_RECORD_RANGES` frozen only one level deep (#683's
-rule; now frozen all the way down), and three new test files without a shard weight. The hardware WebGPU run
-(`npm run test:webgpu:hardware`) and the preview acceptance were not run on this tree ([Release gates](#release-gates)).
+byte digest unchanged, each checked against a build of c63b2e31), `GENERIC_LENS_RECORD_RANGES` frozen only one level deep
+(#683's rule; now frozen all the way down), and three new test files without a shard weight. The release review added
+`test/public-surface-2-30-review.test.ts` (9 tests of hostile and boundary input through the root exports, passed) and ran the
+packed package in a clean consumer (ESM import, strict types, captures, views; passed). The hardware WebGPU run (`npm run
+test:webgpu:hardware`) and the preview acceptance were not run on this tree ([Release gates](#release-gates)).
 
 ## Release gates
 

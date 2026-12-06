@@ -243,7 +243,8 @@ async function sweepMain(args) {
     return;
   }
   if (mode === "--quick") {
-    const r = await spawnCase(QUICK, ownIndex, 120);
+    // The sweep's 384 px bound (240 CPU s): the case takes about 15 CPU s on an Apple M5 Pro, so a slow runner does not fail it on time.
+    const r = await spawnCase(QUICK, ownIndex, 240);
     console.log(`${r.id}: ${r.status}${r.cpuS != null ? `, ${r.cpuS.toFixed(2)} CPU s` : ""}, radii ${r.kernelRadii?.join(" ")} (largest ${r.maxRadius} of ${r.radiusBound})${r.message ? `: ${r.message}` : ""}`);
     if (r.status !== "finished" || !(r.counts?.sampleCount > 0) || r.execution !== "cpu-reference") process.exitCode = 1;
     return;
