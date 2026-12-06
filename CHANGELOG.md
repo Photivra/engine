@@ -125,13 +125,16 @@ the #820 refusals (December 6, 2026).
 
 ### Benchmarks
 
-`docs/benchmarks/2026-12-06-layered-scenes-sweep-after.json` records #822's sweep after #807, every one of its 168 CPU cases
-(the 60 768 px cases the before record cut included) on 2.29.0 and 2.30.0 in pairs started together: 120 cases finish within the
+`docs/benchmarks/2026-12-06-layered-scenes-sweep-after.json` records #822's sweep after #807, every one of its 168 CPU cases (the
+60 768 px cases the before record cut included) on 2.29.0 and 2.30.0 in pairs started together: 120 cases finish within the
 sweep's bound on 2.30.0 against 104 on 2.29.0, none finishes only on 2.29.0, and 26 are refused (20 by the 600 s bound, 6 by the
 shaped kernel bound, as before). CPU s of 2.29.0 over 2.30.0 where both finish: median 0.96 at a largest kernel radius up to 8
-sites (2.30.0 up to about 2 CPU s slower on these 12 to 25 s views), 1.38 at 9 to 16, 2.16 at 17 to 30, 3.71 at 37. The #807
-frame at f/8 renders in 222 CPU s (384 px; 915 s on 2.29.0 in the before record). FIGURE_BATCH Times are host-dependent and not
-run by CI.
+sites (2.30.0 up to about 2 CPU s slower on these 12 to 25 s views), 1.38 at 9 to 16, 2.16 at 17 to 30, 3.71 at 37. The #807 frame
+at f/8 renders in 222 CPU s (384 px; 915 s on 2.29.0 in the before record).
+`docs/benchmarks/2026-12-06-figure-batch-2.29.0-2.30.0.json` pairs the #670 figure batch (44 parts) on 2.29.0 and 2.30.0: 140.9 →
+140.3 CPU s at `fast: false` and 56.8 → 57.7 CPU s by default, samples equal except the intended changes (#808, #813, #816);
+catalogue-corrected by default is 1.23× slower, the cost of #808's exact-equal fast view. Times are host-dependent and not run by
+CI.
 
 ### Known limitations
 

@@ -116,7 +116,24 @@ raised it from 2,698 B to 2,737 B for the #820 refusals on December 6, 2026.
 
 The 2.29.0 column is measured again on the `v2.29.0` tag with the same script (it matches the 2.29.0 record).
 
-BENCHMARKS_SECTION
+## Benchmarks
+
+- **Layered scenes (#822):** `docs/benchmarks/2026-12-06-layered-scenes-sweep-after.json` pairs the 168-case CPU sweep on 2.29.0
+  (ed184572) and this tree (cb3a3988), the 60 cut 768 px cases included: 120 views finish within the 600 CPU s bound on 2.30.0
+  against 104 on 2.29.0, none finishes only on 2.29.0, and 26 are refused (20 by the bound, 6 by the shaped kernel bound). CPU s of
+  2.29.0 over 2.30.0 where both finish: median 0.96 at a largest radius up to 8 sites, 1.38 at 9 to 16, 2.16 at 17 to 30, 3.71 at
+  37. The #807 frame at f/8: 222 CPU s at 384 px, 242 s at 768 px. Of the 60 cut 768 px cases, 43 finished, 13 were refused, 3
+  were not run and 1 did not finish. The GPU sweep was not run (every GPU case was refused in the before record). The machine was
+  loaded (1-minute load mean 13.5); 24 results carry `underLoad`.
+- **Figure batch (#670):** `docs/benchmarks/2026-12-06-figure-batch-2.29.0-2.30.0.json` pairs the 22 cases × 2 flags on v2.29.0
+  and this tree: 140.9 → 140.3 CPU s at `fast: false`, 56.8 → 57.7 CPU s by default (median ratio 1.00 for both). Samples are equal
+  in 41 of 44 pairs; the three that differ are the intended changes (#808 catalogue-corrected by default; #813 and #816
+  layered-tabletop, both flags). catalogue-corrected by default is 1.23× slower (#808's exact-equal fast view); every other pair is
+  within 0.92× to 1.10×.
+- **Catalogue records and values (#809, #810) and the focus mask (#821):** recorded by their groups (docs/LENS_CATALOGUE.md;
+  docs/DISPLAY_VIEW.md, 2.2 ms for the mask against 1,405 ms for the render).
+
+Times are host-dependent; the benchmarks are informational and not run by CI.
 
 ## Lens values: go/no-go per term and path (#809, #810)
 
@@ -149,7 +166,24 @@ value other than the lens's own is refused.
 
 ## Local runs on the integration branch
 
-LOCAL_RUNS_SECTION
+On one machine (Apple M5 Pro, macOS 27.2.1, Node 26.13.1), one heavy process at a time, December 6, 2026, on the integration
+tree (`e230-I`; system services kept the load average near 7). The whole suite, the static gates and the site ran on a6c778eb, the
+tree of this record before its benchmark and run sections were filled in:
+
+| Run | Result | Duration |
+| --- | --- | --- |
+| `npm run check:static` (lint, typecheck, license, header, identity and browser-surface gates) | passed | 19 s |
+| `npm run coverage` (the whole suite, 10 workers) | 529 files passed, 1 skipped; 5,429 tests passed, 2 skipped (the two opt-in tests); statements 96.28 %, branches 92.95 %, functions 98.55 %, lines 97.93 % (thresholds 90/80/90/90) | 936 s |
+| `npm run test:webgpu` (SwiftShader, Chromium headless) | 213 of 213 in 9 files | 1,456 s |
+| `npm run build`, `npm run docs:check`, `scripts/generate-api-reference.mjs` | passed (55 WGSL literals minified; 424 Markdown files, 187 typed doc snippets; 2,149 root symbols) | — |
+| The site's tests, build and `npm run check` (requests, links, meta, budgets, fonts, HTML, identity, browser, Lighthouse) | passed | 372 s (checks) |
+| `.github/test-ci-tools.mjs` | 16 tests passed | — |
+
+The first coverage run, on cb3a3988 with the integration's documents, found 11 failing tests in 6 files, each fixed rather than
+rerun: four lock files whose metadata digests or counts moved with merged changes (#775, #791, #820; every image, RAW and output
+byte digest unchanged, each checked against a build of c63b2e31), `GENERIC_LENS_RECORD_RANGES` frozen only one level deep (#683's
+rule; now frozen all the way down), and three new test files without a shard weight. The hardware WebGPU run
+(`npm run test:webgpu:hardware`) and the preview acceptance were not run on this tree ([Release gates](#release-gates)).
 
 ## Release gates
 
