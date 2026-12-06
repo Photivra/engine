@@ -105,7 +105,7 @@ export interface ChartFraming {
   closeUpLossStops: number;
   /** The generic prime of this equivalent focal length, when there is one. */
   prime: GenericPrimeLens | null;
-  /** The generic prime rule max(0.10 m, f·(1 + 1/0.15)) at this focal length (the prime's own value when there is one). */
+  /** The generic prime rule max(100 mm, f·(1 + 1/0.15)) at this focal length (the prime's own value when there is one). */
   minimumFocusDistanceM: number;
   /** True when the subject or focus distance is closer than the minimum focus distance (`simulateCapture` with `lens.prime` rejects it). */
   belowMinimumFocus: boolean;
@@ -148,7 +148,7 @@ export interface SubjectFraming {
   closeUpLossStops: number;
   /** The generic prime of this equivalent focal length, when there is one. */
   prime: GenericPrimeLens | null;
-  /** The generic prime rule max(0.10 m, f·(1 + 1/0.15)) at this focal length (the prime's own value when there is one). */
+  /** The generic prime rule max(100 mm, f·(1 + 1/0.15)) at this focal length (the prime's own value when there is one). */
   minimumFocusDistanceM: number;
   /** True when the fit distance is closer than the minimum focus distance: the chart cannot be framed this way. */
   belowMinimumFocus: boolean;

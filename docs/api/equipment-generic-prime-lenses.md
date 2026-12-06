@@ -4,7 +4,7 @@ The package and root API versions are recorded once in [Navigation](../API_REFER
 
 ## calculateGenericPrimeMinimumFocusDistanceM
 
-Minimum focus distance of a generic prime of physical focal length `focalLengthMm`: max(0.10 m, f·(1 + 1/0.15)).
+Minimum focus distance of a generic prime of physical focal length `focalLengthMm`: max(100 mm, f·(1 + 1/0.15)).
 
 ```ts
 export function calculateGenericPrimeMinimumFocusDistanceM(focalLengthMm: number): number;
@@ -64,7 +64,7 @@ export interface GenericPrimeLens {
   narrowestFNumber: number;
   /** The marked third-stop f-numbers within the range. */
   fNumbers: readonly number[];
-  /** max(0.10 m, f·(1 + 1/0.15)), metres from the lens (thin lens). */
+  /** max(100 mm, f·(1 + 1/0.15)), metres from the lens (thin lens). */
   minimumFocusDistanceM: number;
   /** Magnification at the minimum focus distance, f/(d − f). */
   maximumMagnification: number;
