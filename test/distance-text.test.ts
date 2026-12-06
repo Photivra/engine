@@ -20,6 +20,9 @@ describe("formatDistance (#820)", () => {
     expect([0.00995, 0.01, 0.0099949, 0.009949, 0.9994, 0.9996, 1, 9.9949, 10, 99.949, 99.95, 100, 1e6].map(formatDistance)).toEqual(
       ["10 mm", "10 mm", "10 mm", "9.9 mm", "999 mm", "1.00 m", "1.00 m", "9.99 m", "10.0 m", "99.9 m", "100 m", "100 m", "1000000 m"]);
     expect(formatDistance(0.0004)).toBe("0.4 mm");
+    // One step below 0.9995 m: the millimeters round to 1000 while three significant figures of the meters would read "0.999".
+    expect(formatDistance(0.9994999999999999)).toBe("1.00 m");
+    expect(formatDistance(0)).toBe("0.0 mm");
     expect(formatDistance(0.385)).toBe("385 mm");
     expect(formatDistance(2.5)).toBe("2.50 m");
     expect(formatDistance(12.345)).toBe("12.3 m");
@@ -61,6 +64,15 @@ describe("texts and details that state a distance (#820)", () => {
       const a = r.assumptions.find((x) => x.id === "lens.focusScatter")!;
       expect(a.explanation).toMatch(pattern);
       expect(a.explanation).toContain(" becomes " + formatDistance((a.value as { focusDistanceM: number }).focusDistanceM));
+    }
+  }, scaledTimeout(60_000));
+
+  it("the lens.prime and lens.catalogue assumptions state the close-focus floor as 100 mm", async () => {
+    for (const [lens, id] of [[{ prime: 50 }, "lens.prime"], [{ catalogue: "pv-50-1.8", fNumber: 2 }, "lens.catalogue"]] as const) {
+      const r = await simulateCapture({ ...ff, lens });
+      const text = r.assumptions.find((x) => x.id === id)!.explanation;
+      expect(text, id).toContain("minimum focus max(100 mm, f·(1 + 1/0.15))");
+      expect(text, id).not.toMatch(/0\.10 m/);
     }
   }, scaledTimeout(60_000));
 
