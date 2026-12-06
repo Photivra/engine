@@ -19,6 +19,28 @@ export function calculateLayeredChartSurfaceAtPixel(input: LayeredChartSurfaceAt
 
 This call is synchronous; any supplied provider must follow its explicit synchronous contract.
 
+## calculateLayeredChartSurfaceAtPixelWithCatalogueLens
+
+From 2.30.0 (#811): `calculateLayeredChartSurfaceAtPixel` through a catalogue lens or a lens record. The surface of a layered chart
+scene that output pixel (x, y)'s centre sees, or null where the pixel sees no scene (at 90° and beyond, or outside a circular fisheye's
+image circle). `lens.catalogue` is resolved as `simulateCapture` resolves it: on the frame (output × pitch), or on `sensor.profile`'s
+whole sensor; its focal length, projection, distortion and image circle, and its focus breathing with `breathing: true`. So for a
+capture or view of the same request the answer is the surface the display view's pilot and metering read at that pixel (`framePoint`
+is the mapped frame point, in the scene's units; `distanceM` the distance along the axis, the value of a `finite-surface` focus target).
+
+A separate function from `calculateLayeredChartSurfaceAtPixel` so that a caller of that one alone bundles no lens catalogue; the rest
+of the input (`scene`, `output`, `pixel`, `subjectDistanceM`, `chartSize`) and its validation are the same. As in a capture,
+`lens.catalogue` is refused with `lens.focalLengthMm`, `projection` or `distortion`, a phone lens needs a phone `sensor.profile` (which
+takes only the phone lenses), and a subject or focus distance closer than the lens's minimum focus is refused
+(`InvalidConfigurationError`). Of a capture's `lens.catalogue` record only `kind`, `record` and `breathing` are taken: the others do
+not move the frame point.
+
+```ts
+export function calculateLayeredChartSurfaceAtPixelWithCatalogueLens(input: LayeredChartSurfaceAtPixelWithCatalogueLensInput): LayeredChartSurfaceAt | null;
+```
+
+This call is synchronous; any supplied provider must follow its explicit synchronous contract.
+
 ## LayeredChartSurfaceAtPixelInput
 
 The input of {@link calculateLayeredChartSurfaceAtPixel}: the request's values (see there).
@@ -38,5 +60,26 @@ export interface LayeredChartSurfaceAtPixelInput {
   subjectDistanceM: number;
   /** The request's `chartSize`, when it has one: the scene's cards are then in chart units (u = ±1 at the chart's left and right edges). */
   chartSize?: { widthM: number; heightM?: number };
+}
+```
+
+## LayeredChartSurfaceAtPixelWithCatalogueLensInput
+
+The input of {@link calculateLayeredChartSurfaceAtPixelWithCatalogueLens}: {@link LayeredChartSurfaceAtPixelInput} with the request's
+catalogue lens and, when it has one, its sensor profile.
+
+```ts
+export interface LayeredChartSurfaceAtPixelWithCatalogueLensInput extends Omit<LayeredChartSurfaceAtPixelInput, "sensor" | "lens"> {
+  /**
+   * The sensor: the pixel pitch (the request's `sensor.pixelPitchMicrometers`, or its camera's) and the request's `sensor.profile` when it
+   * has one. With a profile the pitch is optional and defaults as in a capture (`calculateSensorProfileFrame`: the largest centred region
+   * of the output's aspect on the profile's sensor).
+   */
+  sensor: { pixelPitchMicrometers?: number; profile?: SensorProfile };
+  /**
+   * The request's lens: its `catalogue` (an id, `{ kind, breathing? }` or `{ record, breathing? }`) and focus (default
+   * `subjectDistanceM`). The catalogue lens sets the focal length, projection and distortion, so those fields are refused.
+   */
+  lens: { catalogue: string | { kind?: string; record?: GenericLensRecord; breathing?: boolean }; focusDistanceM?: number };
 }
 ```

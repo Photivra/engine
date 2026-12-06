@@ -941,6 +941,14 @@ Start here to find a function by task. [Using Photivra from an agent](AGENT_GUID
 | --- | --- |
 | [`InvalidConfigurationError`](api/core-configuration-error.md#invalidconfigurationerror) | Runtime |
 
+## core/distance-text.ts
+
+[Detailed contracts](api/core-distance-text.md) · [Source](https://github.com/Photivra/engine/blob/main/src/core/distance-text.ts)
+
+| Export | Kind |
+| --- | --- |
+| [`DistanceErrorDetails`](api/core-distance-text.md#distanceerrordetails) | Type |
+
 ## core/execution-error.ts
 
 [Detailed contracts](api/core-execution-error.md) · [Source](https://github.com/Photivra/engine/blob/main/src/core/execution-error.ts)
@@ -1714,7 +1722,9 @@ Start here to find a function by task. [Using Photivra from an agent](AGENT_GUID
 | Export | Kind |
 | --- | --- |
 | [`calculateLayeredChartSurfaceAtPixel`](api/facade-layered-chart-pixel.md#calculatelayeredchartsurfaceatpixel) | Runtime |
+| [`calculateLayeredChartSurfaceAtPixelWithCatalogueLens`](api/facade-layered-chart-pixel.md#calculatelayeredchartsurfaceatpixelwithcataloguelens) | Runtime |
 | [`LayeredChartSurfaceAtPixelInput`](api/facade-layered-chart-pixel.md#layeredchartsurfaceatpixelinput) | Type |
+| [`LayeredChartSurfaceAtPixelWithCatalogueLensInput`](api/facade-layered-chart-pixel.md#layeredchartsurfaceatpixelwithcataloguelensinput) | Type |
 
 ## facade/layered-chart-preset.ts
 

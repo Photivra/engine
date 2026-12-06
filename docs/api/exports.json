@@ -1183,6 +1183,11 @@
       "kind": "runtime"
     },
     {
+      "name": "calculateLayeredChartSurfaceAtPixelWithCatalogueLens",
+      "source": "src/facade/layered-chart-pixel.ts",
+      "kind": "runtime"
+    },
+    {
       "name": "calculateLensComplexPupilPsf",
       "source": "src/optics/complex-pupil-psf.ts",
       "kind": "runtime"
@@ -3358,6 +3363,11 @@
       "kind": "type"
     },
     {
+      "name": "DistanceErrorDetails",
+      "source": "src/core/distance-text.ts",
+      "kind": "type"
+    },
+    {
       "name": "DistributeIntegratedQuantityAcrossDiscreteLinesInput",
       "source": "src/core/spectral-composition.ts",
       "kind": "type"
@@ -5254,6 +5264,11 @@
     },
     {
       "name": "LayeredChartSurfaceAtPixelInput",
+      "source": "src/facade/layered-chart-pixel.ts",
+      "kind": "type"
+    },
+    {
+      "name": "LayeredChartSurfaceAtPixelWithCatalogueLensInput",
       "source": "src/facade/layered-chart-pixel.ts",
       "kind": "type"
     },
