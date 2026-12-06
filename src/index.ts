@@ -1777,6 +1777,8 @@ export {
   parseSceneDefinition
 } from "./schema/validation.js";
 
+export type { DistanceErrorDetails } from "./core/distance-text.js";
+
 export { calculateSensorEqeLocalExposure, type CalculateSensorEqeLocalExposureInput,
   type SensorEqeLocalExposure } from "./sensor/eqe-local-exposure.js";
 

@@ -205,7 +205,22 @@ describe("layered chart preset: a caller-set spacing (#812)", () => {
     expect(() => resolveLayeredChartPreset({ scale: "tabletop", cards: 9, focusDistanceM: 0.1, lens, spacing: { firstStepM: 1, stepRatio: 2 } })).toThrow(/spacing\.firstStepM or spacing\.stepRatio/);
     expect(() => resolveLayeredChartPreset({ scale: "large", cards: 9, focusDistanceM: 0.1, lens: { focalLengthMm: 60 } })).toThrow(/use a smaller scale\.$/);
     expect(() => resolveLayeredChartPreset({ ...base, focusDistanceM: 1e5, spacing: { firstStepM: 1e-13 } })).toThrow(/spacing\.firstStepM is too small/);
-    expect(() => resolveLayeredChartPreset({ ...base, cards: 9, spacing: { firstStepM: 1e5, stepRatio: 100 } })).toThrow(/back plane beyond 1e6 m/);
+    expect(() => resolveLayeredChartPreset({ ...base, cards: 9, spacing: { firstStepM: 1e5, stepRatio: 100 } })).toThrow(/back plane beyond 1000000 m/);
+  });
+
+  it("states the preset's refused distances with formatDistance and carries them in details (#820)", () => {
+    const details = (run: () => unknown): unknown => { try { run(); } catch (error) { return (error as { details?: unknown }).details; } return "no error"; };
+    const near = details(() => resolveLayeredChartPreset({ scale: "large", cards: 9, focusDistanceM: 0.1, lens: { focalLengthMm: 60 } })) as { option: string; valueM: number; limitM: number };
+    expect(near.option).toBe("nearestCardDistanceM");
+    expect(near.limitM).toBeCloseTo(1.01 * 0.06, 12);
+    expect(near.valueM).toBeLessThanOrEqual(near.limitM);
+    expect(() => resolveLayeredChartPreset({ scale: "large", cards: 9, focusDistanceM: 0.1, lens: { focalLengthMm: 60 } })).toThrow(/^The nearest card \(\d+ mm\)/);
+    const back = details(() => resolveLayeredChartPreset({ scale: "tabletop", focusDistanceM: 1, lens, cards: 9, spacing: { firstStepM: 1e5, stepRatio: 100 } })) as { option: string; valueM: number; limitM: number };
+    expect(back).toMatchObject({ option: "backPlaneDistanceM", limitM: 1e6 });
+    expect(back.valueM).toBeGreaterThan(1e6);
+    expect(details(() => resolveLayeredChartPreset({ scale: "tabletop", focusDistanceM: 1e5, lens, spacing: { firstStepM: 1e-13 } }))).toMatchObject({ option: "spacing.firstStepM" });
+    expect(details(() => calculateLayeredChartPresetFocusLimit({ scale: "large", lens, cards: 9, nearestCardDistanceM: 999_999 }))).toEqual({ option: "nearestCardDistanceM", valueM: 999_999, limitM: 1e6 });
+    expect(() => calculateLayeredChartPresetFocusLimit({ scale: "large", lens, cards: 9, nearestCardDistanceM: 999_999 })).toThrow(/^nearestCardDistanceM 999999 m needs/);
   });
 
   it("gives calculateLayeredChartKernelRadii a wider scene: radii grow with the spacing, and past the bound they are reported, not rendered", () => {
@@ -270,7 +285,7 @@ describe("layered chart preset: the closest focus distance for a nearest card (#
     expect(() => calculateLayeredChartPresetFocusLimit({ ...base, spacing: { stepRatio: 0.5 } })).toThrow(/spacing\.stepRatio/);
     expect(() => calculateLayeredChartPresetFocusLimit({ ...base, focusDistanceM: -1 })).toThrow(/focusDistanceM/);
     expect(() => calculateLayeredChartPresetFocusLimit({ ...base, extra: 1 } as never)).toThrow(/unknown field "extra"/);
-    expect(() => calculateLayeredChartPresetFocusLimit({ ...base, scale: "large", cards: 9, nearestCardDistanceM: 999_999 })).toThrow(/beyond 1e6 m/);
+    expect(() => calculateLayeredChartPresetFocusLimit({ ...base, scale: "large", cards: 9, nearestCardDistanceM: 999_999 })).toThrow(/beyond 1000000 m/);
   });
 });
 
