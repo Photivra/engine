@@ -2,7 +2,7 @@
 
 Photivra is an open TypeScript engine for the science and mathematics of photography and digital imaging.
 
-**Pronunciation (IPA):** /foʊˈtɪvɹə/
+**Pronunciation:** Photivra (foh-TIV-ruh, /foʊˈtɪvɹə/)
 
 Photivra gives you a reusable, tested API for:
 
