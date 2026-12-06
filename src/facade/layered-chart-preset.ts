@@ -10,10 +10,12 @@
  */
 
 import { InvalidConfigurationError } from "../core/configuration-error.js";
+import { formatDistance, type DistanceErrorDetails } from "../core/distance-text.js";
 import { DIGIT_SEGMENTS, NUMERAL_ADVANCE, NUMERAL_WIDTH, SEGMENTS } from "./chart-scenes.js";
 import type { LayeredChartCard, LayeredChartScene, LayeredFrameRectangle } from "./layered-chart-scene.js";
 
-const fail = (message: string): never => { throw new InvalidConfigurationError(message); };
+// #820: an error that states a distance carries it in `details`.
+const fail = (message: string, details?: DistanceErrorDetails): never => { throw Object.assign(new InvalidConfigurationError(message), details && { details }); };
 function finite(value: unknown, name: string, low: number, high: number, openLow = false): number {
   if (typeof value !== "number" || !Number.isFinite(value) || value < low || value > high || (openLow && value === low))
     fail(name + " must be a finite number " + (openLow ? "above " : "from ") + low + " to " + high + ".");
@@ -36,11 +38,8 @@ export function layeredDepthLabelTexts(distancesM: readonly number[]): string[] 
   const meters = (d: number): boolean => Math.round(d * 1000) >= 1000;
   // Three significant figures: 2 decimals under 10 m, 1 under 100 m, 0 from 100 m (judged on the rounded text).
   const figures = (d: number): number => +d.toFixed(2) < 10 ? 2 : +d.toFixed(1) < 100 ? 1 : 0;
-  const text = (d: number, extra: number): string => {
-    if (meters(d)) return d.toFixed(Math.max(figures(d), extra)) + " m";
-    const tenths = Math.round(d * 1e4) / 10;
-    return (tenths < 10 ? tenths.toFixed(1) : String(Math.round(d * 1000))) + " mm";
-  };
+  // #820: formatDistance writes the same text; only the extra decimals that tell cards apart are written here.
+  const text = (d: number, extra: number): string => meters(d) && extra > figures(d) ? d.toFixed(extra) + " m" : formatDistance(d);
   let texts: string[] = [];
   for (let extra = 0; extra <= 3; extra++) {
     texts = distancesM.map((d) => text(d, extra));
@@ -162,13 +161,15 @@ function presetArithmetic(s: number, input: PresetDepths): { distances: number[]
  */
 function presetDistances(s: number, input: PresetDepths): { distances: number[]; backPlaneDistanceM: number } {
   const { f, spaced } = input, { distances, backPlaneDistanceM } = presetArithmetic(s, input);
-  if (distances[0]! <= 1.01 * f) fail("The nearest card (" + distances[0]!.toPrecision(3) + " m) is within the lens's focal length; focus farther or use a smaller " +
-    (spaced ? "spacing.firstStepM or spacing.stepRatio." : "scale."));
+  if (distances[0]! <= 1.01 * f) fail("The nearest card (" + formatDistance(distances[0]!) + ") is within the lens's focal length; focus farther or use a smaller " +
+    (spaced ? "spacing.firstStepM or spacing.stepRatio." : "scale."), { option: "nearestCardDistanceM", valueM: distances[0]!, limitM: 1.01 * f });
   if (spaced) {
     const all = [...distances, backPlaneDistanceM];
     for (let k = 1; k < all.length; k++) if (!(all[k]! > all[k - 1]!))
-      fail("spacing.firstStepM is too small for the focus distance: two of the preset's surfaces fall at one distance (" + all[k]! + " m).");
-    if (!(backPlaneDistanceM <= 1e6)) fail("spacing puts the preset's back plane beyond 1e6 m (" + backPlaneDistanceM.toPrecision(3) + " m); use a smaller spacing.firstStepM or spacing.stepRatio.");
+      fail("spacing.firstStepM is too small for the focus distance: two of the preset's surfaces fall at one distance (" + formatDistance(all[k]!) + ").",
+        { option: "spacing.firstStepM", valueM: all[k]! });
+    if (!(backPlaneDistanceM <= 1e6)) fail("spacing puts the preset's back plane beyond 1000000 m (" + formatDistance(backPlaneDistanceM) +
+      "); use a smaller spacing.firstStepM or spacing.stepRatio.", { option: "backPlaneDistanceM", valueM: backPlaneDistanceM, limitM: 1e6 });
   }
   return { distances, backPlaneDistanceM };
 }
@@ -273,7 +274,7 @@ export function calculateLayeredChartPresetFocusLimit(input: PresetDepthInput & 
   const bound = 1.01 * depths.f;
   let s = Math.max(root(D), root(bound));
   for (let k = 0; k < 64 && !(nearest(s) >= D && nearest(s) > bound); k++) s += Math.max(Number.MIN_VALUE, s * Number.EPSILON);
-  if (!(s <= 1e6)) fail("nearestCardDistanceM " + D + " m needs a focus distance beyond 1e6 m.");
+  if (!(s <= 1e6)) fail("nearestCardDistanceM " + formatDistance(D) + " needs a focus distance beyond 1000000 m.", { option: "nearestCardDistanceM", valueM: D, limitM: 1e6 });
   const range = (focus: number): LayeredChartPresetDepthRange => {
     const { distances, backPlaneDistanceM } = presetDistances(focus, depths);
     return { focusDistanceM: focus, nearestCardDistanceM: distances[0]!, farthestCardDistanceM: distances[distances.length - 1]!, backPlaneDistanceM };

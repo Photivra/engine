@@ -115,6 +115,12 @@ describe("subject motion (#551)", () => {
     }
   }, scaledTimeout(120_000));
 
+  it("reports the static scene's sourceSha256 with or without a moving subject (#785)", async () => {
+    const still = await simulateCapture(request(16, 8)), moving = await simulateCapture(request(16, 8, { motion: { subject: { velocityMPerSec: { x: 0.2 } } } }));
+    expect(samples(moving)).not.toEqual(samples(still));
+    expect(moving.scene.sourceSha256).toBe(still.scene.sourceSha256);
+  }, scaledTimeout(60_000));
+
   it("blurs a moving edge over v·T·m on the sensor", async () => {
     const still = await simulateCapture(request(64, 8));
     const L = 24, v = L / (T * SITES_PER_M);
@@ -125,11 +131,40 @@ describe("subject motion (#551)", () => {
     // Within sampling error: the 64 midpoints step by L/64 sites, and the demosaic widens the ramp by about a site.
     expect(Math.abs(rampWidth(m) - L)).toBeLessThan(1.5);
     // The edge moves right (+x): the ramp's middle sits L/2 right of the still edge.
-    expect(crossing(m, 0.5) - crossing(s, 0.5)).toBeCloseTo(L / 2, 0);
+    // #795: within half a site. Both crossings are read by linear interpolation between demosaicked output pixels, and the still
+    // ramp (under 2.5 sites) and the moving one (L wide) interpolate differently, so they differ by a fraction of a site (measured
+    // 0.33 site). A streak in the wrong direction, or one whose centre moves by more than about 0.2 site from here, fails.
+    expect(Math.abs(crossing(m, 0.5) - crossing(s, 0.5) - L / 2)).toBeLessThan(0.5);
     // Moving up (+y) leaves a vertical edge sharp.
     const up = await simulateCapture(request(64, 8, { sensor: { temporalSampleCount: 64 }, motion: { subject: { velocityMPerSec: { y: v } } } }));
     expect(rampWidth(profile(up, 0, 8))).toBeLessThan(2.5);
   }, scaledTimeout(60_000));
+
+  it("moves the subject through lens.projection, lens.distortion and lens.vignetting (#794)", async () => {
+    // docs/QUICK_START.md, "Subject motion": it combines with the lens projection, distortion and vignetting. Each changes where a
+    // scene point lands and how bright it is, and every query reads the subject at its own time through that mapping. Near the frame
+    // centre the three are close to the identity, so the edge still streaks over about L and its centre moves L/2 right, within half
+    // a site as above. On a 96-site frame the profiles reach 0.35 mm, beyond the corner (0.29 mm) and the PSF's reach. Each profile is
+    // divided by a flat field (a uniform scene through the same lens), so vignetting's falloff across the ramp does not move the
+    // crossing. Half the file's light (12,500 lx): barrel distortion gathers light toward the frame's edge (the irradiance rises by the
+    // mapping's local area factor, 1.3 times at column 90 here and 2.5 times at the edge of a 64-site frame with k1 = −0.2 at 0.25 mm),
+    // and at 25,000 lx the bright side, 0.82 of the white level on the axis, clipped there: the clipped top lowered the ramp's reference
+    // level and moved the measured centre by 0.26 site. The crossings are read between columns 8 and 87.
+    const L = 24, v = L / (T * SITES_PER_M), motion = { subject: { velocityMPerSec: { x: v } } }, sensor = { temporalSampleCount: 64 };
+    const reach = { normalizationRadiusMm: 0.35, maximumNormalizedRadius: 1 };
+    const lenses = [{ focalLengthMm: F, vignetting: { ...reach, coefficients: { r2: -0.3, r4: 0, r6: 0 } } },
+      { focalLengthMm: F, distortion: { kind: "radial", profile: { ...reach, coefficients: { k1: -0.1, k2: 0, k3: 0 } } } },
+      { focalLengthMm: F, projection: "fisheye-equisolid-angle" }];
+    const flatScene = { kind: "reflectance-function" as const, sceneId: "flat", evaluate: (): number => 0.5 };
+    for (const lens of lenses) {
+      const flat = profile(await simulateCapture(request(96, 8, { scene: flatScene, lens, sensor, illuminanceLux: 12_500 } as Partial<SimulateCaptureOptions>)), 0, 8);
+      const flattened = async (extra: Partial<SimulateCaptureOptions>): Promise<number[]> =>
+        profile(await simulateCapture(request(96, 8, { lens, sensor, illuminanceLux: 12_500, ...extra } as Partial<SimulateCaptureOptions>)), 0, 8).map((value, x) => value / flat[x]!).slice(8, 88);
+      const still = await flattened({}), moving = await flattened({ motion } as Partial<SimulateCaptureOptions>);
+      expect(Math.abs(crossing(moving, 0.5) - crossing(still, 0.5) - L / 2), JSON.stringify(lens)).toBeLessThan(0.5);
+      expect(Math.abs(rampWidth(moving) - L), JSON.stringify(lens)).toBeLessThan(1.5);
+    }
+  }, scaledTimeout(120_000));
 
   it("skews a moving subject by the rolling shutter's readout skew", async () => {
     const width = 48, height = 32, v = 0.15, skew = 0.02;
@@ -150,7 +185,8 @@ describe("subject motion (#551)", () => {
     for (const lens of [{ focalLengthMm: F, diffraction: "circular-aperture" }, { focalLengthMm: F, focusDistanceM: 1.9, defocus: { model: "geometric-disc" } }]) {
       const still = profile(await simulateCapture(request(48, 4, { lens, sensor } as Partial<SimulateCaptureOptions>)), 0, 4);
       const moving = profile(await simulateCapture(request(48, 4, { lens, sensor, motion } as Partial<SimulateCaptureOptions>)), 0, 4);
-      expect(crossing(moving, 0.5) - crossing(still, 0.5), JSON.stringify(lens)).toBeCloseTo(L / 2, 0);
+      // #795: within half a site, as above (measured 0.31 site with each lens).
+      expect(Math.abs(crossing(moving, 0.5) - crossing(still, 0.5) - L / 2), JSON.stringify(lens)).toBeLessThan(0.5);
       expect(rampWidth(moving), JSON.stringify(lens)).toBeGreaterThan(L - 1.5);
     }
     // 17.5 s alone on an Apple M5 Pro (68 s in the loaded coverage run); timed out at 60 s on CI's Node 22.13.0 leg (2.21.0 PR).

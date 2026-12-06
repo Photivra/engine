@@ -21,7 +21,7 @@ import { createFakeGpu } from "./helpers/fake-webgpu.js";
 import { SMALL_VIEW, compareDisplayViews, displayViewGpuFixture, renderOnGpu, runtimeOf, type DisplayViewAgreement } from "./helpers/display-view-gpu-fixture.js";
 import { SLOW_CASES, cases, checkSpeedCase, output, sensor } from "./helpers/display-view-speed-gpu-cases.js";
 import { scaledTimeout } from "./helpers/test-timeout.js";
-import { wgslCount, wgslIncludes } from "./helpers/wgsl-text.js";
+import { wgslCount, wgslIncludes, wgslSourceText } from "./helpers/wgsl-text.js";
 
 const report: Record<string, unknown>[] = [];
 function record(name: string, a: DisplayViewAgreement, extra: Record<string, unknown> = {}): void {
@@ -106,7 +106,7 @@ describe("display view Speed kernel (float32 emulation) vs the CPU reference", (
     expect(wgslIncludes(wgsl, "fn material_at(p: vec2<f32>) -> u32")).toBe(true);
     expect(wgslIncludes(wgsl, "var<private> material_uncertain: bool;")).toBe(true);
     expect(wgslIncludes(wgsl, "@group(1) @binding(0) var<uniform> chart: ChartParams;")).toBe(true);
-    expect(wgsl).not.toMatch(/\bparams\.|\baux\[|\bflagged\b/u);
+    expect(wgslSourceText(wgsl)).not.toMatch(/\bparams\.|\baux\[|\bflagged\b/u);
     expect(wgslIncludes(shader, "const SAFETY: f32 = 8.0;")).toBe(true);
     // One definition of each shared constant.
     expect(wgslCount(shader, "const E: f32")).toBe(1);

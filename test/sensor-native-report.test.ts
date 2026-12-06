@@ -55,6 +55,11 @@ describe("native-photosite sensor figures (#595)", () => {
     expect(binned.sensor.native.readNoiseElectrons).toBeCloseTo(profile.readNoise.lowGainElectrons, 12);
     expect(binned.sensor.native.dynamicRangeStops).toBeCloseTo(own.sensor.dynamicRangeStops, 10);
     expect(binned.sensor.readNoise.lowGainElectrons).toBeCloseTo(3 * profile.readNoise.lowGainElectrons, 12);
+    // #775: at a profile's own pitch the frame's photosite count is exact (it was 1535.9999999999998 for 48 × 32 before).
+    for (const p of SENSOR_PROFILES) {
+      const r = await capture({ profile: p }, { ...manual(p.baseIso), output: { width: 48, height: 32 } });
+      expect(r.sensor.native.normalized8Megapixel.framePhotosites, p.id).toBe(48 * 32);
+    }
   }, scaledTimeout(60_000));
 
   it("apply the request's characteristics at the native pitch", async () => {

@@ -107,7 +107,7 @@ describe("simulateCapture whole-frame views (2.5): pitches up to 1000 µm", () =
   it("gives the per-pixel noise of a photosite of that size: Poisson photon transfer, SNR proportional to the pitch", async () => {
     // ISO 12800 (0.0305 e⁻/code at 6 µm, 1.1 e⁻ read noise) with the light reduced 128×, so the noise exceeds the code step even at 917 µm.
     // Photon transfer (EMVA 1288 Release 4.0, §2): variance in codes = μ_e/K² + σ_read²/K² + 1/12 (quantization), μ_e = mean code × K.
-    const electrons: number[] = [];
+    const electrons: number[] = [], relativeErrors: number[] = [];
     for (const pitch of [150, 458, 917]) {
       const capture = await simulateCapture({ scene: { preset: "uniform" }, exposure: { iso: 12800 }, illuminanceLux: 21_481 / 128,
         sensor: { pixelPitchMicrometers: pitch, spectralStepNanometers: 40 }, output: { width: 64, height: 48 } });
@@ -120,10 +120,15 @@ describe("simulateCapture whole-frame views (2.5): pitches up to 1000 µm", () =
         expect(g.variance / predicted, `pitch ${pitch}`).toBeLessThan(1.12);
       }
       electrons.push(green[0]!.mean * gain);
+      // The mean's relative standard error, from the sites' own variance.
+      relativeErrors.push(Math.sqrt(green[0]!.variance / green[0]!.count) / green[0]!.mean);
     }
     // Signal electrons ∝ pitch², so the shot-noise SNR √μ_e ∝ pitch: a 917 µm pixel has 6.1× the SNR of a 150 µm pixel.
-    expect(electrons[1]! / electrons[0]!).toBeCloseTo((458 / 150) ** 2, 1);
-    expect(electrons[2]! / electrons[0]!).toBeCloseTo((917 / 150) ** 2, 0);
+    // #795: each ratio within four standard errors of the two means (measured 2e-5 and 2.4e-5 relative; ±0.5 on 37.4 passed 1.3 %).
+    for (const k of [1, 2]) {
+      const expected = ([150, 458, 917][k]! / 150) ** 2;
+      expect(Math.abs(electrons[k]! / electrons[0]! / expected - 1), `pitch ${[150, 458, 917][k]}`).toBeLessThanOrEqual(4 * Math.hypot(relativeErrors[k]!, relativeErrors[0]!));
+    }
     expect(electrons[2]!).toBeGreaterThan(1e6);
   }, scaledTimeout(120_000));
 

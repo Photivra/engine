@@ -66,7 +66,7 @@ modelling choices (such as "no lens PSF") as `kind: "model"`.
 | `camera` | `"professional"` | A generic tier id (`"consumer"`, `"prosumer"`, `"professional"`) or a full `GenericEquipmentTierPreset` record. A record must have exactly the preset shape (unknown fields at the top level, in `body`, `lens` or `lens.matchedReference` are rejected) and each profile is re-checked by its own parser. Tier values are synthetic educational designs, not real cameras. |
 | `lens.focalLengthMm` | 50 | Must lie in the lens capability; the generic primes are 50 mm. |
 | `lens.prime` | off | 2.3: a generic prime by full-frame-equivalent focal length (see [Generic prime lenses](#generic-prime-lenses-23)). |
-| `lens.catalogue` | off | #549: a generic catalogue lens by id, with its rendered character (see [Generic lens catalogue](#generic-lens-catalogue-549)). |
+| `lens.catalogue` | off | #549: a generic catalogue lens by id, or (#809) a whole lens as `{ record }` (docs/LENS_CATALOGUE.md, "Lens records"), with its rendered character (see [Generic lens catalogue](#generic-lens-catalogue-549)). |
 | `lens.focusScatter` | off | #549, with `lens.catalogue`: a seeded autofocus error `{ seed, shotIndex? }`. |
 | `lens.fNumber` | 8 | Used in `manual` and `aperture-priority`; resolved automatically otherwise. Must lie in f/4–f/16. |
 | `lens.focusDistanceM` | the subject distance | |
@@ -81,7 +81,7 @@ modelling choices (such as "no lens PSF") as `kind: "model"`.
 | `exposure.iso` | 100 | Selects the body's ISO readout regime (gain and read noise). From 2.14 the tier bodies (preset 2.1.0) take the third-stop settings `GENERIC_THIRD_STOP_ISO_SETTINGS` (100, 125, 160, 200 … up to the body's maximum: 6400, 12 800 or 25 600). `"auto"` lets Auto ISO choose it from the meter in any mode (see [Auto ISO](#auto-iso-516)); it steps in whole stops unless `exposure.autoIso.isoSteps: "third-stop"`. |
 | `exposure.autoIso` | none | With `iso: "auto"` only. `aperture-priority` requires `{ slowestPreferredShutterSeconds, afterMaximumIso? }`, and `program` takes them optionally; the slowest shutter may be `"auto"`, set by `automaticSlowestShutter`. Every mode takes `limits: { maximum, minimum? }`, the photographer's Auto ISO range (see [Auto ISO](#auto-iso-516)). |
 | `exposure.shutterSeconds` | 1/125 | Used in `manual` and `shutter-priority`. |
-| `exposure.compensationStops` | 0 | Applied to the meter target. |
+| `exposure.compensationStops` | 0 | Applied to the meter target. In manual mode with a fixed ISO it changes no setting (only the target, seen in `exposure.resolution.targetResidual`); from 2.30.0 a `model` assumption `exposure.compensationStops` says so. |
 | `exposure.metering` | `"scene-average"` | 2.14: or `"grey-card"`, incident metering: the meter reads an 18 % grey card under the scene's illuminance instead of the scene, so the automatic modes and Auto ISO land on `greyCardDeviationStops` = 0 (see [Exposure](#exposure)). Reported as `exposure.metering`. |
 | `scene` | required | A chart preset or a caller function (below). |
 | `subjectDistanceM` | 5 | Distance of the scene plane. |
@@ -120,7 +120,7 @@ modelling choices (such as "no lens PSF") as `kind: "model"`.
 | `motion.shutter` | `"global"` | Or `"rolling"`. |
 | `motion.rollingShutterSkewSeconds` | the body's readout skew | Rolling only. |
 | `motion.subject` | still subject | 2.22.0: `{ velocityMPerSec?: { x?, y? }, angularVelocityRadPerSec?, region?, fast? }`, a moving subject (see [Subject motion](#subject-motion)). |
-| `signal`, `onProgress` | none | An `AbortSignal` cancels the running task; `onProgress` reports `raw`, `white-balance`, `development`, `diffraction-correction` and `sharpening` (#571: output rows, with those options) and `jpeg` tiles. The last event of each stage has `completedTileCount === totalTileCount`. The capture yields to the host about every 8 ms with a `MessageChannel` message (else `setImmediate`, else `setTimeout`), so other queued tasks run in between: an abort sent from another task, such as a Web Worker `message` event, takes effect at the next yield. |
+| `signal`, `onProgress` | none | An `AbortSignal` cancels the running task; `onProgress` reports `raw`, `white-balance`, `development`, `diffraction-correction` and `sharpening` (#571: output rows, with those options) and `jpeg` tiles. The last event of each stage has `completedTileCount === totalTileCount`, and no event follows an abort (#784). The capture yields to the host about every 8 ms with a `MessageChannel` message (else `setImmediate`, else `setTimeout`), so other queued tasks run in between: an abort sent from another task, such as a Web Worker `message` event, takes effect at the next yield. |
 
 Unknown fields are rejected, so a typo never silently falls back to a default.
 
@@ -187,8 +187,8 @@ real products, and carry no brand:
   100·2^(k/3)), and `GENERIC_THIRD_STOP_SHUTTER_SECONDS` the standard third-stop shutter times from 1/8000 s to 30 s
   (the rounded values of 2^(k/3) s: 1/8000, 1/6400, 1/5000, … 1/13, 1/10, 1/8, 1/6, 1/5, 1/4, 0.3, 0.4 … 25, 30). The
   bodies' shutters are continuous over 1/8000–30 s and take each value as the exact time.
-- **Minimum focus** = max(0.10 m, f·(1 + 1/0.15)): the thin-lens object distance at 0.15× magnification,
-  never closer than 10 cm (`GENERIC_PRIME_MINIMUM_FOCUS`). A subject or focus distance below it is
+- **Minimum focus** = max(100 mm, f·(1 + 1/0.15)): the thin-lens object distance at 0.15× magnification,
+  never closer than 100 mm (`GENERIC_PRIME_MINIMUM_FOCUS`). A subject or focus distance below it is
   rejected. This is a generic thin-lens approximation, measured from the lens, not a real lens's
   specification.
 
@@ -324,10 +324,10 @@ and `belowMinimumFocus`, plus assumptions in the same form as `simulateCapture`.
 ([Chart framing through the fisheyes](https://github.com/Photivra/engine/blob/main/docs/LENS_CATALOGUE.md#chart-framing-through-the-fisheyes-631)).
 
 An A3 chart (0.42 × 0.28 m) on a full-frame sensor: 0.127 m at 10 mm, 0.633 m at 50 mm, 2.53 m at
-200 mm and 15.2 m at 1200 mm (magnification 0.0857, minimum focus 0.10, 0.38, 1.53 and 9.2 m). On a
+200 mm and 15.2 m at 1200 mm (magnification 0.0857, minimum focus 100 mm, 383 mm, 1.53 m and 9.20 m). On a
 small 4.8 × 3.6 mm phone sensor (crop 7.2) the equivalent primes are 1.39–166 mm and the contain fit is
 limited by the width: 0.123, 0.614, 2.45 and 14.7 m, covering 89 % of the frame height. An A4 chart
-(0.297 m) would need 0.093 m at 10 mm, below the 0.10 m minimum focus (`belowMinimumFocus: true`).
+(0.297 m) would need 0.093 m at 10 mm, below the 100 mm minimum focus (`belowMinimumFocus: true`).
 
 ```ts
 import { calculateSubjectDistanceForFraming, simulateCapture } from "@photivra/engine";
@@ -1831,6 +1831,8 @@ rectangle of it (`region: { centerXM, centerYM, widthM, heightM }` in metres at 
   `sensor.temporalSampleCount` always wins. Fast is the default for sRGB samples and the display view, exact for DNG,
   JPEG and PNG.
 - Off by default: a request without `motion.subject` is byte-identical to 2.20.0.
+- `scene.sourceSha256` identifies the static scene: subject motion is not part of it, so a moving-subject capture
+  reports the same digest as the scene at rest (#785).
 
 ```ts
 import { simulateCapture } from "@photivra/engine";

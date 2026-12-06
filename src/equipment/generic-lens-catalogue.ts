@@ -40,15 +40,19 @@
 
 import { InvalidConfigurationError } from "../core/configuration-error.js";
 import { requireInputKeys, requireInputObject } from "../core/record-validation.js";
-// #809: the data first (its own module, so a bundle reads it before the resolution, as when both were here).
-import { GENERIC_LENS_CATALOGUE, GENERIC_LENS_SET_BASELINES, type GenericLensAdjustments, type GenericLensCatalogueEntry } from "./generic-lens-catalogue-data.js";
-import { callerLensRecord, genericLensFocusErrorFor, parseGenericLensRecord, positiveFinite, resolveGenericLensRecordFor, type GenericLensCharacterValues, type GenericLensFocusError,
+import { catalogueRecord, resolveGenericLensRecord } from "./generic-lens-catalogue-record.js";
+import { mergeGenericLensValues, type GenericLensValues } from "./generic-lens-record-check.js";
+import { callerLensRecord, callerLensValues, genericLensFocusErrorFor, parseGenericLensRecord, positiveFinite, resolveGenericLensRecordFor, type GenericLensFocusError,
   type GenericLensRecord, type ResolvedGenericLens } from "./generic-lens-record.js";
 
 export { GENERIC_LENS_CATALOGUE, GENERIC_LENS_IDS, GENERIC_LENS_SET_BASELINES, type GenericLensAdjustments, type GenericLensCatalogueEntry } from "./generic-lens-catalogue-data.js";
-// #809: the record, the resolution and the types shared with it live in generic-lens-record.ts, which imports none of the catalogue's data.
+// #810: a catalogue lens as a record, without the record check (the capture's catalogue chunk imports that module directly).
+export { genericLensAdjustedValues, genericLensEntry, resolveCatalogueLens, resolveGenericLensRecord } from "./generic-lens-catalogue-record.js";
+// #809: the record, the resolution and the types shared with it live in generic-lens-record.ts, which imports none of the catalogue's data;
+// the record check and (#810) the merge of a request's values in generic-lens-record-check.ts.
 export type { GenericLensCharacter, GenericLensCharacterValues, GenericLensFocusError, GenericLensKind, GenericLensRecord, GenericLensSet, ResolvedGenericLens,
   ResolveGenericLensFromRecordInput } from "./generic-lens-record.js";
+export type { GenericLensValues } from "./generic-lens-record-check.js";
 export { GENERIC_LENS_EVIDENCE, GENERIC_LENS_RECORD_RANGES, GENERIC_LENS_RESOLVED_PROFILE_REACH, genericLensDistortionProfile, genericLensVignettingProfile, parseGenericLensRecord,
   resolveGenericLensFromRecord } from "./generic-lens-record.js";
 
@@ -60,59 +64,19 @@ export interface ResolveGenericLensInput {
   lensId?: string;
   /** #809: a lens record ({@link GenericLensRecord}, checked by `parseGenericLensRecord`) in place of `lensId`. */
   record?: GenericLensRecord;
+  /**
+   * #810, with `lensId` only: values in place of the lens's own, merged over its record (`resolveGenericLensRecord(lensId)`) and checked
+   * with it ({@link GENERIC_LENS_RECORD_RANGES}); `distortionMagnitude` is the signed corner k1. See docs/LENS_CATALOGUE.md, "A request's values".
+   */
+  values?: GenericLensValues["values"];
+  /** #810, with `lensId` only: blades (count, curvature, circularAtOrBelowFNumber) and the cat's eye in place of the lens's own. */
+  bokeh?: GenericLensValues["bokeh"];
   /** The sensor's active capture area, mm. */
   activeImagingArea: { widthMm: number; heightMm: number };
   /** Default: the widest aperture. Must lie in the lens's range. */
   fNumber?: number;
   /** Default: infinity. At least the minimum focus distance. */
   focusDistanceM?: number;
-}
-
-/** @internal The catalogue entry of an id, or a domain error naming the ids. */
-export function genericLensEntry(lensId: unknown): GenericLensCatalogueEntry {
-  const found = typeof lensId === "string" ? GENERIC_LENS_CATALOGUE.find((lens) => lens.lensId === lensId) : undefined;
-  if (!found) throw new InvalidConfigurationError("lensId must be a generic lens catalogue id (GENERIC_LENS_IDS), for example \"pv-50-1.2-pro\" or \"pv-50-1.8\".");
-  return found;
-}
-
-/** @internal The baseline with the lens's adjustments applied (at its widest aperture, infinity focus). */
-export function genericLensAdjustedValues(lens: GenericLensCatalogueEntry): GenericLensCharacterValues {
-  const b = GENERIC_LENS_SET_BASELINES[lens.set], a = lens.adjustments, k = (key: keyof GenericLensAdjustments): number => a[key] ?? 1;
-  return { sphericalWaves: b.sphericalWaves * k("spherical"), comaWaves: b.comaWaves * k("coma"), astigmatismWaves: b.astigmatismWaves * k("astigmatism"),
-    fieldCurvatureWaves: b.fieldCurvatureWaves * k("fieldCurvature"), axialColorWaves: b.axialColorWaves * k("axialColor"),
-    lateralColorFraction: b.lateralColorFraction * k("lateralColor"), distortionMagnitude: b.distortionMagnitude * a.distortion,
-    naturalVignettingStops: b.naturalVignettingStops * k("vignetting"), opticalVignettingStops: b.opticalVignettingStops * k("vignetting"),
-    veilingGlareFraction: b.veilingGlareFraction * k("strayLight"), ghostFraction: b.ghostFraction * k("strayLight"), breathingFraction: b.breathingFraction * k("breathing"),
-    focusScatterDepthOfFocusFraction: b.focusScatterDepthOfFocusFraction * k("focusScatter"), closeFocusFactor: b.closeFocusFactor * k("closeFocus") };
-}
-
-
-/**
- * @internal #809: the catalogue entry with its record's values and bokeh (see {@link resolveGenericLensRecord}); it also carries the entry's
- * `adjustments`, and a rectilinear entry has no `fisheyeImage` (the resolution reads it as null).
- */
-function catalogueRecord(lensId: unknown): GenericLensRecord {
-  const lens = genericLensEntry(lensId), pro = lens.set === "professional";
-  return { ...lens, values: genericLensAdjustedValues(lens), bokeh: { blades: { count: pro ? 9 : 7, curvature: pro ? 0.7 : 0.3,
-    circularAtOrBelowFNumber: lens.widestFNumber }, catsEye: lens.kind === "standard" && lens.equivalentFocalLengthMm <= 50 && lens.widestFNumber <= 2 } } as GenericLensRecord;
-}
-
-/**
- * #809: a catalogue lens as a lens record: its basics, its set's baseline times its adjustments (the distortion signed), and its set's
- * bokeh rule (9 blades at curvature 0.7 for the professional set, 7 at 0.3 otherwise, open to a circle at the widest aperture; the cat's
- * eye on the f/2-or-faster rectilinear wides and normals of at most 50 mm equivalent). Passed back to `resolveGenericLens` (or
- * `lens.catalogue`), it resolves and renders as the id does. A domain error names the ids for an unknown one.
- */
-export function resolveGenericLensRecord(lensId: string): GenericLensRecord {
-  const r = catalogueRecord(lensId);
-  return { lensId: r.lensId, name: r.name, set: r.set, kind: r.kind, equivalentFocalLengthMm: r.equivalentFocalLengthMm, widestFNumber: r.widestFNumber,
-    narrowestFNumber: r.narrowestFNumber, maximumMagnification: r.maximumMagnification, projection: r.projection, fisheyeImage: r.fisheyeImage ?? null, values: r.values,
-    bokeh: r.bokeh, note: r.note, summary: r.summary };
-}
-
-/** @internal #809: a catalogue id resolved through its record without the record check (the id branch of {@link genericLensResolver}; no record parser). */
-export function resolveCatalogueLens(lensId: unknown, area: { widthMm: number; heightMm: number }, fNumber?: unknown, focusDistanceM?: unknown): ResolvedGenericLens {
-  return resolveGenericLensRecordFor(catalogueRecord(lensId), area, fNumber, focusDistanceM);
 }
 
 /**
@@ -122,9 +86,11 @@ export function resolveCatalogueLens(lensId: unknown, area: { widthMm: number; h
  */
 export function genericLensResolver(id: unknown, record: unknown, recordPath: string): (area: { widthMm: number; heightMm: number }, fNumber?: unknown, focusDistanceM?: unknown) => ResolvedGenericLens {
   if ((id === undefined) === (record === undefined)) throw new InvalidConfigurationError("Give exactly one lens: a catalogue id or a record.");
-  if (record === undefined) return (area, fNumber, focusDistanceM) => resolveCatalogueLens(id, area, fNumber, focusDistanceM);
-  const lens = parseGenericLensRecord(record, recordPath);
-  return (area, fNumber, focusDistanceM) => callerLensRecord(resolveGenericLensRecordFor(lens, area, fNumber, focusDistanceM));
+  const lens = record === undefined ? catalogueRecord(id) : parseGenericLensRecord(record, recordPath);
+  return (area, fNumber, focusDistanceM) => {
+    const resolved = resolveGenericLensRecordFor(lens, area, fNumber, focusDistanceM);
+    return record === undefined ? resolved : callerLensRecord(resolved);
+  };
 }
 
 /**
@@ -136,7 +102,13 @@ export function genericLensResolver(id: unknown, record: unknown, recordPath: st
  */
 export function resolveGenericLens(input: ResolveGenericLensInput): ResolvedGenericLens {
   requireInputObject(input, "resolveGenericLens input");
-  requireInputKeys(input, "resolveGenericLens", ["lensId", "record", "activeImagingArea", "fNumber", "focusDistanceM"]);
+  requireInputKeys(input, "resolveGenericLens", ["lensId", "record", "values", "bokeh", "activeImagingArea", "fNumber", "focusDistanceM"]);
+  if (input.values !== undefined || input.bokeh !== undefined) {
+    if (input.lensId === undefined || input.record !== undefined)
+      throw new InvalidConfigurationError("resolveGenericLens values and bokeh change a catalogue lens: give lensId without record (a record gives its own values).");
+    const merged = mergeGenericLensValues(resolveGenericLensRecord(input.lensId), input.values, input.bokeh, "resolveGenericLens", false);
+    return callerLensValues(resolveGenericLensRecordFor(merged.record, input.activeImagingArea, input.fNumber, input.focusDistanceM), merged.given);
+  }
   return genericLensResolver(input.lensId, input.record, "record")(input.activeImagingArea, input.fNumber, input.focusDistanceM);
 }
 

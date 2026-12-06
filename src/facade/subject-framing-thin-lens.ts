@@ -17,6 +17,7 @@
 
 import { thinLensWorkingFNumberFactor } from "../optics/scene-to-sensor-irradiance.js";
 import { InvalidConfigurationError } from "../core/configuration-error.js";
+import { formatDistance } from "../core/distance-text.js";
 import { requireInputKeys, requireInputObject } from "../core/record-validation.js";
 import { calculateEquivalentFocalLength35Mm } from "../camera/equivalent-focal-length.js";
 import { calculateGenericPrimeMinimumFocusDistanceM, resolveGenericPrimeLens, GENERIC_PRIME_EQUIVALENT_FOCAL_LENGTHS_MM, type GenericPrimeLens } from "../equipment/generic-prime-lenses.js";
@@ -100,7 +101,7 @@ export interface SubjectFraming {
   closeUpLossStops: number;
   /** The generic prime of this equivalent focal length, when there is one. */
   prime: GenericPrimeLens | null;
-  /** The generic prime rule max(0.10 m, f·(1 + 1/0.15)) at this focal length (the prime's own value when there is one). */
+  /** The generic prime rule max(100 mm, f·(1 + 1/0.15)) at this focal length (the prime's own value when there is one). */
   minimumFocusDistanceM: number;
   /** True when the fit distance is closer than the minimum focus distance: the chart cannot be framed this way. */
   belowMinimumFocus: boolean;
@@ -199,17 +200,27 @@ export function subjectDistanceForFraming(input: CalculateSubjectDistanceForFram
   // Magnification that makes each chart side exactly fill the matching sensor side.
   const mWidth = sensorW / (widthM * 1000), mHeight = sensorH / (heightM * 1000);
   const m = fit === "width" ? mWidth : fit === "height" ? mHeight : fit === "contain" ? Math.min(mWidth, mHeight) : Math.max(mWidth, mHeight);
-  const f = focalLengthMm / 1000, subjectDistanceM = f * (1 + 1 / m), minimumFocusDistanceM = prime ? prime.minimumFocusDistanceM : calculateGenericPrimeMinimumFocusDistanceM(focalLengthMm);
+  const f = focalLengthMm / 1000, subjectDistanceM = f * (1 + 1 / m);
   assumptions.push({ id: "model.thin-lens-framing", kind: "model", value: { magnification: m, subjectDistanceM },
     explanation: "Thin lens focused on the chart plane: d = f·(1 + 1/m), image distance v = f·(1 + m), the same framing simulateCapture uses. Distances are from the lens; pupil positions, focus breathing and distortion are not modelled." });
-  assumptions.push({ id: "minimumFocus", kind: "model", value: { minimumFocusDistanceM, rule: "max(0.10 m, f·(1 + 1/0.15))" },
-    explanation: "The generic prime family's minimum focus rule (a thin-lens approximation, not a real lens)" + (prime ? " for " + prime.lensId : " applied to this focal length") + "." });
-  if (input.equivalentFocalLengthMm !== undefined) assumptions.push({ id: "focalLengthMm", kind: "derived", value: focalLengthMm,
-    explanation: "Equivalent focal length ÷ diagonal crop factor " + crop + " (calculateEquivalentFocalLength35Mm, 36 × 24 mm reference)." });
+  const minimumFocusDistanceM = primeAssumptions(prime, focalLengthMm, crop, input.equivalentFocalLengthMm, assumptions);
   return Object.freeze({ subjectDistanceM, magnification: m, imageDistanceMm: focalLengthMm * (1 + m), focalLengthMm, equivalentFocalLengthMm: equivalent, cropFactor35Mm: crop,
     chart: { widthM, heightM }, fit, framedWidthM: sensorW / 1000 / m, framedHeightM: sensorH / 1000 / m,
     coverage: { frameWidthFraction: widthM * 1000 * m / sensorW, frameHeightFraction: heightM * 1000 * m / sensorH }, ...closeUpLight(focalLengthMm, subjectDistanceM), prime, minimumFocusDistanceM,
     belowMinimumFocus: subjectDistanceM < minimumFocusDistanceM, scientificStatus: "approximation" as const, assumptions: Object.freeze(assumptions.map((a) => Object.freeze(a))) });
+}
+
+/**
+ * The minimum focus distance of both framing calculations without a catalogue lens, after their last assumptions: the generic prime
+ * rule and, for an equivalent focal length, the derived focal length.
+ */
+function primeAssumptions(prime: GenericPrimeLens | null, focalLengthMm: number, crop: number, equivalent: number | undefined, assumptions: SimulateCaptureAssumption[]): number {
+  const minimumFocusDistanceM = prime ? prime.minimumFocusDistanceM : calculateGenericPrimeMinimumFocusDistanceM(focalLengthMm);
+  assumptions.push({ id: "minimumFocus", kind: "model", value: { minimumFocusDistanceM, rule: "max(100 mm, f·(1 + 1/0.15))" },
+    explanation: "The generic prime family's minimum focus rule (a thin-lens approximation, not a real lens)" + (prime ? " for " + prime.lensId : " applied to this focal length") + "." });
+  if (equivalent !== undefined) assumptions.push({ id: "focalLengthMm", kind: "derived", value: focalLengthMm,
+    explanation: "Equivalent focal length ÷ diagonal crop factor " + crop + " (calculateEquivalentFocalLength35Mm, 36 × 24 mm reference)." });
+  return minimumFocusDistanceM;
 }
 
 /** 2.6: the close-up light factor at a focus distance, from the irradiance bridge's own working f-number factor. */
@@ -266,7 +277,7 @@ export interface ChartFraming {
   closeUpLossStops: number;
   /** The generic prime of this equivalent focal length, when there is one. */
   prime: GenericPrimeLens | null;
-  /** The generic prime rule max(0.10 m, f·(1 + 1/0.15)) at this focal length (the prime's own value when there is one). */
+  /** The generic prime rule max(100 mm, f·(1 + 1/0.15)) at this focal length (the prime's own value when there is one). */
   minimumFocusDistanceM: number;
   /** True when the subject or focus distance is closer than the minimum focus distance (`simulateCapture` with `lens.prime` rejects it). */
   belowMinimumFocus: boolean;
@@ -284,7 +295,9 @@ export function chartFraming(input: CalculateChartFramingInput, name: string, ex
   const focusDistanceM = record.focusDistanceM === undefined ? subjectDistanceM : positive(record.focusDistanceM, "focusDistanceM");
   if (record.focusDistanceM === undefined) assumptions.push({ id: "focusDistanceM", kind: "default", value: subjectDistanceM, explanation: "The lens is focused on the chart plane." });
   const f = focalLengthMm / 1000;
-  if (!(subjectDistanceM > f) || !(focusDistanceM > f)) throw new InvalidConfigurationError("subjectDistanceM and focusDistanceM must be more than the focal length (" + f + " m).");
+  // The error names the nearer of the two distances (both positive and finite): the subject distance when they are equal.
+  const nearM = Math.min(subjectDistanceM, focusDistanceM), option = nearM < subjectDistanceM ? "focusDistanceM" : "subjectDistanceM";
+  if (nearM <= f) throw Object.assign(new InvalidConfigurationError(option + " must be more than the focal length (" + formatDistance(f) + ")."), { details: { option, valueM: nearM, limitM: f } });
   if (catalogue) {
     const framing = ext!.frame(catalogue, sensorW, sensorH, widthM, heightM, subjectDistanceM, focusDistanceM), minimumFocusDistanceM = catalogue.lens.minimumFocusDistanceM;
     ext!.assumptions(catalogue, { magnification: framing.magnification, imageDistanceMm: framing.imageDistanceMm, breathingScale: framing.lens.breathingScale }, assumptions);
@@ -297,14 +310,10 @@ export function chartFraming(input: CalculateChartFramingInput, name: string, ex
   const imageDistanceMm = focalLengthMm * focusDistanceM * 1000 / (focusDistanceM * 1000 - focalLengthMm);
   const magnification = imageDistanceMm / (subjectDistanceM * 1000);
   const framedWidthM = sensorW * subjectDistanceM / imageDistanceMm, framedHeightM = sensorH * subjectDistanceM / imageDistanceMm;
-  const minimumFocusDistanceM = prime ? prime.minimumFocusDistanceM : calculateGenericPrimeMinimumFocusDistanceM(focalLengthMm);
   assumptions.push({ id: "model.thin-lens-framing", kind: "model", value: { magnification, imageDistanceMm },
     explanation: "Thin lens: image distance v = f·s/(s − f) at the focus distance s, magnification m = v/d on the chart plane at d, and the frame spans sensor side / m, " +
       "the same framing simulateCapture uses. Distances are from the lens; pupil positions, focus breathing and distortion are not modelled." });
-  assumptions.push({ id: "minimumFocus", kind: "model", value: { minimumFocusDistanceM, rule: "max(0.10 m, f·(1 + 1/0.15))" },
-    explanation: "The generic prime family's minimum focus rule (a thin-lens approximation, not a real lens)" + (prime ? " for " + prime.lensId : " applied to this focal length") + "." });
-  if (record.equivalentFocalLengthMm !== undefined) assumptions.push({ id: "focalLengthMm", kind: "derived", value: focalLengthMm,
-    explanation: "Equivalent focal length ÷ diagonal crop factor " + crop + " (calculateEquivalentFocalLength35Mm, 36 × 24 mm reference)." });
+  const minimumFocusDistanceM = primeAssumptions(prime, focalLengthMm, crop, input.equivalentFocalLengthMm, assumptions);
   return Object.freeze({ subjectDistanceM, focusDistanceM, imageDistanceMm, magnification, focalLengthMm, equivalentFocalLengthMm: equivalent, cropFactor35Mm: crop,
     chart: { widthM, heightM }, framedWidthM, framedHeightM, coverage: { frameWidthFraction: widthM / framedWidthM, frameHeightFraction: heightM / framedHeightM },
     chartImageMm: { width: widthM * 1000 * magnification, height: heightM * 1000 * magnification }, ...closeUpLight(focalLengthMm, focusDistanceM), prime, minimumFocusDistanceM,

@@ -9,7 +9,7 @@ import { CHART_PRESET_SCENES } from "./helpers/chart-radiance-fixtures.js";
 import { scaledTimeout } from "./helpers/test-timeout.js";
 
 /*
- * #453: the tabulated RAW path's four verification sites (one per CFA phase) run the chain through
+ * #453: the tabulated RAW path's verification sites (one per CFA phase in each of the frame's two checked blocks, #791) run the chain through
  * executeEngineOwnedEnvironmentPhotoSignal, which skips re-validating engine-built records, and the diffraction provider fills
  * its convolution lattices from one material lookup per point and validates a band's convolutions once. Neither may change a
  * value, and the verification must still reject a wrong tabulated signal.
@@ -49,15 +49,15 @@ const CAPTURES: [string, SimulateCaptureOptions][] = [
 ];
 
 describe("tabulated RAW verification sites (#453)", () => {
-  it("run the chain four times per call, and the engine-owned chain gives the full executor's photo signal bit for bit", async () => {
+  it("run the chain eight times per call (two blocks of four, #791), and the engine-owned chain gives the full executor's photo signal bit for bit", async () => {
     for (const [name, options] of CAPTURES) {
       const pairs: [unknown, unknown][] = [];
       setTabulatedVerificationTestHook({ fullPhoto: (engineOwned, full) => pairs.push([engineOwned, full]) });
       const before = tabulatedVerificationStatistics.chainExecutions;
       const result = await simulateCapture(options);
       expect(method(result), name).toBe("per-site-integrated-electrons");
-      expect(tabulatedVerificationStatistics.chainExecutions - before, name).toBe(4);
-      expect(pairs.length, name).toBe(4);
+      expect(tabulatedVerificationStatistics.chainExecutions - before, name).toBe(8);
+      expect(pairs.length, name).toBe(8);
       for (const [engineOwned, full] of pairs) expect(firstDifference(engineOwned, full), name).toBeUndefined();
     }
   }, scaledTimeout(300_000));

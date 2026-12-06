@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { simulateCapture, type SimulateCaptureOptions, type SimulateCaptureResult } from "../src/index.js";
-import { setTabulatedNativeRawEnabled } from "../src/capture/native-environment-tabulated.js";
+import { setTabulatedNativeRawEnabled, setTabulatedVerificationTestHook } from "../src/capture/native-environment-tabulated.js";
 import { scaledTimeout } from "./helpers/test-timeout.js";
 
 /*
@@ -9,7 +9,7 @@ import { scaledTimeout } from "./helpers/test-timeout.js";
  * view's expected signal) with the native sensor stage and each site's own seeds. Its electrons differ from the environment
  * chain's only in the last bits, so a site can, rarely, draw a different integer; everything else is the environment path's.
  */
-afterEach(() => setTabulatedNativeRawEnabled(true));
+afterEach(() => { setTabulatedNativeRawEnabled(true); setTabulatedVerificationTestHook(undefined); });
 
 async function both(options: SimulateCaptureOptions): Promise<{ tabulated: SimulateCaptureResult; chain: SimulateCaptureResult; differing: number }> {
   setTabulatedNativeRawEnabled(false);
@@ -71,6 +71,20 @@ describe("tabulated native RAW for engine-built planar scenes (#394 step 2)", ()
       { scene: { kind: "reflectance-function", sceneId: "test-tabulated-function", evaluate: ({ u }: { u: number }): number => (u > 0 ? 0.6 : 0.2) }, output: { width: 32, height: 24 } }
     ] as SimulateCaptureOptions[]) expect(method(await simulateCapture(options))).toBeUndefined();
   }, scaledTimeout(300_000));
+
+  it("checks the frame's blocks for a region, so a region takes the whole frame's path (#791)", async () => {
+    const whole = { scene: { preset: "siemens-star" }, lens: { diffraction: "circular-aperture" }, output: { width: 64, height: 48 } } as SimulateCaptureOptions;
+    const region = { x: 20, y: 12, width: 16, height: 12 };
+    // A check that fails only around the region's own top-left 2 × 2 block (native sites, with the region's demosaic margin): before
+    // #791 the region alone fell back to the environment path.
+    setTabulatedVerificationTestHook({ tabulatedElectrons: (value, x, y) => (x >= 18 && x < 22 && y >= 10 && y < 14 ? value * 2 : value) });
+    const frame = await simulateCapture(whole), part = await simulateCapture({ ...whole, output: { ...whole.output, region } });
+    expect(method(frame)).toBe("per-site-integrated-electrons");
+    expect(method(part)).toBe(method(frame));
+    const samples: number[] = [];
+    for (let y = region.y; y < region.y + region.height; y++) samples.push(...frame.image.samples.slice((y * 64 + region.x) * 3, (y * 64 + region.x + region.width) * 3));
+    expect(Array.from(part.image.samples)).toEqual(samples);
+  }, scaledTimeout(120_000));
 
   it("honours an abort queued as a separate task", async () => {
     const controller = new AbortController();

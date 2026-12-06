@@ -39,7 +39,7 @@ async function bundle(names: string[], from = "index.ts"): Promise<{ modules: st
   }
 }
 /** Modules a pure calculation must not carry: the tier assets and their RAW readout, ISO gain and stabilization, and the lens catalogue. */
-const HEAVY = /(?:equipment\/generic-tier-assets|sensor\/raw-readout|sensor\/iso-gain|stabilization\/system|equipment\/generic-lens-catalogue)\.ts$/u;
+const HEAVY = /(?:equipment\/generic-tier-assets|sensor\/raw-readout|sensor\/iso-gain|stabilization\/system|equipment\/generic-lens-catalogue(?:-record)?)\.ts$/u;
 
 describe("calculation bundles (#765)", () => {
   it("calculateProgramLine leaves out the tier assets, the RAW readout and stabilization", async () => {
@@ -59,7 +59,8 @@ describe("calculation bundles (#765)", () => {
 
   it("calculateDetailLimit keeps the catalogue for its catalogue branch", async () => {
     const full = await bundle(["calculateDetailLimit"]);
-    expect(full.modules).toContain("equipment/generic-lens-catalogue.ts");
+    // #810: the catalogue's data and its resolution are in generic-lens-catalogue-record.ts (generic-lens-catalogue.ts re-exports them).
+    expect(full.modules).toContain("equipment/generic-lens-catalogue-record.ts");
     // Measured 10,299 B (10,200 B on 2.28.0: the shared code is now called across two modules).
     expect(full.gzip).toBeLessThanOrEqual(10_300);
   }, testTimeout(120_000));

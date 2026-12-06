@@ -33,6 +33,8 @@ export interface FakeGpuControls {
   /** Bytes in buffers that are not yet destroyed, and the largest value seen. */
   liveBytes: number;
   peakLiveBytes: number;
+  /** #793: the largest storage-buffer binding of any bind group so far, in bytes. */
+  largestStorageBinding: number;
   /** Calls to `device.destroy()`. */
   deviceDestroyCalls: number;
   /** With `device: "deferred"`: resolves the pending `requestDevice` promise. */
@@ -40,8 +42,13 @@ export interface FakeGpuControls {
   dispatches: number;
   /** Resolve `device.lost` (simulated loss). */
   loseDevice(): void;
-  /** Next popErrorScope for this filter returns an error object. */
+  /** The next popErrorScope for this filter, of a scope open while work was submitted, returns an error object. */
   failNextScope: "validation" | "out-of-memory" | null;
+  /**
+   * #792: when it returns true, `createBuffer` fails as out of memory: the error goes to the innermost open out-of-memory scope
+   * (uncaptured if none) and the buffer is invalid, so a bind group or pass that uses it fails validation, as WebGPU specifies.
+   */
+  failAllocation?: ((label: string, size: number) => boolean) | undefined;
   failPipeline: boolean;
   /** How many times `requestAdapter` was called. */
   adapterRequests: number;
@@ -70,7 +77,8 @@ export const FAKE_ADAPTER_INFO = Object.freeze({ vendor: "photivra-test", archit
 class FakeBuffer {
   data: ArrayBuffer;
   destroyed = false;
-  constructor(readonly size: number, readonly label: string, private readonly controls: FakeGpuControls) {
+  invalid = false;
+  constructor(readonly size: number, readonly label: string, private readonly controls: FakeGpuControls, readonly usage = 0) {
     this.data = new ArrayBuffer(size); controls.created++;
     controls.liveBytes += size; controls.peakLiveBytes = Math.max(controls.peakLiveBytes, controls.liveBytes);
   }
@@ -80,6 +88,9 @@ class FakeBuffer {
   destroy(): void { if (!this.destroyed) { this.destroyed = true; this.controls.destroyed++; this.controls.liveBytes -= this.size; } }
 }
 interface Entry { binding: number; resource: { buffer: FakeBuffer } }
+interface FakeBindGroup { entries: Entry[]; invalid: boolean }
+/** GPUBufferUsage.STORAGE. */
+const STORAGE_USAGE = 0x0080;
 
 function encode(x: number): number {
   if (x === 1) return 1;
@@ -298,11 +309,16 @@ function emulate(fullLabel: string, buffers: Map<number, FakeBuffer>, arithmetic
 export function createFakeGpu(options: FakeGpuOptions = {}): { gpu: unknown; controls: FakeGpuControls } {
   let loseDevice = (): void => undefined;
   let resolveDevice = (): void => undefined;
-  const controls: FakeGpuControls = { created: 0, destroyed: 0, liveBytes: 0, peakLiveBytes: 0, deviceDestroyCalls: 0, dispatches: 0,
+  const controls: FakeGpuControls = { created: 0, destroyed: 0, liveBytes: 0, peakLiveBytes: 0, largestStorageBinding: 0, deviceDestroyCalls: 0, dispatches: 0,
     loseDevice: () => loseDevice(), resolveDevice: () => resolveDevice(), failNextScope: null, failPipeline: false, adapterRequests: 0 };
   const storage = options.maxStorageBufferBindingSize ?? 128 * 1024 * 1024;
   const limits = { maxStorageBufferBindingSize: storage, maxBufferSize: storage, maxComputeWorkgroupsPerDimension: options.maxComputeWorkgroupsPerDimension ?? 65535 };
-  const scopes: string[] = [];
+  // Open error scopes, innermost last: the filter, the first error captured, and whether work was submitted while it was open.
+  const scopes: { filter: string; error: { message: string } | null; submitted: boolean }[] = [];
+  /** Captures an error in the innermost open scope of its filter, as WebGPU does; without one it is uncaptured (and dropped here). */
+  const report = (filter: string, message: string): void => {
+    for (let i = scopes.length - 1; i >= 0; i--) if (scopes[i]!.filter === filter) { scopes[i]!.error ??= { message }; return; }
+  };
   const device = {
     limits, onuncapturederror: null as unknown,
     lost: new Promise(resolve => { loseDevice = (): void => resolve({ reason: "unknown", message: "lost" }); }),
@@ -312,43 +328,65 @@ export function createFakeGpu(options: FakeGpuOptions = {}): { gpu: unknown; con
       },
       submit(): void {}
     },
-    createBuffer(d: { size: number; label: string }): FakeBuffer { return new FakeBuffer(d.size, d.label, controls); },
+    createBuffer(d: { size: number; label: string; usage: number }): FakeBuffer {
+      const buffer = new FakeBuffer(d.size, d.label, controls, d.usage);
+      if (controls.failAllocation?.(d.label, d.size)) { buffer.invalid = true; report("out-of-memory", `could not allocate ${d.label}`); }
+      return buffer;
+    },
     createShaderModule(d: { label: string }): { label: string } { return { label: d.label }; },
     createComputePipelineAsync(d: { label: string }): Promise<unknown> {
       return controls.failPipeline ? Promise.reject(new Error("compile")) : Promise.resolve({ label: d.label, getBindGroupLayout: () => ({}) });
     },
-    createBindGroup(d: { entries: Entry[] }): { entries: Entry[] } { return { entries: d.entries }; },
+    // #793: a storage binding larger than the device's limit, or an invalid buffer, makes the bind group invalid.
+    createBindGroup(d: { entries: Entry[] }): FakeBindGroup {
+      for (const { resource: { buffer } } of d.entries) if (buffer.usage & STORAGE_USAGE) controls.largestStorageBinding = Math.max(controls.largestStorageBinding, buffer.size);
+      const invalid = d.entries.some(({ resource: { buffer } }) => buffer.invalid || ((buffer.usage & STORAGE_USAGE) !== 0 && buffer.size > limits.maxStorageBufferBindingSize));
+      if (invalid) report("validation", "invalid bind group");
+      return { entries: d.entries, invalid };
+    },
     createCommandEncoder(): unknown {
       const ops: (() => void)[] = [];
+      let invalid = false;
       return {
         beginComputePass: (): unknown => {
           let pipeline: { label: string } | null = null;
-          const groups = new Map<number, { entries: Entry[] }>();
-          return { setPipeline: (p: { label: string }): void => { pipeline = p; }, setBindGroup: (index: number, g: { entries: Entry[] }): void => { groups.set(index, g); },
-            dispatchWorkgroups: (): void => { ops.push(() => {
-              controls.dispatches++;
-              controls.beforeDispatch?.(controls.dispatches);
-              // Group 0's bindings keep their numbers; group g's binding b is keyed 100·g + b.
-              const buffers = new Map<number, FakeBuffer>();
-              for (const [index, group] of groups) for (const e of group.entries) buffers.set(100 * index + e.binding, e.resource.buffer);
-              emulate(pipeline!.label, buffers, options.arithmetic ?? nearestArithmetic, options.compositeArithmetic ?? NEAREST_COMPOSITE_ARITHMETIC);
-            }); }, end: (): void => {} };
+          const groups = new Map<number, FakeBindGroup>();
+          return { setPipeline: (p: { label: string }): void => { pipeline = p; }, setBindGroup: (index: number, g: FakeBindGroup): void => { groups.set(index, g); },
+            dispatchWorkgroups: (): void => {
+              if ([...groups.values()].some(g => g.invalid)) { invalid = true; return; }
+              ops.push(() => {
+                controls.dispatches++;
+                controls.beforeDispatch?.(controls.dispatches);
+                // Group 0's bindings keep their numbers; group g's binding b is keyed 100·g + b.
+                const buffers = new Map<number, FakeBuffer>();
+                for (const [index, group] of groups) for (const e of group.entries) buffers.set(100 * index + e.binding, e.resource.buffer);
+                emulate(pipeline!.label, buffers, options.arithmetic ?? nearestArithmetic, options.compositeArithmetic ?? NEAREST_COMPOSITE_ARITHMETIC);
+              });
+            }, end: (): void => {} };
         },
         copyBufferToBuffer: (src: FakeBuffer, so: number, dst: FakeBuffer, d0: number, size: number): void => {
+          if (src.invalid || dst.invalid) { invalid = true; return; }
           ops.push(() => new Uint8Array(dst.data, d0, size).set(new Uint8Array(src.data, so, Math.min(size, src.size - so))));
         },
-        finish: (): unknown => ({ run: (): void => ops.forEach(op => op()) })
+        // An encoder that recorded a command with an invalid bind group or buffer finishes with a validation error and runs nothing.
+        finish: (): unknown => {
+          if (invalid) report("validation", "invalid command encoder");
+          return { run: (): void => { if (!invalid) ops.forEach(op => op()); } };
+        }
       };
     },
-    pushErrorScope(filter: string): void { scopes.push(filter); },
+    pushErrorScope(filter: string): void { scopes.push({ filter, error: null, submitted: false }); },
     popErrorScope(): Promise<unknown> {
-      const filter = scopes.pop();
-      if (controls.failNextScope && controls.failNextScope === filter) { controls.failNextScope = null; return Promise.resolve({ message: "scope" }); }
-      return Promise.resolve(null);
+      const scope = scopes.pop()!;
+      if (scope.submitted && controls.failNextScope === scope.filter) { controls.failNextScope = null; return Promise.resolve({ message: "scope" }); }
+      return Promise.resolve(scope.error);
     },
     destroy(): void { controls.deviceDestroyCalls++; loseDevice(); }
   };
-  (device.queue as { submit: (buffers: { run: () => void }[]) => void }).submit = (buffers): void => buffers.forEach(b => b.run());
+  (device.queue as { submit: (buffers: { run: () => void }[]) => void }).submit = (buffers): void => {
+    for (const scope of scopes) scope.submitted = true;
+    buffers.forEach(b => b.run());
+  };
   const info = options.adapterInfo === undefined ? FAKE_ADAPTER_INFO : options.adapterInfo;
   const adapter = { limits, ...(info ? { info } : {}), requestDevice: (): Promise<unknown> => options.device === "throws" ? Promise.reject(new Error("no device"))
     : options.device === "deferred" ? new Promise(resolve => { resolveDevice = (): void => resolve(device); }) : Promise.resolve(device) };

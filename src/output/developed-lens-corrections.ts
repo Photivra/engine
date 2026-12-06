@@ -179,7 +179,9 @@ export function developedLensCorrectionGain(c: DevelopedLensCorrection, b: numbe
  * - Fast: display pixel P reads the developed rectangle between the maps of its edges' midpoints (neighbours share them, so the
  *   rectangles tile the frame along rows and columns), each developed pixel with the gain at its own centre. Approximations: the
  *   rectangle for the mapped quadrilateral, the gain at the developed pixel's centre for the one at each output pixel's source point,
- *   and the area mean for the capture's bilinear reading.
+ *   and, on the exact area mean, the area mean for the capture's bilinear reading. #808 (2.30.0): on the stratified estimate each sample
+ *   is one of the exact method's output pixels (the same jitter), read at its source point on the rectangle's linear map with the
+ *   capture's bilinear weights (`spread` in display-view-detail.ts).
  * - Exact: each output pixel of P reads its source point's four developed pixels with the capture's bilinear weights, with the gain at
  *   the source point; only the tone curve, applied per developed pixel, comes before the interpolation instead of after it.
  */

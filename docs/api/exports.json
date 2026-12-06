@@ -1183,6 +1183,11 @@
       "kind": "runtime"
     },
     {
+      "name": "calculateLayeredChartSurfaceAtPixelWithCatalogueLens",
+      "source": "src/facade/layered-chart-pixel.ts",
+      "kind": "runtime"
+    },
+    {
       "name": "calculateLensComplexPupilPsf",
       "source": "src/optics/complex-pupil-psf.ts",
       "kind": "runtime"
@@ -3358,6 +3363,11 @@
       "kind": "type"
     },
     {
+      "name": "DistanceErrorDetails",
+      "source": "src/core/distance-text.ts",
+      "kind": "type"
+    },
+    {
       "name": "DistributeIntegratedQuantityAcrossDiscreteLinesInput",
       "source": "src/core/spectral-composition.ts",
       "kind": "type"
@@ -4289,7 +4299,7 @@
     },
     {
       "name": "GENERIC_LENS_RECORD_RANGES",
-      "source": "src/equipment/generic-lens-record.ts",
+      "source": "src/equipment/generic-lens-record-check.ts",
       "kind": "runtime"
     },
     {
@@ -4460,6 +4470,11 @@
     {
       "name": "GenericLensSet",
       "source": "src/equipment/generic-lens-record.ts",
+      "kind": "type"
+    },
+    {
+      "name": "GenericLensValues",
+      "source": "src/equipment/generic-lens-record-check.ts",
       "kind": "type"
     },
     {
@@ -5254,6 +5269,11 @@
     },
     {
       "name": "LayeredChartSurfaceAtPixelInput",
+      "source": "src/facade/layered-chart-pixel.ts",
+      "kind": "type"
+    },
+    {
+      "name": "LayeredChartSurfaceAtPixelWithCatalogueLensInput",
       "source": "src/facade/layered-chart-pixel.ts",
       "kind": "type"
     },
@@ -6274,7 +6294,7 @@
     },
     {
       "name": "parseGenericLensRecord",
-      "source": "src/equipment/generic-lens-record.ts",
+      "source": "src/equipment/generic-lens-record-check.ts",
       "kind": "runtime"
     },
     {
@@ -8149,7 +8169,7 @@
     },
     {
       "name": "resolveGenericLensRecord",
-      "source": "src/equipment/generic-lens-catalogue.ts",
+      "source": "src/equipment/generic-lens-catalogue-record.ts",
       "kind": "runtime"
     },
     {

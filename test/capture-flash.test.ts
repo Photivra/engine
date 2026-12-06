@@ -7,7 +7,7 @@
  */
 import { describe, expect, it } from "vitest";
 import { InvalidConfigurationError, InvalidScientificInputError, SIMULATE_CAPTURE_DEFAULT_ILLUMINANCE_LUX, calculateEnvironmentSensorPhotoSignal, simulateCapture,
-  simulateDisplayView, simulateIdealReference, type CalculateEnvironmentSensorPhotoSignalInput, type MixedIllumination, type SimulateCaptureOptions } from "../src/index.js";
+  simulateDisplayView, simulateExposureBuildUp, type SimulateCaptureResult, simulateIdealReference, type CalculateEnvironmentSensorPhotoSignalInput, type MixedIllumination, type SimulateCaptureOptions } from "../src/index.js";
 import { simulateDisplayViewWithInternals } from "../src/facade/simulate-display-view.js";
 import { flashAloneShutter, resolveMixedIllumination } from "../src/facade/mixed-illumination.js";
 import { buildPlanarSceneRadianceProvider, resolveCaptureIlluminant } from "../src/facade/scene-radiance.js";
@@ -210,4 +210,81 @@ describe("flash (#639)", () => {
     const table = (layout: typeof flash): Float32Array => imagePlaneLightTable({ layout, halfWidthM: 0.02 }, [450, 550, 650], 0.18, 1e-9).table;
     expect([...table(flash)]).toEqual([...table(point)]);
   });
+});
+
+/*
+ * #789: flash with Auto ISO, exposure compensation (how a bracket's frames are asked of the facade), the exposure build-up and a
+ * rolling shutter, each against a hand-computed exposure. Light in units of the standard exposure at f/8, ISO 100: the ambient
+ * gives 1/4 of it at 1/125 s (so ambient·t·125/4 at t), a flash of guide number G gives (G/16)² at any shutter.
+ */
+describe("flash with Auto ISO, compensation, the exposure build-up and a rolling shutter (#789)", () => {
+  const ambient: MixedIllumination = { sources: [{ illuminant: DAY, illuminanceLux: SIMULATE_CAPTURE_DEFAULT_ILLUMINANCE_LUX / 4 }] };
+  const withFlash = (guideNumberM: number, light: MixedIllumination = {}): MixedIllumination => ({ ...light, flash: { illuminant: DAY, output: { guideNumberM } } });
+  /** The mean normalized RAW level of the green sites inside the active area, and its standard error. */
+  const greenRaw = (r: SimulateCaptureResult): { mean: number; standardError: number } => {
+    const geometry = r.plan.exposure.geometry, width = geometry.nativeRaster.pixelWidth, active = geometry.activeCaptureRect!;
+    let sum = 0, sum2 = 0, n = 0;
+    for (let y = active.y; y < active.y + active.height; y++) for (let x = active.x; x < active.x + active.width; x++) {
+      const phase = (y % 2) * 2 + (x % 2);
+      if (phase !== 1 && phase !== 2) continue;
+      const i = y * width + x, v = (r.raw.codes[i]! - r.raw.blackLevels[i]!) / (r.raw.effectiveSaturationCodes[phase]! - r.raw.blackLevels[i]!);
+      sum += v; sum2 += v * v; n++;
+    }
+    const mean = sum / n;
+    return { mean, standardError: Math.sqrt(Math.max(0, (sum2 - n * mean * mean) / (n - 1)) / n) };
+  };
+
+  it("Auto ISO meters the ambient light and the flash together", async () => {
+    // Manual 1/125 s at f/8 with Auto ISO: ambient 1/4 and a guide number 8 flash 1/4, so half the standard exposure at ISO 100 and
+    // ISO 200 exactly.
+    const both = await simulateCapture({ ...CARD, illumination: withFlash(8, ambient), exposure: { mode: "manual", iso: "auto", shutterSeconds: 1 / 125 } });
+    expect(both.exposure.settings).toMatchObject({ iso: 200, shutterSeconds: 1 / 125, fNumber: 8 });
+    expect(Math.abs(both.exposure.greyCardDeviationStops!)).toBeLessThan(1e-9);
+  }, testTimeout(60_000));
+
+  it("exposure compensation moves the target the ambient shutter is solved for; with the flash alone at a fixed ISO it changes nothing", async () => {
+    // Aperture priority at f/8, ISO 100, ambient 1/4 at 1/125 s and a flash of half the standard: the target 2^c of the standard is met
+    // at ambient·t·125/4 + 1/2 = 2^c, t = (2^c − 1/2)·4/125: 2/125 s at c = 0 and 6/125 s at c = +1. At c = −1 the flash alone is the
+    // target, so the shutter holds the body's shortest (1/8000 s) and the deviation is that of 1/2 + (1/4)·125/8000.
+    const run = (compensationStops: number, illumination: MixedIllumination): Promise<SimulateCaptureResult> => simulateCapture({ ...CARD, illumination,
+      exposure: { mode: "aperture-priority", iso: 100, metering: "grey-card", compensationStops } });
+    const bracket = await Promise.all([-1, 0, 1].map((c) => run(c, withFlash(16 / Math.SQRT2, ambient))));
+    expect(bracket[1]!.exposure.settings.shutterSeconds / (2 / 125)).toBeCloseTo(1, 9);
+    expect(bracket[2]!.exposure.settings.shutterSeconds / (6 / 125)).toBeCloseTo(1, 9);
+    expect(bracket[0]!.exposure.settings.shutterSeconds).toBe(1 / 8000);
+    // The deviation is measured against the standard exposure, not the compensated target.
+    expect(bracket[1]!.exposure.greyCardDeviationStops!).toBeCloseTo(0, 9);
+    expect(bracket[2]!.exposure.greyCardDeviationStops!).toBeCloseTo(-1, 9);
+    expect(bracket[0]!.exposure.greyCardDeviationStops!).toBeCloseTo(-Math.log2(0.5 + 0.25 * 125 / 8000), 9);
+    // The flash alone at a fixed ISO: every shutter gives the same exposure, so aperture priority holds 1/125 s and the flash's own
+    // exposure, log2((16/11)²) under, at any compensation (the documented flash-alone rule).
+    for (const c of [-1, 0, 1]) {
+      const alone = await run(c, withFlash(11));
+      expect(alone.exposure.settings.shutterSeconds, `compensation ${c}`).toBe(1 / 125);
+      expect(alone.exposure.greyCardDeviationStops!, `compensation ${c}`).toBeCloseTo(Math.log2(256 / 121), 12);
+    }
+  }, testTimeout(90_000));
+
+  it("every fraction of an exposure build-up holds the whole pulse, as with front-curtain sync", async () => {
+    // Manual 1/125 s at f/8, ISO 100: ambient 1/4 and a flash of 1/2 the standard exposure, so fraction f collects 1/2 + f/4 and
+    // f/(1/2 + 1/4) of the whole: 0.75, 0.833 and 1 at f = 1/4, 1/2 and 1 (the ambient alone would give f).
+    const options = { ...CARD, illumination: withFlash(16 / Math.SQRT2, ambient) };
+    const built = await simulateExposureBuildUp(options, { fractions: [0.25, 0.5, 1] });
+    const whole = greenRaw(built.frames[2]!.result);
+    for (const frame of built.frames.slice(0, 2)) {
+      const part = greenRaw(frame.result), ratio = part.mean / whole.mean, expected = (0.5 + frame.fraction / 4) / 0.75;
+      // Within four standard errors of the ratio of the two noisy means.
+      expect(Math.abs(ratio - expected), `fraction ${frame.fraction}`).toBeLessThanOrEqual(4 * ratio * Math.hypot(part.standardError / part.mean, whole.standardError / whole.mean));
+    }
+    expect(built.frames[2]!.result.image.samples).toEqual((await simulateCapture(options)).image.samples);
+  }, testTimeout(90_000));
+
+  it("a rolling shutter open on every row at once gives the global capture", async () => {
+    // 1/30 s against a 1/60 s skew: the pulse lands while every row integrates, so the static card is the same capture, byte for byte.
+    const options = { ...CARD, illumination: withFlash(16), exposure: { ...CARD.exposure, shutterSeconds: 1 / 30 } };
+    const global = await simulateCapture(options), rolling = await simulateCapture({ ...options, motion: { shutter: "rolling", rollingShutterSkewSeconds: 1 / 60 } });
+    expect(rolling.assumptions.find((a) => a.id === "sensor.shutter")?.value).not.toEqual(global.assumptions.find((a) => a.id === "sensor.shutter")?.value);
+    expect(Array.from(rolling.image.samples)).toEqual(Array.from(global.image.samples));
+    expect(Array.from(rolling.raw.codes)).toEqual(Array.from(global.raw.codes));
+  }, testTimeout(60_000));
 });

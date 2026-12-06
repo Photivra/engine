@@ -103,10 +103,12 @@ export async function sumTemporalExposureOnGpu(runtime: WebGpuRuntime, bandBytes
   const errorBound = temporalExposureSumErrorBound(plan, input.rowWeights);
   const samples = new Float32Array(input.samples), weights = new Float32Array(input.rowWeights);
   const minimumOffset = Math.min(...nodes.map(n => n.offsetY)), maximumOffset = Math.max(...nodes.map(n => n.offsetY)) + 1;
-  const span = maximumOffset - minimumOffset, rowBytes = width * 4;
-  let rows = Math.min(height, Math.floor(bandBytes / rowBytes) - span, Math.floor(MAXIMUM_TAPS_PER_DISPATCH / (width * plan.nodeCount * 4)));
+  const span = maximumOffset - minimumOffset, rowBytes = width * 4, weightRowBytes = nodes.length * 4;
+  // #793: a band's row weights (nodes × rows × 4 bytes) are one binding too, so they also fit the band budget (at most the binding limit).
+  let rows = Math.min(height, Math.floor(bandBytes / rowBytes) - span, Math.floor(bandBytes / weightRowBytes),
+    Math.floor(MAXIMUM_TAPS_PER_DISPATCH / (width * plan.nodeCount * 4)));
   if (rows < 1) {
-    if ((1 + span) * rowBytes > runtime.maximumStorageBindingBytes) {
+    if (Math.max((1 + span) * rowBytes, weightRowBytes) > runtime.maximumStorageBindingBytes) {
       throw new ImageKernelExecutionError("insufficient-limits", "One temporal band exceeds the device's storage binding limit.");
     }
     rows = 1;

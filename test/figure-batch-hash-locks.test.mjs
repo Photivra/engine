@@ -31,6 +31,13 @@
  * and catalogue-corrected, both flags (their samples hold). Re-recorded with #685's offset expansion (its fast method and the
  * default flag): the default flag's internals and work of catalogue-768 and catalogue-corrected (sceneLookups 6,560 → 11,968
  * and 15,608 → 20,956; samples hold).
+ *
+ * Re-recorded at the 2.30.0 integration (arm64 Node 26.13.1 and x64 Node 24.1.0 under Rosetta 2, one build; CHANGELOG.md, "Output and
+ * behavior changes"): #808, catalogue-corrected's default flag (samples, internals and work): its samples are now the exact method's,
+ * bit for bit; the exact flag holds. #813 and #816, layered-tabletop, both flags (the preset's depth labels print their unit and its
+ * cards a border); its sceneLookups are now 139,908 on both architectures, so ARM64_WORK is empty. #791, the work of detail-noise,
+ * detail-star-f8, detail-star-f22 and detail-perceptual-png (eight tabulated verification sites instead of four; samples and
+ * internals hold).
  */
 import { createHash } from "node:crypto";
 import { describe, expect, it } from "vitest";
@@ -102,7 +109,7 @@ const LOCKS = {
   },
   "catalogue-corrected": {
     exact: ["ba0c34caf04ad6ab3af89ff4cfd927dc83ae81de05c48720e74a46e2b99a5ddd", "42078a39f30255d74081e9b25804a8a71ba8089e765318c763f53b8d911cca10"],
-    default: ["ebc1cfa2f3e6307ccf74af07fd33c29d65f5913000c59b15c2199212a94e5f55", "f9acc17ca1a20276c2e45798914e464936e138374cc443791c40975628c46e6f"]
+    default: ["ba0c34caf04ad6ab3af89ff4cfd927dc83ae81de05c48720e74a46e2b99a5ddd", "21c68d895352640a9013a36b3da8886c23c9089353a120732835a470866d87a5"] // #808 (2.30.0)
   },
   "detail-star-f8": {
     exact: ["14abc6c28dbd908ed920ef3ebd98935060da35f54a96b9b1247f132af1794fb2", "719823d483c64ebaf14d1ab0ee1257bff140be64d917fd6c0708fa28b961b9b0"],
@@ -112,9 +119,9 @@ const LOCKS = {
     exact: ["5f016ba05ce061173d0dc8199737c1c838d58a488d9c7ab133b5d6ef40bf9607", "febac25acee12af87588dbcd05e34d3845a8ddd4584f608a15a06ee47ce8cc19"],
     default: ["4a4d0a70df9ea760b5f719e486c65ede27d81ef2ac4f4334c18b7042705945c3", "753e9046270a1f67d962a978f365c6e2e02f1d6a7c9be6d67696d20e835813f7"]
   },
-  "layered-tabletop": {
-    exact: ["390566fd6aa45111251b6d1fe9e0ed984d0315adaca077f1bb2504f2e1931625", "15179d4c9413f6e67e5b80a7c368eaa46b789b2c6d08982e327bd643d594fb3b"],
-    default: ["390566fd6aa45111251b6d1fe9e0ed984d0315adaca077f1bb2504f2e1931625", "15179d4c9413f6e67e5b80a7c368eaa46b789b2c6d08982e327bd643d594fb3b"]
+  "layered-tabletop": { // #813, #816 (2.30.0)
+    exact: ["95965ac30081eea33cc7ae0a908a7fbef428d6c88ccbf1484c5f9ed22b88f1d1", "fb8a648e1c4a5ad58002721afc8f962d1b1ec7255a6ee05137e57c2af33b687c"],
+    default: ["95965ac30081eea33cc7ae0a908a7fbef428d6c88ccbf1484c5f9ed22b88f1d1", "fb8a648e1c4a5ad58002721afc8f962d1b1ec7255a6ee05137e57c2af33b687c"]
   },
   "mixed-light": {
     exact: ["b72020429877951adf589d08a815f17d9d65ff05a500eaad2712d1d9bddef297", "a61931f457062e512670a3be62429fd6b6eb5f409811f60b84522fe2efbab295"],
@@ -146,15 +153,15 @@ const WORK = {
   "motion-yaw": { exact: [1536, 41540, 1930353], default: [1536, 41540, 965488] },
   "detail-subject-motion": { exact: [103680], default: [51840] },
   "noise-iso-frame": { exact: [1536, 41540, 256048], default: [1536, 41540, 216160] },
-  "detail-noise": { exact: [30192], default: [21792] },
+  "detail-noise": { exact: [39216], default: [27168] }, // #791 (2.30.0)
   "dr-recover-push": { exact: [1536, 41540, 256048], default: [1536, 41540, 216160] },
   "catalogue-768": { exact: [384, 10324, 7541], default: [24, 648, 11968] },
-  "catalogue-corrected": { exact: [4608, 124416, 23468], default: [72, 1948, 20956] },
-  "detail-star-f8": { exact: [15120], default: [13280] },
-  "detail-star-f22": { exact: [30192], default: [21792] },
-  "layered-tabletop": { exact: [1536, 41540, 143056], default: [1536, 41540, 143056] },
+  "catalogue-corrected": { exact: [4608, 124416, 23468], default: [288, 7776, 28404] }, // #808 (2.30.0)
+  "detail-star-f8": { exact: [18000], default: [15584] }, // #791 (2.30.0)
+  "detail-star-f22": { exact: [39216], default: [27168] }, // #791 (2.30.0)
+  "layered-tabletop": { exact: [1536, 41540, 139908], default: [1536, 41540, 139908] }, // #813, #816 (2.30.0)
   "mixed-light": { exact: [1536, 41540, 5115032], default: [1536, 41540, 4317272] },
-  "detail-perceptual-png": { exact: [15120], default: [15120] },
+  "detail-perceptual-png": { exact: [18000], default: [18000] }, // #791 (2.30.0)
   "rolling-yaw": { exact: [1536, 41540, 125411], default: [1536, 41540, 63019] },
   "sensor-aps-c": { exact: [1536, 41500, 262140], default: [1536, 41500, 221652] }
 };
@@ -177,16 +184,14 @@ const ARM64_FIGURE_LOCKS = {
   "611ea5d870e78048bf6ddc7faf68636918a8827e8c31b2a6b1f69194553954e4": "0f3ac0fa7f80e81f6d0e2312690527820ef0a648e3b399ea5be35650f0679448",
   "72dfaa4e8a7d61561c07b352ecf36b90e17b20743f2c713dda784acb1a5b708a": "751535c192d4702ff365ea0e289dc20b00d62da48eeedf566f1018d978dbaf61",
   "8b3197fd2a1954ea1eec9630dfd1db1309b7fc5766ffd208e4b305c13a0505cf": "874506479fb2c7d888170e25ff840fa2b796cc4d3babdbcb17026920b026dbdd",
-  "15179d4c9413f6e67e5b80a7c368eaa46b789b2c6d08982e327bd643d594fb3b": "39238054f0da472a9e32288d29f3d41bf370a8578f95689f7015ad6133d43040",
+  "fb8a648e1c4a5ad58002721afc8f962d1b1ec7255a6ee05137e57c2af33b687c": "f1473998b2c84469ebfc88c406cc39e4e306343beb4e2cbea287f23a68285b5e",
   "a61931f457062e512670a3be62429fd6b6eb5f409811f60b84522fe2efbab295": "e96bdb909b1b9ef9c99fad646321aa7fb6d28a3928b95bf66952b14b7c0298ea",
   "bd5f87f0b60b22bc81d4021614fede8a1ef9e699db60e2d37f4d124cef1a7eed": "08e9c503ff6aa894c32fde7a88b22397e77541315e9f05bdc108f122ba2c8676",
   "b24a2aadbc493df029e4b6ed5b58ce54c2b041bc620b865ed3fa76d4771c0f2c": "cc323cf0cf51e069291ced47faf7e7f7289b86412b8117f8cc1087e3d8f6f0ab",
   "abf2e6092cce2c4a1ce9ab65ba587ab46b8902ec202876bc32f37ec5f54e7c98": "c1da79dc44b5d6840afd3c06f5869d5124b85e940258194fc2c7a85a1541c247"
 };
 /** arm64 work counts that differ from the x64 ones. */
-const ARM64_WORK = {
-  "layered-tabletop": { exact: [1536, 41540, 135540], default: [1536, 41540, 135540] }
-};
+const ARM64_WORK = {};
 
 const workArray = (work) => Object.values(work);
 

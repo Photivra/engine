@@ -25,7 +25,7 @@ const bokehOf = (r: SimulateCaptureResult): Record<string, unknown> => (r.assump
 const green = (r: { image: { samples: ArrayLike<number> } }, width: number, x: number, y: number): number => r.image.samples[(y * width + x) * 3 + 1]!;
 
 /** A blob around (cx, cy): weights above the background, their centroid and second moments, and the radial extent per direction. */
-function blob(r: SimulateCaptureResult, cx: number, cy: number, half: number): { xx: number; yy: number; cx: number; extents: number[] } {
+function blob(r: SimulateCaptureResult, cx: number, cy: number, half: number): { xx: number; yy: number; cx: number; cy: number; extents: number[] } {
   let background = 0, n = 0;
   for (let y = cy - half; y <= cy + half; y++) for (let x = cx - half; x <= cx + half; x++) if (Math.max(Math.abs(x - cx), Math.abs(y - cy)) === half) { background += green(r, W, x, y); n++; }
   background /= n;
@@ -51,7 +51,7 @@ function blob(r: SimulateCaptureResult, cx: number, cy: number, half: number): {
     while (t < half && green(r, W, Math.round(mx + t * Math.cos(a)), Math.round(my + t * Math.sin(a))) > level) t += 0.25;
     extents.push(t);
   }
-  return { xx: xx / sw, yy: yy / sw, cx: mx - cx, extents };
+  return { xx: xx / sw, yy: yy / sw, cx: mx - cx, cy: my - cy, extents };
 }
 
 describe("lens.defocus bokeh character in the capture (#553)", () => {
@@ -112,6 +112,40 @@ describe("lens.defocus bokeh character in the capture (#553)", () => {
     expect(Math.abs(roundLeft.xx / roundLeft.yy - 1)).toBeLessThan(0.1);
     // Behind the focus plane the light kept is on the field point's side (toward −X here).
     expect(left.cx).toBeLessThan(-0.5);
+  }, scaledTimeout(120_000));
+
+  it("points an off-axis cat's eye and an odd-blade blur the declared way in the rendered image, turned 180° in front of focus (#789)", async () => {
+    // The module's convention: shapes are declared as the blur of a point behind the focus plane appears in the output image (+X right,
+    // +Y up, so up is toward smaller rows); in front of the focus plane the same pupil appears turned through 180°. Focus 1.4 m and
+    // 3.5 m give the 2 m points the same 23-site blur behind and in front.
+    const catsEye = { catsEye: { apertures: [{ radiusMm: 7, shiftPerTanFieldMm: 400 }], fieldZonesAcrossLongSide: 10 } };
+    const [eyeBehind, eyeFront] = await Promise.all([simulateCapture(pointGrid(1.4, catsEye)), simulateCapture(pointGrid(3.5, catsEye))]);
+    expect(bokehOf(eyeBehind)).toMatchObject({ side: "behind-focus" });
+    expect(bokehOf(eyeFront)).toMatchObject({ side: "in-front-of-focus" });
+    // The top-left point (cell 0, row 0) lies up and to the left of the axis. Behind the focus plane the light kept is on the field
+    // point's side (left and up: x and the row both decrease); in front of it, on the axis side (right and down).
+    const behind = blob(eyeBehind, 24, 24, 23), front = blob(eyeFront, 24, 24, 23);
+    expect(behind.cx).toBeLessThan(-0.5);
+    expect(behind.cy).toBeLessThan(-0.5);
+    expect(front.cx).toBeGreaterThan(0.5);
+    expect(front.cy).toBeGreaterThan(0.5);
+    // The offset lies along the field direction, from the axis (120, 72) to the point: (−96, −48) sites, 26.6° above −X; within 10°,
+    // since the cat's eye is taken at the centre of the point's field zone (measured 31.5° behind and 18° in front).
+    for (const o of [behind, { cx: -front.cx, cy: -front.cy }]) expect(Math.abs(Math.atan2(o.cy, o.cx) - Math.atan2(-48, -96))).toBeLessThan(Math.PI / 18);
+
+    // Five straight blades, first blade edge at 0°: vertices at −54°, 18°, 90°, 162° and 234° (calculateIdealApertureGeometry), so
+    // behind the focus plane a vertex points up and an edge faces down; in front, the reverse. The extent along a direction is the
+    // circumradius toward a vertex and the apothem (cos 36° = 0.81 of it) toward an edge. Off axis (the left-middle and top-left
+    // points) the blades turn the same way as on the axis: they do not depend on the field.
+    const blades = { blades: { count: 5 } };
+    const [bladesBehind, bladesFront] = await Promise.all([simulateCapture(pointGrid(1.4, blades)), simulateCapture(pointGrid(3.5, blades))]);
+    // blob's 36 directions step 10° from +x with rows increasing downward: index 27 is up, 9 is down (each averaged with its neighbours).
+    const along = (extents: number[], k: number): number => (extents[k - 1]! + extents[k]! + extents[k + 1]!) / 3;
+    for (const [x, y] of [[120, 72], [24, 72], [24, 24]] as const) {
+      const b = blob(bladesBehind, x, y, 23), f = blob(bladesFront, x, y, 23);
+      expect(along(b.extents, 27) / along(b.extents, 9), `behind, point (${x}, ${y})`).toBeGreaterThan(1.1);
+      expect(along(f.extents, 9) / along(f.extents, 27), `in front, point (${x}, ${y})`).toBeGreaterThan(1.1);
+    }
   }, scaledTimeout(120_000));
 
   it("renders the cat's eye in image space with vignetting, and region renders equal the whole frame", async () => {

@@ -8,17 +8,25 @@
  * - every text anchor the engine uses to edit its own shader text matches the minified text exactly as often as the source;
  * - the shader modules the tests import are the minified ones;
  * - the edge cases (interpolations, nested block comments, escapes) are kept or minified as documented.
+ * Since 2.30.0 (#658) the shipped text also has shorter names, one global rename (`wgslRenames`): the tokens are compared through
+ * the rename map (the shipped tokens mapped back are the source's), and the map is checked to be one-to-one, fresh and to leave
+ * the anchors and every word of src/'s strings and regular expressions as written.
  */
 import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { minifyWgslTemplates } from "../scripts/lib/wgsl-minify.mjs";
+import ts from "typescript";
+import { minifyWgslTemplates, WGSL_TEXT_ANCHOR_WORDS, wgslMinifyPlugin, wgslRenames } from "../scripts/lib/wgsl-minify.mjs";
+import { wgslSourceText } from "./helpers/wgsl-text.js";
 import { CHART_MATERIAL_WGSL, CHART_RADIANCE_WGSL } from "../src/gpu/wgsl-chart-kernel.js";
 import { SDR_WGSL } from "../src/gpu/wgsl-kernels.js";
 
 const walk = (directory: string): string[] => readdirSync(directory, { withFileTypes: true }).flatMap((entry) =>
   entry.isDirectory() ? walk(join(directory, entry.name)) : entry.name.endsWith(".ts") ? [join(directory, entry.name)] : []);
-const files = walk("src").map((path) => ({ path, source: readFileSync(path, "utf8") })).filter((f) => f.source.includes("/* wgsl */"));
+const sources = walk("src").map((path) => ({ path, source: readFileSync(path, "utf8") }));
+const files = sources.filter((f) => f.source.includes("/* wgsl */"));
+const renames = wgslRenames();
+const inverse = new Map([...renames].map(([from, to]) => [to, from]));
 
 /**
  * WGSL tokens, written independently of the minifier's `wgslTokens`: comments (block comments nest) are blankspace (WGSL §3);
@@ -71,8 +79,9 @@ describe("WGSL minification (#536)", () => {
       "std subroutine super target template this thread_local throw trait try type typedef typeid typename typeof union unless unorm unsafe unsized use using varying " +
       "virtual volatile wgsl where with writeonly yield").split(" "));
     const declared: string[] = [];
-    for (const { path, source } of files) for (const literal of minifyWgslTemplates(source).literals) {
-      for (const m of literal.original.matchAll(/\b(?:let|var|const|fn|struct|alias)\s+([A-Za-z_]\w*)|[(,]\s*([A-Za-z_]\w*)\s*:/gu)) {
+    // 2.30.0 (#658): in the source and in the shipped text, whose new names are declared too.
+    for (const { path, source } of files) for (const literal of minifyWgslTemplates(source, renames).literals) for (const text of [literal.original, literal.minified]) {
+      for (const m of text.matchAll(/\b(?:let|var|const|fn|struct|alias)\s+([A-Za-z_]\w*)|[(,]\s*([A-Za-z_]\w*)\s*:/gu)) {
         const name = m[1] ?? m[2]!;
         if (reserved.has(name)) declared.push(path + ": " + name);
       }
@@ -83,19 +92,22 @@ describe("WGSL minification (#536)", () => {
   it("minifies every tagged literal of src/, keeping its lines and its WGSL tokens", () => {
     let literals = 0, before = 0, after = 0;
     for (const { path, source } of files) {
-      const result = minifyWgslTemplates(source);
+      const result = minifyWgslTemplates(source, renames);
       expect(result.literals.length, path).toBe(source.split("/* wgsl */").length - 1);
       for (const literal of result.literals) {
         literals++;
         expect(literal.kept, path + " @" + literal.offset).toBe(false);
         expect(literal.minified.split("\n").length).toBe(literal.original.split("\n").length);
-        expect(tokens(literal.minified)).toEqual(tokens(literal.original));
+        // 2.30.0 (#658): through the rename map. Mapped back, the shipped tokens are the source's; no renamed name is left.
+        expect(tokens(literal.minified).map((token) => inverse.get(token) ?? token)).toEqual(tokens(literal.original));
+        const code = literal.expressions.reduce((text, expression) => text.replace("${" + expression + "}", " "), literal.minified);
+        expect(tokens(code).filter((token) => renames.has(token)), path).toEqual([]);
         before += literal.original.length;
         after += literal.minified.length;
       }
       expect(result.code.split("\n").length, path).toBe(source.split("\n").length);
       // The code outside the literals is unchanged.
-      expect(minifyWgslTemplates(result.code).code).toBe(result.code);
+      expect(minifyWgslTemplates(result.code, renames).code).toBe(result.code);
     }
     // 2.21.0: + the display view's integer sum (src/gpu/wgsl-exact-sum.ts) and #581's two (the image-plane module and the scene-value adapter).
     // 2.22.0: + #597's mixed light in the image-plane Quality pass, and #593/#601's coupled steps (their shared declarations, the
@@ -129,8 +141,11 @@ describe("WGSL minification (#536)", () => {
       ["src/gpu/wgsl-chart-composite-kernel.ts", "d_mul_PRODUCT_PATH"], // wgsl-chart-composite-kernel.ts, productPath
       ["src/gpu/wgsl-chart-composite-kernel.ts", "BARRIER_ZERO"]
     ];
+    // 2.30.0 (#658): the anchors' words are never renamed (WGSL_TEXT_ANCHOR_WORDS), so they match the shipped, renamed text.
+    expect(WGSL_TEXT_ANCHOR_WORDS.filter((word) => renames.has(word))).toEqual([]);
     for (const [path, anchor] of anchors) {
-      const { literals } = minifyWgslTemplates(readFileSync(path, "utf8"));
+      expect(WGSL_TEXT_ANCHOR_WORDS.some((word) => String(anchor).includes(word)), String(anchor)).toBe(true);
+      const { literals } = minifyWgslTemplates(readFileSync(path, "utf8"), renames);
       const original = literals.map((l) => l.original).join("\n"), minified = literals.map((l) => l.minified).join("\n");
       // Counted in code only: a renaming regex also matched words inside comments, which are now gone.
       const inCode = (text: string): string => minifyWgslTemplates("/* wgsl */ `\n" + text + "\n`").literals[0]!.minified;
@@ -141,7 +156,7 @@ describe("WGSL minification (#536)", () => {
   });
 
   it.skipIf(process.env.PHOTIVRA_WGSL_MINIFY === "0")("the shader modules the tests import are the minified text", () => {
-    const literals = minifyWgslTemplates(readFileSync("src/gpu/wgsl-chart-kernel.ts", "utf8")).literals;
+    const literals = minifyWgslTemplates(readFileSync("src/gpu/wgsl-chart-kernel.ts", "utf8"), renames).literals;
     // The material part has no interpolation, so the imported text is its minified literal exactly.
     expect(CHART_MATERIAL_WGSL).toBe(literals[0]!.minified);
     expect(CHART_MATERIAL_WGSL).toContain("var<private>flagged:bool;");
@@ -149,9 +164,48 @@ describe("WGSL minification (#536)", () => {
     // No line keeps its indentation: since 2.29.0 (#658) the lines that hold an interpolation are tightened too, here the kernel's
     // two that use CHART_WORKGROUP_SIZE, with one space kept next to the interpolation.
     expect(CHART_RADIANCE_WGSL.split("\n").filter((line) => /^[ \t]+\S/u.test(line))).toEqual([]);
-    expect(CHART_RADIANCE_WGSL).toContain("\nlet i=gid.x+gid.y*groups.x* 256u;\n");
+    expect(wgslSourceText(CHART_RADIANCE_WGSL)).toContain("\nlet i=gid.x+gid.y*groups.x* 256u;\n");
     expect(CHART_RADIANCE_WGSL).not.toMatch(/\/\//u);
     expect(SDR_WGSL).not.toMatch(/^\s*\/\//mu);
+  });
+
+  it("renames one-to-one to fresh, shorter names and keeps every word code can read (#658)", () => {
+    expect(renames.size).toBeGreaterThan(400);
+    const targets = [...renames.values()];
+    expect(new Set(targets).size).toBe(targets.length);
+    // Fresh: no new name is a word of any literal of src/, so the inverse map is exact.
+    const words = new Set(files.flatMap(({ source }) => minifyWgslTemplates(source).literals.flatMap((l) => l.original.match(/[A-Za-z_]\w*/gu) ?? [])));
+    expect(targets.filter((name) => words.has(name))).toEqual([]);
+    for (const [from, to] of renames) {
+      expect(to.length, from).toBeLessThan(from.length);
+      expect(to, from).toMatch(/^[A-Za-z][A-Za-z0-9_]*$/u);
+    }
+    // Read independently of the minifier's scan: every word of an untagged string, template or regular expression of src/ stays.
+    const kept = new Set<string>();
+    for (const { path, source } of sources) {
+      const file = ts.createSourceFile(path, source, ts.ScriptTarget.Latest, true);
+      const tagged = new Set(minifyWgslTemplates(source).literals.map((l) => l.offset));
+      const visit = (node: ts.Node): void => {
+        if ((ts.isTemplateExpression(node) || ts.isNoSubstitutionTemplateLiteral(node)) && tagged.has(node.getStart(file))) {
+          if (ts.isTemplateExpression(node)) for (const span of node.templateSpans) visit(span.expression);
+          return;
+        }
+        if (ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node) || ts.isTemplateLiteralToken(node)) for (const w of node.text.match(/[A-Za-z_]\w*/gu) ?? []) kept.add(w);
+        if (node.kind === ts.SyntaxKind.RegularExpressionLiteral) for (const w of node.getText(file).replace(/\\[A-Za-z]/gu, " ").match(/[A-Za-z_]\w*/gu) ?? []) kept.add(w);
+        ts.forEachChild(node, visit);
+      };
+      visit(file);
+    }
+    expect([...renames.keys()].filter((name) => kept.has(name))).toEqual([]);
+    // The composite kernel builds `d_mul_dekker` and `d_mul_fma` at run time ("d_mul_" + path), so they stay; WGSL's own names stay.
+    for (const name of ["d_mul_dekker", "d_mul_fma", "normalize", "select", "main", "position", "global_invocation_id"]) expect(renames.has(name), name).toBe(false);
+  });
+
+  it("the plugin stops on a shader word that is a new name of its map (a file edited during a watch run, #658)", () => {
+    const plugin = wgslMinifyPlugin(), taken = [...renames.values()][0]!, [from, to] = [...renames][0]!;
+    const shader = (local: string): string => "export const S = /* wgsl */ `fn f(" + from + ": f32) -> f32 { let " + local + " = 1.0; return " + from + " * " + local + "; }`;";
+    expect(plugin.transform(shader("fresh_word"), "/repository/src/gpu/edited.ts")?.code).toContain("fn f(" + to + ": f32)");
+    expect(() => plugin.transform(shader(taken), "/repository/src/gpu/edited.ts")).toThrow(/new name of the WGSL rename map/u);
   });
 
   it("handles interpolations, nested block comments and escapes as documented", () => {
