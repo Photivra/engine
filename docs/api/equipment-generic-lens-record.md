@@ -127,7 +127,7 @@ export interface GenericLensRecord {
   equivalentFocalLengthMm: number;
   widestFNumber: number;
   narrowestFNumber: number;
-  /** Largest magnification: minimum focus is max(0.10 m, f·(1 + 1/m)). */
+  /** Largest magnification: minimum focus is max(100 mm, f·(1 + 1/m)). */
   maximumMagnification: number;
   projection: "rectilinear" | "fisheye-equisolid-angle";
   /** Fisheyes: a circular image inside the frame, or one that fills it; null for a rectilinear lens. */
@@ -175,7 +175,7 @@ export interface ResolvedGenericLens {
   narrowestFNumber: number;
   /** Marked third-stop f-numbers within the range. */
   fNumbers: readonly number[];
-  /** max(0.10 m, f·(1 + 1/m_max)), metres from the lens (thin lens). */
+  /** max(100 mm, f·(1 + 1/m_max)), metres from the lens (thin lens). */
   minimumFocusDistanceM: number;
   maximumMagnification: number;
   projection: LensProjectionModel;
