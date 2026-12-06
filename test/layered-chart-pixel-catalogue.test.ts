@@ -1,14 +1,23 @@
 // SPDX-License-Identifier: Apache-2.0
 /**
- * 2.30.0 (#811): `calculateLayeredChartSurfaceAtPixel` with `lens.catalogue`. The lens is resolved as a capture resolves it (on the
+ * 2.30.0 (#811): the pixel query through a catalogue lens, `calculateLayeredChartSurfaceAtPixelWithCatalogueLens`. The lens is resolved as a capture resolves it (on the
  * frame, or with `sensor.profile` on the profile's whole sensor; its projection, distortion and image circle; breathing on request), so
  * on both sides of a card edge near the frame's corner the query names the surface the rendered view shows there: the view's pilot
  * (the lattice's chief surface at its geometry's frame point) for every pixel of the corner block, and the rendered pixel's value (a dark
  * card on a bright plane) wherever its neighbours agree. The rectilinear frame point, which the caller had before, is wrong there.
+ *
+ * The catalogue form is its own function: a tree-shaken bundle of `calculateLayeredChartSurfaceAtPixel` alone has no lens catalogue,
+ * lens record or sensor profile module (the last test).
  */
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
+import { rolldown } from "rolldown";
 import { beforeAll, describe, expect, it } from "vitest";
-import { calculateLayeredChartSurfaceAt, calculateLayeredChartSurfaceAtPixel, InvalidConfigurationError, prepareDisplayView, prepareLayeredChartScenes, resolveGenericLens,
+import { calculateLayeredChartSurfaceAt, calculateLayeredChartSurfaceAtPixel as queryGivenLens, InvalidConfigurationError, prepareDisplayView, prepareLayeredChartScenes, resolveGenericLens,
   resolveGenericLensRecord, resolveSensorProfile, type LayeredChartScene, type LayeredChartSurfaceAt, type SimulateCaptureOptions } from "../src/index.js";
+// From its module until the release's integration exports it from the root (the group's handoff).
+import { calculateLayeredChartSurfaceAtPixelWithCatalogueLens as calculateLayeredChartSurfaceAtPixel } from "../src/facade/layered-chart-pixel.js";
 import { simulateDisplayViewWithInternals } from "../src/facade/simulate-display-view.js";
 import type { LayeredSceneLattice } from "../src/facade/layered-scene-signal.js";
 import { scaledTimeout } from "./helpers/test-timeout.js";
@@ -71,7 +80,7 @@ async function againstRenderedFrame({ name, request, block }: Case): Promise<{ c
   return { card, plane, rectilinearWrong };
 }
 
-describe("calculateLayeredChartSurfaceAtPixel with lens.catalogue (#811)", () => {
+describe("calculateLayeredChartSurfaceAtPixelWithCatalogueLens (#811)", () => {
   beforeAll(async () => { await prepareLayeredChartScenes(); });
 
   it("PV 24 1.8 (barrel distortion), without and with breathing: both sides of a card edge near the corner match the rendered frame", async () => {
@@ -148,6 +157,45 @@ describe("calculateLayeredChartSurfaceAtPixel with lens.catalogue (#811)", () =>
     refused({ catalogue: "pv-24-1.8", focusDistanceM: 0.15 }, /focuses no closer than 184 mm/);
     refused({ catalogue: "pv-24-1.8" }, /sensor\.pixelPitchMicrometers must be a positive finite number/, { sensor: {} });
     expect(() => calculateLayeredChartSurfaceAtPixel({ ...input, lens: { catalogue: "no-such-lens" } })).toThrow(/GENERIC_LENS_IDS/);
-    expect(() => calculateLayeredChartSurfaceAtPixel({ ...input, lens: { catalogue: "pv-24-1.8", focalLengthMm: 24 } })).toThrow(InvalidConfigurationError);
+    expect(() => calculateLayeredChartSurfaceAtPixel({ ...input, lens: { catalogue: "pv-24-1.8", focalLengthMm: 24 } as never })).toThrow(InvalidConfigurationError);
+    refused({ catalogue: "pv-24-1.8", distortion: { kind: "radial", profile: {} } }, /lens\.catalogue cannot be combined with lens\.distortion/);
+    // The catalogue form needs a catalogue lens; the rest of the input is checked as the other form checks it.
+    refused({ focalLengthMm: 24 }, /lens\.catalogue is required.*calculateLayeredChartSurfaceAtPixel\./);
+    refused({ catalogue: "pv-24-1.8", fNumber: 8 }, /lens has unknown field "fNumber"/);
+    refused({ catalogue: "pv-24-1.8" }, /pixel\.x must be an integer from 0 to 95/, { pixel: { x: 96, y: 0 } });
+    refused({ catalogue: "pv-24-1.8" }, /calculateLayeredChartSurfaceAtPixelWithCatalogueLens input has unknown field "aspect"/, { aspect: 1 });
+    // A chart size puts the frame point in chart units, as in the other form (#761).
+    const onChart = (widthM: number): LayeredChartSurfaceAt => calculateLayeredChartSurfaceAtPixel({ ...input, pixel: { x: 60, y: 20 }, lens: { catalogue: "pv-24-1.8" }, chartSize: { widthM } })!;
+    expect(onChart(0.5).framePoint.u).toBeCloseTo(onChart(1).framePoint.u * 2, 12);
+    expect(onChart(0.5).framePoint.v).toBeCloseTo(onChart(1).framePoint.v * 2, 12);
+    expect(Math.abs(onChart(1).framePoint.u)).toBeGreaterThan(0.01);
   });
+
+  it("the other form, calculateLayeredChartSurfaceAtPixel, takes no catalogue lens or sensor profile, answers the same for the resolved values, and bundles no catalogue", async () => {
+    const scene = cornerScene(2, 0.2, 0.2), input = { scene, output: { width: 96, height: 64 }, pixel: { x: 90, y: 4 }, subjectDistanceM: 2 };
+    expect(() => queryGivenLens({ ...input, sensor: { pixelPitchMicrometers: 375 }, lens: { catalogue: "pv-24-1.8" } as never })).toThrow(/lens has unknown field "catalogue"/);
+    expect(() => queryGivenLens({ ...input, sensor: { pixelPitchMicrometers: 375, profile: resolveSensorProfile("phone-50mp-stacked") } as never, lens: { focalLengthMm: 24 } }))
+      .toThrow(/sensor has unknown field "profile"/);
+    // Without breathing the catalogue form is the other form at the lens's resolved focal length, projection and distortion.
+    const lens = resolveGenericLens({ lensId: "pv-24-1.8", activeImagingArea: { widthMm: 36, heightMm: 24 } });
+    expect(queryGivenLens({ ...input, sensor: { pixelPitchMicrometers: 375 }, lens: { focalLengthMm: lens.focalLengthMm, projection: lens.projection,
+      distortion: { kind: "radial", profile: lens.character.distortion.profile } } }))
+      .toEqual(calculateLayeredChartSurfaceAtPixel({ ...input, sensor: { pixelPitchMicrometers: 375 }, lens: { catalogue: "pv-24-1.8" } }));
+    // A minified, tree-shaken consumer of each form (rolldown, as the bundle tests): only the catalogue form has the catalogue's modules.
+    const modulesOf = async (name: string, from: string): Promise<string[]> => {
+      const dir = mkdtempSync(join(tmpdir(), "photivra-pixel-query-"));
+      try {
+        const entry = join(dir, "entry.mjs");
+        writeFileSync(entry, "import { " + name + " } from " + JSON.stringify(resolve("src", from)) + ";\nglobalThis.keep = [" + name + "];\n");
+        const build = await rolldown({ input: entry, logLevel: "silent", resolve: { extensionAlias: { ".js": [".ts", ".js"] } } });
+        const { output } = await build.generate({ format: "esm", minify: true });
+        await build.close();
+        return output.flatMap((c) => c.type === "chunk" ? Object.keys(c.modules).map((id) => id.replace(/\\/g, "/").replace(/^.*\/src\//, "")) : []);
+      } finally { rmSync(dir, { recursive: true, force: true }); }
+    };
+    const catalogueModules = (modules: string[]): string[] => modules.filter((m) => m.startsWith("equipment/"));
+    expect(catalogueModules(await modulesOf("calculateLayeredChartSurfaceAtPixel", "index.ts"))).toEqual([]);
+    expect(catalogueModules(await modulesOf("calculateLayeredChartSurfaceAtPixelWithCatalogueLens", "facade/layered-chart-pixel.ts")))
+      .toEqual(expect.arrayContaining(["equipment/generic-lens-catalogue.ts", "equipment/generic-lens-catalogue-data.ts", "equipment/sensor-profile-frame.ts"]));
+  }, scaledTimeout(120_000));
 });
