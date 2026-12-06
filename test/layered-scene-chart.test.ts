@@ -14,6 +14,7 @@ import { scaledTimeout } from "./helpers/test-timeout.js";
 import { calculateIlluminantIrradianceScale, resolveCaptureIlluminant } from "../src/facade/scene-radiance.js";
 import { LAYERED_CHART_LIMITS, LAYERED_CHART_PRESET_SCALES, LAYERED_CHART_PRESET_STEP_RATIO, calculateLayeredChartKernelRadii, layeredChartDepths, layeredSurfaceScene, resolveLayeredChartPreset, resolveLayeredChartScene,
   type LayeredChartScene } from "../src/facade/layered-chart-scene.js";
+import { calculateLayeredChartPresetFocusLimit } from "../src/facade/layered-chart-preset.js";
 
 const aspect = 2 / 3;
 const card = (distanceM: number, extra: Record<string, unknown> = {}): LayeredChartScene["cards"][number] =>
@@ -218,6 +219,54 @@ describe("layered chart preset: a caller-set spacing (#812)", () => {
     // The back plane, 15.5 m behind the focus plane, needs a kernel beyond the disc bound (512 sites) at f/1.4 and 1.5 µm.
     expect(distances[7]).toBe(16.5);
     expect(wide[7]!.withinBound).toBe(false);
+  });
+});
+
+describe("layered chart preset: the closest focus distance for a nearest card (#818)", () => {
+  const lens = { focalLengthMm: 50 };
+  it("round-trips with the preset at each scale, 1 to 9 cards, default and two spacings", () => {
+    const targets = { macro: [0.06, 0.1, 0.25], tabletop: [0.3, 1, 2.5], large: [1, 5, 20] };
+    let checked = 0;
+    for (const scale of ["macro", "tabletop", "large"] as const) for (const spacing of [undefined, { firstStepM: 0.05, stepRatio: 2 }, { stepRatio: 1 }])
+      for (let cards = 1; cards <= 9; cards++) for (const D of targets[scale]) {
+        const shared = { scale, cards, lens, ...(spacing ? { spacing } : {}) };
+        const { minimumFocusDistanceM: s, depthRange } = calculateLayeredChartPresetFocusLimit({ ...shared, nearestCardDistanceM: D });
+        const preset = resolveLayeredChartPreset({ ...shared, focusDistanceM: s }), near = preset.cards[0]!.distanceM;
+        expect(near).toBeGreaterThanOrEqual(D);
+        expect((near - D) / D).toBeLessThan(1e-12);
+        // Any smaller focus distance puts the nearest card closer.
+        const closer = s * (1 - 1e-9);
+        expect(resolveLayeredChartPreset({ ...shared, focusDistanceM: closer }).cards[0]!.distanceM).toBeLessThan(D);
+        expect(depthRange).toEqual({ focusDistanceM: s, nearestCardDistanceM: near, farthestCardDistanceM: preset.cards[cards - 1]!.distanceM, backPlaneDistanceM: preset.backPlane!.distanceM });
+        checked++;
+      }
+    expect(checked).toBe(3 * 3 * 9 * 3);
+  });
+
+  it("reports the depth range at a given focus distance", () => {
+    const preset = resolveLayeredChartPreset({ scale: "tabletop", cards: 7, focusDistanceM: 1.5, lens });
+    expect(calculateLayeredChartPresetFocusLimit({ scale: "tabletop", cards: 7, lens, nearestCardDistanceM: 0.5, focusDistanceM: 1.5 }).depthRange).toEqual(
+      { focusDistanceM: 1.5, nearestCardDistanceM: preset.cards[0]!.distanceM, farthestCardDistanceM: preset.cards[6]!.distanceM, backPlaneDistanceM: preset.backPlane!.distanceM });
+  });
+
+  it("never answers a focus distance the preset refuses, and validates its input as the preset does", () => {
+    // A limit below the focal-length refusal: the answer is the smallest focus distance the preset accepts.
+    for (const cards of [1, 5, 9]) {
+      const { minimumFocusDistanceM: s } = calculateLayeredChartPresetFocusLimit({ scale: "macro", cards, lens, nearestCardDistanceM: 0.001 });
+      const preset = resolveLayeredChartPreset({ scale: "macro", cards, focusDistanceM: s, lens });
+      expect(preset.cards[0]!.distanceM).toBeGreaterThan(1.01 * 0.05);
+      expect((preset.cards[0]!.distanceM - 1.01 * 0.05) / 0.05).toBeLessThan(1e-12);
+      expect(() => resolveLayeredChartPreset({ scale: "macro", cards, focusDistanceM: s * (1 - 1e-9), lens })).toThrow(/focal length/);
+    }
+    const base = { scale: "tabletop" as const, lens, nearestCardDistanceM: 1 };
+    expect(() => calculateLayeredChartPresetFocusLimit({ ...base, nearestCardDistanceM: 0 })).toThrow(/nearestCardDistanceM must be a finite number above 0/);
+    expect(() => calculateLayeredChartPresetFocusLimit({ ...base, scale: "huge" as "large" })).toThrow(/scale must be/);
+    expect(() => calculateLayeredChartPresetFocusLimit({ ...base, cards: 10 })).toThrow(/cards must be an integer from 1 to 9/);
+    expect(() => calculateLayeredChartPresetFocusLimit({ ...base, lens: { focalLengthMm: -1 } })).toThrow(/lens\.focalLengthMm/);
+    expect(() => calculateLayeredChartPresetFocusLimit({ ...base, spacing: { stepRatio: 0.5 } })).toThrow(/spacing\.stepRatio/);
+    expect(() => calculateLayeredChartPresetFocusLimit({ ...base, focusDistanceM: -1 })).toThrow(/focusDistanceM/);
+    expect(() => calculateLayeredChartPresetFocusLimit({ ...base, extra: 1 } as never)).toThrow(/unknown field "extra"/);
+    expect(() => calculateLayeredChartPresetFocusLimit({ ...base, scale: "large", cards: 9, nearestCardDistanceM: 999_999 })).toThrow(/beyond 1e6 m/);
   });
 });
 

@@ -105,18 +105,23 @@ function presetDepthInput(record: Record<string, unknown>): PresetDepths {
     ratio: spacing.stepRatio === undefined ? LAYERED_CHART_PRESET_STEP_RATIO : finite(spacing.stepRatio, "spacing.stepRatio", 1, 100) };
 }
 
+/** The preset's distances at focus distance s, unchecked (see presetDistances). */
+function presetArithmetic(s: number, input: PresetDepths): { distances: number[]; backPlaneDistanceM: number } {
+  const { n, first, ratio } = input, front = Math.floor((n - 1) / 2), behind = n - 1 - front;
+  const behindDistances: number[] = [];
+  let d = s, step = first;
+  for (let i = 0; i < Math.max(behind, front) + 1; i++) { d += step; behindDistances.push(d); step *= ratio; }
+  const distances = [...behindDistances.slice(0, front).map((b) => s * b / (2 * b - s)).reverse(), s, ...behindDistances.slice(0, behind)];
+  return { distances, backPlaneDistanceM: behindDistances[behindDistances.length - 1]! + step };
+}
+
 /**
  * The preset's distances at focus distance s: the cards nearest first and the back plane. Behind the focus plane
  * d_i = s + first·(1 + r + … + r^(i−1)); in front, the card matching d_i is at s·d_i/(2·d_i − s). Refuses (naming `spacing` when one
  * was given) a nearest card within 1.01 focal lengths, cards that rounding leaves at one distance, and a back plane beyond 1e6 m.
  */
 function presetDistances(s: number, input: PresetDepths): { distances: number[]; backPlaneDistanceM: number } {
-  const { n, f, first, ratio, spaced } = input, front = Math.floor((n - 1) / 2), behind = n - 1 - front;
-  const behindDistances: number[] = [];
-  let d = s, step = first;
-  for (let i = 0; i < Math.max(behind, front) + 1; i++) { d += step; behindDistances.push(d); step *= ratio; }
-  const distances = [...behindDistances.slice(0, front).map((b) => s * b / (2 * b - s)).reverse(), s, ...behindDistances.slice(0, behind)];
-  const backPlaneDistanceM = behindDistances[behindDistances.length - 1]! + step;
+  const { f, spaced } = input, { distances, backPlaneDistanceM } = presetArithmetic(s, input);
   if (distances[0]! <= 1.01 * f) fail("The nearest card (" + distances[0]!.toPrecision(3) + " m) is within the lens's focal length; focus farther or use a smaller " +
     (spaced ? "spacing.firstStepM or spacing.stepRatio." : "scale."));
   if (spaced) {
@@ -169,4 +174,53 @@ export function resolveLayeredChartPreset(input: PresetDepthInput & { focusDista
   return { kind: "layered-chart", cards,
     backPlane: { distanceM: backPlaneDistance, reflectance: 0.05, ...(record.pointLights === false ? {} :
       { pointLights: { seed: 652, columns: 12, rows: Math.max(1, Math.round(12 * aspect)), jitter: 0.5, luminousIntensityCandela: 0.05 * backPlaneDistance * backPlaneDistance } }) } };
+}
+
+/** From 2.30.0 (#818): the preset's depth range at one focus distance. */
+export interface LayeredChartPresetDepthRange {
+  focusDistanceM: number;
+  /** The nearest card's distance, metres. */
+  nearestCardDistanceM: number;
+  /** The farthest card's distance, metres. */
+  farthestCardDistanceM: number;
+  backPlaneDistanceM: number;
+}
+
+/**
+ * From 2.30.0 (#818): the smallest focus distance at which `resolveLayeredChartPreset`, given the same `scale`, `cards`, `lens` and
+ * `spacing`, puts its nearest card at or beyond `nearestCardDistanceM` (a lens's minimum focus distance, for example), and the
+ * preset's depth range: at `focusDistanceM` when given, else at the returned focus distance.
+ *
+ * Closed form, from the preset's own arithmetic. With F = ⌊(cards − 1)/2⌋ cards in front of the focus plane the nearest card mirrors
+ * the card F steps behind it, b = s + S (S the sum of the first F steps), so it stands at s·b/(2b − s) = s(s + S)/(s + 2S), which
+ * grows with s; for a nearest distance D, s is the positive root of s² + (S − D)·s − 2SD = 0. With no card in front (1 or 2 cards)
+ * the nearest card is the one at the focus distance, s = D. The answer is then raised by a few units in the last place, if needed,
+ * until the preset's own arithmetic puts the nearest card at or beyond D, and it is never a focus distance the preset refuses (a
+ * nearest card within 1.01 focal lengths). Inputs are validated as the preset's, with the same messages; `nearestCardDistanceM`
+ * must be above 0, and an answer beyond 1e6 m is refused.
+ */
+export function calculateLayeredChartPresetFocusLimit(input: PresetDepthInput & { nearestCardDistanceM: number; focusDistanceM?: number }):
+  { minimumFocusDistanceM: number; depthRange: LayeredChartPresetDepthRange } {
+  const record = allow(input, "calculateLayeredChartPresetFocusLimit input", ["scale", "cards", "lens", "spacing", "nearestCardDistanceM", "focusDistanceM"]);
+  const depths = presetDepthInput(record);
+  const D = finite(record.nearestCardDistanceM, "nearestCardDistanceM", 0, 1e6, true);
+  const at = record.focusDistanceM === undefined ? undefined : finite(record.focusDistanceM, "focusDistanceM", 0, 1e6, true);
+  const front = Math.floor((depths.n - 1) / 2);
+  let S = 0, step = depths.first;
+  for (let i = 0; i < front; i++) { S += step; step *= depths.ratio; }
+  const root = (target: number): number => {
+    if (front === 0) return target;
+    const q = target - S, disc = Math.sqrt(q * q + 8 * S * target);
+    return q >= 0 ? (q + disc) / 2 : 4 * S * target / (disc - q);
+  };
+  const nearest = (s: number): number => presetArithmetic(s, depths).distances[0]!;
+  const bound = 1.01 * depths.f;
+  let s = Math.max(root(D), root(bound));
+  for (let k = 0; k < 64 && !(nearest(s) >= D && nearest(s) > bound); k++) s += Math.max(Number.MIN_VALUE, s * Number.EPSILON);
+  if (!(s <= 1e6)) fail("nearestCardDistanceM " + D + " m needs a focus distance beyond 1e6 m.");
+  const range = (focus: number): LayeredChartPresetDepthRange => {
+    const { distances, backPlaneDistanceM } = presetDistances(focus, depths);
+    return { focusDistanceM: focus, nearestCardDistanceM: distances[0]!, farthestCardDistanceM: distances[distances.length - 1]!, backPlaneDistanceM };
+  };
+  return { minimumFocusDistanceM: s, depthRange: range(at ?? s) };
 }

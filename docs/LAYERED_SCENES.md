@@ -304,6 +304,12 @@ series would give a card two places farther back).
   radius for a lens, aperture and pixel pitch before rendering. Refused, naming the option: a first step that is not above
   0, a ratio under 1, a nearest card within 1 % of the focal length, steps so small that two surfaces fall at one
   distance, and a back plane beyond 1e6 m.
+- **The closest focus distance** (2.30.0, #818): `calculateLayeredChartPresetFocusLimit({ scale, cards?, lens, spacing?,
+  nearestCardDistanceM, focusDistanceM? })` returns `minimumFocusDistanceM`, the smallest focus distance at which the preset
+  with the same inputs puts its nearest card at or beyond `nearestCardDistanceM` (a lens's minimum focus distance, say), and
+  `depthRange` (the nearest and farthest card and the back plane) at `focusDistanceM`, or at the returned distance without
+  it. The nearest card stands at s(s + S)/(s + 2S), S the sum of the first ⌊(cards − 1)/2⌋ steps, so the answer is a closed
+  form; it is never a focus distance the preset refuses.
 - The lights' intensity, 0.05 cd per square metre of back-plane distance, gives each scale the same illuminance at the lens;
   it is a starting value, to be revisited with the spacing once the presets can be looked at.
 - A preset whose nearest card would be within 1 % of the focal length is refused.
