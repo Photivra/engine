@@ -6,8 +6,8 @@
  * 1. Each surface's kernel is the single-plane path's catalogue bokeh kernel (`genericLensBokehKernel`'s axis kernel) bit for bit,
  *    null at the focus distance; with a cat's eye, the zone plan's kernels at each zone's field tangent; a plan that closes the
  *    pupil is refused. On the layered sum a uniform scene stays within 7 % across card edges (the shaped kernel's linear
- *    tap-to-pupil approximation of the layered visibility, measured here), and for every catalogue lens within 7 % per site of
- *    its spherical aberration's ray term b (2.30.0, #799: measured, not fixed).
+ *    tap-to-pupil approximation of the layered visibility, measured here). Known limitation (2.30.0, #799: measured, not fixed):
+ *    for every catalogue lens that error is 4 % to 7 % of the level per site of its spherical aberration's ray term b.
  * 2. Accuracy of the model (each surface's kernel, then the lens's PSF with its axial colour) against the lens's defocused wave
  *    PSF computed directly (test/helpers/layered-catalogue-wave-psf.ts) at the frame's centre and corner: edge positions per
  *    spectral node. Owner decision 4's go/no-go for a per-wavelength signed blur used the same reference (not taken; see the
@@ -117,8 +117,9 @@ describe("a catalogue lens's layered kernels (#741)", () => {
 
   // 2.30.0, #799 (measured, not fixed): every catalogue lens has spherical aberration (b = 8·N·W040/p from 0.39 to 5.4 sites at 4 µm),
   // and a uniform scene across card edges is off by about 6 % of the level per site of b (2.6 % for PV 20 1.4 Pro to 23.4 % for PV 800
-  // 9, worst 6.7 % per site), the linear tap-to-pupil map of the layered visibility. Pinned so a fix of #799 shows here.
-  it("render a uniform scene across card edges within 7 % per site of b, for every catalogue lens", () => {
+  // 9; 4.3 % to 6.7 % per site), the linear tap-to-pupil map of the layered visibility. This records an error, not a correct result:
+  // it is pinned from both sides, so a fix of #799 fails the lower bound here and replaces this test with the issue's acceptance bound.
+  it("known limitation (#799): a uniform scene across card edges is off by 4 % to 7 % per site of b, for every catalogue lens", () => {
     const W = 64, H = 32, white = Float64Array.of(1), radii = [-9, 3, 12], rects = [{ u0: -0.5, u1: 0.1, v0: -0.2, v1: 0.3 }, { u0: -0.2, u1: 0.6, v0: -0.4, v1: 0.1 }, null];
     for (const lensId of GENERIC_LENS_IDS) {
       // Focused at 3 m, or at 30 m for the long lenses whose closest focus is beyond 3 m.
@@ -135,6 +136,7 @@ describe("a catalogue lens's layered kernels (#741)", () => {
       for (let q = 0; q < H; q++) for (let p = 0; p < W; p++) { lattice.spectrumAt(g, p, q, out); worst = Math.max(worst, Math.abs(out[0]! / 0.5 - 1)); }
       expect(b, lensId).toBeGreaterThan(0.3);
       expect(worst, lensId).toBeLessThan(0.07 * b);
+      expect(worst, lensId).toBeGreaterThan(0.04 * b);
     }
   }, scaledTimeout(60_000));
 });
