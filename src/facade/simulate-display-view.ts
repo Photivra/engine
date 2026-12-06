@@ -29,7 +29,7 @@ import { createHostYield } from "./host-yield.js";
 import { OK_RENDER_DISPLAY_VIEW_DETAIL, optInKit, QK_CREATE_DISPLAY_VIEW_COUPLED_RENDERING, qualityKit } from "./on-demand-kits.js";
 import { createDefocusDiscSiteKernel } from "../optics/defocus-disc-kernel.js";
 import { calculateDefocusCircle } from "../optics/depth-of-field.js";
-import { FOCUS_MASK_LABEL, focusMaskScore } from "./focus-mask.js";
+import { FOCUS_MASK_LABEL, focusMaskScore, type DisplayViewFocusMask } from "./focus-mask.js";
 import { siteKernelRuns } from "../optics/site-kernel-runs.js";
 import { cpuDisplayViewExecution, parsePrepareDisplayViewOptions, type DisplayViewExecution, type DisplayViewGpuRequest, type PrepareDisplayViewOptions } from "./display-view-gpu.js";
 import type { DisplayViewGpuSession } from "./display-view-gpu-session.js";
@@ -72,6 +72,14 @@ export interface PreparedDisplayView {
    * with that reason (`"require"`). Idempotent.
    */
   dispose(): void;
+  /**
+   * 2.30.0 (#821): the in-focus mask of a view without rendering it: the `view.focusMask` that `render` returns for
+   * `{ width, height, region, focusMask: { circleOfConfusionMm } }`, value for value, on every renderer (the mask is analytic and
+   * computed before the renderer is chosen). `circleOfConfusionMm` defaults to the frame's diagonal / 1500, as in `render`. The view
+   * is checked as `render` checks it. It reads no pixels and uses no GPU, so it costs a few milliseconds where a render costs
+   * seconds, and it still answers after `dispose()`.
+   */
+  focusMask(options: { width: number; height: number; region?: { x: number; y: number; width: number; height: number }; circleOfConfusionMm?: number }): DisplayViewFocusMask;
   /**
    * 2.10 (#447), deprecated in 2.22.0: was the key of this request's AHD low-signal correction states. The view has no such
    * states since 2.22.0 (docs/DISPLAY_VIEW.md, "AHD at low signal"), so this returns null for every request.
@@ -130,25 +138,25 @@ export async function prepareDisplayView(options: SimulateCaptureOptions, prepar
   const handle: PreparedDisplayView = Object.freeze({
     async render(view: SimulateDisplayViewOptions, renderOptions?: PreparedDisplayViewRenderOptions): Promise<DisplayViewResult> {
       const run = runOf(renderOptions);
-      const parsed = parseDisplayViewOption(view, frameWidth, frameHeight);
-      return await prepared.render(parsed, run, undefined, session);
+      return prepared.render(parseDisplayViewOption(view, frameWidth, frameHeight), run, undefined, session);
     },
     dispose(): void { session?.dispose(); },
+    focusMask(options: Parameters<PreparedDisplayView["focusMask"]>[0]): DisplayViewFocusMask {
+      const { circleOfConfusionMm, ...view } = options ?? {} as never;
+      return prepared.focusMask(parseDisplayViewOption({ ...view, focusMask: circleOfConfusionMm === undefined || { circleOfConfusionMm } }, frameWidth, frameHeight));
+    },
     // Deprecated since 2.22.0 (no correction states); kept until 3.0.0.
     correctionKey(): string | null { return null; },
-    collectCorrectionStates(view: SimulateDisplayViewOptions, renderOptions?: PreparedDisplayViewRenderOptions): Promise<DisplayViewCorrectionStateKeys> {
-      try {
-        runOf(renderOptions);
-        parseDisplayViewOption(view, frameWidth, frameHeight);
-        return Promise.resolve({ key: "", gridKeys: new Int32Array(0) });
-      } catch (error) { return Promise.reject(error as Error); }
+    // async: a failed check rejects the promise, as before.
+    async collectCorrectionStates(view: SimulateDisplayViewOptions, renderOptions?: PreparedDisplayViewRenderOptions): Promise<DisplayViewCorrectionStateKeys> {
+      runOf(renderOptions);
+      parseDisplayViewOption(view, frameWidth, frameHeight);
+      return { key: "", gridKeys: new Int32Array(0) };
     },
-    computeCorrectionStates(gridKeys: Int32Array, renderOptions?: PreparedDisplayViewRenderOptions): Promise<DisplayViewCorrectionStateSet> {
-      try {
-        runOf(renderOptions);
-        checkDeprecatedGridKeys(gridKeys, "computeCorrectionStates");
-        return Promise.resolve({ key: "", gridKeys: new Int32Array(0), values: new Float64Array(0) });
-      } catch (error) { return Promise.reject(error as Error); }
+    async computeCorrectionStates(gridKeys: Int32Array, renderOptions?: PreparedDisplayViewRenderOptions): Promise<DisplayViewCorrectionStateSet> {
+      runOf(renderOptions);
+      checkDeprecatedGridKeys(gridKeys, "computeCorrectionStates");
+      return { key: "", gridKeys: new Int32Array(0), values: new Float64Array(0) };
     }
   });
   PREPARED_PARTS.set(handle, [prepared, session, runOf]);
@@ -205,6 +213,8 @@ export interface PreparedViewParts {
   context: DisplayViewRunContext;
   /** #481: what a GPU renderer is asked to support. */
   gpuRequest: DisplayViewGpuRequest;
+  /** #752, #821: a view's in-focus mask (of its region, else the whole view), as `render` returns it with `view.focusMask`. */
+  focusMask(v: ParsedDisplayView): DisplayViewFocusMask;
 }
 
 /** Renders the display view of a resolved request (the last step of `runCapture` for "display-view"). */
@@ -345,6 +355,13 @@ async function prepareView(context: DisplayViewRunContext): Promise<PreparedView
   const gpuRequest: DisplayViewGpuRequest = { ahd, lens: !!context.lens, ...(lensSetup ? { lensView: { catalogueZones: (lensSetup.psf?.zoneSites ?? 0) > 1,
     still: lensSetup.times.length === 1 && !lensSetup.timesAt && !lensGpu!.geometry.handShake && !context.movingScene, rectilinear: !lensSetup.zeroBeyondHorizon, flare: !!lensSetup.veil } } : {}), ...(layeredView ? { layered: true, ...layeredView.request } : {}), ...(viewMixed ? { mixedIllumination: true } : {}), defocus: defocusKernel !== null, ...(largeDefocus ? { largeDefocus: true } : {}), diffraction: diffraction !== undefined, antiAliasing: antiAliasing !== undefined, boxSamples, toneCurve: viewToneCurve, ...(highlightMode === "reconstruct" || highlightMode === "reconstruct-neighbors" || context.gamutHandling === "desaturate-to-luminance" ? { coupled: true } : {}),
     scene: chart ? "chart" : materialLayers ? "material-layers" : callerScene!.kind, ...(detail ? { detail: true } : {}) };
+  // #752, #821: the in-focus mask of a view's rendered rectangle (analytic, the same on every route): a layered scene's per pixel, else one value.
+  const focusMaskOf = (v: ParsedDisplayView): DisplayViewFocusMask => {
+    const viewRegion = v.region ?? { x: 0, y: 0, width: v.width, height: v.height }, circleOfConfusionMm = v.focusMask || Math.hypot(width, height) * pitch / 1000 / 1500;
+    return context.layered ? context.layered.focusMask(context, { width: v.width, height: v.height, region: viewRegion }, circleOfConfusionMm) :
+      { width: viewRegion.width, height: viewRegion.height, circleOfConfusionMm, label: FOCUS_MASK_LABEL, score: new Float32Array(viewRegion.width * viewRegion.height).fill(focusMaskScore(
+        calculateDefocusCircle({ focalLengthMm, aperture: fNumber, focusDistanceM, subjectDistanceM }).value.diameterMm, circleOfConfusionMm)) };
+  };
   const render: RenderPreparedView = async (v, run, viewInternals, gpu) => {
     const { started, viewStarted } = run;
     const assumptions: SimulateCaptureAssumption[] = [...context.assumptions];
@@ -360,11 +377,7 @@ async function prepareView(context: DisplayViewRunContext): Promise<PreparedView
       "The image the full-resolution capture of this request would give after resizing to " + v.width + " × " + v.height + ": each display pixel is the area-weighted mean, in linear light (sRGB samples decoded with the sRGB EOTF), " +
       "of the real output pixels its rectangle covers (" + scaleX + " × " + scaleY + " real pixels), then sRGB-encoded and rounded. The real capture's own samples are rounded to the view's bit depth before averaging.");
     const uniformSamplesPerAxis = uniformSamplesOf(v.samplesPerAxis);
-    // #752: the in-focus mask of the rendered rectangle (analytic, the same on every route): a layered scene's per pixel, else one value.
-    const circleOfConfusionMm = v.focusMask || Math.hypot(width, height) * pitch / 1000 / 1500;
-    const focusMask = v.focusMask !== undefined && (context.layered ? context.layered.focusMask(context, { width: v.width, height: v.height, region: viewRegion }, circleOfConfusionMm) :
-      { width: viewRegion.width, height: viewRegion.height, circleOfConfusionMm, label: FOCUS_MASK_LABEL, score: new Float32Array(viewRegion.width * viewRegion.height).fill(focusMaskScore(
-        calculateDefocusCircle({ focalLengthMm, aperture: fNumber, focusDistanceM, subjectDistanceM }).value.diameterMm, circleOfConfusionMm)) });
+    const focusMask = v.focusMask !== undefined && focusMaskOf(v);
     const siteSentence = "the expected electrons of the real sites its demosaic reads are exact at the real pitch (the scene sampled at those sites through the pixel aperture, " +
       "anti-aliasing filter and diffraction kernels, with the capture's own query arithmetic, so the colour mosaic and its aliasing are the real sensor's), and the per-site clip at white, the highlight clip, the tone curve " +
       "and the clip to [0, 1] act on the pixel's own noise distribution, approximated as normal.";
@@ -447,7 +460,7 @@ async function prepareView(context: DisplayViewRunContext): Promise<PreparedView
         limitations: ["Estimated display view of the full-resolution capture: its expected value is a stratified Monte Carlo estimate and its noise is drawn from the variance of the area mean, so it has the resized capture's statistics, not its exact pixels; not a capture and not a measurement."] },
       assumptions: Object.freeze(assumptions.map((a) => Object.freeze(a))) });
   };
-  return { render, gpuRequest, setupOf, detail, context };
+  return { render, gpuRequest, setupOf, detail, context, focusMask: focusMaskOf };
 }
 
 
