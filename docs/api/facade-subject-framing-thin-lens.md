@@ -161,12 +161,13 @@ export interface SubjectFraming {
 
 ## SubjectFramingCatalogueLens
 
-#631: a catalogue lens id (`GENERIC_LENS_IDS`), or `{ kind, breathing? }` as `simulateCapture`'s `lens.catalogue`. The lens is resolved
-on `sensor`; a fisheye frames through its equisolid projection and distortion, and `breathing: true` (#632) includes its focus
+#631: a catalogue lens id (`GENERIC_LENS_IDS`), or `{ kind, breathing? }` as `simulateCapture`'s `lens.catalogue`; #809: or
+`{ record, breathing? }` with a lens record (`GenericLensRecord`, checked by `parseGenericLensRecord`) in place of the id. The lens is
+resolved on `sensor`; a fisheye frames through its equisolid projection and distortion, and `breathing: true` (#632) includes its focus
 breathing, as a capture with `lens.catalogue.breathing` renders it.
 
 ```ts
-export type SubjectFramingCatalogueLens = string | { kind: string; breathing?: boolean };
+export type SubjectFramingCatalogueLens = string | { kind: string; breathing?: boolean } | { record: GenericLensRecord; breathing?: boolean };
 ```
 
 ## SubjectFramingFit
