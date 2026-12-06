@@ -214,7 +214,8 @@ describe("the app's capture-worker shape", () => {
     // 2.28.0 release review fixes (#735's surround, #728's canonical key, the GPU offset-mapping report; owner decision
     // 2026-11-21, final limit at most 338,900 B): 338,565 B, limit rounded up to the next 100 B. 2.28.0 input bounds merged (owner
     // decision 2026-11-21, at most 338,900 B): 338,840 B on the release tree, limit rounded up to the next 100 B.
-    expect(sum(fast)).toBeLessThanOrEqual(338_900);
+    // 2.30.0 wave 1 merged (#658's savings and the fixes): 338,779 B on the integration tree, limit rounded up to the next 100 B.
+    expect(sum(fast)).toBeLessThanOrEqual(338_800);
     // 2.26.0 (owner decision 2026-11-16, "Raise to 49,400 B"): the on-demand row measured 49,382 B on release-2.26.0 after the
     // export kit moved out (flash #639 and hand-shake #641 in the opt-in kit, the record module from #646), limit rounded up to the
     // next 100 B. The fast limit stays 338,900 B.
@@ -232,7 +233,9 @@ describe("the app's capture-worker shape", () => {
     // (owner rule 2026-11-21, never above 2.27.0's 52,000 B): 51,893 B on the integration tree, which rounds up to the same 51,900 B.
     // 2.28.0 input bounds merged (owner decision 2026-11-21, at most 52,000 B): 51,977 B on the release tree, limit rounded up to
     // the next 100 B (2.27.0's limit).
-    expect(sum(onDemand)).toBeLessThanOrEqual(52_000);
+    // 2.30.0 wave 1 merged (#658: 51,272 B on its branch; #808 and #790 add to it): 51,499 B on the integration tree, limit rounded up
+    // to the next 100 B. The target stays 49,400 B.
+    expect(sum(onDemand)).toBeLessThanOrEqual(51_500);
     // 2.26.0 (owner decision 2026-11-16, "Move export code out"): the export kit's row, measured at 10,403 B on release-2.26.0 (the JPEG
     // and PNG encoders, the export JPEG coder and the text-metadata writers), limit rounded up to the next 100 B. With it the fast row
     // measured 331,482 B (340,300 B before the move: the split costs 1,585 B in all, the kit compressing without the entry's dictionary
@@ -359,6 +362,10 @@ describe("the app's capture-worker shape", () => {
    * integration tree: the layered chunk 22,962 B gzip, the layered GPU chunk 8,331 B. In this shape the GPU chunk imports the session's
    * and the Quality host's modules statically, so the session chunk splits in two (about +1,020 B over all chunks, as with
    * prepareImagePlaneScenes).
+   * 2.30.0 (maintainer decision 2 of the 2.30.0 plan): the staircase preset and the card prints are their own on-demand chunk
+   * ("layered preset", limit its measured size), loaded with prepareLayeredChartScenes(), and the layered limit is lowered. Measured on the
+   * 2.30.0 integration tree: the layered chunk 22,795 B (167 B left it; the bundler's runtime helper is now in it), limit rounded up to
+   * the next 100 B; the preset chunk 2,698 B.
    */
   it("keeps the layered scene code and its GPU passes in their own on-demand chunks", async () => {
     const layered = await bundle([...WORKER_SHAPE, "prepareLayeredChartScenes"]);
@@ -366,13 +373,13 @@ describe("the app's capture-worker shape", () => {
     expect(scene).toHaveLength(1);
     expect(scene[0]!.isEntry).toBe(false);
     for (const id of scene[0]!.modules) expect(layered.modules.has(id), id).toBe(false);
-    expect(scene[0]!.gzip).toBeLessThanOrEqual(23_000);
+    expect(scene[0]!.gzip).toBeLessThanOrEqual(22_800);
     const preset = layered.chunks.filter((c) => c.modules.has("facade/layered-chart-preset.ts"));
     expect(preset.map((c) => [...c.modules].filter((id) => !id.endsWith("rolldown/runtime.js")))).toEqual([["facade/layered-chart-preset.ts"]]);
     expect(preset[0]!.isEntry).toBe(false);
     for (const id of preset[0]!.modules) expect(layered.modules.has(id), id).toBe(false);
     expect(layered.chunks.filter((c) => c.dynamicImports.includes(preset[0]!.fileName)).every((c) => c.isEntry)).toBe(true);
-    expect(preset[0]!.gzip).toBeLessThanOrEqual(2_806);
+    expect(preset[0]!.gzip).toBeLessThanOrEqual(2_698);
     const gpu = layered.chunks.filter((c) => c.modules.has("gpu/display-view-layered-gpu.ts"));
     expect(gpu.map((c) => [...c.modules].sort())).toEqual([["gpu/display-view-layered-gpu.ts", "gpu/wgsl-display-view-layered-kernel.ts"]]);
     expect(layered.chunks.filter((c) => c.imports.includes(gpu[0]!.fileName))).toEqual([]);
