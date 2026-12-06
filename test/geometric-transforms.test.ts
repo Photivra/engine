@@ -131,5 +131,18 @@ describe("composed digital geometry", () => {
     expect(() => calculateGeometricSamplingPlan({ mapping: prepared(), sourceRaster: { ...raster, width: 1.5 },
       destinationRaster: raster, resampler, physicalProjectionDistanceMm: 50 })).toThrow();
     expect(() => calculateGeometricResampling({ plan: plan(), sourceSamples: [1] })).toThrow();
+  });  it("limits the affine map's conditioning, not its scale (#781)", () => {
+    const parse = (matrix: number[]): DigitalGeometricTransform => parseDigitalGeometricTransform({ ...transform, matrix });
+    const refused = "Singular or ill-conditioned affine map.";
+    // Well conditioned at any uniform scale: 1e-6 (determinant 1e-12, refused by the former absolute limit), 1e-100 and 1e6.
+    for (const s of [1e-6, 1e-100, 1e6]) expect(parse([s, 0, 0, s]).kind).toBe("affine");
+    expect(parse([1e-6*Math.cos(0.3), -1e-6*Math.sin(0.3), 1e-6*Math.sin(0.3), 1e-6*Math.cos(0.3)]).kind).toBe("affine");
+    // Nearly singular at normal scale: entries near 1 with determinant about 1e-12 (condition number about 4e12), which the
+    // former absolute limit accepted; an anisotropic diagonal with condition number 1e13; the zero matrix.
+    expect(() => parse([1, 1, 1, 1+1e-12])).toThrow(refused);
+    expect(() => parse([1, 0, 0, 1e-13])).toThrow(refused);
+    expect(() => parse([0, 0, 0, 0])).toThrow(refused);
+    // A condition number of 1e6 is accepted.
+    expect(parse([1, 0, 0, 1e-6]).kind).toBe("affine");
   });
 });
