@@ -35,6 +35,19 @@ export interface ResolveGenericLensInput {
 }
 ```
 
+## resolveGenericLensRecord
+
+#809: a catalogue lens as a lens record: its basics, its set's baseline times its adjustments (the distortion signed), and its set's
+bokeh rule (9 blades at curvature 0.7 for the professional set, 7 at 0.3 otherwise, open to a circle at the widest aperture; the cat's
+eye on the f/2-or-faster rectilinear wides and normals of at most 50 mm equivalent). Passed back to `resolveGenericLens` (or
+`lens.catalogue`), it resolves and renders as the id does. A domain error names the ids for an unknown one.
+
+```ts
+export function resolveGenericLensRecord(lensId: string): GenericLensRecord;
+```
+
+This call is synchronous; any supplied provider must follow its explicit synchronous contract.
+
 ## simulateGenericLensFocusError
 
 Focus consistency (#549): a seeded, reproducible autofocus error for one shot. The image-side error is z·σ·2Nc, with z a
