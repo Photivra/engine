@@ -247,14 +247,21 @@ export function wgslTokens(body) {
  * {@link wgslRenames}, so tests and bundles run the shipped shader text.
  */
 export function wgslMinifyPlugin() {
-  let renames;
+  let renames, newNames;
   return {
     name: "photivra-wgsl-minify",
     enforce: "pre",
     transform(code, id) {
       if (!/[\\/]src[\\/].*\.ts$/u.test(id) || !code.includes("wgsl")) return null;
       renames ??= wgslRenames();
+      newNames ??= new Set(renames.values());
       const { code: next, literals } = minifyWgslTemplates(code, renames);
+      // The map is read once per process, so that every module gets the same one. A shader edited while the process runs (watch
+      // mode) can then use a word that the map already gave out as a new name; the two would become one name. Stop instead.
+      for (const { original } of literals) {
+        const clash = (original.match(IDENTIFIER) ?? []).find((word) => newNames.has(word));
+        if (clash !== undefined) throw new Error(`${id}: the shader word "${clash}" is a new name of the WGSL rename map, which was read before this file changed; restart the run`);
+      }
       return literals.length === 0 ? null : { code: next, map: null };
     }
   };
@@ -416,6 +423,9 @@ const plans = new Map();
  * The renames of every `/* wgsl *\/` literal of `<root>/src` (the repository by default): a map from each renamed name to its new
  * name. One pre-scan, memoized per root, shared by the Vitest and bundle plugin ({@link wgslMinifyPlugin}), the build
  * (scripts/minify-wgsl-dist.mjs) and the WebGPU suite's page server (test/webgpu/chromium.ts), so all three ship the same text.
+ * The map is not read again while the process runs, on purpose: modules transformed earlier keep their names, and two maps in one
+ * run could give one new name to two source names. A source change during a watch run therefore uses the map from the start of
+ * the run (a new name stays as written; the plugin stops on a word that clashes with a new name); a new run reads it afresh.
  */
 export function wgslRenames(root = ROOT) {
   let renames = plans.get(root);

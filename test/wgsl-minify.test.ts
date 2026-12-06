@@ -16,7 +16,7 @@ import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import ts from "typescript";
-import { minifyWgslTemplates, WGSL_TEXT_ANCHOR_WORDS, wgslRenames } from "../scripts/lib/wgsl-minify.mjs";
+import { minifyWgslTemplates, WGSL_TEXT_ANCHOR_WORDS, wgslMinifyPlugin, wgslRenames } from "../scripts/lib/wgsl-minify.mjs";
 import { wgslSourceText } from "./helpers/wgsl-text.js";
 import { CHART_MATERIAL_WGSL, CHART_RADIANCE_WGSL } from "../src/gpu/wgsl-chart-kernel.js";
 import { SDR_WGSL } from "../src/gpu/wgsl-kernels.js";
@@ -199,6 +199,13 @@ describe("WGSL minification (#536)", () => {
     expect([...renames.keys()].filter((name) => kept.has(name))).toEqual([]);
     // The composite kernel builds `d_mul_dekker` and `d_mul_fma` at run time ("d_mul_" + path), so they stay; WGSL's own names stay.
     for (const name of ["d_mul_dekker", "d_mul_fma", "normalize", "select", "main", "position", "global_invocation_id"]) expect(renames.has(name), name).toBe(false);
+  });
+
+  it("the plugin stops on a shader word that is a new name of its map (a file edited during a watch run, #658)", () => {
+    const plugin = wgslMinifyPlugin(), taken = [...renames.values()][0]!, [from, to] = [...renames][0]!;
+    const shader = (local: string): string => "export const S = /* wgsl */ `fn f(" + from + ": f32) -> f32 { let " + local + " = 1.0; return " + from + " * " + local + "; }`;";
+    expect(plugin.transform(shader("fresh_word"), "/repository/src/gpu/edited.ts")?.code).toContain("fn f(" + to + ": f32)");
+    expect(() => plugin.transform(shader(taken), "/repository/src/gpu/edited.ts")).toThrow(/new name of the WGSL rename map/u);
   });
 
   it("handles interpolations, nested block comments and escapes as documented", () => {

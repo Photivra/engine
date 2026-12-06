@@ -31,7 +31,9 @@ for (const file of walk(join(root, "dist"), ".js")) {
   if (literals.length === 0) continue;
   found += literals.length;
   for (const literal of literals) {
-    if (sourceTokens(literal.original) !== sourceTokens(literal.minified)) problems.push(file + ": WGSL tokens changed");
+    // The shipped tokens mapped back are the tokens tsc wrote, which are not mapped: a source word equal to a new name would differ.
+    // A literal this step already rewrote (a second run) is unchanged and has nothing to compare.
+    if (literal.minified !== literal.original && JSON.stringify(wgslTokens(literal.original)) !== sourceTokens(literal.minified)) problems.push(file + ": WGSL tokens changed");
     if (wgslTokens(literal.minified).some((token) => renames.has(token))) problems.push(file + ": a renamed name is left");
     if (literal.original.split("\n").length !== literal.minified.split("\n").length) problems.push(file + ": line count changed");
     if (literal.kept && /\/\/|\n[ \t]/u.test(literal.original)) problems.push(file + " (offset " + literal.offset + "): a shader literal could not be minified safely");
