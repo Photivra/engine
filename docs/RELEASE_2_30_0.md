@@ -165,8 +165,8 @@ value other than the lens's own is refused.
 - **#810:** `lateralColorFraction` from 0.0009 is outside the exact request's per-site grid bound (0.53 % at 0.001 against
   0.5 %); `ghostFraction` is not rendered. `calculateLayeredChartSurfaceAtPixelWithCatalogueLens` refuses a capture's
   `lens.catalogue` `values`, `bokeh`, `fast` and `flare` (a caller passing a request's record on drops them).
-- **WebGPU:** the hardware conformance run for #658's renamed shader text (every shader) and #792 and #793 is pending
-  ([Before the tag](#before-the-tag)).
+- **WebGPU:** the hardware conformance run for #658's renamed shader text (every shader) and #792 and #793 ran on 30593c7,
+  213 of 213 ([WEBGPU_DEVICES.md](WEBGPU_DEVICES.md)); the preview acceptance was not run.
 
 ## Local runs on the integration branch
 
