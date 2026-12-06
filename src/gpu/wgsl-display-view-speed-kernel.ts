@@ -67,17 +67,22 @@ export const DISPLAY_VIEW_SITE_RELATIVE_U = 64;
 export const DISPLAY_VIEW_SPEED_MAXIMUM_NODES = 256;
 /** Floats per column or row record of the geometry buffer. */
 export const DISPLAY_VIEW_GEOMETRY_STRIDE = 20;
+/*
+ * #658: the aux layout's offsets as plain constants, which the bundler writes into the shader text in place (a property read of
+ * the frozen object below would stay a run-time read and split the shader text at every use).
+ */
+const AUX_OFFSETS = 0, AUX_TAPS = 64, AUX_INVERSE_W2 = 256, AUX_GAUSS_LEGENDRE = 272, AUX_SIZE = 304;
 /** Layout of the aux table (float32 words). */
 export const DISPLAY_VIEW_AUX = /* @__PURE__ */ Object.freeze({
   /** Per offset o: ou (0.5 + ox − W/2), ov (0.5 + oy − H/2), weight, 0. */
-  offsets: 0,
+  offsets: AUX_OFFSETS,
   /** Per phase p, channel c, tap t: dx, dy, weight, 0 (4 taps; unused taps have weight 0). */
-  taps: 64,
+  taps: AUX_TAPS,
   /** Per phase p, channel c: 1 / Σ_t w_t² (host float64). */
-  inverseW2: 256,
+  inverseW2: AUX_INVERSE_W2,
   /** 16 Gauss–Legendre nodes then 16 weights on [−1, 1]. */
-  gaussLegendre: 272,
-  size: 304
+  gaussLegendre: AUX_GAUSS_LEGENDRE,
+  size: AUX_SIZE
 });
 
 /** Uniform parameter words (see `Params` below): 40 words, 160 bytes. */
@@ -95,10 +100,10 @@ export const DISPLAY_VIEW_CLIP_VARIANCE_U = 36000;
 export const DISPLAY_VIEW_REINHARD_MEAN_U = 256;
 export const DISPLAY_VIEW_REINHARD_VARIANCE_U = 512;
 
-const literal = (value: number): string => {
-  const text = String(Math.fround(value));
-  return /[.e]/u.test(text) ? text : `${text}.0`;
-};
+/*
+ * #658: the bound units are integers, written into the WGSL with ".0" (an f32 literal of the same value), so the module carries no
+ * float-literal helper. The token locks (test/wgsl-display-view-tokens.test.ts) pin the text.
+ */
 
 /** #658: shared with the Quality kernels (wgsl-display-view-quality-kernel.ts), which load after this module's chunk. */
 export const DISPLAY_VIEW_ACCESSORS_WGSL = /* wgsl */ `
@@ -153,6 +158,22 @@ fn channel_of(x: i32, y: i32) -> u32 {
   return select(2u, 1u, (x & 1) == 0);
 }
 `;
+/** #658: the footprint's B_c from the geometry buffer's axis sums, shared with the Quality pixel pass (the same text in both `main`s). */
+export const DISPLAY_VIEW_AXIS_SUMS_WGSL = /* wgsl */ `
+// B_c of the footprint from the host's axis sums (each over its scale squared): red, green, blue.
+let xb_even = geometry[col + 8u]; let xb_odd = geometry[col + 9u];
+let xpp_even = geometry[col + 10u]; let xpp_odd = geometry[col + 11u];
+let xqq_even = geometry[col + 12u]; let xqq_odd = geometry[col + 13u];
+let xpq_even = geometry[col + 14u]; let xpq_odd = geometry[col + 15u];
+let yb_even = geometry[row + 8u]; let yb_odd = geometry[row + 9u];
+let ypp_even = geometry[row + 10u]; let ypp_odd = geometry[row + 11u];
+let yqq_even = geometry[row + 12u]; let yqq_odd = geometry[row + 13u];
+let ypq_even = geometry[row + 14u]; let ypq_odd = geometry[row + 15u];
+let b0 = xb_even * yb_even;
+let b1 = (xpp_odd * ypp_even + xqq_odd * ypp_even + xpp_odd * yqq_even + 2.0 * xpq_odd * ypp_even + 2.0 * xpp_odd * ypq_even + 2.0 * xpq_odd * ypq_even) +
+  (xpp_even * ypp_odd + xqq_even * ypp_odd + xpp_even * yqq_odd + 2.0 * xpq_even * ypp_odd + 2.0 * xpp_even * ypq_odd + 2.0 * xpq_even * ypq_odd);
+let b2 = xb_odd * yb_odd;
+`;
 /**
  * The kernel's own WGSL, without the material module. `assembleDisplayViewSpeedWgsl` appends a module that defines
  * `fn material_at(p: vec2<f32>) -> u32` and `var<private> material_uncertain: bool` (set to true when the point's
@@ -171,9 +192,9 @@ export const DISPLAY_VIEW_SPEED_KERNEL_WGSL = /* wgsl */ `
 const E: f32 = ${E_LITERAL};
 const SLACK: f32 = 1e-14;
 const CLIP_REACH: f32 = 8.5;
-const CLIP_MEAN_U: f32 = ${literal(DISPLAY_VIEW_CLIP_MEAN_U)};
-const CLIP_VARIANCE_U: f32 = ${literal(DISPLAY_VIEW_CLIP_VARIANCE_U)};
-const SITE_RELATIVE_U: f32 = ${literal(DISPLAY_VIEW_SITE_RELATIVE_U)};
+const CLIP_MEAN_U: f32 = ${DISPLAY_VIEW_CLIP_MEAN_U}.0;
+const CLIP_VARIANCE_U: f32 = ${DISPLAY_VIEW_CLIP_VARIANCE_U}.0;
+const SITE_RELATIVE_U: f32 = ${DISPLAY_VIEW_SITE_RELATIVE_U}.0;
 const WINDOW: u32 = ${DISPLAY_VIEW_GPU_WINDOW_SIDE}u;
 const STRIDE: u32 = ${DISPLAY_VIEW_GEOMETRY_STRIDE}u;
 struct Params {
@@ -195,7 +216,7 @@ struct Params {
 @group(0) @binding(4) var<storage, read_write> out: array<f32>;
 @group(0) @binding(5) var<storage, read_write> flags: array<u32>;
 // #593, #601: the coupled rendering steps' constants, after the aux table's own entries (one zero word without them).
-fn cp_k(i: u32) -> f32 { return aux[${DISPLAY_VIEW_AUX.size}u + i]; }
+fn cp_k(i: u32) -> f32 { return aux[${AUX_SIZE}u + i]; }
 
 var<private> site_mean: array<f32, 64>;
 var<private> site_var: array<f32, 64>;
@@ -273,9 +294,9 @@ fn reinhard_moments(m: f32, v: f32) -> vec3<f32> {
     let zc = zlo + (f32(p) + 0.5) * zwidth;
     let zhalf = zwidth / 2.0;
     for (var k = 0u; k < 16u; k = k + 1u) {
-      let z = zc + zhalf * aux[${DISPLAY_VIEW_AUX.gaussLegendre}u + k];
+      let z = zc + zhalf * aux[${AUX_GAUSS_LEGENDRE}u + k];
       let x = m + s * z;
-      let weight = zhalf * aux[${DISPLAY_VIEW_AUX.gaussLegendre + 16}u + k] * phi(z);
+      let weight = zhalf * aux[${AUX_GAUSS_LEGENDRE + 16}u + k] * phi(z);
       let h = x / (1.0 + x);
       e1 = e1 + weight * h;
       e2 = e2 + weight * (h - hm) * (h - hm);
@@ -305,7 +326,7 @@ fn site_electrons(x: i32, y: i32, c: u32) -> f32 {
   let fx = f32(x);
   let fy = f32(y);
   for (var o = 0u; o < params.offsets; o = o + 1u) {
-    let base = ${DISPLAY_VIEW_AUX.offsets}u + 4u * o;
+    let base = ${AUX_OFFSETS}u + 4u * o;
     let u = (fx + aux[base]) * params.scale_u;
     let v = (fy + aux[base + 1u]) * params.scale_v;
     sum = sum + aux[base + 2u] * scene_value(vec2<f32>(u, v), c);
@@ -351,19 +372,7 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>, @builtin(num_workgroups) 
       }
     }
   }
-  // B_c of the footprint from the host's axis sums (each over its scale squared): red, green, blue.
-  let xb_even = geometry[col + 8u]; let xb_odd = geometry[col + 9u];
-  let xpp_even = geometry[col + 10u]; let xpp_odd = geometry[col + 11u];
-  let xqq_even = geometry[col + 12u]; let xqq_odd = geometry[col + 13u];
-  let xpq_even = geometry[col + 14u]; let xpq_odd = geometry[col + 15u];
-  let yb_even = geometry[row + 8u]; let yb_odd = geometry[row + 9u];
-  let ypp_even = geometry[row + 10u]; let ypp_odd = geometry[row + 11u];
-  let yqq_even = geometry[row + 12u]; let yqq_odd = geometry[row + 13u];
-  let ypq_even = geometry[row + 14u]; let ypq_odd = geometry[row + 15u];
-  let b0 = xb_even * yb_even;
-  let b1 = (xpp_odd * ypp_even + xqq_odd * ypp_even + xpp_odd * yqq_even + 2.0 * xpq_odd * ypp_even + 2.0 * xpp_odd * ypq_even + 2.0 * xpq_odd * ypq_even) +
-    (xpp_even * ypp_odd + xqq_even * ypp_odd + xpp_even * yqq_odd + 2.0 * xpq_even * ypp_odd + 2.0 * xpp_even * ypq_odd + 2.0 * xpq_even * ypq_odd);
-  let b2 = xb_odd * yb_odd;
+  ${DISPLAY_VIEW_AXIS_SUMS_WGSL}
   let reinhard = params.tone == 1u;
   var s0 = 0.0; var s1 = 0.0; var s2 = 0.0;
   var c00 = 0.0; var c01 = 0.0; var c02 = 0.0; var c11 = 0.0; var c12 = 0.0; var c22 = 0.0;
@@ -383,7 +392,7 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>, @builtin(num_workgroups) 
       var clipped = false; var near_white = false;
       for (var c = 0u; c < 3u; c = c + 1u) {
         var mean = 0.0; var variance = 0.0; var third = 0.0; var bnd = 0.0;
-        let taps = ${DISPLAY_VIEW_AUX.taps}u + (phase * 3u + c) * 16u;
+        let taps = ${AUX_TAPS}u + (phase * 3u + c) * 16u;
         for (var t = 0u; t < 4u; t = t + 1u) {
           let w = aux[taps + 4u * t + 2u];
           let slot = u32((i32(j) + 1 + i32(aux[taps + 4u * t + 1u])) * i32(window_w) + i32(ii) + 1 + i32(aux[taps + 4u * t]));
@@ -394,7 +403,7 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>, @builtin(num_workgroups) 
           if (w != 0.0) { if (site_clip[slot] == 1u) { clipped = true; } else if (site_clip[slot] == 2u) { near_white = true; } }
         }
         cm[c] = mean; cvv[c] = variance; cth[c] = third; cb[c] = bnd;
-        csv[c] = variance * aux[${DISPLAY_VIEW_AUX.inverseW2}u + phase * 3u + c];
+        csv[c] = variance * aux[${AUX_INVERSE_W2}u + phase * 3u + c];
       }
       if (clipped) {
         let bit = j * nx + ii;
@@ -514,7 +523,7 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>, @builtin(num_workgroups) 
         // The clip bound of each channel's variance enters the covariance through a_j·B_c·(Δσ_c²/Σw²)·a_i·a_j and the
         // residual's linear prediction through a²·Δσ_c².
         lb0 = lb0 + (a0 * a0) * (bbv[c] + 2.0 * ju * cvv[c]); lb1 = lb1 + (a1 * a1) * (bbv[c] + 2.0 * ju * cvv[c]); lb2 = lb2 + (a2 * a2) * (bbv[c] + 2.0 * ju * cvv[c]);
-        bound_var = bound_var + aj * bc * ((bbv[c] + 2.0 * ju * cvv[c]) * aux[${DISPLAY_VIEW_AUX.inverseW2}u + phase * 3u + c]) * max(a0 * a0, max(a1 * a1, a2 * a2));
+        bound_var = bound_var + aj * bc * ((bbv[c] + 2.0 * ju * cvv[c]) * aux[${AUX_INVERSE_W2}u + phase * 3u + c]) * max(a0 * a0, max(a1 * a1, a2 * a2));
       }
       r0 = r0 + aj * aj * max(0.0, hv[0] - l0);
       r1 = r1 + aj * aj * max(0.0, hv[1] - l1);

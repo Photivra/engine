@@ -70,10 +70,17 @@ export const CHART_COMPOSITE_WORKGROUP_SIZE = 256;
 /** Element kind codes of the record headers. */
 export const CHART_ELEMENT_KIND = /* @__PURE__ */ Object.freeze({ uniform: 0, "slanted-edge": 1, "siemens-star": 2, "step-wedge": 3, checkerboard: 5, "point-grid": 6, patches: 7,
   "dead-leaves": 8, "bar-groups": 9, "hyperbolic-wedge": 10, "zone-plate": 11, "slanted-squares": 12, "line-grid": 13, fiducial: 14 } as const);
+/*
+ * #658: the values the shader text reads, as plain constants, which the bundler writes into the text in place (a property read of the
+ * frozen objects below would stay a run-time read and split the shader text at every use).
+ */
+const PLACEMENT_FRAME = 0, PLACEMENT_ELLIPSE = 2;
+const STRIDE_ELEMENT = 8, STRIDE_LAYER = 16, STRIDE_SHAPE = 4, STRIDE_PLACEMENT_FLOATS = 10, STRIDE_BAR_GROUP_FLOATS = 16;
 /** Placement modes of an element record: the background fills the frame; elements are rectangles or ellipses. */
-export const CHART_PLACEMENT = /* @__PURE__ */ Object.freeze({ frame: 0, rectangle: 1, ellipse: 2 } as const);
+export const CHART_PLACEMENT = /* @__PURE__ */ Object.freeze({ frame: PLACEMENT_FRAME, rectangle: 1, ellipse: PLACEMENT_ELLIPSE } as const);
 /** Words per element header, layer header and shape header in the u32 record array. */
-export const CHART_RECORD_STRIDE = /* @__PURE__ */ Object.freeze({ element: 8, layer: 16, shape: 4, placementFloats: 10, barGroupFloats: 16 } as const);
+export const CHART_RECORD_STRIDE = /* @__PURE__ */ Object.freeze({ element: STRIDE_ELEMENT, layer: STRIDE_LAYER, shape: STRIDE_SHAPE, placementFloats: STRIDE_PLACEMENT_FLOATS,
+  barGroupFloats: STRIDE_BAR_GROUP_FLOATS } as const);
 
 const SEGMENT_ORDER = "abcdefg";
 const segmentRows = SEGMENT_ORDER.split("").map((s) => `vec4<f32>(${SEGMENTS[s]!.map((x) => x.toFixed(2)).join(", ")})`).join(", ");
@@ -331,7 +338,7 @@ fn classify(kind: u32, ioff: u32, foff: u32, xd: D, yd: D) -> u32 {
     case 9u: {
       let groups = ai[ioff]; let gf = ai[ioff + 1u]; let digits = ai[ioff + 2u];
       for (var g = 0u; g < groups; g++) {
-        let o = gf + ${CHART_RECORD_STRIDE.barGroupFloats}u * g;
+        let o = gf + ${STRIDE_BAR_GROUP_FLOATS}u * g;
         if (lt(u, bc(af[o])) || gt(u, bc(af[o + 1u]))) { continue; }
         if (ge(u, bc(af[o + 2u])) && lt(u, bc(af[o + 4u])) && ge(v, bc(af[o + 3u])) && le(v, bc(af[o + 5u]))) { return bars_material(u, af[o + 2u], af[o + 10u]); }
         if (ge(u, bc(af[o + 6u])) && le(u, bc(af[o + 8u])) && gt(v, bc(af[o + 7u])) && le(v, bc(af[o + 9u]))) {
@@ -429,7 +436,7 @@ fn material(p: vec4<f32>) -> u32 {
   let u = bd(ud); let v = bd(vd);
   let layers = ai[1]; let hl = ai[3];
   for (var l = layers; l > 0u; l--) {
-    let h = hl + ${CHART_RECORD_STRIDE.layer}u * (l - 1u);
+    let h = hl + ${STRIDE_LAYER}u * (l - 1u);
     let f = ai[h + 6u];
     let u0 = bc(af[f]); let v0 = bc(af[f + 1u]); let u1 = bc(af[f + 2u]); let v1 = bc(af[f + 3u]);
     if (lt(u, u0) || gt(u, u1) || lt(v, v0) || gt(v, v1)) { continue; }
@@ -440,26 +447,26 @@ fn material(p: vec4<f32>) -> u32 {
     let cell = j * cellsX + i;
     let start = ai[ai[h + 2u] + cell]; let end = ai[ai[h + 2u] + cell + 1u];
     for (var e = start; e < end; e++) {
-      let shape = ai[h + 4u] + ${CHART_RECORD_STRIDE.shape}u * ai[ai[h + 3u] + e];
+      let shape = ai[h + 4u] + ${STRIDE_SHAPE}u * ai[ai[h + 3u] + e];
       if (shape_contains(shape, x, y)) { return ai[h + 8u]; }
     }
     return ai[h + 7u];
   }
   let elements = ai[0]; let he = ai[2];
   for (var i = elements; i > 0u; i--) {
-    let h = he + ${CHART_RECORD_STRIDE.element}u * (i - 1u);
+    let h = he + ${STRIDE_ELEMENT}u * (i - 1u);
     let kind = ai[h]; let offset = ai[h + 1u]; let ioff = ai[h + 2u]; let foff = ai[h + 3u]; let placement = ai[h + 4u];
-    if (placement == ${CHART_PLACEMENT.frame}u) { return offset + classify(kind, ioff, foff + ${CHART_RECORD_STRIDE.placementFloats}u, ud, vd); }
+    if (placement == ${PLACEMENT_FRAME}u) { return offset + classify(kind, ioff, foff + ${STRIDE_PLACEMENT_FLOATS}u, ud, vd); }
     let du = d_sub(ud, D(af[foff], af[foff + 1u])); let dv = d_sub(vd, D(af[foff + 2u], af[foff + 3u]));
     let hw = bc(af[foff + 4u]); let hh = bc(af[foff + 5u]);
     let bu = bds(du, abs(ud.h) + abs(af[foff])); let bv = bds(dv, abs(vd.h) + abs(af[foff + 2u]));
     if (lt(bu, bneg(hw)) || gt(bu, hw) || lt(bv, bneg(hh)) || gt(bv, hh)) { continue; }
-    if (placement == ${CHART_PLACEMENT.ellipse}u) {
+    if (placement == ${PLACEMENT_ELLIPSE}u) {
       let a = bdiv(bu, hw); let b = bdiv(bv, hh);
       if (gt(badd(bmul(a, a), bmul(b, b)), bx(1.0))) { continue; }
     }
     let scale = D(af[foff + 6u], af[foff + 7u]);
-    return offset + classify(kind, ioff, foff + ${CHART_RECORD_STRIDE.placementFloats}u, d_mul(du, scale), d_mul(dv, scale));
+    return offset + classify(kind, ioff, foff + ${STRIDE_PLACEMENT_FLOATS}u, d_mul(du, scale), d_mul(dv, scale));
   }
   flagged = true;
   return 0u;
