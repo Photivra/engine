@@ -172,7 +172,7 @@ export function resolveLayeredChartScene(input: { scene: LayeredChartScene; aspe
     fail("scene.cards must list 1 to " + LAYERED_CHART_LIMITS.maximumCards + " cards.");
   const surfaces: ResolvedLayeredSurface[] = [];
   // The labeled cards' distances: a label's text depends on its neighbors' (layered-chart-preset.ts); drawn when a print is first sampled.
-  const labeled = (cards as LayeredChartCard[]).filter((c) => c.depthLabel === true).map((c) => c.distanceM);
+  const labeled = (cards as (LayeredChartCard | null | undefined)[]).filter((c) => c?.depthLabel === true).map((c) => c!.distanceM);
   let last = 0;
   (cards as unknown[]).forEach((raw, index) => {
     const name = "scene.cards[" + index + "]";

@@ -33,6 +33,9 @@ describe("layered chart scenes: validation", () => {
     expect(() => resolve({ kind: "layered-chart", cards: [card(1, { width: 0 })] })).toThrow(/width/);
     expect(() => resolve({ kind: "layered-chart", cards: [card(1, { depthLabel: "yes" })] })).toThrow(/depthLabel/);
     expect(() => resolve({ kind: "layered-chart", cards: [card(1, { opacity: 0.5 })] })).toThrow(/unknown field "opacity"/);
+    // A card that is not an object is refused as input, labeled or not (the labeled cards are read before each card is checked).
+    for (const bad of [null, undefined, 5]) expect(() => resolve({ kind: "layered-chart", cards: [card(1, { depthLabel: true }), bad] })).toThrow(InvalidConfigurationError);
+    expect(() => resolve({ kind: "layered-chart", cards: [null] })).toThrow(/scene\.cards\[0\] must be an object/);
     const lights = { seed: 1, columns: 4, rows: 3, luminousIntensityCandela: 1 };
     expect(() => resolve({ kind: "layered-chart", cards: [card(1)], backPlane: { distanceM: 2, pointLights: { ...lights, jitter: 1 } } })).toThrow(/jitter/);
     expect(() => resolve({ kind: "layered-chart", cards: [card(1)], backPlane: { distanceM: 2, pointLights: { ...lights, columns: 0 } } })).toThrow(/columns/);

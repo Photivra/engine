@@ -11,7 +11,6 @@ import type { ResolvedImagePlaneScene } from "./scene-radiance.js";
 import type { DisplayViewGpuSetup } from "./display-view.js";
 import type { resolveLayeredRequest } from "./layered-scene-setup.js";
 import type { LayeredCardPrint } from "./layered-chart-preset.js";
-import { ImageKernelExecutionError } from "../core/execution-error.js";
 
 /** Internal: what the facade and the GPU display view take from the image-plane module once it is enabled. */
 export interface ImagePlaneSupport {
@@ -53,10 +52,13 @@ export function setLayeredSceneSupport(value: NonNullable<typeof layered>): void
 
 /** 2.30.0 (L0): the layered cards' prints (layered-chart-preset.ts), loaded beside the layered-scene module by `prepareLayeredChartScenes`. */
 let cardPrint: LayeredCardPrint | undefined;
-/** Internal: the loaded card prints; sampling a card's print before `prepareLayeredChartScenes` loaded them is an engine defect. */
+/**
+ * Internal: the loaded card prints. `prepareLayeredChartScenes` records them before it records the layered-scene module, so a
+ * capture never samples a card's print without them; code that resolves a layered scene directly calls that function first.
+ * Unchecked: a check here would be in the first load of every bundle with `prepareLayeredChartScenes`.
+ */
 export function layeredCardPrint(): LayeredCardPrint {
-  if (!cardPrint) throw new ImageKernelExecutionError("quality-code-unavailable", "a layered card's print was sampled before prepareLayeredChartScenes() loaded it (an engine defect).");
-  return cardPrint;
+  return cardPrint!;
 }
 /** Internal: records the loaded card prints (`prepareLayeredChartScenes`). */
 export function setLayeredCardPrint(value: LayeredCardPrint): void {
