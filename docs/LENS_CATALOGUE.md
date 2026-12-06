@@ -130,7 +130,7 @@ field curvature 0.5 and axial colour 0.3 waves, lateral colour 0.04 % of the hal
 (phones correct it in software; the correction profile applies as for the other lenses), 1.2 stops of natural and 0.5 of
 optical vignetting (always present: the aperture is fixed), veiling glare 3 % and ghosts 1 %, breathing −5 %, focus
 scatter σ = 0.3 of the depth of focus and close-focus factor 0.5. The close-focus row assumes full frame, like the table
-above; on the phone sensor the 0.10 m floor applies.
+above; on the phone sensor the 100 mm floor applies.
 
 ### Models
 
