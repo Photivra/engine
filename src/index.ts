@@ -1925,7 +1925,9 @@ export { GENERIC_LENS_CATALOGUE, GENERIC_LENS_IDS, GENERIC_LENS_SET_BASELINES, r
   type ResolveGenericLensInput, type SimulateGenericLensFocusErrorInput, type GenericLensFocusError,
   // 2.30.0 (#809): lens records, checked strictly; an id and its record resolve to the same lens.
   GENERIC_LENS_RECORD_RANGES, parseGenericLensRecord, resolveGenericLensRecord, resolveGenericLensFromRecord, type GenericLensRecord,
-  type ResolveGenericLensFromRecordInput } from "./equipment/generic-lens-catalogue.js";
+  type ResolveGenericLensFromRecordInput,
+  // 2.30.0 (#810): a request's values merged over the lens's own record.
+  type GenericLensValues } from "./equipment/generic-lens-catalogue.js";
 export { calculateCameraChannelResponse, type CalculateCameraChannelResponseInput, type CameraChannelResponse } from "./output/camera-channel-response.js";
 export { calculateChannelEffectiveDispersion, createGenericLensCorrectionProfile, GENERIC_LENS_CORRECTION_CHANNEL_WAVELENGTHS_NM, type CalculateChannelEffectiveDispersionInput, type ChannelDispersion,
   type CreateGenericLensCorrectionProfileInput } from "./output/generic-lens-corrections.js";
