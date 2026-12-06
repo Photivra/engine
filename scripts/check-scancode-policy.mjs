@@ -188,6 +188,8 @@ const LICENSE_ALLOWLIST = [
   // The dependency licence gate's own tests (#703, ci-11): licence identifiers and SPDX expressions as test data.
   ...["GPL-3.0-only", "LGPL-3.0-only", "MPL-2.0", "0BSD", "CC0-1.0", "Unlicense", "LLVM-exception", "MIT", "LicenseRef-scancode-unknown-spdx"]
     .map((license) => ({ path: "scripts/test-gates.mjs", license, reason: "licence identifiers used as test data for the dependency licence gate (ci-11, #703)" })),
+  // The copyright-year gate's tests (#815): the Apache-2.0 template's "[name of copyright owner]" line as test data.
+  { path: "scripts/test-gates.mjs", license: "LicenseRef-scancode-unknown-license-reference", reason: "the Apache-2.0 template copyright line used as test data for the copyright-year gate (#815)" },
 
   // This script: its allowlist data names these keys.
   ...OWN_KEYS.map((license) => ({ path: "scripts/check-scancode-policy.mjs", license, reason: OWN_ALLOWLIST }))
@@ -207,7 +209,9 @@ const HOLDER_ALLOWLIST = [
   { path: "THIRD_PARTY.md", holder: "Mathieu Fenniak", reason: "records the copyright holder of an offline PDF test-artifact tool (ReportLab/pypdf); the tool is not distributed" },
   { path: "THIRD_PARTY.md", holder: "Ashish Kulkarni and Steve Witham", reason: "records the copyright holder of an offline PDF test-artifact tool (ReportLab/pypdf); the tool is not distributed" },
   { path: "docs/COLOR_PATCHES.md", holder: "Colour Developers", reason: COLOR_PATCH_SOURCES },
-  { path: "docs/RELEASE_2_0_0.md", holder: "work Wyant & Creath Rump", reason: "false positive: prose about a copyrighted textbook that is cited, not copied" }
+  { path: "docs/RELEASE_2_0_0.md", holder: "work Wyant & Creath Rump", reason: "false positive: prose about a copyrighted textbook that is cited, not copied" },
+  { path: "scripts/test-gates.mjs", holder: "Someone Else", reason: "a third-party notice line used as test data for the copyright-year gate (#815)" },
+  { path: "scripts/test-gates.mjs", holder: "u20132027 Shackelford Creative, LLC", reason: "false positive: the gate's expected 2026\u20132027 line, read through its escape (#815)" }
 ];
 
 function fail(message) {
