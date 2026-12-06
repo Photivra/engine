@@ -783,7 +783,8 @@ export async function renderDisplayView(setup: DisplayViewSetup): Promise<Displa
       const K = same ? uniformK : fullK, Q = K * K;
       // On the exact path every pixel counts as detailed (its whole footprint is evaluated).
       if (exactView) detail++; else if (same) uniform++; else detail++;
-      // The fast correction samples the developed footprint itself; the exact one the display pixel's own output pixels (then their sources).
+      // The fast correction's area mean reads the developed footprint itself; the exact one, and the fast one's stratified samples (#808), the
+      // display pixel's own output pixels (then their sources).
       const ownCols = corr && !bilinear ? overlaps(fp[0]!, fp[1]!, frameWidth) : exactView ? columnOverlaps[rx]! : undefined;
       const ownRows = corr && !bilinear ? overlaps(fp[2]!, fp[3]!, frameHeight) : rowOverlaps;
       const fArea = corr && !bilinear ? (fp[1]! - fp[0]!) * (fp[3]! - fp[2]!) : area;
@@ -806,7 +807,8 @@ export async function renderDisplayView(setup: DisplayViewSetup): Promise<Displa
       if (choicePlane && (!exactView || corr)) choicePlane.origin(Math.max(0, mx0 - AHD_REACH - (spread ? 2 : 0)));
       const mw = Math.min(frameWidth - 1, Math.ceil(f1)) + margin - mx0 + 1, mh = Math.min(frameHeight - 1, Math.ceil(f3)) + margin - my0 + 1;
       const pixelMemo = !store && !exactView && !bilinear && setup.signal.cachesSites && mw * mh <= PIXEL_MEMO_LIMIT;
-      // #628, the exact correction: each sample (an output pixel) becomes the developed pixels it reads, with their bilinear weights and gain.
+      // #628, the exact correction, and #808, the fast one's stratified samples: each sample (an output pixel) becomes the developed pixels it
+      // reads, with their bilinear weights and gain (the fast one's gain is each developed pixel's own, below).
       if (spread) {
         let count = 0;
         if (entries.length < 28 * sampleTotal) entries = new Float64Array(28 * sampleTotal);

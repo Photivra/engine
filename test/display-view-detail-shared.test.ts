@@ -44,7 +44,7 @@ async function digest(options: SimulateCaptureOptions, view: SimulateDisplayView
 // 2.30.0 (#808, the fast correction's stratified samples read the exact method's output pixels bilinearly): corrections-8x (samples and
 // internals) and both-8x (internals; the sharpened expected values and the samples hold) re-recorded on x64 (Node 24.1.0 under Rosetta 2)
 // and arm64, the same on both; the other 15 hold. Against the exact method (fast: false) on the same view, corrections-8x's expected
-// values are now within 0.077 code RMS and 1.34 at most (2.29.0: 0.16 and 2.18), and both cases' noise within 0.93 % (2.29.0: 1.8 %).
+// values are now within 0.077 code RMS and 1.34 at most (2.29.0: 0.16 and 2.18), and both cases' noise within 0.94 % (2.29.0: 1.8 %).
 /** [case, x64 locks]; the arm64 hash of a lock whose bytes differ there is in ARM64_HASHES (none: every case is the same on both). */
 const LOCKS: readonly [string, Readonly<DisplayViewDigests>][] = [
   ["plain-8x", { samples: "afa824be89d4ebd5fa9bc84e6c541cee421a97935b02c7557d99128dee2b6d57", internals: "aa2800c4386346a93125580f47748f9239fd872ee6d59f6542aeece73d9267ee" }],

@@ -98,7 +98,9 @@ describe("display view with output.lensCorrections (#628)", () => {
  * sampled output pixels, so near edges the two estimates differed by a sample's share of the edge's contrast: on the top 16 rows 2.29.0
  * measured mean 0.55 and worst 7.6 ΔE00 between the two (119 of 3,072 pixels over 3). The fast method now takes the exact method's
  * samples and reads each one's developed pixels bilinearly; what is left is where the gain is taken, the map's chord and (with the
- * bilinear demosaic) the order of interpolation and tone curve.
+ * bilinear demosaic) the order of interpolation and tone curve. The bound below is the AHD request's: with `demosaic: "bilinear"` the same
+ * band measured mean 0.19 and worst 4.7 ΔE00 (6 of 3,072 pixels over 3; 2.29.0: 0.93 and 18.7, 316 over 3), the exact method there
+ * interpolating before the tone curve.
  */
 const compositeChart = { preset: "composite", background: { preset: "uniform", reflectance: 0.9 }, elements: [
   { scene: { preset: "siemens-star" }, centerU: -0.75, centerV: 0.5, width: 0.3, height: 0.3 },
@@ -131,7 +133,7 @@ describe("display view with every lens correction: fast against exact on the iss
     const fast = await render(true), exact = await render(false), n = view.region.width * view.region.height;
     let sum = 0, worst = 0;
     for (let p = 0; p < n; p++) { const d = deltaE2000(labOf(fast, 3 * p), labOf(exact, 3 * p)); sum += d; worst = Math.max(worst, d); }
-    // Measured: mean 0.084 and worst 1.9 ΔE00 (no pixel over 3); without the corrections the same band is mean 0.076 and worst 1.5.
+    // Measured: mean 0.084 and worst 1.92 ΔE00 (no pixel over 3); without the corrections the same band is mean 0.076 and worst 1.5.
     expect(sum / n).toBeLessThan(1);
     expect(worst).toBeLessThan(3);
   }, scaledTimeout(600_000));
