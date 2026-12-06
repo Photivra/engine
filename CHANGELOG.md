@@ -110,7 +110,7 @@ the #820 refusals (December 6, 2026).
 | Row | 2.29.0 | 2.30.0 | Limit |
 | --- | --- | --- | --- |
 | fast worker | 338,820 B | **338,893 B** | 338,893 B (was 338,900 B) |
-| on demand | 51,743 B | **51,958 B** | 51,958 B (was 52,000 B; #658's target: 49,400 B) |
+| on demand | 51,743 B | **51,984 B** | 51,984 B (was 52,000 B; #658's target: 49,400 B) |
 | export kit | 10,393 B | **10,395 B** | 10,400 B |
 | lens passes | 9,919 B | **9,778 B** | 10,200 B |
 | false-color body; entry delta | 5,094 B; 355 B | **5,094 B; 374 B** | 5,100 B; 400 B |
@@ -192,6 +192,7 @@ run by CI.
   same lens. `lens.catalogue.record`: `simulateCapture`, the display view and `simulateIdealReference` take a record in place of a
   catalogue id, checked as `parseGenericLensRecord` checks it and copied when the request is read; `resolveGenericLensRecord(id)`
   passed as the record renders as the id does on every path. The record check loads on demand only when a record is given.
+  `GENERIC_LENS_RECORD_RANGES` is frozen all the way down, each range too (#683's rule for exported constants).
 - **A request's values (#810).** `resolveGenericLens` and `lens.catalogue` take `values` and `bokeh`: a catalogue lens with some
   of its values changed, merged over its record and checked once. docs/LENS_CATALOGUE.md lists where each value is rendered
   (the go/no-go table per value and path) and the measured cost (`node scripts/benchmark-catalogue-capture.mjs` with
