@@ -24,8 +24,10 @@
  *
  * Caches (memory only, never values): site values in a ring of native rows across windows, and with a kernel each lattice
  * point's material (or radiance at each node) and field factor per lattice group and temporal midpoint, in a two-dimensional
- * ring tagged with the point, sized from the window and capped at LATTICE_CACHE_LIMIT entries (beyond it, points are
- * evaluated as they are read).
+ * ring tagged with the point, sized from the window and capped at LATTICE_CACHE_LIMIT entries, twice that for radiance (beyond it,
+ * points are evaluated as they are read). #798: the lattice ring's rows and columns are the window's own (not rounded up to powers
+ * of two, which could take four times the window's area), so a coarse view of a radiance scene, whose window is dozens of real
+ * pixels a side at 21 values per entry, fits.
  *
  * Field-dependent PSF (#569, `lens.catalogue`; {@link createDisplayViewLensPsf}). The capture's environment PSF quadrature resolves the
  * catalogue lens's sampled PSF at each query point's own field position. The view cuts the native raster into square zones of
@@ -297,7 +299,10 @@ export interface DisplayViewLensSignalFactory {
   regroupedCheaper(w: number, h: number, sites: number, combinedRadius: number, inFocusRadius: number, nodes: number): boolean;
 }
 
-/** Largest lattice cache, in entries over all lattice groups and temporal midpoints (times the spectral nodes for radiance scenes). */
+/**
+ * Largest lattice cache, in entries over all lattice groups and temporal midpoints; for radiance scenes, in values (entries times
+ * the spectral nodes), up to twice this (#798: at most 73 MiB at 21 nodes with its tags, under the chart ring's 112 MiB at 28 B an entry).
+ */
 const LATTICE_CACHE_LIMIT = 1 << 22;
 /** #655: largest pre-integrated (B) ring, in doubles over all temporal midpoints (its spectra, material, factor and tags). */
 const B_CACHE_LIMIT = 1 << 22;
@@ -393,14 +398,16 @@ function createLensSignal(lens: DisplayViewLensSetup, input: DisplayViewExpected
     return total / T;
   }
   // With a kernel: lattice point (p, q) of group g at time t, #548's lattice formula, cached in a ring tagged with (p, q).
-  const G = groups.length, slots = G * T, per = materials ? 1 : nodes;
+  // #798: a radiance entry counts its nodes at half, so the radiance ring holds up to 2 × LATTICE_CACHE_LIMIT values.
+  const G = groups.length, slots = G * T, per = materials ? 1 : nodes / 2;
   let cacheRows = 0, cacheCols = 0, tagQ = new Int32Array(0), tagP = new Int32Array(0), tagT = new Float64Array(0), cacheMaterial = new Int32Array(0), cacheFactor = new Float64Array(0), cacheRadiance = new Float64Array(0);
   const radiance = new Float64Array(nodes);
   let lm = 0, lf = 0;
   function lattice(g: number, ti: number, p: number, q: number): void {
     let k = -1;
     if (cacheRows > 0) {
-      k = ((g * T + ti) * cacheRows + (q & (cacheRows - 1))) * cacheCols + (p & (cacheCols - 1));
+      // Any ring size: the row and column wrap by modulo (non-negative for negative p and q too).
+      k = ((g * T + ti) * cacheRows + (q % cacheRows + cacheRows) % cacheRows) * cacheCols + (p % cacheCols + cacheCols) % cacheCols;
       if (tagQ[k] === q && tagP[k] === p && (!rollingShutter || tagT[k] === times[ti])) {
         lf = cacheFactor[k]!;
         if (materials) lm = cacheMaterial[k]!; else for (let n = 0; n < nodes; n++) radiance[n] = cacheRadiance[k * nodes + n]!;
@@ -675,13 +682,14 @@ function createLensSignal(lens: DisplayViewLensSetup, input: DisplayViewExpected
       let cw = 0, ch = 0;
       for (const group of groups) { cw = Math.max(cw, group.cw); ch = Math.max(ch, group.ch); }
       const height = sh + ch - 1, width = sw + cw - 1;
-      let rows = pow2(2 * height), cols = pow2(Math.min(W + 2 * (R + cw), Math.max(width, span + width)));
-      if (slots * per * rows * cols > LATTICE_CACHE_LIMIT) rows = pow2(height);
-      if (slots * per * rows * cols > LATTICE_CACHE_LIMIT) cols = pow2(width);
+      // #798: the window's own sizes, not powers of two (the ring wraps by modulo).
+      let rows = 2 * height, cols = Math.min(W + 2 * (R + cw), Math.max(width, span + width));
+      if (slots * per * rows * cols > LATTICE_CACHE_LIMIT) rows = height;
+      if (slots * per * rows * cols > LATTICE_CACHE_LIMIT) cols = width;
       if (slots * per * rows * cols > LATTICE_CACHE_LIMIT) { cacheRows = 0; return; }
       if (rows > cacheRows || cols > cacheCols) {
         rows = Math.max(rows, cacheRows); cols = Math.max(cols, cacheCols);
-        if (slots * per * rows * cols > LATTICE_CACHE_LIMIT) { rows = pow2(height); cols = pow2(width); }
+        if (slots * per * rows * cols > LATTICE_CACHE_LIMIT) { rows = height; cols = width; }
         cacheRows = rows; cacheCols = cols;
         const size = slots * rows * cols;
         tagQ = new Int32Array(size).fill(-2147483648); tagP = new Int32Array(size); tagT = new Float64Array(size); cacheFactor = new Float64Array(size);
