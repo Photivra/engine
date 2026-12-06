@@ -5213,6 +5213,11 @@
       "kind": "runtime"
     },
     {
+      "name": "LAYERED_VIEW_CPU_SECONDS_BOUND",
+      "source": "src/facade/layered-chart-scene.ts",
+      "kind": "runtime"
+    },
+    {
       "name": "LayeredChartBackPlane",
       "source": "src/facade/layered-chart-scene.ts",
       "kind": "type"

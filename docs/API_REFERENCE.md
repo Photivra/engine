@@ -1767,6 +1767,7 @@ Start here to find a function by task. [Using Photivra from an agent](AGENT_GUID
 | [`calculateLayeredChartDepths`](api/facade-layered-chart-scene.md#calculatelayeredchartdepths) | Runtime |
 | [`calculateLayeredChartKernelRadii`](api/facade-layered-chart-scene.md#calculatelayeredchartkernelradii) | Runtime |
 | [`LAYERED_CHART_LIMITS`](api/facade-layered-chart-scene.md#layered_chart_limits) | Runtime |
+| [`LAYERED_VIEW_CPU_SECONDS_BOUND`](api/facade-layered-chart-scene.md#layered_view_cpu_seconds_bound) | Runtime |
 | [`LayeredChartBackPlane`](api/facade-layered-chart-scene.md#layeredchartbackplane) | Type |
 | [`LayeredChartCard`](api/facade-layered-chart-scene.md#layeredchartcard) | Type |
 | [`LayeredChartDepth`](api/facade-layered-chart-scene.md#layeredchartdepth) | Type |
