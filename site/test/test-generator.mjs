@@ -184,8 +184,8 @@ test("the built pages: no breadcrumb on a top-level page, one on a nested page (
   assert.ok(page("/guides/usage/").body.includes('<ol class="chapters">'), "the list of sections is not Tailwind's display: contents class");
 });
 
-test("a math fence is a formula block: one equation a line aligned at \"=\", variables from the where list, plain text (#806)", () => {
-  const md = "```math\nH = f² ÷ (N × c) + f\nnear limit = s(H − f) ÷ (H + s − 2f)\n  = s × 2\nwhen s ≥ H\n\nH: hyperfocal distance\nf: focal length\nN: f-number\nc: circle of confusion\ns: focus distance\n```\n\n```math\na <= b = c\n```\n";
+test("a formula fence is a formula block: one equation a line aligned at \"=\", variables from the where list, plain text (#806)", () => {
+  const md = "```formula\nH = f² ÷ (N × c) + f\nnear limit = s(H − f) ÷ (H + s − 2f)\n  = s × 2\nwhen s ≥ H\n\nH: hyperfocal distance\nf: focal length\nN: f-number\nc: circle of confusion\ns: focus distance\n```\n\n```formula\na <= b = c\n```\n";
   const html = renderTokens(loadDocument("x.md", md).tokens, { from: "x.md", links: new LinkMap({ root, repository: REPO }) });
   const blocks = html.split('<div class="formula"').slice(1);
   assert.equal(blocks.length, 2);
@@ -204,5 +204,7 @@ test("a math fence is a formula block: one equation a line aligned at \"=\", var
   assert.deepEqual(plain, ["H = f² ÷ (N × c) + f", "near limit = s(H − f) ÷ (H + s − 2f)", "= s × 2", "when s ≥ H"]);
   // "<=" is not the "=" a line is aligned at; a block without a where list has no variables.
   assert.ok(blocks[1].includes('<span class="eq"><span>a &lt;= b</span><span>=</span><span>c</span></span>') && !blocks[1].includes("<var>"));
-  assert.throws(() => renderTokens(loadDocument("x.md", "```math\na = b\n\nno colon here\n```\n").tokens, { from: "x.md", links: new LinkMap({ root, repository: REPO }) }), /"where" line/u);
+  // A math fence is left to GitHub's LaTeX rendering and the site's plain code block.
+  assert.ok(!renderTokens(loadDocument("x.md", "```math\na = b\n```\n").tokens, { from: "x.md", links: new LinkMap({ root, repository: REPO }) }).includes("formula"));
+  assert.throws(() => renderTokens(loadDocument("x.md", "```formula\na = b\n\nno colon here\n```\n").tokens, { from: "x.md", links: new LinkMap({ root, repository: REPO }) }), /"where" line/u);
 });

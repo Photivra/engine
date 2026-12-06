@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // Markdown to HTML with marked: GitHub heading ids from the shared anchors module, link rewriting, named and focusable
-// scroll regions for tables and code, code colored at build time (highlight.mjs), formula blocks from `math` fences,
+// scroll regions for tables and code, code colored at build time (highlight.mjs), formula blocks from `formula` fences,
 // task lists without form controls, and raw HTML shown as text.
 import { Marked } from "marked";
 import { headings as sharedHeadings, headingSlug } from "../../scripts/lib/anchors.mjs";
@@ -20,7 +20,7 @@ const renderer = {
   },
   code(token) {
     const lang = (token.lang ?? "").split(/\s/u)[0];
-    if (lang === "math") return formula(token.text);
+    if (lang === "formula") return formula(token.text);
     const kind = context.codeLabel(lang);
     const count = (context.regions.get(kind) ?? 0) + 1;
     context.regions.set(kind, count);
@@ -52,7 +52,7 @@ const renderer = {
 };
 
 /**
- * A fenced `math` block as a formula block (#806): plain text, one equation per line, aligned at its first "=" (a line
+ * A fenced `formula` block as a formula block (#806; not `math`, which GitHub renders as LaTeX): plain text, one equation per line, aligned at its first "=" (a line
  * that starts with "=" continues the one above; a line without "=" stays whole in the right column). After a blank line,
  * "name: meaning" lines are the "where" list, and those names are set as variables (`<var>`) in the equations wherever
  * no letter or "_" touches them and no digit follows (so "2f" and "f²" mark f). The cells are table cells, so selecting and copying gives the plain text, a tab on each side of "=".

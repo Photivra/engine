@@ -10,7 +10,7 @@
 //   links in one row, GitHub on the brand's row, 12 px or more under the search row and above the content, a breadcrumb
 //   only on the nested page, each pre's edge at least 1.5:1 against the page and its text at least 4.5:1, the header's
 //   Search button border at least 3:1 with an outline when focused; at 320 px the link row scrolls and the page does not;
-//   and the numbers of numbered lists inside the screen, there and on the longest list of sections (a guide's contents);
+//   section headings at least 4.5:1 against the page, and the numbers of numbered lists inside the screen, there and on the longest list of sections (a guide's contents);
 // - the search page with its script: a query gives the expected first result, count and status text, and the address
 //   carries the query.
 //
@@ -70,6 +70,7 @@ export const PHONE_PROBE = `(() => {
       const edge = parseFloat(s.borderTopWidth) > 0 && s.borderTopStyle !== "none" ? s.borderTopColor : s.backgroundColor;
       return { cls: pre.className, edge: ratio(edge, ground), text: ratio(s.color, s.backgroundColor) }; }),
     buttonBorder: ratio(bs.borderTopColor, ground), buttonClass: button.className,
+    heading: Math.min(Infinity, ...[...document.querySelectorAll("main h2, main h3")].filter((h) => box(h).height > 0).map((h) => ratio(getComputedStyle(h).color, ground))),
     markerLeft: Math.min(Infinity, ...[...document.querySelectorAll("main ol")].filter((ol) => getComputedStyle(ol).listStyleType === "decimal" && ol.children.length).map((ol) => {
       const li = ol.lastElementChild, s = getComputedStyle(li), c = document.createElement("canvas").getContext("2d");
       c.font = s.fontWeight + " " + s.fontSize + " " + s.fontFamily;
@@ -189,6 +190,7 @@ export async function checkBrowser(directory, { all = false, log = (line) => pro
             if (pre.text < 4.5) findings.fail(`${where}: pre.${pre.cls} text ${pre.text.toFixed(2)}:1`);
           }
           if (!p.pre.length && url !== contents) findings.fail(`${where}: no pre to check`);
+          if (p.heading < 4.5) findings.fail(`${where}: a section heading is ${p.heading.toFixed(2)}:1 against the page`);
           if (p.markerLeft < 0) findings.fail(`${where}: a list number starts ${-p.markerLeft} px left of the screen`);
           if (p.buttonBorder < 3 || p.buttonClass !== "quiet") findings.fail(`${where}: the Search button (${p.buttonClass}) border is ${p.buttonBorder.toFixed(2)}:1`);
           if (p.overflow > 0) findings.fail(`${where}: scrolls sideways by ${p.overflow} px`);
