@@ -26,6 +26,9 @@
  * Re-recorded for 2.29.0 group LM (#746): the pilot returns the chief ray's surface and material only, so on the radiance back
  * plane it is the surface with material −1 instead of the radiance at the first node; only that case's lattice lock moves (its
  * values, site signals and counters keep their bits, checked against the old pilot).
+ * Re-recorded for 2.30.0 group L (#813, #816, rule 11 of the 2.30.0 plan): the benchmark cases render the tabletop preset, whose
+ * depth labels now print their unit ("1.00 m") and whose cards print a border; all eight cases' images, expected values and RAW
+ * codes move with those pixels. The module locks do not use the preset and keep their bits.
  * Record with RECORD_LAYERED_SEAM_HASHES=1 (prints them; asserts nothing).
  */
 import { createHash, type Hash } from "node:crypto";
@@ -187,14 +190,15 @@ describe("layered sum seams (L0): module-level values keep their bits", () => {
 
 interface BenchmarkLock { view: string; viewInternals: string; capture: string }
 const BENCHMARK_LOCKS: Readonly<Record<string, BenchmarkLock>> = {
-  "card 2 f/2 fast": { view: "0015dad8320a1cbfae5e3f9cf44278ad8fde0361335d80627dfbc9fa30abb4e1", viewInternals: "6eb3f0b20525fad90d2303bae86aede350356711ccd40a4889a64913499ce49f", capture: "6fc2c5f0a4614b5a4fe3dc02a6dec08c25db28918e111656e2eda764caae9005" },
-  "card 2 f/2 full": { view: "0015dad8320a1cbfae5e3f9cf44278ad8fde0361335d80627dfbc9fa30abb4e1", viewInternals: "6eb3f0b20525fad90d2303bae86aede350356711ccd40a4889a64913499ce49f", capture: "6fc2c5f0a4614b5a4fe3dc02a6dec08c25db28918e111656e2eda764caae9005" },
-  "card 2 f/8 fast": { view: "8936ba6bf935254a6fd7abd043a557d04378b9d972a3c29d244da99970820638", viewInternals: "be76878c02b46ee3e1dcade2792e0e3cc095406f93b18eda3413f33039fd6be0", capture: "444552e9cb487a4b80131084f8aa018a3a4cd7df442886cabb50b427f4634c1c" },
-  "card 2 f/8 full": { view: "8936ba6bf935254a6fd7abd043a557d04378b9d972a3c29d244da99970820638", viewInternals: "be76878c02b46ee3e1dcade2792e0e3cc095406f93b18eda3413f33039fd6be0", capture: "444552e9cb487a4b80131084f8aa018a3a4cd7df442886cabb50b427f4634c1c" },
-  "card 0 f/2 fast": { view: "902c2da82e8690eb33283b70131e6cfea3948b7501d79b534ceac85114a3e30b", viewInternals: "d0360866536335e4c25f79fe90542c80a2c48a71e813f40ce612a7af918e7cc7", capture: "612fa2d3ec0c0dc918cc9e399d45ee8c50615fa4e1a16a230d6ad600df5a87c4" },
-  "card 0 f/2 full": { view: "d296fa790c04f0a3aede1cb2c53060aa0040f0f4178412072fd684d7bf2ec0a1", viewInternals: "56868718653ef05cae7a6cdcf1e727a112ec00992cd4dada6061582651fca489", capture: "21826e46b502c1ba79c5ba7c8ee5d0cf7e63d737864546de8c3630efb411839b" },
-  "card 0 f/8 fast": { view: "d2a71972fc14380e7a579eba85ef4187b92951f066a44ba1ecc0136cc0058267", viewInternals: "d30f5c5995026321e56e657f5c354b1beffb7f280c1998ad8c51083b8c352a48", capture: "d8e70ebf8b64de350ca496e459da220e47505e338cdc90590382dfb13b3b56d9" },
-  "card 0 f/8 full": { view: "3ebfb87dd8d93abfdc8127483b9e55facf48e7c1de8313824996330c489bdaa6", viewInternals: "feb3258fc66466f97bc21f06c7cf37ab7a2d29bda846facedd55b1d3fe34dc83", capture: "dcf7cb075aa6e6aab42d89002bdd2121f58b829d9288941a7662485c5792a331" }
+  // Re-recorded for 2.30.0 (#813, #816): the preset's labels print their unit and its cards a border.
+  "card 2 f/2 fast": { view: "52f406d9f5f970311e4d056408831fc66b8c4e5d0dd8214c9168f4ccf1dbd200", viewInternals: "f05641fbe114cae4d167fe5fe75e2042bd390cedea915996557cfaf12027a283", capture: "eec9920c50a5ad112d4a4ff3f1cd01e1f29bb8919e478bd72cb4ee7e6695d44c" },
+  "card 2 f/2 full": { view: "52f406d9f5f970311e4d056408831fc66b8c4e5d0dd8214c9168f4ccf1dbd200", viewInternals: "f05641fbe114cae4d167fe5fe75e2042bd390cedea915996557cfaf12027a283", capture: "eec9920c50a5ad112d4a4ff3f1cd01e1f29bb8919e478bd72cb4ee7e6695d44c" },
+  "card 2 f/8 fast": { view: "81981666414a15f5ebc15a062b73ff3b3b00eb6c039f0a93527baf3714c8b3ca", viewInternals: "9921426bb344ac587c5346be7030bd0d039868b49c5265b3385a9279308ab6c5", capture: "aeeae4048bb7ba1e146f710ae1052816176e7e3090f34a158ed5a819480dd2ee" },
+  "card 2 f/8 full": { view: "81981666414a15f5ebc15a062b73ff3b3b00eb6c039f0a93527baf3714c8b3ca", viewInternals: "9921426bb344ac587c5346be7030bd0d039868b49c5265b3385a9279308ab6c5", capture: "aeeae4048bb7ba1e146f710ae1052816176e7e3090f34a158ed5a819480dd2ee" },
+  "card 0 f/2 fast": { view: "f36969e447ba242233d39c4908182a2c63f836f51b934c36d9c84250ef1e15a9", viewInternals: "6099e0d69b6166dc5526a24c6c45843c2abe979b3de81d8f492206e453bac41e", capture: "43f0db9cb07c31021d865d180e6645380db7f0aa1216d02814fc61215609e20a" },
+  "card 0 f/2 full": { view: "109d1d9e0ccae4f49aa39b26eebc01b2f63e4574a6e1ca9c0d92de91f17fb649", viewInternals: "6b6f3af26110936908f6d9c1abafbf1450fd620bfcf43b71381944015d5442dc", capture: "0e0f80352e7279b5d0d9eb092b9ed6b9a8d88d38a3307226de0550681e739b73" },
+  "card 0 f/8 fast": { view: "5a994528699deb3d869b754343b7fad7f2e8c35240e97477c250f99de7c84ac7", viewInternals: "125ce00c90e338703164b55aec1b862fb6bab032ad12d843fec4dd794417240a", capture: "ae72a82ccaa5686e429169590acbbfb22608906eac29199bf8e62a75cb67913d" },
+  "card 0 f/8 full": { view: "02001eeaadb82131af64e0a0eb7bf67b03c6739b561aa308a6003431399f9b44", viewInternals: "cbe71e248ea1fe78035228f219a4dc269837fb58710f4b38934cdc1b4ea220cb", capture: "a239a91b2131aa2b62b8bee438f1b73ad0388590e8d4734008854dbf443b139b" }
 };
 
 describe("layered sum seams (L0): the cases of scripts/benchmark-layered-scenes.mjs keep their bits", () => {
