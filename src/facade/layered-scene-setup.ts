@@ -80,7 +80,7 @@ const UNIT = /* @__PURE__ */ Float64Array.of(1);
 /** The PSF that follows the sum: each node's kernel, and (#741) the lens PSF's field zones. */
 type LayeredDiffraction = { radius: number; perNode: readonly Float64Array[]; zones?: LayeredDiffractionZones | undefined };
 /** #741: a lens map that is never read (`reach` takes only the geometry's reach, which depends on the layers alone). */
-const REACH_MAP: LayeredLensMap = { zeroBeyondHorizon: false, timeDependent: false, framePointOf: () => fail("Layered scene: the reach map is not read."), sensorPointOf: () => undefined };
+const REACH_MAP: LayeredLensMap = { zeroBeyondHorizon: false, timeDependent: false, framePointOf: () => fail("Layered scene: invalid input."), sensorPointOf: () => undefined };
 
 /** What the setup reads from the resolved request (`runCapture`'s display-view context, built for every run). */
 export interface LayeredRequestContext {
@@ -149,6 +149,15 @@ interface LayeredMotion {
  * 15 to 22 µs per site and midpoint on the layered benchmark's region (group LM's record, 2.29.0), about 4 to 6 minutes of CPU there.
  */
 export const LAYERED_MOTION_WORK_LIMIT = 2 ** 24;
+/**
+ * #807 (2.30.0): the most CPU seconds a display-view render of a layered scene may be estimated at; above it the render is refused before
+ * any lattice is built, naming the estimate, the aperture and the largest kernel. The estimate (the expected signal's `cpuSeconds`) is
+ * fitted to seven whole-frame renders of the preset (#822's sweep scenes, 6000 × 4000 sites, 384 px, f/2 to f/8, largest kernel radius 8 to
+ * 136 sites; Apple M5 Pro under load), within 21 %: per frame 1.76·10⁻⁸·G·E·R + 1.39·R + 15.1 s, for the largest kernel radius R, G
+ * lattice groups (query offsets) and E point rows in the card edges' bands; a region costs its share of the frame's sites, times the
+ * temporal midpoints. Paths the fit did not measure (a lens map, a catalogue lens) can cost more.
+ */
+export const LAYERED_VIEW_CPU_SECONDS_BOUND = 600;
 
 /** A layered request, resolved (see the module comment). */
 export interface LayeredRequest {
@@ -376,10 +385,24 @@ export function resolveLayeredRequest(input: { top: Record<string, unknown>; len
         electronsPerRadiance: input.perNode, channelAt: input.channelAt, ...instantsOf() };
       // #750: the layered GPU passes take the planar map (a still, rectilinear, distortion-free camera), one illuminant and no cat's eye zones.
       const gpu = !context.lensGeometry && !light && !kernels!.some((k) => k.zones);
-      return { reach: Math.max(0, ...kernels!.map((k) => (k.kernel ? k.kernel.radius : 0))) + (diffraction && cat ? diffraction.radius : 0),
+      // #807: the cost model's terms (see LAYERED_VIEW_CPU_SECONDS_BOUND): each card's part in the frame (its sides cut by the frame counted
+      // as edges) has a band 2(R_j + 1) sites wide along its edges, whose points sum the rows of its kernel and every farther surface's.
+      const { nativeWidth: W, nativeHeight: H } = context, R = kernels!.map((k) => k.kernel?.radius ?? 0), top = Math.max(...R), half = H / W;
+      let edges = 0;
+      surfaces.forEach(({ rect: r }, j) => {
+        if (r) edges += Math.max(0, Math.min(r.u1, 1) - Math.max(r.u0, -1) + Math.min(r.v1, half) - Math.max(r.v0, -half)) * (R[j]! + 1) * R.slice(j).reduce((t, x) => t + 2 * x + 1, 0);
+      });
+      return { reach: top + (diffraction && cat ? diffraction.radius : 0),
         signal: (footprint): DisplayViewExpectedSignal => {
-          if (footprint) checkWork(Math.min(context.nativeWidth, Math.ceil(footprint[0]!)) * Math.min(context.nativeHeight, Math.ceil(footprint[1]!)));
-          return createLayeredSceneSignal(latticeInput, createLayeredSceneLattice(latticeInput));
+          let cpuSeconds = 0;
+          if (footprint) {
+            const sites = Math.min(W, Math.ceil(footprint[0]!)) * Math.min(H, Math.ceil(footprint[1]!));
+            checkWork(sites);
+            cpuSeconds = request.midpoints! * sites / H * (1.76e-8 * input.offsets.length * edges * top + (1.39 * top + 15.1) / W);
+            if (cpuSeconds > LAYERED_VIEW_CPU_SECONDS_BOUND) fail("scene.kind \"layered-chart\": this render is estimated at " + Math.round(cpuSeconds) + " CPU seconds, above the bound of " +
+              LAYERED_VIEW_CPU_SECONDS_BOUND + ": at f/" + +context.fNumber.toFixed(1) + " the largest defocus kernel has a radius of " + top + " sites. Render a region, or use a larger f-number.");
+          }
+          return Object.assign(createLayeredSceneSignal(latticeInput, createLayeredSceneLattice(latticeInput)), { cpuSeconds });
         },
         ...(gpu ? { gpu: { layered: { layers: latticeInput.layers } }, request: { layeredGpu: (base: DisplayViewGpuRenderer, runtime: DisplayViewGpuRuntimeHandle) =>
           import("../gpu/display-view-layered-gpu.js").then((m) => m.createLayeredDisplayViewGpuRenderer(base, runtime),
@@ -481,7 +504,7 @@ export function resolveLayeredRequest(input: { top: Record<string, unknown>; len
       // In focus a unit tap (or the diffraction kernels), so the single-plane input reads the lattice formula as the sum does.
       // #807: the defocus kernel by runs after the in-focus signal (#564's path), the same sum regrouped, instead of (2R + 1)² combined taps.
       const runs = single && kernel ? siteKernelRuns(kernel.weights, R) : undefined;
-      const perNode = single ? wavelengths.map((_, n) => (diffraction ? diffraction.perNode[n]! : UNIT)) : [];
+      const perNode = diffraction ? diffraction.perNode : wavelengths.map(() => UNIT);
       return { rect: surface.rect, blurRadiusSites: depths![k]!.signedBlurRadiusSites, scene, kernel, ...(zones ? { zones } : {}),
         ...(single ? { signalInput: { nativeWidth, nativeHeight, outputWidth: width, wavelengthsNm: wavelengths, electronsPerRadiance: view.perNode, offsets: view.offsets,
           kernels: { radius: Rd, perNode }, ...(runs ? { largeKernel: runs, inFocusPerTap: true } : {}), scene, channelAt: view.channelAt } } : {}) };

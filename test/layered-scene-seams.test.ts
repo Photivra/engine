@@ -348,9 +348,9 @@ describe("layered sum seams (L0): the module interfaces", () => {
     for (let y = 0; y < f.H; y++) for (let x = 0; x < f.W; x++) expect(two.site(x, y)).toBe(one.site(x, y));
     expect(two.edgeSites).toBeGreaterThan(50);
     const gap = { ...input, kernelGroups: input.layers.map((l) => [{ nodes: { from: 0, to: 1 }, kernel: kernelOf(l) }, { nodes: { from: 2, to: N }, kernel: kernelOf(l) }]) };
-    expect(() => createLayeredSceneLattice(gap)).toThrow(/kernel groups/);
+    expect(() => createLayeredSceneLattice(gap)).toThrow("Layered scene: invalid kernel.");
     const wide = { ...input, kernelGroups: input.layers.map((l) => [{ nodes: { from: 0, to: N }, kernel: { ...kernelOf(l), radius: kernelOf(l).radius + 1 } }]) };
-    expect(() => createLayeredSceneLattice(wide)).toThrow(/kernel groups/);
+    expect(() => createLayeredSceneLattice(wide)).toThrow("Layered scene: invalid kernel.");
   });
 });
 

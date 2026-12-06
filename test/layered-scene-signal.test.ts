@@ -224,12 +224,12 @@ describe("layered scenes: lattice validation", () => {
   it("refuses a far surface that is not last, a kernel above the edge bound (512 sites, 128 shaped), and bad sub-sample counts", () => {
     const base = layersOf(f, [{ rect: { u0: 0, u1: 1, v0: 0, v1: 1 }, rho: 1, reflectances: [0.5] }, { rect: null, rho: 2, reflectances: [0.5] }]);
     const input = { nativeWidth: 16, nativeHeight: 16, outputWidth: 16, wavelengthsNm: WAVELENGTHS, occlusionSamples: 4 };
-    expect(() => createLayeredSceneLattice({ ...input, layers: [base[1]!, base[0]!] })).toThrow(/far surface/);
+    expect(() => createLayeredSceneLattice({ ...input, layers: [base[1]!, base[0]!] })).toThrow("Layered scene: invalid input.");
     const big = { ...base[1]!, kernel: { radius: 513, weights: new Float64Array(1027 * 1027) } };
-    expect(() => createLayeredSceneLattice({ ...input, layers: [base[0]!, big] })).toThrow(/radius of 513 sites; at card edges the layered sum takes at most 512\./);
+    expect(() => createLayeredSceneLattice({ ...input, layers: [base[0]!, big] })).toThrow("Layered scene: invalid kernel.");
     const shaped = { ...base[1]!, kernel: { radius: 129, weights: new Float64Array(259 * 259), shaped: true } };
-    expect(() => createLayeredSceneLattice({ ...input, layers: [base[0]!, shaped] })).toThrow(/at most 128 for a shaped kernel/);
-    expect(() => createLayeredSceneLattice({ ...input, layers: base, occlusionSamples: 0 })).toThrow(/occlusionSamples/);
+    expect(() => createLayeredSceneLattice({ ...input, layers: [base[0]!, shaped] })).toThrow("Layered scene: invalid kernel.");
+    expect(() => createLayeredSceneLattice({ ...input, layers: base, occlusionSamples: 0 })).toThrow("Layered scene: invalid input.");
     const withoutKernels = { ...base[0]!.signalInput! };
     delete (withoutKernels as { kernels?: unknown }).kernels;
     expect(() => createLayeredSceneSignal({ ...input, layers: [{ ...base[0]!, rect: null, signalInput: withoutKernels }],
@@ -247,7 +247,7 @@ describe("layered scenes: lattice validation", () => {
     expect(signal.pilot(0.5, 0)).toBe(65536);
     expect(signal.uniformMaterial).toBe(-1);
     expect(signal.tracksMaterial).toBe(false);
-    expect(() => signal.markReads(new Int32Array(0), new Int32Array(0), new Float64Array(0), new Int32Array(0), 0)).toThrow(/markReads/);
+    expect(() => signal.markReads(new Int32Array(0), new Int32Array(0), new Float64Array(0), new Int32Array(0), 0)).toThrow("Layered scene: invalid input.");
     signal.window(0, 0, 16, 16);
     expect(signal.cachesSites).toBe(true);
     const a = signal.site(8, 8);

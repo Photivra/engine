@@ -230,19 +230,17 @@ export function createLayeredSceneLattice(input: LayeredSceneLatticeInput): Laye
   if (!Array.isArray(layers) || layers.length < 1) fail(BAD);
   const K = layers.length;
   layers.forEach((layer, k) => {
-    if ((layer.rect === null) !== (k === K - 1)) fail("Layered scene: the last surface, and only it, is the far surface (rect null).");
+    if ((layer.rect === null) !== (k === K - 1)) fail(BAD);
     if (!Number.isFinite(layer.blurRadiusSites)) fail(BAD);
     checkLayeredSurfaceKernel(layer, K);
     if (layer.scene.kind === "materials" && layer.scene.whiteRadiance.length !== N) fail(BAD);
   });
   const samples = input.occlusionSamples;
-  if (!Number.isInteger(samples) || samples < 1 || samples > 32) fail("Layered scene: occlusionSamples must be an integer from 1 to 32.");
+  if (!Number.isInteger(samples) || samples < 1 || samples > 32) fail(BAD);
   const diffraction = input.diffraction, Rd = diffraction ? diffraction.radius : 0, zones = diffraction?.zones;
   const kernelsValid = (perNode: readonly Float64Array[]): boolean => perNode.length === N && perNode.every((k) => k.length === (2 * Rd + 1) ** 2);
   if (diffraction && !kernelsValid(diffraction.perNode)) fail(BAD);
-  const badZones = "Layered scene: invalid diffraction zones.";
-  if (zones && !(Number.isInteger(zones.size) && zones.size > 0 && Number.isInteger(zones.columns) && zones.columns > 0 && Number.isInteger(zones.rows) && zones.rows > 0 &&
-    typeof zones.kernelsOf === "function")) fail(badZones);
+  if (zones && !([zones.size, zones.columns, zones.rows].every((v) => Number.isInteger(v) && v > 0) && typeof zones.kernelsOf === "function")) fail(BAD);
   const kernelGroups = input.kernelGroups ?? layeredKernelGroups(layers, W, H, N);
   checkLayeredKernelGroups(kernelGroups, layers, N);
   const geometry = createLayeredLatticeGeometry(input), radiance = createLayeredSurfaceRadiance(input);
@@ -301,7 +299,7 @@ export function createLayeredSceneLattice(input: LayeredSceneLatticeInput): Laye
     let kernels = zoneKernels.get(zone);
     if (kernels) { zoneKernels.delete(zone); zoneKernels.set(zone, kernels); return kernels; }
     kernels = zones.kernelsOf(zone);
-    if (!kernelsValid(kernels)) fail(badZones);
+    if (!kernelsValid(kernels)) fail(BAD);
     zoneKernels.set(zone, kernels);
     if (zoneKernels.size > ZONE_KERNELS_KEPT) zoneKernels.delete(zoneKernels.keys().next().value!);
     return kernels;
@@ -374,9 +372,8 @@ export function createLayeredSceneSignal(input: LayeredSceneSignalInput, lattice
   readonly edgeSites: number; readonly delegatedSites: number; readonly lattice: LayeredSceneLattice; readonly rowFramesBuilt: number } {
   const { offsets, electronsPerRadiance: A, channelAt, layers } = input, N = input.wavelengthsNm.length, H = input.nativeHeight, g = 2 / input.outputWidth;
   const geometry = lattice.parts.geometry, moving = geometry.timeDependent, rolling = moving && input.instantsOfRow !== undefined;
-  const badMotion = "Layered scene: invalid temporal midpoints.";
   const validInstants = (instants: readonly number[]): readonly number[] => {
-    if (!Array.isArray(instants) || instants.length < 1 || !instants.every((t) => Number.isFinite(t))) fail(badMotion);
+    if (!Array.isArray(instants) || instants.length < 1 || !instants.every((t) => Number.isFinite(t))) fail(BAD);
     return instants;
   };
   // Offsets by fractional shift, as the expected signal groups them (buildTables): the shifts in the order they first appear.
@@ -406,7 +403,7 @@ export function createLayeredSceneSignal(input: LayeredSceneSignalInput, lattice
   let rowFramesBuilt = 0, rowFramesKept = 1;
   if (rolling) {
     const perFrame = S * validInstants(input.instantsOfRow!(0)).length;
-    if (perFrame > ROW_FRAME_GROUPS) fail("Layered scene: a row reads more than " + ROW_FRAME_GROUPS + " lattice frames.");
+    if (perFrame > ROW_FRAME_GROUPS) fail(BAD);
     rowFramesKept = Math.max(1, Math.min(ROW_FRAMES_KEPT, Math.floor(ROW_FRAME_GROUPS / perFrame)));
   }
   /** The lattice frames native row y reads (its own instants). */
@@ -493,7 +490,7 @@ export function createLayeredSceneSignal(input: LayeredSceneSignalInput, lattice
     tracksMaterial: false,
     get cachesSites(): boolean { return cache.length > 0; },
     marksReads: false,
-    markReads(): void { fail("Layered scene: markReads is not available."); },
+    markReads(): void { fail(BAD); },
     get edgeSites(): number { return edgeSites; },
     get delegatedSites(): number { return delegatedSites; },
     get rowFramesBuilt(): number { return rowFramesBuilt; },
