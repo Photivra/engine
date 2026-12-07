@@ -1,5 +1,24 @@
 # Changelog
 
+## 2.30.1 — unreleased (prepared December 6, 2026)
+
+A patch release: layered captures and ideal references are as fast as on 2.29.0 again (#848). **No API, default or value change
+from 2.30.0:** root exports are unchanged (2,149), and captures, RAW codes, files and assumptions keep their bits.
+
+### Fixed
+
+- **Layered capture speed (#848).** 2.30.0 (#807) cut the layered sum's tiles from 32 lattice points a side to 8 for every
+  reader. That helps the display view, which reads small clusters of sites, but `simulateCapture` and `simulateIdealReference`
+  read whole rows of a region, and with tiles of 8 each block of the sum read the surfaces' radiance tiles over its kernel reach
+  again. A 96 × 72 region of the `tabletop` preset at f/2 (50 mm, 6000 × 4000 sites) took about twice 2.29.0's CPU time
+  (2.29.0 35.3 to 39.3 CPU s, 2.30.0 72.2 to 96.8 s, 2.30.1 41.2 to 48.2 s on a loaded machine; [release record](https://github.com/Photivra/engine/blob/main/docs/RELEASE_2_30_1.md)). The capture's and the reference's lattices now keep the sum in the surface tiles' side (2.29.0's: 32, or 8 for a
+  moving camera); the display view keeps 8. Each value depends only on its lattice point, so the output keeps its bits (the
+  same SHA-256 on 2.29.0, 2.30.0 and 2.30.1). `test/layered-capture-sum-tiles.test.ts` checks the tile side of each reader and
+  that the two tile sides give the same bits. The layered chunk is 22,791 B gzip (2.30.0: 22,788 B; limit 22,800 B, unchanged).
+- **Packaged files that change:** `dist/facade/layered-scene-signal.*`, `dist/facade/layered-scene-setup.*`,
+  `dist/facade/layered-edge-sum.*`, `CHANGELOG.md`, `README.md`, `CITATION.cff`, `docs/DEVELOPERS.md`, the version fields
+  and the generated reference's version.
+
 ## 2.30.0 — published December 6, 2026
 
 A minor release: the layered preset with a caller-set depth spacing, labels that print their unit, card borders, the closest
