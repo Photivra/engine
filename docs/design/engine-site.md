@@ -1,6 +1,6 @@
 # The documentation site: engine.photivra.com
 
-Status: **the design of the documentation site built in release 2.28.0 (issue #669), written 2026-11-21 against `main` at 99782e7 (2.27.0).** This page designs the engine's public documentation site, served by GitHub Pages at `https://engine.photivra.com/`. It is the design and build specification the site in `site/` follows; deploying it needs the owner's Pages setup ([docs/DEVELOPERS.md](../DEVELOPERS.md#documentation-site)).
+Status: **the design of the documentation site built in release 2.28.0 (issue #669), written 2026-11-21 against `main` at 99782e7 (2.27.0).** This page designs the engine's public documentation site, served by GitHub Pages at `https://engine.photivra.com/`. It is the design and build specification the site in `site/` follows; deploying it needs the maintainer's Pages setup ([docs/DEVELOPERS.md](../DEVELOPERS.md#documentation-site)).
 
 The figures are listed in [engine-site.html](engine-site.html) and kept in `screens/site-*`. Apart from the site-only sentences below, everything on the site is the repository's own text.
 
@@ -505,13 +505,13 @@ Closing the #709 gaps in design terms: site-only Markdown uses repository-relati
 | `workflow_run` of the npm publish workflow, `completed` | `github.event.workflow_run.head_sha`, only after checking that the conclusion is `success`, the event is `push` and the run's repository is this one | Yes |
 | `push` to `main` touching site content (`site/**`, `docs/**`, `README.md`, `CHANGELOG.md`, `LICENSE`, `NOTICE`, `THIRD_PARTY.md`, `NODE_SUPPORT.md`, `package.json`, `llms.txt`) | The pushed commit | Only if the publication guard passes |
 | `workflow_dispatch` | `main` | Only if the publication guard passes |
-| `schedule`, 00:23 UTC on January 1 (#815) | `main`, and the live site's commit for comparison | Only if the two built sites are identical apart from the two commits' build stamps, and the publication guard passes; any other difference fails the run and lists the pages and files, and the owner runs the workflow by hand |
+| `schedule`, 00:23 UTC on January 1 (#815) | `main`, and the live site's commit for comparison | Only if the two built sites are identical apart from the two commits' build stamps, and the publication guard passes; any other difference fails the run and lists the pages and files, and the maintainer runs the workflow by hand |
 
 - **The site does not gate the npm release**: it deploys after a publish has succeeded. If the site build fails then, the package is out, the previous site stays up, the run is red, and the fix is deployed from `main`.
 - **The Pages check is not required** on pull requests, since the workflow is path-filtered (#709, gap 5).
 - One deployment at a time; a running deployment is not cancelled. Pull-request runs use their own group and cancel their predecessors.
 - **No preview deployment.** Nothing unreleased is published anywhere.
-- The `github-pages` environment allows deployments from `main` and from `v*` tags only (owner task).
+- The `github-pages` environment allows deployments from `main` and from `v*` tags only (maintainer task).
 
 **Build job, in order:** check out; pin the build date (`SITE_BUILD_DATE`, the UTC date, which sets the copyright range for both builds and the checks); Node as the publish workflow pins it; for a scheduled run only, find the live site's commit and check it against the live footer (`site/live-match.mjs live-commit`); the support-policy guard; install and build the engine at the root (for the examples); `npm ci --ignore-scripts --prefix site`; the deploy decision (14.3; after the site install, because the guard uses the site's Markdown parser); the generator's unit tests; the site build (pages, examples, search page, then the Tailwind CLI, then hashing); the same build into a second directory and a byte comparison; for a scheduled run only, the live commit's build and the comparison with it (skipped when the live commit is `main`'s); each check of section 15 as its own step; upload the artifact.
 
@@ -520,13 +520,13 @@ Closing the #709 gaps in design terms: site-only Markdown uses repository-relati
 The site describes the version in `package.json` and prints its install command. Between the merge of a release's pull request and its publication, `main` holds a version that is not on npm yet, and the changelog's newest heading says so ("unreleased" or "prepared"). A deployment from `main` in that window would tell readers to install a version that does not exist.
 
 - **Rule:** a `push`, manual or scheduled run deploys only if the newest changelog section's version equals `package.json`'s version and its status begins with "published". Otherwise the run builds and checks, deploys nothing, and its summary says why.
-- **The scheduled January 1 run** (#815) also needs `main` to build the same site as the live one: the commit of the newest successful `github-pages` deployment, which the live home page's footer must name, built in the same run with the same date (`site/live-match.mjs`). Only the two commits' build stamps (their hashes, and their exact commit dates in `lastmod` and `dateModified`) may differ; a change of the footer's years is a difference like any other. Any other difference, an API or site error, a footer naming another commit or no successful deployment fails the run, lists the pages and files and deploys nothing; the owner checks them and runs the workflow by hand, which skips that comparison but not this guard. This guard can also hold the scheduled run: it then ends green with nothing deployed.
+- **The scheduled January 1 run** (#815) also needs `main` to build the same site as the live one: the commit of the newest successful `github-pages` deployment, which the live home page's footer must name, built in the same run with the same date (`site/live-match.mjs`). Only the two commits' build stamps (their hashes, and their exact commit dates in `lastmod` and `dateModified`) may differ; a change of the footer's years is a difference like any other. Any other difference, an API or site error, a footer naming another commit or no successful deployment fails the run, lists the pages and files and deploys nothing; the maintainer checks them and runs the workflow by hand, which skips that comparison but not this guard. This guard can also hold the scheduled run: it then ends green with nothing deployed.
 - **The release itself** is deployed by the `workflow_run` trigger, where the successful publish is the proof. At that commit the changelog heading still reads as prepared, so that build is told the published version by the workflow and shows that one version's status as "Published", with no date. The date appears when the publication record lands on `main` and the changelog states it; that push passes the guard and redeploys.
 - The guard reads only the repository. It makes no call to the npm registry.
 
 ### 14.4 Order of work
 
-As the build plan's order, with the design applied at its step 3. Prerequisites stay as #709 states them: the identity-gate and `docs:check` fixes before the generator's tests are written, and the orphan-page fix before the first deployment. The first deployment is a manual run by the owner after the settings of section 16 are in place.
+As the build plan's order, with the design applied at its step 3. Prerequisites stay as #709 states them: the identity-gate and `docs:check` fixes before the generator's tests are written, and the orphan-page fix before the first deployment. The first deployment is a manual run by the maintainer after the settings of section 16 are in place.
 
 ## 15. Checks before every deploy
 
