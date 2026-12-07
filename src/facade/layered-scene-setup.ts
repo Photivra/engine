@@ -341,7 +341,7 @@ export function resolveLayeredRequest(input: { top: Record<string, unknown>; len
       checkWork(mov?.sites);
       const diffraction = cat ? catalogueDiffraction(context, wavelengths) : diffractionOf(context, wavelengths);
       captureInput = latticeInputOf(context, wavelengths, layersOf(context, wavelengths, whiteOf(context, wavelengths), diffraction, context.mixedIllumination?.(resolveCaptureIlluminant)),
-        diffraction, context.queryOffsetsSites, true);
+        diffraction, context.queryOffsetsSites, true, true);
       captureLattice = createLayeredSceneLattice(captureInput);
       return providerOf(context, captureLattice, wavelengths, context.queryOffsetsSites);
     },
@@ -505,12 +505,13 @@ export function resolveLayeredRequest(input: { top: Record<string, unknown>; len
   /**
    * The lattice's input. With `mapped` and a lens geometry (#744): the lens map, and as `marginSites` the reach of the readers beyond the
    * raster's outer site centres (the query offsets and the diffraction kernel); a fisheye is checked against the 75° limit there, at every temporal midpoint (#797).
+   * #848 (2.30.1): `rows` for the capture and the ideal reference, which read whole rows of a region (the sum's tiles in the surface tiles' side).
    */
   function latticeInputOf(context: LayeredRequestContext, wavelengths: readonly number[], layers: LayeredSceneLayer[], diffraction: LayeredDiffraction | undefined,
-    offsets: readonly { x: number; y: number }[], mapped: boolean): Parameters<typeof createLayeredSceneLattice>[0] {
+    offsets: readonly { x: number; y: number }[], mapped: boolean, rows?: boolean): Parameters<typeof createLayeredSceneLattice>[0] {
     const map = mapped ? lensMapOf(context) : undefined, scale = mapped ? frameScale() : 1;
     const input: Parameters<typeof createLayeredSceneLattice>[0] = { nativeWidth: context.nativeWidth, nativeHeight: context.nativeHeight, outputWidth: context.width, wavelengthsNm: wavelengths, layers,
-      occlusionSamples: LAYERED_OCCLUSION_SAMPLES[context.viewFast.layers ? "fast" : "full"], ...(diffraction ? { diffraction } : {}), ...(scale === 1 ? {} : { frameScale: scale }),
+      occlusionSamples: LAYERED_OCCLUSION_SAMPLES[context.viewFast.layers ? "fast" : "full"], rows, ...(diffraction ? { diffraction } : {}), ...(scale === 1 ? {} : { frameScale: scale }),
       ...(map ? { lensMap: map, marginSites: Math.ceil(Math.max(0, ...offsets.map((o) => Math.max(Math.abs(o.x), Math.abs(o.y))))) + 1 + (diffraction ? diffraction.radius : 0) } : {}) };
     // A point outside a caller fisheye's image circle has no ray (the projection fails there): it counts as looking backward.
     const geometry = context.lensGeometry!, backward = { x: 0, y: 0, z: -1 };
@@ -521,7 +522,7 @@ export function resolveLayeredRequest(input: { top: Record<string, unknown>; len
   }
   function lattice(context: LayeredRequestContext, wavelengths: readonly number[], white: Float64Array, diffraction: LayeredDiffraction | undefined,
     offsets: readonly { x: number; y: number }[], mapped: boolean, light: ResolvedMixedIllumination | undefined): LayeredSceneLattice {
-    return createLayeredSceneLattice(latticeInputOf(context, wavelengths, layersOf(context, wavelengths, white, diffraction, light), diffraction, offsets, mapped));
+    return createLayeredSceneLattice(latticeInputOf(context, wavelengths, layersOf(context, wavelengths, white, diffraction, light), diffraction, offsets, mapped, true));
   }
   return request;
 }
