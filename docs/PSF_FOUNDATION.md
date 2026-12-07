@@ -83,7 +83,7 @@ Neither value is a discrete probability weight. A finite list of points is **not
 
 These tolerances describe test evidence. They are not general accuracy bounds for real lenses.
 
-**Reference.** [Sillitto, Fraunhofer diffraction at straight-edged apertures (1979)](https://doi.org/10.1364/JOSA.69.000765); its abstract establishes analytical Fourier methods for polygons. The implementation and tests were written independently from Fourier integration, the divergence theorem and Parseval's identity. No third-party implementation, tabulated data or protected text is included. AI-assisted draft work still needs substantive human review of provenance and science under `PROVENANCE.md`, and DCO certification, before inclusion.
+**Reference.** [Sillitto, Fraunhofer diffraction at straight-edged apertures (1979)](https://doi.org/10.1364/JOSA.69.000765); its abstract establishes analytical Fourier methods for polygons. The implementation and tests were written independently from Fourier integration, the divergence theorem and Parseval's identity. No third-party implementation, tabulated data or protected text is included.
 
 The circular Airy diagnostic is separate and unchanged. Do not convolve this diffraction PSF with a real-lens kernel that already includes diffraction. This standalone API does not turn on a production-plan stage, and does not change the POC (proof-of-concept simulation API).
 

@@ -25,7 +25,7 @@ export type EvidenceReuseStatus =
  *
  * Being publicly available does not grant permission to copy. The engine stores the
  * source reference as metadata and never fetches it. A record is a declaration for a
- * human to review. It does not verify a calibration or a licence.
+ * person to review. It does not verify a calibration or a licence.
  */
 export interface EvidenceProvenance {
   /** Who originated the underlying fact/data. */

@@ -70,8 +70,7 @@ Tests derive the expected engine version from `package.json` and `ENGINE_API_VER
 - For sensor and capture work, preserve native coordinate conventions, the separation between active capture and output crop, optical-axis offsets, and independent X/Y sampling.
 - For provenance and calibration work, keep where evidence came from separate from the right to reuse it. Never treat geometric sample pitch as photon-collection area.
 - Do not submit copied or adapted third-party code or data unless its licence and provenance are explicitly compatible and recorded.
-- If generative tools helped with code or prose, you remain responsible for originality, licensing, scientific accuracy, confidentiality and substantive human review.
-- An AI system's statement that material is original, copyrightable, unpatented or licence-compatible is not legal evidence. Do not rely on it.
+- If generative tools helped with code or prose, you remain responsible for originality, licensing, scientific accuracy and confidentiality.
 
 ## Sensor/capture contribution checklist
 

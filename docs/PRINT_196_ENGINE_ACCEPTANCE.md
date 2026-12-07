@@ -1,6 +1,6 @@
 # Engine #196 acceptance audit
 
-This audit follows merged [PR #217](https://github.com/Photivra/engine/pull/217), commit `c58d9eb9dcba807f020df45be1ed5ec4f6c081e4`. Owner approval of that contribution's scientific/source and DCO gate is recorded in its squash commit and PR. The old candidate ledgers retain their historical pending-review observations; they are not current approval records. The additional patterned-source reference below requires its own substantive human review and contribution-specific DCO certification.
+This audit follows merged [PR #217](https://github.com/Photivra/engine/pull/217), commit `c58d9eb9dcba807f020df45be1ed5ec4f6c081e4`. The old candidate ledgers retain their historical observations; they are not current records. The additional patterned-source reference below requires its own contribution-specific DCO certification.
 
 ## Engine contract and full product scope
 
@@ -12,7 +12,7 @@ Downstream product integration is outside this repository. It consumes the publi
 
 | Engine requirement | Authoritative evidence | Qualified scope / retained limit |
 | --- | --- | --- |
-| Model, supported domain, independent protocol and reuse review before implementation | `PRINT_DETAIL_ASSESSMENT.md`, `PRINT_DETAIL_VALIDATION.md`, `PRINT_REGION_STATISTICS.md`, `PRINT_CONTRAST_REFERENCE.md`, retained MIT license/NOTICE/THIRD_PARTY, #217 owner review | Bounded coherent scalar and linear-statistic models; separate population contrast reference; no general photograph classifier |
+| Model, supported domain, independent protocol and reuse review before implementation | `PRINT_DETAIL_ASSESSMENT.md`, `PRINT_DETAIL_VALIDATION.md`, `PRINT_REGION_STATISTICS.md`, `PRINT_CONTRAST_REFERENCE.md`, retained MIT license/NOTICE/THIRD_PARTY, #217 | Bounded coherent scalar and linear-statistic models; separate population contrast reference; no general photograph classifier |
 | Reuse optics, sampling and processing; no second diffraction/defocus/motion stack | `print-detail-psf-backend.test.ts`, `print-detail-depth-backend.test.ts`, `print-depth-pupil-convergence.test.ts`, `print-detail-motion-backend.test.ts`; shared public functions | Finite local kernels, declared pupil grid and support, supported temporal nodes; no blur-diameter-to-PSF conversion or named-lens calibration |
 | Exact source stage, region, field, subject/focus, print/viewing geometry and contrast assumptions | `print-detail.test.ts`, `print-region-statistics.test.ts`, model/input contracts | Explicit selected ROI, orientation/crop and relative-linear domain; absolute print luminance is not inferred; unqualified correction/warp blocked |
 | Directional versus isotropic blur and equal-PPI/different-detail sources | `print-detail.test.ts`, `print-detail-psf-backend.test.ts`, new `print-detail-native-capture.test.ts` | Owned periodic sources and named public backend; no universal MTF or real-camera claim |
@@ -40,6 +40,6 @@ The [new evidence record](validation/print-196-engine-acceptance.json) pins thes
 
 ## Acceptance decision and remaining gates
 
-The requirement audit is review material, not self-issued scientific certification. The existing #217 contribution was approved and merged. The new generator, artifact, tests and this ownership audit must receive substantive human scientific/source review and DCO certification, with green exact-head checks, before engine #196 is accepted. Acceptance must explicitly retain the supported domains above; it must not be described as natural-image or device calibration.
+The requirement audit is review material, not self-issued scientific certification. The existing #217 contribution was approved and merged. The new generator, artifact, tests and this ownership audit need DCO certification and green exact-head checks before engine #196 is accepted. Acceptance must explicitly retain the supported domains above; it must not be described as natural-image or device calibration.
 
 After engine acceptance, the requested engine release still requires final-main checks, version/distribution availability checks, configured publishing protections and explicit tagging/publication approval. No tag or package is created by this work. Downstream product acceptance is separate and is not decided by this audit.

@@ -83,7 +83,7 @@ Examples include:
   current committed discrete value and does not replace or remove any committed
   sampling measure.
 
-Note (2.28.0, #659): an engine-side WebAssembly executor is not permitted while WebAssembly stays limited to the caller-loaded JPEG XL decoder; revisiting it needs an owner decision and a change to the allowlist in `scripts/lib/webassembly-boundary.mjs`.
+Note (2.28.0, #659): an engine-side WebAssembly executor is not permitted while WebAssembly stays limited to the caller-loaded JPEG XL decoder; revisiting it needs a change to the allowlist in `scripts/lib/webassembly-boundary.mjs`.
 
 A Path-A optimization may reduce **executed** operations.
 
@@ -484,7 +484,7 @@ Default adoption requires:
 - measured resource behavior;
 - compatibility/version review;
 - downstream/source/device implications understood;
-- explicit owner scientific/product approval.
+- explicit scientific/product approval.
 
 Until then, experimental evaluation remains opt-in/repository-only or absent.
 

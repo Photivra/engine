@@ -208,14 +208,14 @@ Internal helpers for immutable data live in `src/core/owned-data.ts`. This modul
 
 ## Exact and fast modes
 
-Owner direction of October 24, 2026 (#395): every slow option keeps its exact method, the engine reference, and may also
+Since October 24, 2026 (#395), every slow option keeps its exact method, the engine reference, and may also
 have a fast method, a measured and bounded approximation of it. One flag style serves every such option; a test
 (`test/fast-flag-convention.test.ts`) walks `SIMULATE_CAPTURE_FAST_OPTIONS` and enforces it.
 
 - **One Boolean, one name.** The choice is always `fast?: boolean`: `false` or omitted is exact, `true` is fast. No option
   uses "quality", "fidelity", "accuracy", "precise", "approximate" or "mode" for this choice (`fidelity` and `mode` already
   name other things).
-- **One top-level default, one resolver** (2.20.0, owner rule). `fast` on the `simulateCapture` request sets every listed
+- **One top-level default, one resolver** (2.20.0). `fast` on the `simulateCapture` request sets every listed
   option. `simulateDisplayView` and `prepareDisplayView` take the same request, so the flag is set there once. Every choice
   resolves the same way, in `resolveFast` and `fastFormatDefault` (`src/facade/fast-resolution.ts`): the option record's
   `fast`, else the top-level `fast`, else the format default. The format default is fast for `output.format` `"srgb-8"` and
@@ -253,11 +253,11 @@ have a fast method, a measured and bounded approximation of it. One flag style s
   in 2.25.0, `lens.catalogue.flare`'s frame mean (#632, `lens.catalogue/flare-veil-mean`: every n-th site per axis fast, every site exact);
   in 2.24.0, `developDngImage`'s demosaic (#607, `developDngImage/demosaic`: the built-in bilinear kernels fast, AHD exact, with the
   stage image's WarpRectilinear following the same flag; fast by default for its "srgb-8" and "srgb-16" outputs); in 2.25.0, its half-size preview (#622, `developDngImage/size.half`: with `size: "half"`, each 2 × 2 CFA repeat binned fast, the exact full-size development averaged in linear light exact); `calculateDngRawClipping`, `estimateDngRawNoise`
-  and `simulateDngRawWhatIf` are full quality only, with no `fast` (owner decision 2026-11-11): the clipping count is exact, the
+  and `simulateDngRawWhatIf` are full quality only, with no `fast` (2026-11-11): the clipping count is exact, the
   noise fit already runs in linear time (quickselect medians; 1.8 s on 24 MP) and a subsample would only add error to a number
   shown to the user, and the what-if's per-site seeded draws are what make it deterministic, so no faster method keeps its result;
   (the display view's regrouped defocus, #612, and per-tap chart signal, #643, were fast methods in 2.25.0 to 2.27.0; from 2.28.0
-  every CPU render takes them, as regroupings that differ only by rounding, owner decision 2026-11-21, #670);
+  every CPU render takes them, as regroupings that differ only by rounding, 2026-11-21, #670);
   the display view's lens corrections (#628, `output.lensCorrections/view-footprint`: each display pixel's developed rectangle
   area-averaged fast, from 2.30.0 (#808) on the stratified estimate each sample one of the exact method's output pixels read bilinearly
   at its source point, each output pixel's four bilinear sources rendered from their combined moments exact); the catalogue fast method's
@@ -269,7 +269,7 @@ have a fast method, a measured and bounded approximation of it. One flag style s
   moments by an 8-point Gauss–Hermite rule in luminance fast, a composite 4 × 16-point Gauss–Legendre rule exact; the reconstruct
   blend and the desaturation by 6 Gauss–Hermite points per axis fast, 16 exact; the same rules in the GPU kernels; docs/DISPLAY_VIEW.md,
   "Coupled rendering"), and `highlightMode: "reconstruct-neighbors"` (#602: the ring's mean ratios fast, their harmonic fill exact). In
-  2.24.0 (owner decision 2026-11-12): the box pixel aperture's default samples per axis (`sensor.pixelAperture.box`: 4 fast, 8 exact;
+  2.24.0 (2026-11-12): the box pixel aperture's default samples per axis (`sensor.pixelAperture.box`: 4 fast, 8 exact;
   the box record's `fast` overrides the request's) and the default temporal midpoints under camera rotation or subject motion
   (`sensor.temporalSampleCount`: 8 fast, 16 exact); an explicit `samplesPerAxis` or `temporalSampleCount` always wins and makes no
   choice. In 2.27.0: the display view's rolling-shutter row bands (#651, `motion.shutter.rolling/view-row-bands`, the top-level

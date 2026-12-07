@@ -134,7 +134,7 @@ The RAW frame is still independently attached, authoritative capture data. Match
 
 RAW and linear fixtures use the canonical camera and seed of the shared fixture (issue #130), through small documented derived variants owned by Photivra. Test pixels and ideal colour profiles are synthetic; they are not measured or calibrated scene truth. The acceptance tests demonstrate the declared bounded post-capture foundation, not Adobe compatibility or complete physical rendering.
 
-This work combines existing Photivra APIs. It adds no new scientific equation, third-party code or data, look assets or dependency. As AI-assisted draft material, it needs substantive owner review and DCO certification for the contribution before merge. Acceptance in external editors and at high resolution, and upstream physical activation, keep their existing issue owners.
+This work combines existing Photivra APIs. It adds no new scientific equation, third-party code or data, look assets or dependency. Acceptance in external editors and at high resolution, and upstream physical activation, keep their existing issue owners.
 
 ## Executed upstream production handoff
 

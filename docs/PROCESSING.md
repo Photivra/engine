@@ -47,7 +47,7 @@ Every operator is a factory, `createXTask(input, provider)`. It returns a single
 - **`bilinear`**: average of the nearest same-channel sites (2 or 4 sites; reach 1) (Gunturk et al., 2005).
   Every kernel sums to exactly one and reproduces affine per-channel signals exactly, which is tested.
 
-The Malvar–He–Cutler (2004) kernels were removed from 2.0 by owner decision, because Microsoft's US 7,502,505 is still in force (to about January 25, 2027) and its claim 1 closely matches the method. They may return after the patent expires. See the patent review in `THIRD_PARTY.md`.
+The Malvar–He–Cutler (2004) kernels were removed from 2.0.
 
 Approximation status: this is a fixed linear interpolator. They are not adaptive, calibrated or manufacturer-specific, and aliasing and moiré are not modelled.
 
@@ -96,7 +96,7 @@ literature (Gunturk et al., 2005; Losson, Macaire & Yang, 2010); see docs/QUICK_
 
 ### Linear RAW bracket merge
 
-The merge requires pre-aligned (registered) frames and does no alignment itself. Apps that add frame alignment before the merge should check Disney's US 9,275,445 (see the patent review in `THIRD_PARTY.md`).
+The merge requires pre-aligned (registered) frames and does no alignment itself.
 
 `createHdrBracketMergeTask({ sampleCount, frames, iterations? })` merges registered linear RAW exposures. Each frame supplies `codes`, `exposureTimeSeconds` (1 ns to 10⁶ s), `blackLevelCode`, `whiteLevelCode`, optional `saturationFlags`, `conversionGainElectronsPerCode` (K) and `readNoiseElectrons`. Samples at or above white, or flagged, are excluded. For the remaining frames:
 
@@ -124,7 +124,7 @@ Not modelled: dark current, fixed-pattern noise, inter-frame motion and registra
 
 `createHdrImageEncodingTask({ image, inputColorSpace, transfer: "linear-float32" })` converts linear RGB to BT.2020 primaries and returns unclipped float32 linear BT.2020 (relative values, no transfer function, quantization or display adaptation). The matrices come from `resolveRgbColorSpace` (derived from primaries and white as in W3C CSS Color 4; see COLORIMETRY.md); for sRGB this reproduces the ITU-R BT.2087 matrix.
 
-The ITU-R BT.2100 PQ (also SMPTE ST 2084) and HLG transfer functions are not part of 2.0 (owner decision, 2026-10-17): their patent holders offer only licence-on-request declarations, which fails the project's free-to-use rule. See the patent review in `THIRD_PARTY.md`.
+The ITU-R BT.2100 PQ (also SMPTE ST 2084) and HLG transfer functions are not part of 2.0 (2026-10-17).
 
 ## Tone mapping and exposure fusion
 
@@ -136,8 +136,6 @@ The ITU-R BT.2100 PQ (also SMPTE ST 2084) and HLG transfer functions are not par
   - well-exposedness: Π_c exp(−(v_c − 0.5)²/(2·0.2²)).
 
   Each weight is raised to its exponent (default 1). The weights are normalized per pixel and blended with Laplacian pyramids (Burt & Adelson, 1983; 5-tap kernel [1, 4, 6, 4, 1]/16). The output is clipped to [0, 1]. Identical frames reproduce the input, which is tested.
-
-  Patent note (public record, not legal advice): the engine uses standard Mertens et al. Laplacian-pyramid fusion. CyberLink US 8,885,976 (in force to 2034) claims a specific merged-pyramid variant that this implementation does not use; see `THIRD_PARTY.md`.
 
 HDR operator outputs are display-referred linear RGB in the input primaries. Encode them with the SDR rendering primitives.
 
