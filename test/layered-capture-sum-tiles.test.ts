@@ -1,0 +1,73 @@
+// SPDX-License-Identifier: Apache-2.0
+/**
+ * #848 (2.30.1): the layered sum S's tile side per reader. 2.30.0 (#807) cut S's tiles from 32 lattice points a side to 8 for the
+ * display view, which reads small clusters of sites; the capture reads whole rows of its region, and at 8 each block of S read the
+ * surfaces' radiance tiles over its kernel reach again (a 96 × 72 region at f/2 of the tabletop preset took 2.1 times 2.29.0's CPU
+ * time with the same bits). The capture's and the ideal reference's lattices keep S in the surface tiles' side (`rows`,
+ * 2.29.0's), the view keeps 8, and the two give the same bits. A structural guard: the tile sides, not a timing.
+ */
+import { beforeAll, describe, expect, it, vi } from "vitest";
+import { prepareDisplayView, prepareLayeredChartScenes, simulateCapture, simulateIdealReference, type LayeredChartScene, type SimulateCaptureOptions } from "../src/index.js";
+import type { LayeredSceneLattice } from "../src/facade/layered-scene-signal.js";
+import { scaledTimeout } from "./helpers/test-timeout.js";
+
+type LatticeInput = Parameters<typeof import("../src/facade/layered-scene-signal.js").createLayeredSceneLattice>[0];
+const made: { input: LatticeInput; lattice: LayeredSceneLattice }[] = [];
+vi.mock("../src/facade/layered-scene-signal.js", async (importOriginal): Promise<typeof import("../src/facade/layered-scene-signal.js")> => {
+  const original = await importOriginal<typeof import("../src/facade/layered-scene-signal.js")>();
+  return { ...original, createLayeredSceneLattice: (input): LayeredSceneLattice => {
+    const lattice = original.createLayeredSceneLattice(input);
+    made.push({ input, lattice });
+    return lattice;
+  } };
+});
+const { createLayeredSceneLattice } = await import("../src/facade/layered-scene-signal.js");
+
+const scene: LayeredChartScene = { kind: "layered-chart", cards: [
+  { distanceM: 1.6, centerU: -0.45, centerV: -0.05, width: 1.0, height: 0.5, scene: { preset: "slanted-edge" }, border: true },
+  { distanceM: 2, centerU: 0.3, centerV: 0.1, width: 0.9, height: 0.6, scene: { preset: "siemens-star", cycles: 12 }, depthLabel: true }],
+backPlane: { distanceM: 3, reflectance: 0.5 } };
+const options: SimulateCaptureOptions = { scene, subjectDistanceM: 2, lens: { focalLengthMm: 50, fNumber: 4, focusDistanceM: 2 },
+  sensor: { pixelPitchMicrometers: 3, spectralStepNanometers: 40 }, output: { width: 96, height: 64, region: { x: 30, y: 18, width: 24, height: 16 } },
+  exposure: { mode: "manual", shutterSeconds: 1 / 125, iso: 100 } };
+
+describe("layered sum tiles per reader (#848)", () => {
+  beforeAll(async () => { await prepareLayeredChartScenes(); });
+
+  it("the capture and the ideal reference keep S in the surface tiles' side, the view in tiles of 8, with the same bits", async () => {
+    made.length = 0;
+    await simulateCapture(options);
+    const capture = [...made];
+    expect(capture.length).toBeGreaterThan(0);
+    for (const { input, lattice } of capture) {
+      expect(input.rows).toBe(true);
+      expect(lattice.tiles.sum.tile).toBe(lattice.tiles.surfaces.tile);
+      expect(lattice.tiles.sum.tile).toBe(32);
+    }
+    made.length = 0;
+    await simulateIdealReference(options);
+    expect(made.length).toBeGreaterThan(0);
+    for (const { input, lattice } of made) { expect(input.rows).toBe(true); expect(lattice.tiles.sum.tile).toBe(32); }
+    made.length = 0;
+    await (await prepareDisplayView({ ...options, output: { width: 96, height: 64 } }, { gpu: "off" })).render({ width: 24, height: 16 });
+    const view = [...made];
+    expect(view.length).toBeGreaterThan(0);
+    for (const { input, lattice } of view) { expect(input.rows).toBeFalsy(); expect(lattice.tiles.sum.tile).toBe(8); }
+
+    // The capture's lattice input read with S in tiles of 8: the same bits at every point of the region and its reach.
+    const { input, lattice: rows } = capture[0]!, clusters = createLayeredSceneLattice({ ...input, rows: false }), N = rows.nodes;
+    const a = new Float64Array(N), b = new Float64Array(N);
+    let points = 0;
+    for (const frame of rows.groups) if (frame) {
+      const group = rows.groupOf(frame.fx, frame.fy), other = clusters.groupOf(frame.fx, frame.fy);
+      for (let q = 10; q < 42; q++) for (let p = 22; p < 62; p++) {
+        rows.spectrumAt(group, p, q, a);
+        clusters.spectrumAt(other, p, q, b);
+        for (let n = 0; n < N; n++) if (!Object.is(a[n], b[n])) throw new Error("point " + p + ", " + q + " of group " + group + " differs at node " + n);
+        points++;
+      }
+    }
+    expect(points).toBeGreaterThan(1000);
+    expect(rows.tiles.sum.tilesComputed).toBeLessThan(clusters.tiles.sum.tilesComputed);
+  }, scaledTimeout(120_000));
+});
