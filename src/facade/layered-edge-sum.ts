@@ -382,53 +382,50 @@ export function createLayeredEdgeSum(input: LayeredEdgeSumInput): LayeredEdgeSum
    * true when every ray of the point reaches surface k or a nearer one (farther surfaces add nothing).
    */
   function surfaceAt(group: number, p: number, q: number, k: number, single: number, out: Float64Array, at: number): boolean {
-    const x = p, y = q;
-    {
-      const rect = geometry.edges(group, p, q)[k]!, h = reachOf[k]!, relation = single < 0 && rect !== null ? layeredBoxRelation(rect, x - h, y - h, x + h, y + h) : -1;
-      if (relation === 0) return false;
-      for (const kernelGroup of kernelGroups[k]!) {
-        const { nodes: { from, to }, kernel } = kernelGroup, s = rho[k]!;
-        const weights = kernel.weightsAt(p, q), R = weights ? kernel.radius : 0;
-        if (!weights || direct || (single < 0 && (s === 0 || !rowsHold(group, p, q)))) { directSum(group, k, x, y, s, single, weights, R, from, to, out, at); continue; }
-        const rows = rowsOf(weights, R);
-        if (single < 0) bands(group, k, x, y, Math.min((-R - 0.5) / s, (R + 0.5) / s), Math.max((-R - 0.5) / s, (R + 0.5) / s));
-        for (let tv = -R; tv <= R; tv++) {
-          const row = tv + R, yy = q - tv;
-          if (single >= 0) {
-            for (let g = rows.segStart[row]!; g < rows.segStart[row + 1]!; g++) addOpen(group, k, p, yy, rows.u0[g]!, rows.u1[g]!, rows.w[g]!, from, to, out, at);
-            continue;
-          }
-          let b0 = (tv - 0.5) / s, b1 = (tv + 0.5) / s;
-          if (s < 0) [b0, b1] = [b1, b0];
-          classify(b0, b1);
-          tapRanges(s, R);
-          let i = 0;
-          for (let g = rows.segStart[row]!; g < rows.segStart[row + 1]!; g++) {
-            const u1 = rows.u1[g]!, w = rows.w[g]!;
-            for (let t = rows.u0[g]!; t <= u1;) {
-              while (i < ranges && rangeLast[i]! < t) i++;
-              if (i < ranges && rangeFirst[i]! <= t) {
-                const e = Math.min(u1, rangeLast[i]!);
-                if (rangeClass[i] === 1) addOpen(group, k, p, yy, t, e, w, from, to, out, at);
-                t = e + 1;
-                continue;
-              }
-              // Taps up to the next classified range: V by rows (the visibility's share), as the direct sum.
-              const e = Math.min(u1, i < ranges ? rangeFirst[i]! - 1 : u1);
-              for (; t <= e; t++) {
-                let a0 = (t - 0.5) / s, a1 = (t + 0.5) / s;
-                if (s < 0) [a0, a1] = [a1, a0];
-                const vis = visibility.share(group, k, x, y, a0, a1, b0, b1);
-                if (vis === 0) continue;
-                addTap(k, group, p - t, yy, w * vis, from, to, out, at);
-              }
+    const rect = geometry.edges(group, p, q)[k]!, h = reachOf[k]!, relation = single < 0 && rect !== null ? layeredBoxRelation(rect, p - h, q - h, p + h, q + h) : -1;
+    if (relation === 0) return false;
+    for (const kernelGroup of kernelGroups[k]!) {
+      const { nodes: { from, to }, kernel } = kernelGroup, s = rho[k]!;
+      const weights = kernel.weightsAt(p, q), R = weights ? kernel.radius : 0;
+      if (!weights || direct || (single < 0 && (s === 0 || !rowsHold(group, p, q)))) { directSum(group, k, p, q, s, single, weights, R, from, to, out, at); continue; }
+      const rows = rowsOf(weights, R);
+      if (single < 0) bands(group, k, p, q, Math.min((-R - 0.5) / s, (R + 0.5) / s), Math.max((-R - 0.5) / s, (R + 0.5) / s));
+      for (let tv = -R; tv <= R; tv++) {
+        const row = tv + R, yy = q - tv;
+        if (single >= 0) {
+          for (let g = rows.segStart[row]!; g < rows.segStart[row + 1]!; g++) addOpen(group, k, p, yy, rows.u0[g]!, rows.u1[g]!, rows.w[g]!, from, to, out, at);
+          continue;
+        }
+        let b0 = (tv - 0.5) / s, b1 = (tv + 0.5) / s;
+        if (s < 0) [b0, b1] = [b1, b0];
+        classify(b0, b1);
+        tapRanges(s, R);
+        let i = 0;
+        for (let g = rows.segStart[row]!; g < rows.segStart[row + 1]!; g++) {
+          const u1 = rows.u1[g]!, w = rows.w[g]!;
+          for (let t = rows.u0[g]!; t <= u1;) {
+            while (i < ranges && rangeLast[i]! < t) i++;
+            if (i < ranges && rangeFirst[i]! <= t) {
+              const e = Math.min(u1, rangeLast[i]!);
+              if (rangeClass[i] === 1) addOpen(group, k, p, yy, t, e, w, from, to, out, at);
+              t = e + 1;
+              continue;
+            }
+            // Taps up to the next classified range: V by rows (the visibility's share), as the direct sum.
+            const e = Math.min(u1, i < ranges ? rangeFirst[i]! - 1 : u1);
+            for (; t <= e; t++) {
+              let a0 = (t - 0.5) / s, a1 = (t + 0.5) / s;
+              if (s < 0) [a0, a1] = [a1, a0];
+              const vis = visibility.share(group, k, p, q, a0, a1, b0, b1);
+              if (vis === 0) continue;
+              addTap(k, group, p - t, yy, w * vis, from, to, out, at);
             }
           }
         }
       }
-      // Every ray of this point reaches surface k or a nearer one: farther surfaces add nothing.
-      return relation === 1;
     }
+    // Every ray of this point reaches surface k or a nearer one: farther surfaces add nothing.
+    return relation === 1;
   }
   // sumRows: each point's surfaces in the order of sumAt, surface by surface over the block (the reads of one surface together).
   let state = new Int32Array(0);

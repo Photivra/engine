@@ -45,8 +45,9 @@
  * Cost (2.30.0, #807; docs/LAYERED_SCENES.md). A whole-frame view at 384 or 768 px reads nearly every native site, so its cost is that
  * of the frame: the sites that see one surface (most of them) take that surface's single-plane input by runs (about O(R) per site), and
  * the edge sites take the sum, about O(R) kernel rows per lattice point and surface in bands about 2R sites wide along each card edge.
- * The sum is filled in tiles of 8 lattice points a side, so a cluster of sites the view reads (a sampled real pixel and its demosaic
- * neighbors) computes few points it does not read.
+ * The view's sum is filled in tiles of 8 lattice points a side, so a cluster of sites the view reads (a sampled real pixel and its demosaic
+ * neighbors) computes few points it does not read; #848 (2.30.1): the capture and the ideal reference, which read whole rows of a region,
+ * keep the surface tiles' side (`rows`), since at 8 each block of the sum reads the surfaces' tiles over its kernel reach again.
  *
  * Modules (2.29.0, group L0: a split without a change of bits, pinned by test/layered-scene-seams.test.ts). Each holds one
  * part of the sum and states the interface the later layered groups extend:
@@ -157,6 +158,12 @@ export interface LayeredSceneLatticeInput extends LayeredGeometryInput, LayeredS
   /** Bytes the spectral tiles may hold in all. Default 64 MiB. */
   capacityBytes?: number;
   /**
+   * #848 (2.30.1): true when the sum S is read in whole rows of a region (the capture and the ideal reference): S in the surface tiles'
+   * side (2.29.0's), so a block of S reads the surfaces' tiles over its kernel reach once for 32 × 32 points, not 8 × 8. Default false:
+   * a display view's small clusters of sites, S in tiles of 8 points a side (#807). The same bits either way.
+   */
+  rows?: boolean | undefined;
+  /**
    * Per surface, its kernel groups (`layered-edge-sum.ts`): each covers spectral nodes [from, to), together [0, N) in order,
    * each of radius at most the layer's `kernel` radius (the geometry's reach and the edge bound are taken from that kernel).
    * Default: one group over all nodes with the layer's `kernel` (and `zones`), {@link layeredKernelGroups}. The single-surface
@@ -210,8 +217,9 @@ const BAD = "Layered scene: invalid input.";
  */
 const STILL_TILE = 32, MOVING_TILE = 8;
 /**
- * #807 (2.30.0): tile side of the sum S, still or moving. The display view reads sites in small clusters (a sampled real pixel and its
- * demosaic neighbors), so a row of S is filled 8 points at a time rather than 32 (each value depends only on its point: the same bits).
+ * #807 (2.30.0): tile side of the display view's sum S, still or moving. The view reads sites in small clusters (a sampled real pixel and
+ * its demosaic neighbors), so a row of S is filled 8 points at a time rather than 32 (each value depends only on its point: the same bits).
+ * A lattice built with `rows` (#848) keeps the surface tiles' side.
  */
 const SUM_TILE = 8;
 const GROUP_TOLERANCE = 1e-9;
@@ -244,7 +252,7 @@ export function createLayeredSceneLattice(input: LayeredSceneLatticeInput): Laye
   const kernelGroups = input.kernelGroups ?? layeredKernelGroups(layers, W, H, N);
   checkLayeredKernelGroups(kernelGroups, layers, N);
   const geometry = createLayeredLatticeGeometry(input), radiance = createLayeredSurfaceRadiance(input);
-  const TILE = geometry.timeDependent ? MOVING_TILE : STILL_TILE, ROW_SUM_BLOCK = TILE / 4;
+  const TILE = geometry.timeDependent ? MOVING_TILE : STILL_TILE, ROW_SUM_BLOCK = TILE / 4, ST = input.rows ? TILE : SUM_TILE;
   const capacity = input.capacityBytes ?? 64 * 1024 * 1024;
   // Surface radiance at the nodes per lattice point (key: surface, group), times the point's field factor (1 today: the
   // radiance's own bits); a factor of 0 leaves the point's zeros without reading the scene. The tiles keep their rows' block
@@ -265,7 +273,7 @@ export function createLayeredSceneLattice(input: LayeredSceneLatticeInput): Laye
       if (factor !== 1) for (let n = 0; n < N; n++) out[at + n] = out[at + n]! * factor;
     }
   } });
-  const floorDiv = (a: number): number => Math.floor(a / TILE), sumDiv = (a: number): number => Math.floor(a / SUM_TILE);
+  const floorDiv = (a: number): number => Math.floor(a / TILE), sumDiv = (a: number): number => Math.floor(a / ST);
   /**
    * Surface k's radiance at lattice point (p, q) of a group: the tile array and the offset of its first node. A still lattice fills
    * a tile whole when it is first read; #746: a moving camera's tiles row by row, since a rolling shutter's row frame reads only
@@ -286,7 +294,7 @@ export function createLayeredSceneLattice(input: LayeredSceneLatticeInput): Laye
   } };
   const visibility = createLayeredVisibility({ geometry, occlusionSamples: samples });
   const edgeSum = createLayeredEdgeSum({ geometry, visibility, surfaces, kernelGroups, capacityBytes: capacity });
-  const sumTiles = createSpectralLatticeTiles({ tile: SUM_TILE, nodes: N, capacityBytes: Math.max(capacity / 2, SUM_TILE * SUM_TILE * N * 8 + SUM_TILE), fill(group, x0, y0, width, height, out) {
+  const sumTiles = createSpectralLatticeTiles({ tile: ST, nodes: N, capacityBytes: Math.max(capacity / 2, ST * ST * N * 8 + ST), fill(group, x0, y0, width, height, out) {
     edgeSum.sumRows(group, x0, y0, width, height, out);
   } });
   const chief: LayeredFramePoint = { u: 0, v: 0, factor: 1 };
@@ -306,16 +314,16 @@ export function createLayeredSceneLattice(input: LayeredSceneLatticeInput): Laye
   }
   function spectrumAt(group: number, p: number, q: number, out: Float64Array): void {
     if (!diffraction) {
-      const tx = sumDiv(p), ty = sumDiv(q), row = q - ty * SUM_TILE, tile = sumTiles.rows(group, tx, ty, row, row + 1), o = (row * SUM_TILE + p - tx * SUM_TILE) * N;
+      const tx = sumDiv(p), ty = sumDiv(q), row = q - ty * ST, tile = sumTiles.rows(group, tx, ty, row, row + 1), o = (row * ST + p - tx * ST) * N;
       for (let n = 0; n < N; n++) out[n] = tile[o + n]!;
       return;
     }
     const perNode = kernelsAt(p, q);
     out.fill(0);
     for (let sv = -Rd, s = 0; sv <= Rd; sv++) {
-      const qq = q - sv, ty = sumDiv(qq), row = qq - ty * SUM_TILE;
+      const qq = q - sv, ty = sumDiv(qq), row = qq - ty * ST;
       for (let su = -Rd; su <= Rd; su++, s++) {
-        const pp = p - su, tx = sumDiv(pp), tile = sumTiles.rows(group, tx, ty, row, row + 1), o = (row * SUM_TILE + pp - tx * SUM_TILE) * N;
+        const pp = p - su, tx = sumDiv(pp), tile = sumTiles.rows(group, tx, ty, row, row + 1), o = (row * ST + pp - tx * ST) * N;
         for (let n = 0; n < N; n++) out[n] = out[n]! + perNode[n]![s]! * tile[o + n]!;
       }
     }
