@@ -14,7 +14,7 @@ the engine only handles the file bytes.
   binding, or `null` when there is none. It does **not** read the manifests, check the hash or verify a signature.
 
 `C2PA_ALGORITHMIC_MEDIA_SOURCE_TYPE` is the IPTC digital source type for an image the engine simulates,
-`http://cv.iptc.org/newscodes/digitalsourcetype/algorithmicMedia` (owner decision on #165, 2026-11-10), for the
+`http://cv.iptc.org/newscodes/digitalsourcetype/algorithmicMedia` (#165, 2026-11-10), for the
 application's `c2pa.created` action (C2PA 2.4 §18.15). The engine does not write it: it never builds JUMBF or COSE.
 
 What the engine does **not** do: hold keys, sign, call a network, build or parse the manifests inside the store, or validate a
@@ -41,7 +41,7 @@ bytes inside the exclusions, so the hash from step 4 is the hash of the final fi
 
 ## Byte layouts
 
-For JPEG and PNG the engine writes what the C2PA reference SDK (c2pa-rs) writes (owner decision on #165, 2026-11-11), so the
+For JPEG and PNG the engine writes what the C2PA reference SDK (c2pa-rs) writes (#165, 2026-11-11), so the
 same store gives the same file bytes. For DNG and TIFF the layouts differ: c2pa-rs keeps the original bytes and appends a
 rewritten IFD 0 and the store at the end of the file, while the engine inserts the entry in the main IFD (moving later data by
 12 bytes) and appends the store. Both layouts validate, but the exclusions differ, so a store signed by c2pa-rs for a DNG cannot
@@ -101,7 +101,7 @@ segment split. A validator uses the manifest's own `c2pa.hash.data` assertion in
 
 - The store's outer framing (§11.1.4.2): one JUMBF superbox (`jumb`) whose LBox is its whole length, starting with a
   description box (`jumd`) with the C2PA UUID `63327061-0011-0010-8000-00AA00389B71` and the label `c2pa`, and child boxes
-  that fill it exactly. 38 B to 32 MiB (`C2PA_MANIFEST_STORE_MAXIMUM_BYTES`, an engine limit, owner decision 2026-11-11).
+  that fill it exactly. 38 B to 32 MiB (`C2PA_MANIFEST_STORE_MAXIMUM_BYTES`, an engine limit, 2026-11-11).
 - One store per file: `bindC2paManifestStore` rejects a file that already has one.
 - TIFF writing: classic TIFF with exactly one main IFD, ascending tags and every entry inside the file. A MakerNote (37500) or
   DNGPrivateData (50740) is rejected, because their inner offsets cannot be moved safely. PNG: chunks must run from IHDR to IEND

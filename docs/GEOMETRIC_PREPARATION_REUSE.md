@@ -132,9 +132,8 @@ node --expose-gc scripts/benchmark-geometric-consumers.mjs --reference-root=/pat
 
 Repeat ordinary runs separately. Profiling is optional and separate from timing.
 There is no timing CI threshold, new runtime dependency, third-party data, paid
-service or production-stage activation. Human scientific/provenance review and
-contribution-specific DCO certification remain required before merge; measurements
-are not scientific or legal certification.
+service or production-stage activation. Measurements are not scientific
+certification.
 
 ## Final V1 remeasurement
 

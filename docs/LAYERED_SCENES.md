@@ -242,7 +242,7 @@ blur σ·c − b, b = 8·N·W040/p the balancing defocus of the lens's PSF, as t
 built without a defocus kernel and with its axial and lateral color, follows the sum at each spectral node per field zone: 64 zones
 along the long side on the fast method (`lens.catalogue/view-psf-zones`), zones of one site on the full one, for the capture and the
 view alike. The axial color stays in the PSF: surfaces on either side of the focus plane do not fringe in opposite colors (a
-per-wavelength blur was measured against the lens's defocused wave PSF and not taken; owner decision 4). Occlusion uses each
+per-wavelength blur was measured against the lens's defocused wave PSF and not taken). Occlusion uses each
 surface's nominal thin-lens ray map σ·c/2 (an approximation, measured in `test/layered-catalogue-kernels.test.ts`). The
 `scene.layers` assumption reports `catalogue: { kernels, signedBlurSites, psfZoneSites, breathingScale }`. `lens.catalogue.flare` is
 refused with layered scenes (its veil is formed from a single-plane scene's materials).
@@ -307,7 +307,7 @@ it, each showing a Siemens star and its depth label inside a dark border (`borde
 the farthest card (the steps continue the geometric series behind the focus plane: the back plane is at the distance the
 series would give a card two places farther back).
 
-- **Spacing** (owner decision): behind the focus plane the steps grow geometrically from the scale's first step by a ratio of
+- **Spacing**: behind the focus plane the steps grow geometrically from the scale's first step by a ratio of
   1.5, d_i = s + first·(1 + 1.5 + … + 1.5^(i−1)): `macro` 1 mm, `tabletop` 10 mm (at about 1 m), `large` 250 mm (at about 5 m).
   In front of it the cards are symmetric in defocus: c is proportional to |s − d|/d, so the card matching d_i is at
   s·d_i / (2·d_i − s), whatever the lens. More cards therefore sit where sharpness changes fastest.

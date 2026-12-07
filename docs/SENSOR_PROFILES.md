@@ -7,10 +7,10 @@ and era. They name no camera maker or product, and their market tag ("consumer",
 profile's values decide how it behaves.
 
 This catalogue is separate from the generic tier presets ([GENERIC_TIER_PRESETS.md](GENERIC_TIER_PRESETS.md)), whose
-sensor numbers stay synthetic and unchanged. The owner approved the policy change for this catalogue only (2026-11-06):
-values may come from manufacturer-published specifications, standards and openly published papers, with no
-copyrighted or licence-restricted data. **The owner reviewed and approved the sources listed below on 2026-11-09**,
-including the astronomy-camera manuals (for sensor values only) and the retailer copy of one maker specification.
+sensor numbers stay synthetic and unchanged. For this catalogue only (2026-11-06), values may come from
+manufacturer-published specifications, standards and openly published papers, with no copyrighted or licence-restricted
+data. The sources are listed below, including astronomy-camera manuals (for sensor values only) and the retailer copy of
+one maker specification.
 
 ```ts
 import { simulateCapture, SENSOR_PROFILES, resolveSensorProfile } from "@photivra/engine";
@@ -51,7 +51,7 @@ stop of it (from 2.29.0, #738: ISO 160, 320, 640, 1 250, 2 500 … on a base-160
 ISO 100, the exposure reference's ISO (base ISO 32, 40, 64 or 80), they are every third marking counted from ISO 100, with the
 base ISO kept (#672): ISO 80, 100, 200, 400 … on a base-80 profile, ISO 40, 50, 100, 200 … on the phone profile.
 
-**The record, not an id** (owner, 2026-11-09). The capture takes the record itself and never imports the catalogue, so an
+**The record, not an id** (2026-11-09). The capture takes the record itself and never imports the catalogue, so an
 application's capture worker does not bundle the profile data: the application imports `SENSOR_PROFILES` where it needs
 them (for example its main thread) and passes the chosen record. The capture checks the record strictly
 (`SensorProfile`): every field present and no other, each number in range (for example QE 0.05–0.9, full well
@@ -62,19 +62,19 @@ check the built body again. A modified copy keeps the ISO rule's report: its `se
 from its own S0. The parser and body builder are part of `simulateCapture` (the catalogue itself is never imported by it, so a
 capture bundle does not carry it), and a request without `sensor.profile` is byte-identical to one before #554.
 
-Not modelled (owner, 2026-11-06): colour-response differences between sensors (one idealized response, scaled by the
+Not modelled (2026-11-06): colour-response differences between sensors (one idealized response, scaled by the
 peak QE, stays for every profile, so the QE curve's shape for BSI versus front-illuminated sensors is described, not
 simulated), thermal behaviour, burst rate, video and autofocus. The phone profile is simulated as a single frame
 (multi-frame stacking is not applied).
 
 **The phone profile's lenses.** Its `fixedLenses` is `"phone"`: it takes only the catalogue's three phone lenses
 (PV 13 2.2 Phone, PV 24 1.8 Phone, PV 77 2.8 Phone; [LENS_CATALOGUE.md](LENS_CATALOGUE.md#phone-lenses-554)), and they render
-only on such a profile. The profile keeps accepting the body's default lens (owner, 2026-11-09).
+only on such a profile. The profile keeps accepting the body's default lens (2026-11-09).
 
 ## Catalogue lenses on a profile's sensor
 
 With a sensor profile, a catalogue lens (`lens.catalogue`, the phone lenses included) is framed on the profile's real
-sensor (owner, 2026-11-09), so it shows its real field of view: the lens is resolved on the whole sensor
+sensor (2026-11-09), so it shows its real field of view: the lens is resolved on the whole sensor
 (`sensorWidthMm × sensorHeightMm`), which gives its focal length (equivalent ÷ the sensor's diagonal crop factor) and the
 half-diagonal its distortion, vignetting and lateral colour are normalised to. The capture is then a centred frame of it:
 
@@ -123,7 +123,7 @@ profile and tier with that anchor, so S = 10/H (CIPA DC-004-2020 §3.2) means th
 at most 1/6 stop, reported as `sensitivityOffsetStops` in the `sensor.profile` assumption (−0.12 to +0.06 stops). The
 anchor agrees within 2 % with the saturation-based speed S = 78/H_sat of ISO 12232:2019: an 18 % grey patch at standard
 exposure gives 7 842 e⁻ on the Professional tier ([quick start](QUICK_START.md#sensor-characteristics-555)), and
-7 842 × 7.8 = 61 168 e⁻. The owner chose this re-rating over keeping a maker's published base ISO (2026-11-09). A profile whose range starts above ISO 100 defaults to its base ISO, and its exposure
+7 842 × 7.8 = 61 168 e⁻. This re-rating is used rather than a maker's published base ISO (2026-11-09). A profile whose range starts above ISO 100 defaults to its base ISO, and its exposure
 reference takes the same N²/(t·S) at that ISO.
 
 The high conversion gain's charge storage is the white charge at the switch ISO, FW × S0 / S_switch (a design value): the
@@ -177,7 +177,7 @@ dynamic range and the lowest SNR at the same exposure.
 ## Sources
 
 Every published value comes from one of these free documents. The documents (and so their titles and links) name
-products; the engine's data, API and names do not, and this page is the only place the links appear (owner, 2026-11-09). Camera makers do not publish full
+products; the engine's data, API and names do not, and this page is the only place the links appear (2026-11-09). Camera makers do not publish full
 well or read noise; the photon-transfer databases and test websites that do are excluded by the sourcing rules and were
 not used.
 
