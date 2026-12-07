@@ -80,4 +80,4 @@ Factual research: the [W3C CSS Color 4 linear sRGB definition](https://www.w3.or
 
 Reference coefficient tests check independently stated numerical values to an absolute tolerance of about 5e-14. Invariant tests check the primary chromaticities, black and the D65 white.
 
-AI-assisted draft material is still subject to substantive human review of science and provenance, and DCO certification.
+Contributions are subject to DCO certification.

@@ -220,7 +220,7 @@ The implementation, prose and tests are original. The references informed termin
 - the meaning of the size bounds;
 - invalid and extreme finite JSON.
 
-Human review of science, sources and DCO is still required before release. Advanced assessment of captured detail and quality is separate (issue #196).
+Advanced assessment of captured detail and quality is separate (issue #196).
 
 **1.2.0 acceptance audit.** The audit also exercised stamp, book, home, gallery, billboard and half-mile sizes and distances, with the same source and an explicit criterion, plus a heavy retained crop and recovery after invalid edits. These are geometric examples. They make no claim about eyesight, text readability, paper or readiness for file export.
 

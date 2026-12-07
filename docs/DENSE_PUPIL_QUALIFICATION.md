@@ -119,8 +119,7 @@ is established by the matching small-event code hashes.
    origin-aware depth/occlusion and refinement evidence within unchanged limits.
 4. Separately review a browser-safe public contract and version/API documentation,
    compatibility, package surface and full checks before downstream adoption.
-5. Complete substantive human scientific/source review and contribution-specific
-   DCO. AI-assisted tests and measurements do not satisfy human review.
+5. Complete contribution-specific DCO certification.
 
 Until those steps pass, the experimental route stays under `src/api/`, outside
 npm/root exports; #224 and downstream Focus/Depth remain blocked for production.

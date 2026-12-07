@@ -195,7 +195,7 @@ is 0.0105 and Blacklight Violet's (green) 0.0133.
 
 ## Distinct from third-party colors
 
-The owner asked (2026-11-01) that the published color codes not match any official third-party color where possible.
+The published color codes are chosen not to match any official third-party color where possible (2026-11-01).
 `scripts/check-color-patch-distinctness.mjs` checks every patch's published hex and CIELAB against these openly
 published reference sets:
 

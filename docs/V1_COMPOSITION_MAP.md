@@ -120,4 +120,4 @@ deferral by this change.
   [RAW frame envelope](RAW_FRAME_ENVELOPE.md).
 - Finding 6: `distribute*` was documented in #183; the compatibility guard remains.
 
-#131 final conformance is reviewed and merged. #180 is this final human/agent/source documentation and 1.0 preparation contribution; final review/DCO, signed merge and final-main CI precede owner-only tag/publication. #165 remains post-V1. The linked source and tests define each supported boundary; a closed issue does not authorize every optional model combination.
+#131 final conformance is reviewed and merged. #180 is this final contributor/agent/source documentation and 1.0 preparation contribution; final review/DCO, signed merge and final-main CI precede tag/publication. #165 remains post-V1. The linked source and tests define each supported boundary; a closed issue does not authorize every optional model combination.

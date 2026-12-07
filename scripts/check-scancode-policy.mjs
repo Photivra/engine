@@ -131,7 +131,6 @@ const LICENSE_ALLOWLIST = [
   { path: "docs/RELEASE_2_22_0.md", license: DUAL_MIT_APACHE, reason: `${DUAL_IN_DOCS} (the check:licenses dependency counts)` },
   { path: "CHANGELOG.md", license: DUAL_MIT_APACHE, reason: DUAL_IN_DOCS },
   { path: "THIRD_PARTY.md", license: DUAL_MIT_APACHE, reason: DUAL_IN_DOCS },
-  { path: "THIRD_PARTY.md", license: "LicenseRef-scancode-unknown", reason: "clue on the JPEG XL patent paragraph (which implementations a patent grant covers); no licence text" },
   { path: "docs/IMPORT_AND_PNG.md", license: DUAL_MIT_APACHE, reason: DUAL_IN_DOCS },
   { path: "src/capture/jpeg-xl-tiles.ts", license: DUAL_MIT_APACHE, reason: `${DUAL_IN_DOCS}; a comment names the decoder package's licence, nothing is bundled` },
   { path: "test/dng-import-phone.test.ts", license: DUAL_MIT_APACHE, reason: `${DUAL_IN_DOCS}; a comment names the test decoder's licence` },

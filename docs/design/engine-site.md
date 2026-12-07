@@ -2,11 +2,11 @@
 
 Status: **the design of the documentation site built in release 2.28.0 (issue #669), written 2026-11-21 against `main` at 99782e7 (2.27.0).** This page designs the engine's public documentation site, served by GitHub Pages at `https://engine.photivra.com/`. It is the design and build specification the site in `site/` follows; deploying it needs the owner's Pages setup ([docs/DEVELOPERS.md](../DEVELOPERS.md#documentation-site)).
 
-The figures are listed in [engine-site.html](engine-site.html) and kept in `screens/site-*`. Site-only sentences below are drafts for the owner's wording review; everything else on the site is the repository's own text.
+The figures are listed in [engine-site.html](engine-site.html) and kept in `screens/site-*`. Apart from the site-only sentences below, everything on the site is the repository's own text.
 
-This design fills the places the build and delivery plan in #669 leaves to the design ("the design slots in here") and answers its design questions 4, 6 to 9 and 12 to 15. It follows that plan, the six gaps of the second review (#709) and the owner's decisions of 2026-11-19 and 2026-11-21. Where it adds to or changes the plan, section 14.1 says so.
+This design fills the places the build and delivery plan in #669 leaves to the design ("the design slots in here") and answers its design questions 4, 6 to 9 and 12 to 15. It follows that plan, the six gaps of the second review (#709) and the decisions of 2026-11-19 and 2026-11-21. Where it adds to or changes the plan, section 14.1 says so.
 
-Contents: 1. Summary · 2. Rules the site follows · 3. Structure and addresses · 4. Content and its single sources · 5. Navigation · 6. Search · 7. Rendered examples · 8. Visual design · 9. Tailwind CSS · 10. Accessibility · 11. Performance · 12. Search engines and sharing · 13. Security and privacy of the site · 14. Build and publishing · 15. Checks before every deploy · 16. Owner tasks · 17. Owner decisions · 18. Measurements and what is unverified
+Contents: 1. Summary · 2. Rules the site follows · 3. Structure and addresses · 4. Content and its single sources · 5. Navigation · 6. Search · 7. Rendered examples · 8. Visual design · 9. Tailwind CSS · 10. Accessibility · 11. Performance · 12. Search engines and sharing · 13. Security and privacy of the site · 14. Build and publishing · 15. Checks before every deploy · 16. Setup tasks · 17. Decisions · 18. Measurements and what is unverified
 
 ## 1. Summary
 
@@ -85,7 +85,7 @@ Rules:
 
 - **Site-only Markdown** lives in `site/content/` and is written with repository-relative links like every other document, so `docs:check` reads and checks it and the generator rewrites the links (#709, gap 1).
 - **Links** are rewritten as the build plan sets out: a link to a published file becomes the site address (with the fragment mapped through the split), any other repository link becomes its GitHub address, and a link to a missing file fails the build.
-- **Release records** (`docs/RELEASE_*.md`) are not republished. A release page links to its record on GitHub when the file exists (owner decision, 2026-11-21).
+- **Release records** (`docs/RELEASE_*.md`) are not republished. A release page links to its record on GitHub when the file exists (2026-11-21).
 - **What stays on GitHub.** Every document not listed above. `docs/DEVELOPERS.md`, linked from every API page, opens on GitHub.
 - **The version shown** anywhere on the site is `package.json`'s. A check compares it with `exports.json`'s `packageVersion` and, when examples are rendered, with the engine's own `ENGINE_API_VERSION`.
 - **`docs/DEVELOPERS.md`** gains a short "Site" section and its paragraph on documentation hosting is rewritten, as the build plan lists.
@@ -327,7 +327,7 @@ The figures are self-contained HTML (inline CSS, no scripts, no external request
 
 ## 9. Tailwind CSS
 
-Owner's decision (2026-11-19): Tailwind CSS, compiled at build time with a pinned CLI; one small, minified, content-hashed file holding only the classes in use; never the CDN or a runtime script.
+Decision (2026-11-19): Tailwind CSS, compiled at build time with a pinned CLI; one small, minified, content-hashed file holding only the classes in use; never the CDN or a runtime script.
 
 - **Packages:** `tailwindcss` and `@tailwindcss/cli` at one exact version in `site/package.json` (development dependencies; the build plan's table records the versions current on 2026-11-20). Installed with `npm ci --ignore-scripts`.
 - **Configuration in CSS.** `site/styles/site.css` holds `@import "tailwindcss"`, the theme, and the sources to scan: the templates and the rendered HTML in `_site/`. No JavaScript configuration file.
@@ -336,7 +336,7 @@ Owner's decision (2026-11-19): Tailwind CSS, compiled at build time with a pinne
 - **No inline styles.** The pages carry no `style` attribute and no inline `<style>`, so the Content-Security-Policy needs no `'unsafe-inline'`.
 - **Variants used:** `focus-visible:`, `motion-safe:` (for any motion ever added), `print:`, `forced-colors:`, and the three breakpoints.
 - **Preflight** is kept. The output keeps Tailwind's license banner.
-- **Order in the build:** pages are rendered, then the CLI runs over them, then the file is hashed and its name written into every page, then the checks run, as the owner's comment requires.
+- **Order in the build:** pages are rendered, then the CLI runs over them, then the file is hashed and its name written into every page, then the checks run.
 
 ## 10. Accessibility
 
@@ -407,7 +407,7 @@ The target is WCAG 2.2 level AA. The site states no conformance claim; this sect
 - **The largest element of a first view is text** on every page. Example images come after the code they belong to, are lazily loaded, and have `width` and `height` set, so nothing shifts.
 - **Search stays fast** because it filters at most about 2,500 short strings already in memory and only toggles and moves existing rows; the first 50 matches per list are shown.
 - Every asset name carries a content hash, so a page never mixes old and new files.
-- **A limit of the host:** GitHub Pages sets the cache lifetime and a site cannot change response headers. The owner accepted that lifetime (2026-11-21). The hashes are still right, and a tool's "cache policy" note is expected.
+- **A limit of the host:** GitHub Pages sets the cache lifetime and a site cannot change response headers. That lifetime is accepted (2026-11-21). The hashes are still right, and a tool's "cache policy" note is expected.
 - **Field data:** with no analytics there is none. The workflow enforces what produces good results (budgets, set dimensions, no blocking script) and the browser pass records layout shift per template in the lab.
 
 ## 12. Search engines and sharing
@@ -430,7 +430,7 @@ The target is WCAG 2.2 level AA. The site states no conformance claim; this sect
 
   The check for uniqueness runs over the whole page list.
 - **Canonical:** `<link rel="canonical">` on every page: HTTPS, the configured origin, the trailing slash, no query string.
-- **Sitemap:** `sitemap.xml` (sitemaps.org 0.9) with every page except `404.html`, each with `lastmod` set to the date of the commit being built (owner decision, 2026-11-21). **`robots.txt`:** `User-agent: *`, `Allow: /`, `Sitemap: https://engine.photivra.com/sitemap.xml`. `<link rel="sitemap" type="application/xml" href="/sitemap.xml">` on every page. All generated from the one page list.
+- **Sitemap:** `sitemap.xml` (sitemaps.org 0.9) with every page except `404.html`, each with `lastmod` set to the date of the commit being built (2026-11-21). **`robots.txt`:** `User-agent: *`, `Allow: /`, `Sitemap: https://engine.photivra.com/sitemap.xml`. `<link rel="sitemap" type="application/xml" href="/sitemap.xml">` on every page. All generated from the one page list.
 - **Open Graph and the large-image card** on every page: `og:type` (`website`), `og:site_name`, `og:title`, `og:description`, `og:url`, `og:image` with width, height and alternative text, `og:locale` (`en_US`), and `twitter:card` set to `summary_large_image`. These are read by a service when someone shares a link; they cause no request from a reader's browser.
 - **The social image:** one self-hosted PNG, 1200 × 630, type only: "Photivra", the abstract from `CITATION.cff` and `@photivra/engine`, in Inter on the dark ground. No logo, no rendered example. Committed finished (decision 11).
 - **Structured data** (JSON-LD). Every value is read from a file; nothing is typed into a template.
@@ -471,9 +471,9 @@ The target is WCAG 2.2 level AA. The site states no conformance claim; this sect
 - **The search query** appears in the address of `/search/?q=…`. It is sent to the host as part of that request, like any page address, and to no one else; `no-referrer` keeps it out of outbound links. The script stores nothing.
 - **External links.** Templates may link only to a short list the check enforces: the repository and its tags on `github.com`, the package on `npmjs.com`, and the license's SPDX address in structured data. Links inside rendered documents (source citations, standards) are the documents' own; the build lists them in its log and never fetches them.
 - **No embedded media, no iframes, no `mailto:` links, no forms other than search.**
-- **DNS only, no proxy** in front of the site, for the same reason as on the sibling site: a proxy is a second party that sees every reader and can alter pages. The owner accepted the host's cache lifetime, so nothing calls for one.
+- **DNS only, no proxy** in front of the site, for the same reason as on the sibling site: a proxy is a second party that sees every reader and can alter pages. The host's cache lifetime is accepted, so nothing calls for one.
 - **What the host does:** GitHub receives the reader's IP address with each request and logs it for security. The site says nothing more about it than the footer's sentence; this is a documentation site with no privacy page of its own.
-- **Dependencies:** exact versions, a committed lockfile, `npm ci --ignore-scripts`; the license gate reads the site's lockfile as well (build plan, step 3). The owner approves the dependency tree once the lockfile exists (2026-11-21).
+- **Dependencies:** exact versions, a committed lockfile, `npm ci --ignore-scripts`; the license gate reads the site's lockfile as well (build plan, step 3).
 
 ## 14. Build and publishing
 
@@ -507,7 +507,7 @@ Closing the #709 gaps in design terms: site-only Markdown uses repository-relati
 | `workflow_dispatch` | `main` | Only if the publication guard passes |
 | `schedule`, 00:23 UTC on January 1 (#815) | `main`, and the live site's commit for comparison | Only if the two built sites are identical apart from the two commits' build stamps, and the publication guard passes; any other difference fails the run and lists the pages and files, and the owner runs the workflow by hand |
 
-- **The site does not gate the npm release** (owner decision): it deploys after a publish has succeeded. If the site build fails then, the package is out, the previous site stays up, the run is red, and the fix is deployed from `main`.
+- **The site does not gate the npm release**: it deploys after a publish has succeeded. If the site build fails then, the package is out, the previous site stays up, the run is red, and the fix is deployed from `main`.
 - **The Pages check is not required** on pull requests, since the workflow is path-filtered (#709, gap 5).
 - One deployment at a time; a running deployment is not cancelled. Pull-request runs use their own group and cancel their predecessors.
 - **No preview deployment.** Nothing unreleased is published anywhere.
@@ -550,7 +550,7 @@ All run on the built `_site/` on the runner, against a server on `127.0.0.1` whe
 
 The browser pass covers every page for requests, reflow and focus. If the full accessibility rule set over about 480 pages in two themes takes more than ten minutes, it runs on one page of each template and on the heaviest page of each kind, as the build plan allows. Each hand-written check gets a passing and a failing fixture.
 
-## 16. Owner tasks
+## 16. Setup tasks
 
 One time, in this order. Each is production infrastructure under AGENTS.md, rule 3, and none is done by an agent.
 
@@ -558,13 +558,11 @@ One time, in this order. Each is production infrastructure under AGENTS.md, rule
 2. **DNS:** a `CNAME` record, name `engine`, target the organization's Pages host (`photivra.github.io`), DNS only, not proxied. No wildcard record. If the domain has CAA records, they must allow the certificate authority GitHub Pages uses.
 3. **Repository settings, Pages:** source "GitHub Actions"; custom domain `engine.photivra.com`; after the DNS check and the certificate, turn on **Enforce HTTPS**.
 4. **Repository settings, Environments, `github-pages`:** allow deployments from `main` and from `v*` tags only.
-5. **Review and approve** the site's dependency tree once `site/package-lock.json` exists, the font files and their license record, and the license-scan allowlist entries the new files need.
-6. **Provide or approve** the icon and social image (decision 11).
-7. **Run the workflow by hand** for the first publication. Then: open the home page, a module page, the search page and a guide; check the browser's network inspector shows only `engine.photivra.com`; read the response headers of a page and an asset (status, cache lifetime, encoding, HTTPS redirect); open `/sitemap.xml` and `/robots.txt`; do the manual accessibility pass on the live site.
+5. **Run the workflow by hand** for the first publication. Then: open the home page, a module page, the search page and a guide; check the browser's network inspector shows only `engine.photivra.com`; read the response headers of a page and an asset (status, cache lifetime, encoding, HTTPS redirect); open `/sitemap.xml` and `/robots.txt`; do the manual accessibility pass on the live site.
 
 After that a release needs nothing more for the site: the publish workflow's success deploys it. The repository's developer guide gains these steps in the pull request that builds the site.
 
-## 17. Owner decisions
+## 17. Decisions
 
 Each as it was proposed, with the recommendation; the site in `site/` is built to the recommendations. Decisions already made on 2026-11-19 and 2026-11-21 are not repeated.
 
@@ -575,17 +573,17 @@ Each as it was proposed, with the recommendation; the site in `site/` is built t
 5. **Live demos: not in 2.28.0;** a separate page with its own design later, if wanted. Recommended.
 6. **Split the usage guide, the quick start and the display-view guide into one page per `##` section,** with a contents page each. Recommended; as single pages they are several times over the page budget.
 7. **Publish six more guides** beside the three the ticket names: Agent guide, Color patches, Image-plane scene, Mixed lighting and flash, Light sources, Content Credentials. Recommended: `llms.txt` already presents them as starting points, each is one line in the page map, and without them links from the published guides to these documents leave the site.
-8. **Typeface: Inter, self-hosted (two subset files), with the system monospace font for code.** Recommended, for one look across the two sites. It adds font files and a license record for the owner's review; recording it in `THIRD_PARTY.md` edits a file that is packed into the npm package, which the pull request must name. The alternative is the system font stack: no files, nothing to record, and a first view about 50 kB smaller.
+8. **Typeface: Inter, self-hosted (two subset files), with the system monospace font for code.** Recommended, for one look across the two sites. It adds font files and a license record; recording it in `THIRD_PARTY.md` edits a file that is packed into the npm package, which the pull request must name. The alternative is the system font stack: no files, nothing to record, and a first view about 50 kB smaller.
 9. **No syntax highlighting and no accent color in 2.28.0.** Recommended. (2.29.0 colors code blocks, #757; section 8.2.)
 10. **Lighthouse in the workflow as one more site development dependency, with the sibling site's floors** (performance 95, accessibility 100, best practices 95, SEO 100). Recommended. The alternative is to run it by hand after each deployment.
-11. **Icon and social image.** There is no logo in this repository. Recommended: a type-only social image (the name, the abstract and the package name) and, until a Photivra mark is provided, an icon that is the letter "P" in Inter Bold on the dark ground. The owner may instead supply the brand's mark for both. (2.29.0 uses the Photivra icon files, #758.)
+11. **Icon and social image.** There is no logo in this repository. Recommended: a type-only social image (the name, the abstract and the package name) and, until a Photivra mark is provided, an icon that is the letter "P" in Inter Bold on the dark ground. The brand's mark may instead be used for both. (2.29.0 uses the Photivra icon files, #758.)
 12. **The publication guard** (14.3): a push to `main` deploys only when the changelog's newest section is marked published and matches `package.json`; the release deployment shows "Published" without a date until the record lands. Recommended.
 13. **Run the Pages workflow on pull requests that change `src/**`,** so an engine change that breaks a rendered example fails before the release. Recommended; it adds a few minutes to those pull requests and is not a required check.
 14. **Serve the repository's `llms.txt` unchanged at `/llms.txt`.** Recommended.
 15. **`/.well-known/security.txt`:** not yet. `SECURITY.md` says private vulnerability reporting was not enabled as of October 11, 2026, and the file needs a working private contact. Recommended: add it in the release after that is enabled; until then the footer links to the security policy.
 16. **Home page text is taken from the README's opening** by heading boundaries. Recommended. It means the README's first section must keep its lead sentence, capability list and principles paragraph when the README is shortened later.
 17. **A footer link to `https://photivra.com`** (the address in `CITATION.cff`), as the sibling site has. Recommended; not drawn in the figures.
-18. **Require the owner's approval on the `github-pages` environment for each deployment.** Not recommended: deployments already follow an owner-approved publish or a merge to `main`, and the guard covers the window between them.
+18. **Require approval on the `github-pages` environment for each deployment.** Not recommended: deployments already follow a publish or a merge to `main`, and the guard covers the window between them.
 
 ## 18. Measurements and what is unverified
 

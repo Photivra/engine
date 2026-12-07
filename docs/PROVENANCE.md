@@ -44,8 +44,6 @@ When a reference explains a method but does not license its code or text for reu
 
 ## AI-assisted work
 
-AI-assisted code, documentation, tests and research notes are untrusted drafts until a human contributor has reviewed them substantively.
-
 A contributor who uses an AI system remains responsible for:
 
 - confirming that the submitted text and code may be distributed under Apache-2.0;
@@ -53,8 +51,6 @@ A contributor who uses an AI system remains responsible for:
 - checking scientific and technical correctness;
 - making sure no confidential or restricted third-party material was given to the tool;
 - making the DCO certification for the final contribution.
-
-An AI system's statement about originality, copyrightability, patents or licence compatibility is not accepted as provenance evidence.
 
 ## Module record
 

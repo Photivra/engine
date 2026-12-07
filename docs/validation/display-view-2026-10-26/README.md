@@ -45,7 +45,7 @@ from the capture's at the star's centre, where the pattern is finer than the sen
 filter blur that pattern, which is why the Quality options together miss by less than AHD alone. The miss shrinks as the
 footprint grows (AHD only, same block centre: 19.3 codes RMS at 2028 wide, 12.6 at 1200, 7.7 at 800), so earlier sets at
 384 wide (Quality star, full frame: 1.02 codes RMS) did not see it. Its cause in the display view's AHD model is not yet
-established; it is recorded as a new known limit for the owner's decision.
+established; it is recorded as a new known limit.
 
 ## Every case
 
