@@ -3,6 +3,18 @@
 > **Prepared December 6, 2026; not published.** Publishing runs only from the `v2.30.1` tag, after `main` CI on the tagged commit
 > has passed, and only with the owner's explicit approval to tag (AGENTS.md rule 3; see [Release gates](#release-gates)).
 
+## Resume
+
+Engine work paused on December 6, 2026; pick up here. The fix and the version surfaces are committed on `fix-2.30.1`; what is left, in order:
+
+1. Run the test files that timed out on a loaded machine, when the machine is quiet (each passed or timed out only at the 5 s
+   default under load averages of 25 to 80; none failed on a value):
+   `taskpolicy -b nice -n 19 npx vitest run test/production-image-formation-plan.test.ts test/simulate-capture-optics.test.ts test/layered-catalogue-kernels.test.ts test/layered-scene-chart.test.ts test/spectral-lattice-tiles.test.ts --maxWorkers=1`
+2. Run the changed and layered tests again: `taskpolicy -b nice -n 19 npx vitest run test/layered-capture-sum-tiles.test.ts test/layered-*.test.ts test/capture-bundle.test.ts --maxWorkers=2`
+3. Optional: a paired timing of the 384 × 288 region (2.29.0 against this branch's `dist`), not yet measured; the 96 × 72 pairs are below.
+4. Gates before the pull request: `npm run check:static && npm run build && npm run pack:check && npm run docs:check`.
+5. Open the pull request for `fix-2.30.1` (closes #848), then follow [Release gates](#release-gates) and the checklist below.
+
 ## At a glance
 
 - **What is proposed:** publish `@photivra/engine@2.30.1`, with `ENGINE_API_VERSION = "2.30.1"`. `POC_SIMULATION_API_VERSION` stays `1.0.0`.
