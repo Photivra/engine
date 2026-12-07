@@ -1293,7 +1293,7 @@ built engine, so it covers both kernels (Speed, #478, and Quality, #479). Withou
 again, a self-check that must show exact equality ([record](validation/display-view-acceptance-self-check-2026-10-27/README.md)).
 Options, metrics, the GPU producer and the record format: [WebGPU, Preview acceptance](WEBGPU.md#preview-acceptance).
 
-**The owner's run on a Mac** (Chrome installed; Node 22.18 or later), from the repository:
+**The maintainer's run on a Mac** (Chrome installed; Node 22.18 or later), from the repository:
 
 ```sh
 npm ci && npm run build && npm run accept:gpu:hardware -- --record display-view-acceptance-m5-pro-$(date +%Y-%m-%d)
@@ -1316,7 +1316,7 @@ npm ci && npm run build && npm run accept:gpu:hardware -- --record display-view-
   lost device) is an error and fails the run, with the engine's reason: the harness never compares the CPU with itself by
   accident. The one exception is `app-defocus`: until the GPU renders `lens.defocus` (#492, step 2c) it is reported as an
   **expected fallback** with the engine's reason and is not compared; once the GPU covers it, it is compared like the rest.
-  The "no structured difference at 1:1" check is the owner's look at the listed difference images; the script does not judge it.
+  The "no structured difference at 1:1" check is the maintainer's look at the listed difference images; the script does not judge it.
 - **If the adapter is wrong:** `--hardware` sets `PHOTIVRA_WEBGPU_ADAPTER=hardware` and `PHOTIVRA_WEBGPU_REQUIRE_HARDWARE=1`, as
   `npm run test:webgpu:hardware` does; a software adapter (SwiftShader) then fails every case. The suite's switches apply:
   `PHOTIVRA_WEBGPU_HEADLESS=0` (a visible window), `PHOTIVRA_WEBGPU_BROWSER=/path/to/chrome`, `PHOTIVRA_WEBGPU_FLAGS="…"`

@@ -12,7 +12,7 @@ Node v26.13.1, 18-vCPU Apple M5 Pro, darwin, one process per case, 1 at a time, 
 Where the candidate ran (`diagnostics.fast.execution`): webgpu-f32 on {"vendor":"apple","architecture":"metal-3","device":"","description":""}, conformance self-check passed, Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/158.0.0.0 Safari/537.36.
 
 
-**Visual review.** The "no structured difference at 1:1" check is the owner's review of the difference images (|Δ| in 8-bit codes × 16, black is no difference; each PNG carries "Difference image, not a capture" in its text metadata):
+**Visual review.** The "no structured difference at 1:1" check is the maintainer's review of the difference images (|Δ| in 8-bit codes × 16, black is no difference; each PNG carries "Difference image, not a capture" in its text metadata):
 
 - `00-app-lens-speed-2028x1352-difference.png`: app-lens, speed, 2028 × 1352 (all black: identical expected images)
 - `01-app-lens-speed-2800x1867-difference.png`: app-lens, speed, 2800 × 1867 (all black: identical expected images)
