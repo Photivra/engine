@@ -41,8 +41,6 @@ Node built-in modules are used only by development tooling and the repository-lo
 
 `src/capture/c2pa-embed.ts` (#165) is written from the C2PA Technical Specification 2.4 (free, published by the C2PA) and ISO 19566-5 box framing as that specification describes it. To produce the same JPEG and PNG bytes as the C2PA reference SDK, it uses interoperability facts read from c2pa-rs `sdk/src/asset_handlers/jpeg_io.rs` and `png_io.rs` (MIT OR Apache-2.0): the 64,000-byte split of the store across APP11 segments, the box instance number `En` = 0x0211 and the segments' place right after the last APP0 (or SOI); and the PNG `caBX` chunk's place right after IHDR with the whole chunk excluded. No c2pa-rs source is vendored or copied, and nothing is a runtime dependency. Checking a signed file with the C2PA reference validator is pending (docs/RELEASE_2_22_0.md, "Pending"); the engine signs nothing and makes no network request.
 
-This inventory does not replace a transitive dependency/SBOM review before a release. New runtime dependencies, scientific datasets, model weights, or calibration material require explicit provenance and license review.
-
 ## Documentation site (2.28.0, #669)
 
 The documentation site (`site/`, served at `https://engine.photivra.com/`) is built by its own private manifest, `site/package.json`, with its own lockfile, `site/package-lock.json`. Nothing under `site/` is in the published package, and the root manifest and lockfile are unchanged. The site's tools are development dependencies only; `scripts/check-license-policy.mjs site/package-lock.json` checks their whole tree (CI, the Pages workflow and `npm run prepush`).
@@ -319,5 +317,3 @@ Currently allowed without additional review:
 MPL-2.0 is allowed only when the dependency is marked development-only in the lockfile.
 
 Any missing, new, compound, or otherwise unrecognized license fails CI until it is reviewed and the policy is deliberately updated.
-
-The allowlist is a review control, not a legal conclusion that every future use of an allowed license is automatically compatible. Redistribution context still matters.

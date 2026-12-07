@@ -428,7 +428,7 @@ See [Physics Foundation](https://github.com/Photivra/engine/blob/main/docs/PHYSI
 
 - Implement established photography, optics, sensor, motion and imaging mathematics independently.
 - Do not copy code, datasets, calibration tables, model weights or protected technical expression unless the reuse rights are explicit and compatible with Apache-2.0 distribution.
-- Treat publicly viewable material as reference material only. Being public is not permission to copy. Independent implementation does not, by itself, resolve third-party patent rights.
+- Treat publicly viewable material as reference material only. Being public is not permission to copy.
 - Keep calculations deterministic and testable wherever the model itself is deterministic.
 - Prefer explicit units, versioned schemas, consistent public APIs and reproducible results.
 - Label results by provenance: calculated, calibrated, estimated or approximation.

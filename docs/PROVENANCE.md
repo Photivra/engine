@@ -108,4 +108,4 @@ An `approximation` stays explicitly approximate even when every prerequisite cat
 
 ## Release gate
 
-Any of the following blocks a release until it is resolved: ambiguous licensing, unresolved material patent risk, uncertain provenance, unexplained copied material, made-up uncertainty, an undocumented way of combining uncertainties, or unsupported scientific claims.
+Any of the following blocks a release until it is resolved: ambiguous licensing, uncertain provenance, unexplained copied material, made-up uncertainty, an undocumented way of combining uncertainties, or unsupported scientific claims.

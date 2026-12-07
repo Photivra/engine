@@ -54,7 +54,7 @@ It never changes `POC_SIMULATION_API_VERSION` or any schema or model version, an
 
 Tag a release only after the `WebGPU conformance` workflow has passed on the release commit on `main` (its run after the merge, or the pull request's run on the same tree). The publish workflow's `WebGPU conformance proofs` job requires its three proofs and stops the release otherwise ([#713](https://github.com/Photivra/engine/issues/713)). Update the release branch to `main`'s tip before its last CI run and do not merge anything else first: a pull request's proofs count only when its head tree is `main`'s tree after the squash. If they do not, wait for `main`'s own WebGPU run after the merge (or run it on the tag) before re-running the publish jobs. The job also fails when its proofs are missing for another reason: a proof lasts 7 days, and it is named by the Node.js release it ran on, so a conformance run on another `lts/*` release than the publish job's does not count. In either case run the workflow on the release commit (`gh workflow run webgpu.yml --ref <tag>` if `main` has moved), then re-run the failed jobs of the publish run. The release tarball and the coverage parts that run keeps last one day; after that, re-run all jobs.
 
-Before the tag, a release whose changelog states a GPU result on hardware needs the owner's hardware run on the release commit, recorded in [docs/WEBGPU_DEVICES.md](docs/WEBGPU_DEVICES.md). The documentation site deploys after the publish run only once the owner has set up GitHub Pages and set the repository variable `PAGES_DEPLOY` to `true` ([docs/DEVELOPERS.md](docs/DEVELOPERS.md#documentation-site)); until then the site is built and checked and the deployment is skipped.
+Before the tag, a release whose changelog states a GPU result on hardware needs the maintainer's hardware run on the release commit, recorded in [docs/WEBGPU_DEVICES.md](docs/WEBGPU_DEVICES.md). The documentation site deploys after the publish run only once the maintainer has set up GitHub Pages and set the repository variable `PAGES_DEPLOY` to `true` ([docs/DEVELOPERS.md](docs/DEVELOPERS.md#documentation-site)); until then the site is built and checked and the deployment is skipped.
 
 Tests derive the expected engine version from `package.json` and `ENGINE_API_VERSION`, so a version bump needs no test edits.
 
@@ -98,9 +98,8 @@ contribution by anyone else is merged without a grant covering it, so:
   project's contributor licence agreement (CLA).** The CLA will let the contributor keep their copyright and
   grant the owner the right to license the contribution under any terms, including the Apache-2.0 release and
   any other licence the owner offers.
-- **The CLA text is not published yet.** Until it is (as `CLA.md`, after legal review), outside pull requests
-  are reviewed and discussed but not merged. Pull requests from the owner, and work by agents acting for the
-  owner under the owner's sign-off, are not affected.
+- **The CLA text is not published yet.** Until it is (as `CLA.md`), outside pull requests
+  are reviewed and discussed but not merged. Pull requests from the owner are not affected.
 - **No CLA is needed** for issues, bug reports, reviews, discussion, or documentation fixes small enough to carry
   no copyright (a typo, a broken link).
 - The CLA is in addition to the Developer Certificate of Origin below, not a replacement for it.
