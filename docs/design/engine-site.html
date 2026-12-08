@@ -65,6 +65,37 @@ figcaption{margin-top:.5rem;font-size:.9375rem}
 <figure><a href="screens/site-404.html"><img src="screens/site-404.png" width="1280" height="909" alt="Not-found page, light theme" loading="lazy"></a><figcaption><code>site-404</code>: light, 1280 px</figcaption></figure>
 <figure><a href="screens/site-404.html"><img src="screens/site-404-phone.png" width="390" height="1190" alt="Not-found page, dark theme, 390 pixels wide" loading="lazy"></a><figcaption><code>site-404-phone</code>: dark, 390 px</figcaption></figure>
 </div>
+<h2>2.31.0: text weight, tables and the color patches figure (#850 to #853)</h2>
+<p>Before and after figures for issues #850, #851, #852 and #853 (<a href="../plans/2.31.0.md">the 2.31.0 plan</a>, group ST). The site has one theme, dark, from 2.31.0, so there is one capture per width. The “before” pages are the published 2.30.0 pages with the site's compiled stylesheet and the one-theme tokens of branch <code>fix-2.30.1</code>; the “after” pages add the proposed rules in a further style element and, for tables, the markup the table renderer would write. Text is set in Inter from <code>site/assets/fonts</code>. Each capture is the top of the page.</p>
+<p><strong>Body text weight (#853).</strong> The same text before and after: grayscale antialiasing for screens and <code>strong</code> at 700. Measured on these pages, the same sentence carries 21 to 27 % less ink after.</p>
+<div class="figs">
+<figure><a href="screens/site-231-weight-before.html"><img src="screens/site-231-weight-before-1280.png" width="1280" height="1000" alt="Color patches, the top of the page, before, 1280 pixels wide" loading="lazy"></a><figcaption><code>site-231-weight-before-1280</code>: before, 1280 px</figcaption></figure>
+<figure><a href="screens/site-231-weight-before.html"><img src="screens/site-231-weight-before-375.png" width="375" height="1100" alt="Color patches, the top of the page, before, 375 pixels wide" loading="lazy"></a><figcaption><code>site-231-weight-before-375</code>: before, 375 px</figcaption></figure>
+<figure><a href="screens/site-231-weight-after.html"><img src="screens/site-231-weight-after-1280.png" width="1280" height="1000" alt="Color patches, the top of the page, after, 1280 pixels wide" loading="lazy"></a><figcaption><code>site-231-weight-after-1280</code>: after, 1280 px</figcaption></figure>
+<figure><a href="screens/site-231-weight-after.html"><img src="screens/site-231-weight-after-375.png" width="375" height="1100" alt="Color patches, the top of the page, after, 375 pixels wide" loading="lazy"></a><figcaption><code>site-231-weight-after-375</code>: after, 375 px</figcaption></figure>
+</div>
+<p><strong>Names in a table's first column (#850).</strong> Before, nine of the ten names in the first column break inside the word at 375 px and eight at 1280 px; after, none does.</p>
+<div class="figs">
+<figure><a href="screens/site-231-names-before.html"><img src="screens/site-231-names-before-1280.png" width="1280" height="900" alt="Quick start, What comes back, before, 1280 pixels wide" loading="lazy"></a><figcaption><code>site-231-names-before-1280</code>: before, 1280 px</figcaption></figure>
+<figure><a href="screens/site-231-names-before.html"><img src="screens/site-231-names-before-375.png" width="375" height="1100" alt="Quick start, What comes back, before, 375 pixels wide" loading="lazy"></a><figcaption><code>site-231-names-before-375</code>: before, 375 px</figcaption></figure>
+<figure><a href="screens/site-231-names-after.html"><img src="screens/site-231-names-after-1280.png" width="1280" height="900" alt="Quick start, What comes back, after, 1280 pixels wide" loading="lazy"></a><figcaption><code>site-231-names-after-1280</code>: after, 1280 px</figcaption></figure>
+<figure><a href="screens/site-231-names-after.html"><img src="screens/site-231-names-after-375.png" width="375" height="1100" alt="Quick start, What comes back, after, 375 pixels wide" loading="lazy"></a><figcaption><code>site-231-names-after-375</code>: after, 375 px</figcaption></figure>
+</div>
+<p><strong>Dense data tables and color swatches (#852, #851).</strong> One table pattern: values never break inside themselves, a before → after pair breaks only before its arrow, the first column is a row header, number columns align right, and each hex value carries its swatch.</p>
+<div class="figs">
+<figure><a href="screens/site-231-tables-before.html"><img src="screens/site-231-tables-before-1280.png" width="1280" height="1500" alt="Color patches, the changed values and the patch table, before, 1280 pixels wide" loading="lazy"></a><figcaption><code>site-231-tables-before-1280</code>: before, 1280 px</figcaption></figure>
+<figure><a href="screens/site-231-tables-before.html"><img src="screens/site-231-tables-before-375.png" width="375" height="1500" alt="Color patches, the changed values and the patch table, before, 375 pixels wide" loading="lazy"></a><figcaption><code>site-231-tables-before-375</code>: before, 375 px</figcaption></figure>
+<figure><a href="screens/site-231-tables-after.html"><img src="screens/site-231-tables-after-1280.png" width="1280" height="1500" alt="Color patches, the changed values and the patch table, after, 1280 pixels wide" loading="lazy"></a><figcaption><code>site-231-tables-after-1280</code>: after, 1280 px</figcaption></figure>
+<figure><a href="screens/site-231-tables-after.html"><img src="screens/site-231-tables-after-375.png" width="375" height="1500" alt="Color patches, the changed values and the patch table, after, 375 pixels wide" loading="lazy"></a><figcaption><code>site-231-tables-after-375</code>: after, 375 px</figcaption></figure>
+</div>
+<p><strong>The color patches figure (#851).</strong> The engine's PNG unchanged, with each patch's code laid over it in HTML and a patch key under it.</p>
+<div class="figs">
+<figure><a href="screens/site-231-figure-before.html"><img src="screens/site-231-figure-before-1280.png" width="1280" height="1150" alt="Color patches, Display view and GPU, before, 1280 pixels wide" loading="lazy"></a><figcaption><code>site-231-figure-before-1280</code>: before, 1280 px</figcaption></figure>
+<figure><a href="screens/site-231-figure-before.html"><img src="screens/site-231-figure-before-375.png" width="375" height="1400" alt="Color patches, Display view and GPU, before, 375 pixels wide" loading="lazy"></a><figcaption><code>site-231-figure-before-375</code>: before, 375 px</figcaption></figure>
+<figure><a href="screens/site-231-figure-after.html"><img src="screens/site-231-figure-after-1280.png" width="1280" height="1750" alt="Color patches, Display view and GPU, after, 1280 pixels wide" loading="lazy"></a><figcaption><code>site-231-figure-after-1280</code>: after, 1280 px</figcaption></figure>
+<figure><a href="screens/site-231-figure-after.html"><img src="screens/site-231-figure-after-375.png" width="375" height="1900" alt="Color patches, Display view and GPU, after, 375 pixels wide" loading="lazy"></a><figcaption><code>site-231-figure-after-375</code>: after, 375 px</figcaption></figure>
+</div>
+<p class="muted">The picture in the figure pages is <code>screens/site-example-color-patches.png</code>, the engine's own output for the code shown (2.30.0, 480 × 400), unchanged.</p>
 </main>
 </body>
 </html>
