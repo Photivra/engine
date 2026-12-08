@@ -27,7 +27,7 @@ export function layout(site, page) {
 <meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="${page.script ? CSP_SEARCH : CSP}">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="color-scheme" content="light dark">
+<meta name="color-scheme" content="dark">
 <meta name="theme-color" content="#111214">
 <meta name="referrer" content="no-referrer">
 <title>${escapeHtml(page.title)}</title>

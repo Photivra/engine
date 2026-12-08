@@ -4,9 +4,9 @@
 // - every page: no request to another host, no cookie, no storage write, no console error or policy violation, no running
 //   animation, no sideways scrolling at 320 px and 640 px wide (640 px is 1,280 px at 200 % zoom);
 // - sampled pages (one per kind and the heaviest of each kind; every page with --all): axe-core's WCAG 2.0, 2.1 and 2.2 A
-//   and AA rules in the light and the dark color scheme, the skip link as the first focusable element, a visible focus
+//   and AA rules with the reader's setting at light (the site has one theme, dark, and ignores the setting), the skip link as the first focusable element, a visible focus
 //   outline on a link and a button;
-// - phones (#824, #806): /install/ and the first guide section page at 360 and 390 px in both schemes: the five site
+// - phones (#824, #806): /install/ and the first guide section page at 360 and 390 px: the five site
 //   links in one row, GitHub on the brand's row, 12 px or more under the search row and above the content, a breadcrumb
 //   only on the nested page, each pre's edge at least 1.5:1 against the page and its text at least 4.5:1, the header's
 //   Search button border at least 3:1 with an outline when focused; at 320 px the link row scrolls and the page does not;
@@ -119,6 +119,9 @@ export async function checkBrowser(directory, { all = false, log = (line) => pro
       await scheme("light");
       await metrics(1280);
       await session.navigate(`${server.origin}${page.url}`);
+      // One theme (2.31.0): the page is dark even when the reader's setting is light.
+      const ground = await session.evaluate(`getComputedStyle(document.body).backgroundColor`);
+      if (ground !== "rgb(17, 17, 19)") findings.fail(`${current}: the page ground is ${ground} with the reader's setting at light, not the dark theme's rgb(17, 17, 19)`);
       const state = await session.evaluate(`({ storage: localStorage.length + sessionStorage.length, animations: document.getAnimations().length,
         transitions: [...document.querySelectorAll("*")].filter((element) => { const style = getComputedStyle(element); return style.transitionDuration.split(",").some((d) => parseFloat(d) > 0) && style.transitionProperty !== "none"; }).length })`);
       if (state.storage) findings.fail(`${current}: wrote to storage`);
@@ -150,8 +153,8 @@ export async function checkBrowser(directory, { all = false, log = (line) => pro
       }
       if (!button) findings.fail(`${current}: no button reached by keyboard`);
       else if (!button.outline) findings.fail(`${current}: a focused button has no visible outline`);
-      // axe-core in both color schemes, at 1,280 px and at a phone's 360 px (#824).
-      for (const [value, width] of [["light", 1280], ["dark", 1280], ["light", 360], ["dark", 360]]) {
+      // axe-core at 1,280 px and at a phone's 360 px (#824). One theme, so one color-scheme setting.
+      for (const [value, width] of [["light", 1280], ["light", 360]]) {
         await scheme(value);
         await metrics(width);
         await session.navigate(`${server.origin}${page.url}`);
@@ -171,7 +174,7 @@ export async function checkBrowser(directory, { all = false, log = (line) => pro
     const contents = pages.filter((page) => pageKind(page.url) === "guide-contents").sort((a, b) => b.html.split("<li").length - a.html.split("<li").length)[0]?.url;
     for (const url of ["/install/", nested, contents]) {
       current = url;
-      for (const value of ["light", "dark"]) {
+      for (const value of ["light"]) {
         await scheme(value);
         for (const width of [360, 390]) {
           await metrics(width, 844);

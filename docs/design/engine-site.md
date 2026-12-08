@@ -122,7 +122,7 @@ Figures: `site-home`, `site-api`, `site-guide`, `site-release` and their phone c
 
 - **Header, on every page:** the name ("Photivra" with "engine" beside it, linking home), six links (Install, Quick start, Guides, API, Releases, GitHub) and the search field. The current section's link has `aria-current="page"` and a heavier underline. The header is not sticky, so it never covers a focused element.
 - **On a phone** (2.30.0, #824; the `-phone` figures): the brand row, then the five site links in one row (0.9375rem, 0.375rem side padding, spread over the row's width), then the search field and its button. The link that leaves the site, GitHub, is drawn at the end of the brand row (the nav item without a section whose address is another site gets `class="out"`); in the markup and the keyboard order it stays after Releases, so the order is brand, the five site links, GitHub, search. Under 22.5rem (narrow screens or enlarged text) the link row does not wrap: it scrolls sideways with a 2rem fade at its end, and the page itself never scrolls sideways. The header keeps its 0.75rem top and bottom padding on phones (the `.wrap` rule sets inline padding only), so there are 12 px under the search row and 24 px from the header to the first line of the page. There is no menu button, so nothing is hidden behind a control that would need a script, and nothing is repeated in the markup.
-- **The header's Search button** uses the quiet style (transparent, `ink` text, a `control` border, a `surface` fill on hover, the site's focus outline): its border is 5.07:1 against the light page and 5.78:1 against the dark one. The search page's own button stays the filled primary style.
+- **The header's Search button** uses the quiet style (transparent, `ink` text, a `control` border, a `surface` fill on hover, the site's focus outline): its border is 5.78:1 against the page. The search page's own button stays the filled primary style.
 - **Section navigation** (the left column from 64rem; a bordered block above the article below that width):
   - API pages: a link to the API index, then the 18 areas as `<details>` elements with their module counts. The current area is open and lists its modules; the current module is marked. Other areas are closed and hold no links, so the block costs little on each of the 246 pages; each area's modules are one click away on the API index.
   - Guides and quick start: the guides list; on a section page, the document's sections with the current one marked.
@@ -246,27 +246,27 @@ For 2.28.0, start with blocks that already write a picture of a useful size, wit
 
 ### 8.1 The look
 
-A reference document: text first, one neutral palette, no decoration. The same tokens and type as the Photivra Nope Camera site, so the two sites read as one family, without that site's black hero or the app's teal mark, which belong to the app. There is no logo in this repository and the design draws none: the name is set in type. Light or dark follows the reader's setting. No gradient, no illustration, no animation.
+A reference document: text first, one neutral palette, no decoration. The same tokens and type as the Photivra Nope Camera site, so the two sites read as one family, without that site's black hero or the app's teal mark, which belong to the app. There is no logo in this repository and the design draws none: the name is set in type. One theme, dark, whatever the reader's setting (2.31.0; until 2.30 the site followed the setting between light and dark). No gradient, no illustration, no animation.
 
 ### 8.2 Tokens
 
-Defined once in the Tailwind theme (section 9) as CSS variables that change with `prefers-color-scheme`.
+Defined once in the Tailwind theme (section 9) as CSS variables. Since 2.31.0 there is one set, the dark theme's; the light values are gone.
 
-| Token | Light | Dark | Use |
-| --- | --- | --- | --- |
-| `ground` | `#FFFFFF` | `#111113` | Page background |
-| `surface` | `#F2F2F7` | `#1C1C1E` | Inline code, cards, the current item in a list (code blocks: see below) |
-| `ink` | `#1C1C1E` | `#F2F2F7` | Text, links, filled buttons |
-| `muted` | `#5F5F64` | `#AEAEB2` | Secondary text, labels |
-| `rule` | `#D1D1D6` | `#3A3A3C` | Hairlines (decoration only) |
-| `control` | `#6E6E73` | `#8E8E93` | Borders of the search field, outline buttons and the kind labels |
-| `focus` | `#1C1C1E` | `#40C8E0` | Focus outline |
-| `heading` | `#846D10` | `#E6C02A` | Section headings, `h2` and `h3` (2.30.0, #806; PV-S2 Flashbulb Yellow in 2.31.0) |
-| `code-edge` | `#111214` | `rule` | The 1px edge of code blocks (2.30.0, #824) |
+| Token | Color | Use |
+| --- | --- | --- |
+| `ground` | `#111113` | Page background |
+| `surface` | `#1C1C1E` | Inline code, cards, the current item in a list (code blocks: see below) |
+| `ink` | `#F2F2F7` | Text, links, filled buttons |
+| `muted` | `#AEAEB2` | Secondary text, labels |
+| `rule` | `#3A3A3C` | Hairlines (decoration only) |
+| `control` | `#8E8E93` | Borders of the search field, outline buttons and the kind labels |
+| `focus` | `#40C8E0` | Focus outline |
+| `heading` | `#E6C02A` | Section headings, `h2` and `h3` (2.30.0, #806; PV-S2 Flashbulb Yellow in 2.31.0) |
+| `code-edge` | `rule` | The 1px edge of code blocks (2.30.0, #824) |
 
 - Six of the seven are the sibling site's values. The dark ground is `#111113` rather than black: these are long pages of text and code, and the app's black ground is a camera screen's, not a document's. `control` is new: a form field's border must reach 3:1 (WCAG 1.4.11), which `rule` does not.
 - **No accent color.** Links are the text color, underlined; they never depend on color. In navigation lists, where every item is a link, the underline appears on hover and focus and the current item is marked by weight and a `surface` background as well as `aria-current`.
-- **Code is colored (2.29.0, #757).** 2.28.0 set code plain on `surface`. Since 2.29.0 code blocks sit on one near-black ground, `#111214`, in both schemes, and are colored at build time by `site/lib/highlight.mjs`: highlight.js (a pinned development dependency, BSD-3-Clause) finds the tokens of TypeScript and JavaScript, shell and JSON blocks, and its classes are mapped to six one-letter ones, so each colored token costs a short span and no style attribute (the Content-Security-Policy is unchanged). Other blocks, inline code and the license texts stay plain. The spans are flat and hold only the code's own text, so selecting and copying gives the plain code. Print sets code dark on white, keywords and function names bold and comments italic.
+- **Code is colored (2.29.0, #757).** 2.28.0 set code plain on `surface`. Since 2.29.0 code blocks sit on one near-black ground, `#111214`, and are colored at build time by `site/lib/highlight.mjs`: highlight.js (a pinned development dependency, BSD-3-Clause) finds the tokens of TypeScript and JavaScript, shell and JSON blocks, and its classes are mapped to six one-letter ones, so each colored token costs a short span and no style attribute (the Content-Security-Policy is unchanged). Other blocks, inline code and the license texts stay plain. The spans are flat and hold only the code's own text, so selecting and copying gives the plain code. Print sets code dark on white, keywords and function names bold and comments italic.
 
   | Class | Token | Color | Contrast on `#111214` |
   | --- | --- | --- | --- |
@@ -278,9 +278,9 @@ Defined once in the Tailwind theme (section 9) as CSS variables that change with
   | `f` | function name | `#D2A8FF` | 9.6 |
   | `t` | type, built-in name | `#FFA657` | 9.7 |
 
-  Every color is above WCAG AA's 4.5:1; the axe pass checks it in both schemes.
-- **Edges of code and text blocks (2.30.0, #824).** Both kinds of `pre` have a 1px edge. Plain-text blocks (`pre.text`, on `surface`) use `rule`: 1.52:1 against the light page and 1.66:1 against the dark one. Code blocks use `code-edge`: in light the near-black ground is its own edge (18.74:1); in dark, where `#111214` is 1.01:1 against the page, the edge is `rule` (1.66:1). The ground and token colors above do not change.
-- **Section headings (2.30.0, #806)** take the `heading` token, the chart's Flashbulb Yellow (PV-S2, #E6C02A, the patch closest to #F2B84B) in dark (10.72:1 on the page, 9.67:1 on `surface`) and, in light, the same hue darkened to #846D10 (5.03:1 on the page, 4.51:1 on `surface`), because #E6C02A on white is 1.76:1 and fails text contrast. The page title (`h1`), the header, the breadcrumb, the side navigation's labels and code keep `ink`. Size and weight stay, so color is never the only cue; print sets headings black.
+  Every color is above WCAG AA's 4.5:1; the axe pass checks it.
+- **Edges of code and text blocks (2.30.0, #824).** Both kinds of `pre` have a 1px edge. Plain-text blocks (`pre.text`, on `surface`) use `rule`, 1.66:1 against the page. Code blocks use `code-edge`, which is `rule` (1.66:1), since `#111214` is 1.01:1 against the page. The ground and token colors above do not change.
+- **Section headings (2.30.0, #806)** take the `heading` token, the chart's Flashbulb Yellow (PV-S2, #E6C02A, the patch closest to #F2B84B; 10.72:1 on the page, 9.67:1 on `surface`). The page title (`h1`), the header, the breadcrumb, the side navigation's labels and code keep `ink`. Size and weight stay, so color is never the only cue; print sets headings black.
 - **Formula blocks (2.30.0, #806).** A fenced `formula` block in a document (not `math`, which GitHub renders as LaTeX) is rendered by `site/lib/markdown.mjs` as a formula block: a `surface` panel with a 3px `control` rule on its left (the site's left-rule convention, as for notes), one equation per line aligned at its first "=" (a line that starts with "=" continues the one above), divisions written inline with "÷", and, after a blank line, a "where" list of `name: meaning` lines. The names in that list are set as variables (`<var>`, an italic serif) where they stand alone in the equations. The text is the source's plain text: the cells are table cells, so a screen reader reads each line in order and a copy gives the line with a tab on each side of "=". A line wider than the block scrolls inside the block, which is a named, focusable group ("Formula 1"), never the page.
 - **Numbered lists (2.30.0, #806).** A guide's list of sections is `ol.chapters` with room for three-digit numbers. It was `.contents`, which Tailwind also generates as its `display: contents` utility; that dropped the list's padding and put its numbers outside a phone's screen.
 - "Function" and "Type" are words in a small outlined label, not colors.
@@ -331,7 +331,7 @@ Owner's decision (2026-11-19): Tailwind CSS, compiled at build time with a pinne
 
 - **Packages:** `tailwindcss` and `@tailwindcss/cli` at one exact version in `site/package.json` (development dependencies; the build plan's table records the versions current on 2026-11-20). Installed with `npm ci --ignore-scripts`.
 - **Configuration in CSS.** `site/styles/site.css` holds `@import "tailwindcss"`, the theme, and the sources to scan: the templates and the rendered HTML in `_site/`. No JavaScript configuration file.
-- **The theme is the token table.** Colors are CSS variables set for light and, under `prefers-color-scheme: dark`, for dark, and exposed as theme colors (`bg-ground`, `bg-surface`, `text-ink`, `text-muted`, `border-rule`, `border-control`, `outline-focus`). Pages therefore need almost no `dark:` classes. The font families, the type sizes of 8.3 and the three radii are theme values. Spacing is the default scale.
+- **The theme is the token table.** Colors are CSS variables (one set, the dark theme's, since 2.31.0), exposed as theme colors (`bg-ground`, `bg-surface`, `text-ink`, `text-muted`, `border-rule`, `border-control`, `outline-focus`). Pages therefore need almost no `dark:` classes. The font families, the type sizes of 8.3 and the three radii are theme values. Spacing is the default scale.
 - **Rendered Markdown** is styled by a small set of hand-written rules in the same file (a `prose` component: headings, paragraphs, lists, tables, block quotes, code, task lists), not by the `@tailwindcss/typography` plugin. The Markdown here is a small, known subset, so the rules are short, and the plugin would be one more dependency to approve.
 - **No inline styles.** The pages carry no `style` attribute and no inline `<style>`, so the Content-Security-Policy needs no `'unsafe-inline'`.
 - **Variants used:** `focus-visible:`, `motion-safe:` (for any motion ever added), `print:`, `forced-colors:`, and the three breakpoints.
@@ -345,21 +345,21 @@ The target is WCAG 2.2 level AA. The site states no conformance claim; this sect
 - **Structure:** one `h1` per page; headings in order, none skipped (the split of long documents keeps each section's `##` as the page's `h1` and promotes nothing else, so the deeper headings are renumbered one level up consistently); `header`, `main`, `footer` landmarks; each `nav` named ("Site", "API modules", "Guides", "Releases", "Breadcrumb", "On this page"); the search forms have `role="search"`.
 - **Skip link:** the first focusable element, "Skip to content", visible when focused, targeting `main`.
 - **Keyboard:** everything is a link, a button, a form field, a `<details>` summary or a focusable scroll region, in reading order. No custom widget, no keyboard trap, no shortcut keys.
-- **Visible focus:** a 3 px outline, offset 3 px, in the `focus` token on `:focus-visible`; never removed. 17.0:1 on the light ground and 9.5:1 on the dark.
+- **Visible focus:** a 3 px outline, offset 3 px, in the `focus` token on `:focus-visible`; never removed. 9.5:1 on the ground.
 - **Focus not obscured** (2.4.11): the header is not sticky and the sticky side column sits beside the article, not over it.
 - **Target size** (2.5.8): interactive controls outside running text are at least 44 px high; links inside text are exempt as inline targets.
 - **Contrast,** computed from the tokens:
 
-  | Pair | Light | Dark | Needs |
-  | --- | --- | --- | --- |
-  | `ink` on `ground` | 17.0:1 | 16.9:1 | 4.5:1 |
-  | `muted` on `ground` | 6.3:1 | 8.5:1 | 4.5:1 |
-  | `ink` on `surface` | 15.2:1 | 15.2:1 | 4.5:1 |
-  | `muted` on `surface` | 5.7:1 | 7.7:1 | 4.5:1 |
-  | `control` on `ground` (field and button borders) | 5.1:1 | 5.8:1 | 3:1 |
-  | `control` on `surface` | 4.5:1 | 5.2:1 | 3:1 |
-  | `focus` on `ground` | 17.0:1 | 9.5:1 | 3:1 |
-  | Button text (`ground` on `ink`) | 17.0:1 | 16.9:1 | 4.5:1 |
+  | Pair | Ratio | Needs |
+  | --- | --- | --- |
+  | `ink` on `ground` | 16.9:1 | 4.5:1 |
+  | `muted` on `ground` | 8.5:1 | 4.5:1 |
+  | `ink` on `surface` | 15.2:1 | 4.5:1 |
+  | `muted` on `surface` | 7.7:1 | 4.5:1 |
+  | `control` on `ground` (field and button borders) | 5.8:1 | 3:1 |
+  | `control` on `surface` | 5.2:1 | 3:1 |
+  | `focus` on `ground` | 9.5:1 | 3:1 |
+  | Button text (`ground` on `ink`) | 16.9:1 | 4.5:1 |
 
   `rule` hairlines are decoration and carry no information.
 - **Tables:** header cells with `scope`; a caption (visually hidden where the heading above already names the table); each in a named, focusable scroll region.
@@ -368,10 +368,10 @@ The target is WCAG 2.2 level AA. The site states no conformance claim; this sect
 - **Search:** a labelled field; results announced through a polite status line; results are plain links in document order (section 6.3). The page is fully usable with the script off.
 - **Text size and reflow:** no sideways scrolling of the page at 320 px wide or at 200% and 400% zoom; long export names break (`overflow-wrap: anywhere`); wide tables and code scroll inside their own regions, which is the exception 1.4.10 allows for content that needs two dimensions. Text spacing may be overridden without loss.
 - **Motion:** none. No transitions, no smooth scrolling.
-- **Themes:** `prefers-color-scheme` decides; `<meta name="color-scheme" content="light dark">`. `forced-colors` is honored: system colors replace the tokens, the focus outline stays, and the current navigation item gets an outline because its background would be lost.
+- **Theme:** one, dark, whatever the reader's `prefers-color-scheme` (2.31.0); `<meta name="color-scheme" content="dark">`. Print still sets text dark on white. `forced-colors` is honored: system colors replace the tokens, the focus outline stays, and the current navigation item gets an outline because its background would be lost.
 - **Language:** `lang="en-US"` on every page.
 - **Link text** says where the link goes ("Source on GitHub", "Release record for 2.27.0 on GitHub"). Links open in the same tab.
-- **Checks:** the automated pass of section 15 in both themes, and a manual pass per template before the first publication and after any layout change: a screen reader in two browsers, keyboard only, 200% and 400% zoom, 320 px, both themes, forced colors, print preview. The result is recorded with the pull request. An automated pass does not replace it.
+- **Checks:** the automated pass of section 15, and a manual pass per template before the first publication and after any layout change: a screen reader in two browsers, keyboard only, 200% and 400% zoom, 320 px, forced colors, print preview. The result is recorded with the pull request. An automated pass does not replace it.
 
 ## 11. Performance
 
@@ -542,13 +542,13 @@ All run on the built `_site/` on the runner, against a server on `127.0.0.1` whe
 | HTML | Validation errors | `html-validate` |
 | Links | A broken internal link or fragment; a missing file; `http:` anywhere. External links are listed, never fetched | `site/checks/links.mjs` |
 | Search engines | The build plan's list: one `h1`, `lang`, canonical, sitemap contents, `robots.txt`, `noindex` on the not-found page only, Open Graph tags and image | `site/checks/meta.mjs` |
-| Accessibility | Any WCAG 2.0, 2.1 or 2.2 A or AA violation in light and dark; the first focusable element not the skip link; a focused control without a visible outline; sideways scrolling at 320 px or 640 px; a table or code block outside a named, focusable scroll region; a running animation | `axe-core` in the browser pass |
+| Accessibility | Any WCAG 2.0, 2.1 or 2.2 A or AA violation; a page ground other than the dark theme's with the reader's setting at light; the first focusable element not the skip link; a focused control without a visible outline; sideways scrolling at 320 px or 640 px; a table or code block outside a named, focusable scroll region; a running animation | `axe-core` in the browser pass |
 | Size | Any budget of sections 7.4 and 11 | `site/checks/budgets.mjs` |
 | Lighthouse | A score under the floor on a sampled page | Lighthouse, run locally |
 | Identity | A private host name or legacy identifier in the built output | The repository's identity gate, run over `_site/` |
 | Publication guard | Not a failure: it decides whether the deploy job runs (14.3) | The workflow |
 
-The browser pass covers every page for requests, reflow and focus. If the full accessibility rule set over about 480 pages in two themes takes more than ten minutes, it runs on one page of each template and on the heaviest page of each kind, as the build plan allows. Each hand-written check gets a passing and a failing fixture.
+The browser pass covers every page for requests, reflow and focus. If the full accessibility rule set over about 480 pages takes more than ten minutes, it runs on one page of each template and on the heaviest page of each kind, as the build plan allows. Each hand-written check gets a passing and a failing fixture.
 
 ## 16. Owner tasks
 
