@@ -43,7 +43,7 @@
   --control: #6e6e73;
   --focus: #1c1c1e;
   --code-edge: #111214;
-  --heading: #6b4e16;
+  --heading: #846d10;
 }
 @media (prefers-color-scheme: dark) {
   :root {
@@ -55,7 +55,7 @@
     --control: #8e8e93;
     --focus: #40c8e0;
     --code-edge: var(--rule);
-    --heading: #f0d9a8;
+    --heading: #e6c02a;
   }
 }
 
@@ -106,7 +106,7 @@
   main:focus { outline: none; }
   h1, h2, h3, h4, h5, h6 { line-height: 1.2; letter-spacing: -0.015em; overflow-wrap: anywhere; }
   h1 { font-size: clamp(2rem, 1.5rem + 2vw, 2.75rem); font-weight: 700; }
-  /* Section headings (#806): their own token, a dark sand in light, a warm sand in dark; the page title, header, breadcrumb and code keep ink. */
+  /* Section headings (#806): their own token, Flashbulb Yellow (PV-S2, #e6c02a) in dark, the same hue darkened to #846d10 in light so it keeps AA contrast on white; the page title, header, breadcrumb and code keep ink. */
   h2, h3 { color: var(--heading); }
   h2 { font-size: 1.5rem; font-weight: 700; }
   h3 { font-size: 1.1875rem; font-weight: 600; }
