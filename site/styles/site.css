@@ -32,31 +32,18 @@
   --breakpoint-xl: 80rem;
 }
 
-/* Tokens (8.2): light, and dark under prefers-color-scheme. */
+/* Tokens (8.2): one theme, dark, whatever the reader's color-scheme setting (2.31.0). */
 :root {
-  color-scheme: light dark;
-  --ground: #ffffff;
-  --surface: #f2f2f7;
-  --ink: #1c1c1e;
-  --muted: #5f5f64;
-  --rule: #d1d1d6;
-  --control: #6e6e73;
-  --focus: #1c1c1e;
-  --code-edge: #111214;
-  --heading: #846d10;
-}
-@media (prefers-color-scheme: dark) {
-  :root {
-    --ground: #111113;
-    --surface: #1c1c1e;
-    --ink: #f2f2f7;
-    --muted: #aeaeb2;
-    --rule: #3a3a3c;
-    --control: #8e8e93;
-    --focus: #40c8e0;
-    --code-edge: var(--rule);
-    --heading: #e6c02a;
-  }
+  color-scheme: dark;
+  --ground: #111113;
+  --surface: #1c1c1e;
+  --ink: #f2f2f7;
+  --muted: #aeaeb2;
+  --rule: #3a3a3c;
+  --control: #8e8e93;
+  --focus: #40c8e0;
+  --code-edge: var(--rule);
+  --heading: #e6c02a;
 }
 
 /* Inter, self-hosted subsets (site/assets/fonts; its licence beside them; THIRD_PARTY.md). The fallback is metric-matched
@@ -106,7 +93,7 @@
   main:focus { outline: none; }
   h1, h2, h3, h4, h5, h6 { line-height: 1.2; letter-spacing: -0.015em; overflow-wrap: anywhere; }
   h1 { font-size: clamp(2rem, 1.5rem + 2vw, 2.75rem); font-weight: 700; }
-  /* Section headings (#806): their own token, Flashbulb Yellow (PV-S2, #e6c02a) in dark, the same hue darkened to #846d10 in light so it keeps AA contrast on white; the page title, header, breadcrumb and code keep ink. */
+  /* Section headings (#806): their own token, Flashbulb Yellow (PV-S2, #e6c02a); the page title, header, breadcrumb and code keep ink. */
   h2, h3 { color: var(--heading); }
   h2 { font-size: 1.5rem; font-weight: 700; }
   h3 { font-size: 1.1875rem; font-weight: 600; }
