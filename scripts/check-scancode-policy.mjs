@@ -49,8 +49,8 @@ const OWN_KEYS = [
   "LGPL-2.1-only", "LicenseRef-scancode-other-copyleft", "LicenseRef-scancode-proprietary-license",
   "LicenseRef-scancode-public-domain", "LicenseRef-scancode-unknown-license-reference", "MIT", "MPL-2.0", "PSF-2.0",
   "LicenseRef-scancode-generic-cla",
-  // 2.22.0: found on the dual-licence constant below and on the JPEG XL patent-clue entry.
-  "MIT OR Apache-2.0", "LicenseRef-scancode-unknown",
+  // 2.22.0: found on the dual-licence constant below.
+  "MIT OR Apache-2.0",
   // 2.28.0: the documentation site's entries and the gate-test entries below (#669, #703).
   "OFL-1.1", "0BSD", "GPL-3.0-only", "LGPL-3.0-only", "Unlicense", "LLVM-exception"
 ];
