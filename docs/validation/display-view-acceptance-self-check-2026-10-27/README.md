@@ -11,7 +11,7 @@ Node v24.21.0, 4-vCPU Intel(R) Xeon(R) Processor, linux, one process per case, 1
 **Status: every case passes every threshold** (thresholds: at least 99.00 % within ΔE2000 1, none above 2.3, no pixel beyond 1 σ).
 Every expected value, noise σ and drawn sample is identical between the two renders of every case (exact equality, as the self-check requires).
 
-**Visual review.** The "no structured difference at 1:1" check is the maintainer's review of the difference images (|Δ| in 8-bit codes × 16, black is no difference; each PNG carries "Difference image, not a capture" in its text metadata):
+**Difference images.** |Δ| between the candidate's and the reference's expected images in 8-bit codes × 16 (black is no difference; each PNG carries "Difference image, not a capture" in its text metadata). The script does not make the "no structured difference at 1:1" check on them:
 
 - `00-slanted-edge-speed-2028x1352-difference.png`: slanted-edge, speed, 2028 × 1352 (all black: identical expected images)
 - `01-slanted-edge-quality-2028x1352-difference.png`: slanted-edge, quality, 2028 × 1352 (all black: identical expected images)

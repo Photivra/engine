@@ -41,8 +41,8 @@
  * maximum |Δ| / σ (the expected-value difference of a component over the reference's noise σ of that component), the
  * maximum difference in 8-bit codes, the fraction of pixels that are identical, whether the drawn samples and the noise σ
  * are identical, and the render times; it writes a difference image per case (PNG, 8-bit, |Δ| in codes × `--gain`, text
- * metadata "Difference image, not a capture") and prints pass or fail per threshold. The "no structured difference at
- * 1:1" check is the owner's visual review of the difference images: the script lists the files and does not judge it.
+ * metadata "Difference image, not a capture") and prints pass or fail per threshold. The script does not make the "no
+ * structured difference at 1:1" check: it lists the difference images that check is made on.
  *
  * `--timing`: also times the reference as `scripts/benchmark-display-view.mjs --app` does (prepare once, render `--parts`
  * sampled 96 × 96 parts, extrapolate the whole view's CPU time) next to the candidate's whole-view time. The CPU pool's
@@ -232,7 +232,7 @@ function writeRecord(name, records, summary, environment, images, errors = [], f
     ...fallbacks.map((f) => `- Case ${f.id} (${f.chart}, ${f.options}, ${f.width} × ${f.height}): expected fallback, not compared; the GPU refused it with \`${f.fallbackReason}\`: ${f.detail.split("\n")[0]}`),
     records[0].candidateExecution ? "Where the candidate ran (`diagnostics.fast.execution`): " + [...new Set(records.map((r) => { const e = r.candidateExecution; return `${e.backend} on ${JSON.stringify(e.adapter)}${e.softwareAdapter ? " (a software adapter: SwiftShader's times are not GPU performance)" : ""}, conformance self-check ${e.conformance?.passed ? "passed" : "not passed"}, ${e.browser}`; }))].join("; ") + "." : "",
     selfCheck ? `${records.every((r) => r.expectedIdentical && r.samplesIdentical && r.noiseStdIdentical) ? "Every expected value, noise σ and drawn sample is identical between the two renders of every case (exact equality, as the self-check requires)." : "NOT every value is identical: the self-check failed."}` : "",
-    "", "**Visual review.** The \"no structured difference at 1:1\" check is the owner's review of the difference images (|Δ| in 8-bit codes × " + gain + ", black is no difference; each PNG carries \"Difference image, not a capture\" in its text metadata):", ""];
+    "", "**Difference images.** |Δ| between the candidate's and the reference's expected images in 8-bit codes × " + gain + " (black is no difference; each PNG carries \"Difference image, not a capture\" in its text metadata). The script does not make the \"no structured difference at 1:1\" check on them:", ""];
   for (const r of records) lines.push(`- \`${basename(r.differenceImage)}\`: ${r.chart}, ${r.options}, ${r.width} × ${r.height}${r.expectedIdentical ? " (all black: identical expected images)" : ""}`);
   if (!images) lines.push("", "The images were written to the run's `--out` directory, not into this folder (`--record-images` copies them; an all-black PNG of a whole view is several megabytes).");
   lines.push("", "## Every case", "", ...tableLines(records));
@@ -310,7 +310,7 @@ if (has("--case")) {
   for (const f of fallbacks) console.log(`EXPECTED FALLBACK case ${f.id} ${f.chart} ${f.options} ${f.width}x${f.height}: not compared; the GPU refused it with ${f.fallbackReason} (${f.detail.split("\n")[0]})`);
   for (const e of errors) console.log(`ERROR case ${e.id}: ${e.error.split("\n")[0]}${e.probe ? ` [${probeLine(e.probe)}]` : ""}`);
   console.log(`\n${summary.pass && !errors.length ? "PASS" : "FAIL"}: ${records.length + errors.length} cases, ${summary.failing.length} failing${errors.length ? `, ${errors.length} errored (an errored case is a failure)` : ""}${fallbacks.length ? `, ${fallbacks.length} expected fallback (not compared)` : ""}; thresholds ${JSON.stringify(thresholds)}; harness wall time ${minutes} min.`);
-  console.log(`\nVisual review (not judged by this script): the "no structured difference at 1:1" check is the owner's review of these difference images (|Δ| in 8-bit codes × ${gain}; black is no difference):`);
+  console.log(`\nDifference images (|Δ| in 8-bit codes × ${gain}; black is no difference). The script does not make the "no structured difference at 1:1" check on them:`);
   for (const r of records) console.log(`  ${r.differenceImage}${r.expectedIdentical ? "  (all black: identical)" : ""}`);
   if (timing) console.log("\nThe CPU pool's wall time to fully sharp (4 and 12 workers) is measured in the app, not here.");
   const record = arg("--record");

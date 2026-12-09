@@ -12,7 +12,7 @@ Node v24.19.0, 18-vCPU Apple M5 Pro, darwin, one process per case, 1 at a time, 
 Where the candidate ran (`diagnostics.fast.execution`): webgpu-f32 on {"vendor":"apple","architecture":"metal-3","device":"","description":""}, conformance self-check passed, Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/156.0.0.0 Safari/537.36.
 
 
-**Visual review.** The "no structured difference at 1:1" check is the maintainer's review of the difference images (|Δ| in 8-bit codes × 16, black is no difference; each PNG carries "Difference image, not a capture" in its text metadata):
+**Difference images.** |Δ| between the candidate's and the reference's expected images in 8-bit codes × 16 (black is no difference; each PNG carries "Difference image, not a capture" in its text metadata). The script does not make the "no structured difference at 1:1" check on them:
 
 - `00-app-speed-2028x1352-difference.png`: app, speed, 2028 × 1352
 - `01-app-quality-2028x1352-difference.png`: app, quality, 2028 × 1352
