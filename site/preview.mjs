@@ -15,7 +15,7 @@
 // Output is plain text, one statement per line, with no color, spinner or cursor movement, so it reads the same in a
 // screen reader and in a log.
 import { spawn } from "node:child_process";
-import { existsSync, readFileSync, readdirSync, renameSync, rmSync, statSync, mkdirSync } from "node:fs";
+import { existsSync, lstatSync, readFileSync, readdirSync, readlinkSync, renameSync, rmSync, statSync, mkdirSync } from "node:fs";
 import { createServer } from "node:net";
 import { dirname, join, relative, resolve } from "node:path";
 import process from "node:process";
@@ -77,12 +77,42 @@ export function nodeRefusal(range, version) {
 
 const mtime = (path) => statSync(path).mtimeMs;
 
-/** True when a `node_modules` folder is missing or older than the lockfile next to it. */
-export function toolsStale(directory) {
+/**
+ * Whether `directory/node_modules` holds the tools of `directory/package-lock.json`: "missing" (no node_modules, links
+ * followed), "current" (npm's own record of the install, node_modules/.package-lock.json, has the lockfile's packages
+ * with equal version, resolved and integrity, an absent one only when optional, and nothing else) or "stale". File
+ * times are not used: a checkout or a worktree writes a new lockfile time without changing what it names.
+ */
+export function toolsState(directory) {
   const modules = join(directory, "node_modules");
-  if (!existsSync(modules)) return true;
-  const marker = join(modules, ".package-lock.json");
-  return mtime(existsSync(marker) ? marker : modules) < mtime(join(directory, "package-lock.json"));
+  if (!existsSync(modules)) return "missing";
+  let lock;
+  let installed;
+  try {
+    lock = JSON.parse(readFileSync(join(directory, "package-lock.json"), "utf8")).packages ?? {};
+    installed = JSON.parse(readFileSync(join(modules, ".package-lock.json"), "utf8")).packages ?? {};
+  } catch {
+    return "stale";
+  }
+  // Only these three fields: npm leaves others (libc) out of its record of the install.
+  const same = (a, b) => a.version === b.version && a.resolved === b.resolved && a.integrity === b.integrity;
+  for (const [key, entry] of Object.entries(lock)) {
+    if (key === "") continue;
+    if (key in installed ? !same(entry, installed[key]) : entry.optional !== true) return "stale";
+  }
+  return Object.keys(installed).every((key) => key in lock) ? "current" : "stale";
+}
+
+/** The absolute target when `directory/node_modules` is a symbolic link (dangling or not), else undefined. */
+export function linkTarget(directory) {
+  const modules = join(directory, "node_modules");
+  let stats;
+  try {
+    stats = lstatSync(modules);
+  } catch {
+    return undefined;
+  }
+  return stats.isSymbolicLink() ? resolve(directory, readlinkSync(modules)) : undefined;
 }
 
 function newestFile(directory) {
@@ -139,7 +169,8 @@ export function openBrowser(url) {
 /**
  * Runs the preview. Every outside effect can be injected for the tests: `write` (one line of output), `input` (the
  * stream Return is read from), `interactive` (default: `input.isTTY`), `opener` (opens the browser), `buildCommand`
- * (the build's [command, ...arguments] for an output folder), `prepare` (false skips the Node, tool and engine steps),
+ * (the build's [command, ...arguments] for an output folder), `npm` ([command, ...leading arguments] of the three npm
+ * runs), `prepare` (false skips the Node, tool and engine steps),
  * `out` and `next` (the served folder and the folder a build writes into), `signals` (true: SIGINT and SIGTERM stop the
  * preview, from its first step, and exit the process with status 0; the command line sets it).
  * Resolves to a handle { status, origin, rebuild(), stop() }; `status` is 1 when nothing is served.
@@ -147,6 +178,7 @@ export function openBrowser(url) {
 export async function preview({
   argv = [], root = defaultRoot, env = process.env, write = (line) => process.stdout.write(`${line}\n`),
   input = process.stdin, interactive, opener = openBrowser, prepare = true, signals = false,
+  npm = [process.platform === "win32" ? "npm.cmd" : "npm"],
   out = join(root, "_site"), next = join(root, "site/.cache/preview-next"),
   buildCommand = (folder) => [process.execPath, join(root, "site/build.mjs"), "--out", folder]
 } = {}) {
@@ -185,25 +217,38 @@ export async function preview({
     const trimmed = text.trimEnd();
     if (trimmed) write(trimmed);
   };
-  const npm = process.platform === "win32" ? "npm.cmd" : "npm";
+  const [npmCommand, ...npmArguments] = npm;
+  const runNpm = (...args) => run(npmCommand, [...npmArguments, ...args]);
+
+  // npm ci empties node_modules before it installs, through a link too: the folder it points to would lose its tools.
+  const linked = (directory, prefix) => {
+    const target = linkTarget(directory);
+    if (target === undefined) return false;
+    write(`${prefix}node_modules/ is a link to ${target}, which does not hold the tools of ${prefix}package-lock.json.`);
+    write(`The preview does not run npm ci through a link, because that would empty ${target}.`);
+    write(`Remove the link and start the preview again to install the tools here, or run npm ci --ignore-scripts in ${dirname(target)} if its package-lock.json is the same.`);
+    return true;
+  };
 
   // Steps 2 and 3: the root's tools and the engine, then the site's tools. `quiet` leaves out the up-to-date lines.
   const tools = async (quiet) => {
     if (!prepare) return true;
-    if (toolsStale(root)) {
+    if (toolsState(root) !== "current") {
+      if (linked(root, "")) return false;
       write("Installing the pinned tools (npm ci --ignore-scripts) ...");
-      const result = await run(npm, ["ci", "--ignore-scripts"]);
+      const result = await runNpm("ci", "--ignore-scripts");
       if (result.code !== 0) return failed(result, "The pinned tools could not be installed.");
     }
     const stale = engineStaleReason(root);
     if (stale) {
       write(`Building the engine (npm run build): ${stale} ...`);
-      const result = await run(npm, ["run", "build"]);
+      const result = await runNpm("run", "build");
       if (result.code !== 0) return failed(result, "The engine did not build.");
     } else if (!quiet) write(`Engine: dist/ is up to date (${version}).`);
-    if (toolsStale(join(root, "site"))) {
+    if (toolsState(join(root, "site")) !== "current") {
+      if (linked(join(root, "site"), "site/")) return false;
       write("Installing the site's pinned tools (npm ci --ignore-scripts --prefix site) ...");
-      const result = await run(npm, ["ci", "--ignore-scripts", "--prefix", "site"]);
+      const result = await runNpm("ci", "--ignore-scripts", "--prefix", "site");
       if (result.code !== 0) return failed(result, "The site's tools could not be installed.");
     } else if (!quiet) write("Site tools: up to date.");
     return true;

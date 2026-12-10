@@ -4,15 +4,15 @@
 // with --no-open. One test runs the real site build; the others use a small stand-in build so they take seconds.
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
-import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, utimesSync, writeFileSync, existsSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, utimesSync, writeFileSync, existsSync } from "node:fs";
 import { createServer, connect } from "node:net";
 import { networkInterfaces, tmpdir } from "node:os";
-import { join, relative } from "node:path";
+import { dirname, join, relative } from "node:path";
 import { get } from "node:http";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 import {
-  FIRST_PORT, LAST_PORT, engineStaleReason, nodeRefusal, parseArguments, portFree, preview, toolsStale
+  FIRST_PORT, LAST_PORT, engineStaleReason, linkTarget, nodeRefusal, parseArguments, portFree, preview, toolsState
 } from "../preview.mjs";
 
 const root = fileURLToPath(new URL("../../", import.meta.url));
@@ -128,18 +128,112 @@ test("an old Node is refused with the version it needs", () => {
   assert.equal(nodeRefusal(range, process.version), undefined, "this Node meets the site's engines");
 });
 
-test("tools are installed when node_modules is missing or older than the lockfile", () => {
+const entry = (version, extra = {}) => ({ version, resolved: `https://registry.example/x-${version}.tgz`, integrity: `sha512-${version}`, ...extra });
+const writeJson = (path, value) => {
+  mkdirSync(dirname(path), { recursive: true });
+  writeFileSync(path, JSON.stringify(value));
+};
+
+test("tools are current when the installed lockfile matches, whatever the file times", () => {
   const folder = join(work, "tools");
-  mkdirSync(folder, { recursive: true });
-  writeFileSync(join(folder, "package-lock.json"), "{}");
-  assert.equal(toolsStale(folder), true, "missing");
-  mkdirSync(join(folder, "node_modules"));
-  writeFileSync(join(folder, "node_modules/.package-lock.json"), "{}");
-  utimesSync(join(folder, "package-lock.json"), new Date(2026, 0, 1), new Date(2026, 0, 1));
-  utimesSync(join(folder, "node_modules/.package-lock.json"), new Date(2026, 0, 2), new Date(2026, 0, 2));
-  assert.equal(toolsStale(folder), false, "newer than the lockfile");
-  utimesSync(join(folder, "package-lock.json"), new Date(2026, 0, 3), new Date(2026, 0, 3));
-  assert.equal(toolsStale(folder), true, "older than the lockfile");
+  const lockFile = join(folder, "package-lock.json");
+  const hidden = join(folder, "node_modules/.package-lock.json");
+  const lock = { "": { name: "x" }, "node_modules/a": entry("1.0.0"), "node_modules/b": entry("2.0.0", { optional: true }) };
+  writeJson(lockFile, { packages: lock });
+  assert.equal(toolsState(folder), "missing");
+
+  writeJson(hidden, { packages: { "node_modules/a": entry("1.0.0"), "node_modules/b": entry("2.0.0", { optional: true }) } });
+  utimesSync(hidden, new Date(2026, 0, 1), new Date(2026, 0, 1));
+  utimesSync(lockFile, new Date(2026, 0, 3), new Date(2026, 0, 3));
+  assert.equal(toolsState(folder), "current", "equal entries, the install older than the lockfile");
+
+  writeJson(hidden, { packages: { "node_modules/a": entry("1.0.1"), "node_modules/b": entry("2.0.0") } });
+  utimesSync(hidden, new Date(2026, 0, 4), new Date(2026, 0, 4));
+  assert.equal(toolsState(folder), "stale", "another version, the install newer than the lockfile");
+
+  writeJson(hidden, { packages: { "node_modules/a": entry("1.0.0") } });
+  assert.equal(toolsState(folder), "current", "an optional package that is not installed");
+  writeJson(lockFile, { packages: { ...lock, "node_modules/b": entry("2.0.0") } });
+  assert.equal(toolsState(folder), "stale", "a package that is not optional and not installed");
+
+  writeJson(lockFile, { packages: lock });
+  writeJson(hidden, { packages: { "node_modules/a": entry("1.0.0"), "node_modules/c": entry("3.0.0") } });
+  assert.equal(toolsState(folder), "stale", "an installed package the lockfile does not name");
+
+  rmSync(hidden);
+  assert.equal(toolsState(folder), "stale", "no record of the install");
+
+  const linkedFolder = join(work, "tools-linked");
+  writeJson(join(linkedFolder, "package-lock.json"), { packages: lock });
+  symlinkSync(join(folder, "node_modules"), join(linkedFolder, "node_modules"), "junction");
+  writeJson(hidden, { packages: { "node_modules/a": entry("1.0.0") } });
+  assert.equal(toolsState(linkedFolder), "current", "a matching install reached through a link");
+  assert.equal(linkTarget(linkedFolder), join(folder, "node_modules"));
+  assert.equal(linkTarget(folder), undefined);
+});
+
+// The reproduction of #859: a worktree whose node_modules links to another checkout's.
+test("a linked node_modules is never installed through", async () => {
+  const fakeNpm = join(work, "fake-npm.mjs");
+  writeFileSync(fakeNpm, `
+import { appendFileSync, readdirSync, realpathSync, rmSync } from "node:fs";
+import { join } from "node:path";
+appendFileSync(process.env.FAKE_NPM_RECORD, process.argv.slice(2).join(" ") + "\\n");
+const modules = realpathSync("node_modules");
+for (const name of readdirSync(modules)) rmSync(join(modules, name), { recursive: true, force: true });
+`);
+  let cases = 0;
+  const fixture = ({ dangling = false, site = false } = {}) => {
+    const base = join(work, `linked-${(cases += 1)}`);
+    const main = join(base, "main/node_modules");
+    const wt = join(base, "wt");
+    writeJson(join(main, "keep/package.json"), { name: "keep" });
+    writeJson(join(main, ".package-lock.json"), { packages: { "node_modules/other": entry("9.0.0") } });
+    writeJson(join(wt, "package.json"), { version: "2.31.0" });
+    writeJson(join(wt, "package-lock.json"), { packages: { "": {}, "node_modules/a": entry("1.0.0") } });
+    writeJson(join(wt, "site/package.json"), { name: "site" });
+    writeJson(join(wt, "site/package-lock.json"), { packages: { "": {}, "node_modules/s": entry("1.0.0") } });
+    const target = dangling ? join(base, "gone/node_modules") : main;
+    if (site) {
+      // The root's tools and engine are up to date, so only the site's link is reached.
+      writeJson(join(wt, "node_modules/.package-lock.json"), { packages: { "node_modules/a": entry("1.0.0") } });
+      writeFileSync(join(wt, "node_modules/.gitkeep"), "");
+      mkdirSync(join(wt, "src"), { recursive: true });
+      writeFileSync(join(wt, "src/a.ts"), "");
+      utimesSync(join(wt, "src/a.ts"), new Date(2026, 0, 1), new Date(2026, 0, 1));
+      writeJson(join(wt, "dist/index.js"), {});
+      mkdirSync(join(wt, "dist/core"), { recursive: true });
+      writeFileSync(join(wt, "dist/core/version.js"), "export const ENGINE_API_VERSION = \"2.31.0\";");
+      symlinkSync(target, join(wt, "site/node_modules"), "junction");
+    } else symlinkSync(target, join(wt, "node_modules"), "junction");
+    return { base, main, wt, target, record: join(base, "npm-record") };
+  };
+  const run = async ({ wt, record }) => {
+    const lines = [];
+    const handle = await preview({
+      root: wt, prepare: true, argv: ["--no-open"], interactive: false, write: (line) => lines.push(line),
+      npm: [process.execPath, fakeNpm], env: { ...process.env, FAKE_NPM_RECORD: record },
+      buildCommand: () => [process.execPath, "-e", "process.exit(1)"]
+    });
+    return { handle, lines };
+  };
+  const expected = (prefix, target) => [
+    `${prefix}node_modules/ is a link to ${target}, which does not hold the tools of ${prefix}package-lock.json.`,
+    `The preview does not run npm ci through a link, because that would empty ${target}.`,
+    `Remove the link and start the preview again to install the tools here, or run npm ci --ignore-scripts in ${dirname(target)} if its package-lock.json is the same.`,
+    "The site did not build. Nothing is being served."
+  ];
+
+  for (const [name, options, prefix] of [["root", {}, ""], ["dangling", { dangling: true }, ""], ["site", { site: true }, "site/"]]) {
+    const setupCase = fixture(options);
+    assert.equal(linkTarget(options.site ? join(setupCase.wt, "site") : setupCase.wt), setupCase.target, name);
+    const { handle, lines } = await run(setupCase);
+    assert.equal(existsSync(setupCase.record), false, `${name}: npm did not run`);
+    assert.equal(existsSync(join(setupCase.main, "keep/package.json")), true, `${name}: the linked folder keeps its tools`);
+    assert.equal(handle.status, 1, `${name}: ${lines.join("\n")}`);
+    assert.deepEqual(lines.slice(-4), expected(prefix, setupCase.target), name);
+    assert.equal(lines.some((line) => line.startsWith("Installing")), false, name);
+  }
 });
 
 test("the engine is built when dist/ is missing, older than src/ or another version", () => {
