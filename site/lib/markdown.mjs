@@ -105,7 +105,7 @@ const TEXT_VALUE = new RegExp([
   String.raw`(?<![\p{L}\p{N}.]|\d, )${NUMBER}(?:, ${NUMBER}){1,3}(?!, [−+-]?\d|[\p{L}\p{N}])`,
   // a number with its unit, or numbers joined by " × " (96 × 64)
   String.raw`(?<![\p{L}\p{N}.])${NUMBER}(?: × ${NUMBER})+(?: (?:${UNIT}))?(?![\p{L}\p{N}])`,
-  String.raw`(?<![\p{L}\p{N}.])${NUMBER}[  ](?:${UNIT})(?![\p{L}\p{N}])`,
+  String.raw`(?<![\p{L}\p{N}.])${NUMBER}[ \u00A0](?:${UNIT})(?![\p{L}\p{N}])`,
   // a run joined by hyphens (PV-N1, gamut-edge)
   String.raw`(?<![\p{L}\p{N}-])[\p{L}\p{N}]+(?:-[\p{L}\p{N}]+)+(?![\p{L}\p{N}-])`
 ].join("|"), "gu");

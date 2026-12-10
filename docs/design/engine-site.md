@@ -201,7 +201,7 @@ A small manifest, `site/examples/examples.json`, lists the examples. Each entry 
 | `file`, `block` | The Markdown file and the index of its fenced `ts` block |
 | `result` | The name of the binding in that block that holds the capture result |
 | `alt` | The picture's alternative text, written by a person; it describes what is visible and claims nothing more |
-| `facts` (optional) | Which parts of the result to print under the picture, from a fixed list: `exposure.settings`, `scene.layers`, the number of `assumptions` |
+| `facts` (optional) | Which parts of the result to print under the picture, from a fixed list: `exposure.settings`, `scene.layers`, `scene.patches` (2.31.0, #851: the codes over the picture and the patch key, section 7.3), the number of `assumptions` |
 
 The code is not copied into the manifest or into a script file. The build takes the block from the guide, transpiles it the way the documentation check compiles guide blocks, runs it, and reads the named binding. The page shows the guide's code block as always, and the figure follows it.
 
@@ -218,6 +218,15 @@ The code is not copied into the manifest or into a script file. The build takes 
 **The caption** is assembled from the result, never typed: "Output of the code above. Run unchanged by @photivra/engine 2.27.0 when this site was built, then written with `output.format: "png"`: 600 × 400, 8-bit sRGB, lossless, 267 kB. The picture is not resized or re-encoded." No render time is printed, because it differs between runs and the build must be reproducible.
 
 **The home card** (#814): the card is as wide as its picture (scaled down on a narrow screen, never up) and centered in its column; the picture meets the card's edges, so there is one frame. The caption is no wider than the picture: what the picture is ("Color patches, display view.") on the first line, then the same technical facts in a smaller, secondary line. The `width` and `height` attributes reserve the picture's box while it loads. The guide figures keep the layout above.
+
+**The color patches figure (2.31.0, #851; figures `site-231-figure-*`).** An example whose `facts` list holds `scene.patches` and whose result is the `color-patches` preset filling the frame (the picture and the framed area have the grid's aspect) gets the patch codes over its picture and a patch key under it. The build reads the columns, rows and patch order from the result's `scene.parameters`, the codes, names and published sRGB values from `getColorPatchSet()` of the engine it just built, and each patch's pixel at its center (column and row `(c − ½) × width ÷ columns`, `(r − ½) × height ÷ rows`, rounded down) from the result's own 8-bit samples; never from the document's table.
+
+- **The picture** is the PNG, byte for byte, with its true `width` and `height`; nothing is drawn into it. It sits in a `.plate` with an `<ol class="chips c6" aria-hidden="true">` laid over it as a grid of the result's columns and rows, one item per patch in the result's order. Each code is a small plate (`ink` on `ground`, 16.90:1, 0.6875rem at weight 600) at the lower left of its patch, so its contrast does not depend on the patch under it.
+- **Narrow pictures.** Under 26rem of figure width the shared "PV-" is hidden and the codes read N1 to G2; under 13rem (text enlarged several times) the codes are hidden and the key's row and column carry the place. Both are container queries on the figure, in `rem`.
+- **The alternative text** is the manifest's, plus a sentence written from the first and the last patch ("Each patch carries its code, from PV-N1 at the top left to PV-G2 at the bottom right."). **The caption** adds "The codes are labels on this page, not part of the picture."
+- **The patch key,** under the facts line: a `<details open>` with the summary "Patch key: 30 patches" (the count from the result), one sentence ("Row and column count from the top left. Published sRGB is the patch's reference color under D65 (Reference colorimetry). In this picture is the pixel at the center of the patch, read from the PNG. The two are not expected to be equal: the picture is a simulated capture of the patch."), and a table in the table pattern of 8.4: Code (row header, pinned), Name, Row, column, Published sRGB, In this picture; the last two carry swatches. The key's caption is "Patch key: the 30 patches of the picture, row by row from the top left".
+- **The home card** is unchanged: no codes and no key. It gains the text rendering of 8.3 only.
+- **States:** the key open (default) and closed; codes in full, short and hidden; print (codes black on white with a 1px edge, the key open); forced colors (the plate takes system colors and its transparent border becomes visible).
 
 **Small outputs.** A block whose image is under 240 pixels wide (the ten-line capture writes 16 × 16) gets the facts table without a picture.
 
@@ -281,8 +290,10 @@ Defined once in the Tailwind theme (section 9) as CSS variables. Since 2.31.0 th
   Every color is above WCAG AA's 4.5:1; the axe pass checks it.
 - **Edges of code and text blocks (2.30.0, #824).** Both kinds of `pre` have a 1px edge. Plain-text blocks (`pre.text`, on `surface`) use `rule`, 1.66:1 against the page. Code blocks use `code-edge`, which is `rule` (1.66:1), since `#111214` is 1.01:1 against the page. The ground and token colors above do not change.
 - **Section headings (2.30.0, #806)** take the `heading` token, the chart's Flashbulb Yellow (PV-S2, #E6C02A, the patch closest to #F2B84B; 10.72:1 on the page, 9.67:1 on `surface`). The page title (`h1`), the header, the breadcrumb, the side navigation's labels and code keep `ink`. Size and weight stay, so color is never the only cue; print sets headings black.
-- **Formula blocks (2.30.0, #806).** A fenced `formula` block in a document (not `math`, which GitHub renders as LaTeX) is rendered by `site/lib/markdown.mjs` as a formula block: a `surface` panel with a 3px `control` rule on its left (the site's left-rule convention, as for notes), one equation per line aligned at its first "=" (a line that starts with "=" continues the one above), divisions written inline with "÷", and, after a blank line, a "where" list of `name: meaning` lines. The names in that list are set as variables (`<var>`, an italic serif) where they stand alone in the equations. The text is the source's plain text: the cells are table cells, so a screen reader reads each line in order and a copy gives the line with a tab on each side of "=". A line wider than the block scrolls inside the block, which is a named, focusable group ("Formula 1"), never the page.
+- **Formula blocks (2.30.0, #806).** A fenced `formula` block in a document (not `math`, which GitHub renders as LaTeX) is rendered by `site/lib/markdown.mjs` as a formula block: a `surface` panel with a 3px `control` rule on its left (the site's left-rule convention, as for notes), one equation per line aligned at its first "=" (a line that starts with "=" continues the one above; so does a line that starts with "≈", "∝", "≤" or "≥", its sign in the "=" column, 2.31.0), divisions written inline (÷ or /), never as stacked fractions, and, after a blank line, a "where" list of `name: meaning` lines. The names in that list are set as variables (`<var>`, an italic serif) where they stand alone in the equations. The text is the source's plain text: the cells are table cells, so a screen reader reads each line in order and a copy gives the line with a tab on each side of "=". A line wider than the block scrolls inside the block, which is a named, focusable group ("Formula 1"), never the page.
 - **Numbered lists (2.30.0, #806).** A guide's list of sections is `ol.chapters` with room for three-digit numbers. It was `.contents`, which Tailwind also generates as its `display: contents` utility; that dropped the list's padding and put its numbers outside a phone's screen.
+- **Swatches (2.31.0, #851).** A table cell's sRGB hex value carries a swatch (8.4, rule 7): an inline SVG filled with the value itself, 1.125em square, with a 1px `control` edge (5.78:1 against `ground`, so a swatch darker than the page still shows; `#353535` alone is 1.54:1 against `ground`). Against the swatch the edge is 3.76:1 on `#353535`, 2.96:1 on `#F4F4F4` and 1.26:1 on a mid gray, where the fill shows against the page by itself. The swatch is decoration; the hex value is the text.
+- **The scroll fade (2.31.0, #852).** A table's scroll region shows that more lies to the right with a 0.625rem fade at its right edge, `ink` at 22 % over the ground (1.88:1 against it; decoration, like `rule`), covered by a ground-colored layer that scrolls with the content, so it is gone at the end of the scroll and absent when nothing scrolls.
 - "Function" and "Type" are words in a small outlined label, not colors.
 
 ### 8.3 Type
@@ -312,7 +323,21 @@ Defined once in the Tailwind theme (section 9) as CSS variables. Since 2.31.0 th
 - Breakpoints: 48rem, 64rem, 80rem.
 - Every link in the header, footer and letter row, every button and the search field is at least 44 px high.
 - The side navigation is sticky from 64rem and scrolls within itself; it never overlaps the article.
-- Print: the header links, the search form, the side columns and the footer links are removed; the article prints black on white with link addresses after the link text.
+- Print: the header links, the search form, the side columns and the footer links are removed; the article prints black on white with link addresses after the link text. Tables print without the scroll fade or the pinned column, and their regions are not clipped.
+- **Tables (2.31.0, #850, #852, #851; figures `site-231-names-*` and `site-231-tables-*`).** One table pattern for every table on the site. The table renderer (`site/lib/markdown.mjs`, `table()` and the pure `tableCell()`) marks what must stay together and the stylesheet stops breaking inside it; tables stay generated from the Markdown in `docs/`. Code in a cell has `overflow-wrap: normal` (it was `anywhere`, which let a column of code be squeezed to one letter), and a value (`.v`) is `white-space: nowrap`.
+
+  | Rule | What the renderer writes | What the reader gets |
+  | --- | --- | --- |
+  | 1. Names in the first column | Every code span in a first-column cell gets `class="v"` | A field, option or parameter name never breaks, at any width (#850). |
+  | 2. Values | `class="v"` (on the code span, or a `<span class="v">` around the text) for: a code span of at most 24 characters, spaces included (`fast: false`, `{ u, v }`, `npm run check:licenses`), written without any `<wbr>`; a hex color with its swatch (rule 7); 2 to 4 numbers separated by ", " (`43.75, 59.12, 35.74`); a number with its unit (`0.8 s`, `96 × 64`, `90.1 %`); a run joined by hyphens, at most 24 characters (`PV-N1`, `gamut-edge`); a parenthesis of at most 20 characters (`(R 0.900 → 0.901)`). A header cell whose whole text is at most 24 characters with a space is one value. | No code, hex value, number group or hyphenated code breaks inside itself (#852). |
+  | 3. Before → after pairs | Each side of " → " is a value when it is at most 32 characters; the arrow starts the second one: `<span class="v">43.75, 59.12, 35.74</span> <span class="v">→ 43.70, 54.15, 39.93</span>` | The pair stays on one line when the table has room. When it does not, it breaks at one place only, before the arrow. |
+  | 4. Long code outside the first column | A code span of more than 24 characters gets `<wbr>` after `.`, `(`, `,` and `_`; and, in a name of more than 20 letters, before an inner capital (`standard<wbr>Exposure<wbr>Deviation<wbr>Stops`). Decision 5. Nothing is written at spaces or hyphens: the browser breaks after them. | Code of more than 24 characters breaks only at those points, after a space or after a hyphen, never between two letters or digits of a word. Code of 24 characters or fewer never breaks (rule 2). Copying gives the code unchanged. |
+  | 5. Row headers | When every body cell of the first column is one name or a text of at most 24 characters and all differ, those cells are `<th scope="row">`, at regular weight | A screen reader announces the row's name with each cell. |
+  | 6. Number columns | A column whose body cells are all numbers or a dash gets `class="num"` unless the Markdown sets an alignment | Right-aligned, tabular figures. |
+  | 7. Swatches | A code span in a table cell whose whole text is `#` and six hex digits gets, before it and inside the same value, `<svg class="sw" viewBox="0 0 1 1" aria-hidden="true" focusable="false"><rect width="1" height="1" fill="#D5C29B"/></svg>`, its fill the cell's own text | The color beside every sRGB hex value, before and after where a cell has both (#851). |
+  | 8. Many columns | `class="data"` from 5 columns; `class="wide"` from 7, where a column whose longest cell is over 60 characters gets `class="text"` (at least 20rem wide); `class="pin"` when rule 5 holds, the longest name is at most 12 characters and there are at least 5 columns | `wide`: a table that must scroll at every width keeps its sentences readable. `pin`: the short name column stays in view (sticky, on `ground`) while the table scrolls sideways; `scroll-padding-left: 6rem` keeps a focused link clear of it. |
+
+  A 10-column table such as the Color patches page's patch table fits the article only by breaking every name and hex value, so after this it scrolls inside its region at every width, with half the row height, its code column in view and the fade showing there is more. No script and no motion are added; `fill` is an attribute, so the Content-Security-Policy is unchanged and the pages still carry no `style` attribute.
 
 ### 8.5 Figures
 
@@ -325,8 +350,14 @@ Defined once in the Tailwind theme (section 9) as CSS variables. Since 2.31.0 th
 | `site-guide`, `site-guide-dark`, `site-guide-phone` | Layered chart scenes with its rendered example and facts table |
 | `site-release`, `site-release-phone` | The release notes page for 2.27.0 |
 | `site-404`, `site-404-phone` | Not found |
+| `site-231-weight-{before,after}-{1280,375}` | 2.31.0, #853: the top of the Color patches page, body text and `strong` before and after the text rendering of 8.3 |
+| `site-231-names-{before,after}-{1280,375}` | 2.31.0, #850: Quick start, "What comes back": first-column names before and after the table pattern of 8.4 |
+| `site-231-tables-{before,after}-{1280,375}` | 2.31.0, #852, #851: Color patches, the changed-values table (and, in the before and after pages, the patch table) with values, pairs, row headers, the pinned code column and swatches |
+| `site-231-figure-{before,after}-{1280,375}` | 2.31.0, #851: Color patches, "Display view and GPU": the rewrapped code block, the codes over the picture and the patch key |
 
 The figures are self-contained HTML (inline CSS, no scripts, no external requests) with PNG captures. The captures set text in Inter. No font file is committed with this design, so the HTML files use Inter when it is installed and the system font otherwise. Their CSS is hand-written to show the result; the build produces the same result from Tailwind classes. All text and numbers in them come from the repository at 2.27.0; `site-example-layered-chart.png` is the engine's own output for the code shown. Each figure was also loaded at 320 px wide with no sideways scrolling.
+
+The `site-231-*` figures (2.31.0): the `before` pages are the published 2.30.0 pages with the site's compiled stylesheet and the one-theme tokens; the `after` HTML pages are the design, with the proposed rules in a further style element and the markup of a prototype of the table renderer. The `after` PNG captures were taken again from the site as built in 2.31.0 (headless Chromium, 1280 × 1000 to 1750 and 375 × 1100 to 1900, device scale 1, Inter from `site/assets/fonts`), so they show the built result, not the prototype. `site-example-color-patches.png` is the engine's output for the Color patches figure's code (2.30.0, 480 × 400), byte-identical to what the 2.31.0 build writes (SHA-256 `92664926f499…`).
 
 ## 9. Tailwind CSS
 
@@ -365,11 +396,11 @@ The target is WCAG 2.2 level AA. The site states no conformance claim; this sect
   | Button text (`ground` on `ink`) | 16.9:1 | 4.5:1 |
 
   `rule` hairlines are decoration and carry no information.
-- **Tables:** header cells with `scope`; a caption (visually hidden where the heading above already names the table); each in a named, focusable scroll region.
+- **Tables:** header cells with `scope`; row headers (`<th scope="row">`) where the first column names each row (8.4, rule 5), so a screen reader announces the row's name with each cell; a caption (visually hidden where the heading above already names the table); each in a named, focusable scroll region, which scrolls with the arrow keys. `<span class="v">` and `<wbr>` carry no role and no text; a swatch is `aria-hidden`, not focusable, and the hex value beside it is what is read. Color is never the only cue. In forced colors a swatch keeps its fill (`forced-color-adjust: none`) and its edge becomes a system color; the fade disappears and the table still scrolls. Swatches print, as SVG fills, without "print backgrounds".
 - **Code blocks:** each in a named, focusable scroll region ("Declaration", "Example code"), so a keyboard user can scroll a long line.
 - **Images:** every example image has alternative text written for it in the manifest, saying what is visible. The facts table under it gives the numbers as text. No decorative images.
 - **Search:** a labelled field; results announced through a polite status line; results are plain links in document order (section 6.3). The page is fully usable with the script off.
-- **Text size and reflow:** no sideways scrolling of the page at 320 px wide or at 200% and 400% zoom; long export names break (`overflow-wrap: anywhere`); wide tables and code scroll inside their own regions, which is the exception 1.4.10 allows for content that needs two dimensions. Text spacing may be overridden without loss.
+- **Text size and reflow:** no sideways scrolling of the page at 320 px wide or at 200% and 400% zoom; outside tables, long export names break (`overflow-wrap: anywhere`); inside tables, code follows rules 2 and 4 of 8.4 (values never break; code of more than 24 characters breaks only at a `<wbr>`, a space or a hyphen) and a wide table scrolls in its region; wide tables and code scroll inside their own regions, which is the exception 1.4.10 allows for content that needs two dimensions. Text spacing may be overridden without loss.
 - **Motion:** none. No transitions, no smooth scrolling.
 - **Theme:** one, dark, whatever the reader's `prefers-color-scheme` (2.31.0); `<meta name="color-scheme" content="dark">`. Print still sets text dark on white. `forced-colors` is honored: system colors replace the tokens, the focus outline stays, and the current navigation item gets an outline because its background would be lost.
 - **Language:** `lang="en-US"` on every page.
@@ -546,6 +577,9 @@ All run on the built `_site/` on the runner, against a server on `127.0.0.1` whe
 | Links | A broken internal link or fragment; a missing file; `http:` anywhere. External links are listed, never fetched | `site/checks/links.mjs` |
 | Search engines | The build plan's list: one `h1`, `lang`, canonical, sitemap contents, `robots.txt`, `noindex` on the not-found page only, Open Graph tags and image | `site/checks/meta.mjs` |
 | Accessibility | Any WCAG 2.0, 2.1 or 2.2 A or AA violation; a page ground other than the dark theme's with the reader's setting at light; the first focusable element not the skip link; a focused control without a visible outline; sideways scrolling at 320 px or 640 px; a table or code block outside a named, focusable scroll region; a running animation | `axe-core` in the browser pass |
+| Tables (2.31.0, #850, #852, #851) | In the browser, on every page with a table at 1280 and 375 px, for every code span inside a table: (i) a first-column code span or a `.v` (or a code span inside one) on more than one line box (`getClientRects()`); (ii) any other code span on more than one line box that has 24 characters or fewer, or that breaks other than at a `<wbr>`, after a space or after a hyphen (found from the client rects of a `Range` per character); (iii) a `.v` that holds a `<wbr>`; (iv) the page's `scrollWidth` over the viewport. On the built HTML: a hex value in a table cell without a swatch before it, or with a swatch whose fill differs from it; a swatch without `aria-hidden="true"` or `focusable="false"`; a pinned table whose first column is not a row header or is over 12 characters | The browser pass (its own passing and failing fixtures run first); `site/checks/tables.mjs`, run from `site/checks/html.mjs` |
+| The color patches figure (2.31.0, #851) | On the built HTML: codes over the picture that differ from the key's rows or their order, a summary count that differs, a closed key, an alternative text that does not name the first and the last code. In the browser at 1280 and 375 px: a code outside its cell or the picture, and an "In this picture" value that differs from the PNG's pixel at the patch's center read through a canvas | `site/checks/tables.mjs`; the browser pass |
+| Text weight (2.31.0, #853) | On a guide page, the body's computed `-webkit-font-smoothing` other than `antialiased`, or a `.prose strong` weight other than 700 | The browser pass |
 | Size | Any budget of sections 7.4 and 11 | `site/checks/budgets.mjs` |
 | Lighthouse | A score under the floor on a sampled page | Lighthouse, run locally |
 | Identity | A private host name or legacy identifier in the built output | The repository's identity gate, run over `_site/` |
@@ -636,3 +670,25 @@ The same sentence ("Each patch is a reflectance spectrum, not an RGB value", Int
 | Grayscale antialiasing, 2× | 0.79 | 1.06 | 1.18 | 1.33 | 1.49 |
 
 Not measured here: Safari and Firefox. The issue's acceptance asks for screenshots of the same paragraph in Safari and Chromium on macOS, body and `strong` clearly different in both; they are taken on a Mac and attached to the release pull request. The browser pass checks the two rules on a guide page: the body's computed `-webkit-font-smoothing` is `antialiased` and a `.prose strong` element's weight is 700.
+
+### 18.2 2.31.0: tables and the color patches figure (#850, #852, #851)
+
+Measured on the site built from branch `e231-st` in headless Chromium (Linux, Playwright's Chromium, device scale 1, Inter from `site/assets/fonts`), with `release-2.31.0` at `545a085` as "before" for sizes. Layout figures are CSS pixels.
+
+| | After |
+| --- | --- |
+| Browser check 1 (8.4 rules 1 to 4), every page with a table, 1280 and 375 px | 44 pages, 103 tables: no failure; no page scrolls sideways at 320, 375, 640 or 1280 px |
+| "What comes back" | fits its 343 px region at 375 px; at 320 px the table is 309 px in a 288 px region, which scrolls, and the page does not |
+| Color patches, the 10-column patch table | scrolls (960 px in 688 px) at 1280 px, 2,573 px tall, code column pinned |
+| Color patches, the changed-values table | fits at 1280 px (688 px in 688 px), 983 px tall, header two lines; scrolls at 375 px (649 px in 343 px), 1,112 px tall, code column pinned |
+| The patch key | fits at 1280 px (654 px region); scrolls at 375 px (494 px in 309 px), code column pinned |
+| Codes over the picture | each inside its cell and the picture at 1280, 375 and 320 px; "PV-" hidden at 375 and 320 px |
+| "In this picture" | equal to the PNG's pixel at each patch's center, read back through a canvas, for all 30 patches |
+| Swatches | 116 in 103 tables, each filled with its cell's value |
+| Stylesheet, gzip level 9 | 5,293 B before, 5,741 B after (+448 B; the budget is 12,000 B) |
+| Color patches page, gzip level 9 | 16,137 B before, 19,427 B after (guide budget 40,000 B) |
+| All 486 pages, gzip level 9 | 2,904,829 B before, 2,912,179 B after (+7,350 B) |
+| Largest release page (`/releases/2.28.0/`) | 39,910 B before, 39,951 B after, against its 40,000 B budget |
+| Lighthouse performance, Color patches page, mobile profile | median of three paired, alternating runs: 99 before, 99 after (load average 7.9 to 9.3 on 4 CPUs from other work; read as a comparison, not as the page's score) |
+
+Not checked here: Safari and Firefox, a screen reader, forced colors and print preview. They belong to the manual pass of section 10.
