@@ -3,10 +3,10 @@
 // table cell whose text is an sRGB hex value is preceded by its swatch, whose fill equals the text; every swatch is hidden
 // from assistive technology; no table with a pinned column has a first column over 12 characters.
 //
-// Run by html.mjs (the workflow's HTML step) and on its own:
-//
 // The color patches figure (#851): as many codes over the picture as rows in its key, in the same order, the count in
 // the key's summary, and the alternative text naming the first and the last code.
+//
+// Run by html.mjs (the workflow's HTML step) and on its own:
 //
 //   node site/checks/tables.mjs [_site]
 import process from "node:process";
