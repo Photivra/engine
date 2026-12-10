@@ -5,6 +5,9 @@
 //
 // Run by html.mjs (the workflow's HTML step) and on its own:
 //
+// The color patches figure (#851): as many codes over the picture as rows in its key, in the same order, the count in
+// the key's summary, and the alternative text naming the first and the last code.
+//
 //   node site/checks/tables.mjs [_site]
 import process from "node:process";
 import { Findings, readPages, textOf } from "./lib.mjs";
@@ -50,8 +53,33 @@ export function checkTables(pages) {
   return findings;
 }
 
+export function checkPatches(pages) {
+  const findings = new Findings("Color patches figure (tables.mjs)");
+  let figures = 0;
+  for (const page of pages) {
+    for (const figure of page.html.matchAll(/<figure class="example patches">([\s\S]*?)<\/figure>/gu)) {
+      figures++;
+      const html = figure[1];
+      const chips = [...(html.match(/<ol class="chips c\d+" aria-hidden="true">([\s\S]*?)<\/ol>/u)?.[1] ?? "").matchAll(/<li>([\s\S]*?)<\/li>/gu)].map((item) => textOf(item[1]).replace(/\s+/gu, ""));
+      const key = html.match(/<table class="data key pin">([\s\S]*?)<\/table>/u)?.[1] ?? "";
+      const rows = [...key.matchAll(/<tr><th scope="row">([\s\S]*?)<\/th>/gu)].map((row) => textOf(row[1]));
+      const count = Number(html.match(/<summary>Patch key: (\d+) patch(?:es)?<\/summary>/u)?.[1]);
+      if (!chips.length) findings.fail(`${page.url}: a patches figure without codes over the picture`);
+      if (!/<details open>/u.test(html)) findings.fail(`${page.url}: the patch key is not open when the page loads`);
+      if (chips.join(" ") !== rows.join(" ")) findings.fail(`${page.url}: the codes over the picture (${chips.length}) differ from the key's rows (${rows.length}) or their order`);
+      if (count !== rows.length) findings.fail(`${page.url}: the key's summary counts ${count} patches for ${rows.length} rows`);
+      const alt = html.match(/<img [^>]*alt="([^"]*)"/u)?.[1] ?? "";
+      if (rows.length && !alt.includes(`from ${rows[0]} at the top left to ${rows.at(-1)} at`)) findings.fail(`${page.url}: the alternative text does not name the first and the last code`);
+    }
+  }
+  findings.note(`${figures} patches figure(s)`);
+  return findings;
+}
+
 export function main(directory = "_site") {
-  checkTables(readPages(directory)).report();
+  const pages = readPages(directory);
+  checkTables(pages).report();
+  checkPatches(pages).report();
 }
 
 if (import.meta.url === `file://${process.argv[1]}`) main(process.argv[2]);

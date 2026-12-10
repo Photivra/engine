@@ -356,9 +356,15 @@ screen (an estimate, labeled as one in `view.label`; see [Display view](DISPLAY_
 ```ts
 import { simulateDisplayView } from "@photivra/engine";
 
-const view = await simulateDisplayView({ scene: { preset: "color-patches" }, output: { width: 2400, height: 2000 } },
-  { width: 480, height: 400 });
-console.log(view.label, view.image.width, view.image.height); // "Display view: …", 480, 400
+const view = await simulateDisplayView(
+  {
+    scene: { preset: "color-patches" },
+    output: { width: 2400, height: 2000 }
+  },
+  { width: 480, height: 400 }
+);
+// "Display view: …", 480, 400
+console.log(view.label, view.image.width, view.image.height);
 ```
 
 ## Cost

@@ -14,6 +14,8 @@
 // - tables (#850, #852), on every page with a table at 1280 and 375 px: no first-column code span or value (.v) on more
 //   than one line box, no <wbr> in a value, other code broken only after a <wbr>, a space or a hyphen and only when over
 //   24 characters, and no sideways scrolling; the probe's own passing and failing fixtures first;
+// - the color patches figure (#851) at 1280 and 375 px: each code inside its cell and the picture, one key row per code,
+//   and each "In this picture" value equal to the PNG's pixel at the patch's center (read through a canvas);
 // - text weight (#853): on a guide page, body text with grayscale antialiasing and `.prose strong` at 700;
 // - the search page with its script: a query gives the expected first result, count and status text, and the address
 //   carries the query.
@@ -143,6 +145,47 @@ export const TABLE_FIXTURES = (() => {
     ]
   };
 })();
+
+/**
+ * The color patches figure (#851): every code over the picture lies inside its cell of the result's grid and inside the
+ * picture; the key has one row per code; and each "In this picture" value equals the PNG's pixel at the patch's center,
+ * read back in the browser through a canvas.
+ */
+export const PATCHES_PROBE = `(async () => {
+  const figure = document.querySelector("figure.example.patches");
+  const img = figure.querySelector(".plate img");
+  img.scrollIntoView();
+  await img.decode();
+  const ol = figure.querySelector("ol.chips");
+  const columns = Number([...ol.classList].find((c) => /^c\\d+$/.test(c)).slice(1));
+  const chips = [...ol.querySelectorAll("li")];
+  const rows = Math.ceil(chips.length / columns);
+  const key = [...figure.querySelectorAll("table.key tbody tr")].map((tr) => ({ code: tr.querySelector("th").textContent, picture: tr.cells[4].textContent }));
+  const failures = [];
+  if (key.length !== chips.length) failures.push(chips.length + " codes over the picture, " + key.length + " rows in the key");
+  const box = img.getBoundingClientRect();
+  const shown = getComputedStyle(ol).display !== "none";
+  chips.forEach((li, index) => {
+    if (!shown) return;
+    const r = li.getBoundingClientRect();
+    const column = index % columns, row = Math.floor(index / columns);
+    const cell = { left: box.left + column * box.width / columns, right: box.left + (column + 1) * box.width / columns, top: box.top + row * box.height / rows, bottom: box.top + (row + 1) * box.height / rows };
+    const inside = (outer) => r.left >= outer.left - 0.5 && r.right <= outer.right + 0.5 && r.top >= outer.top - 0.5 && r.bottom <= outer.bottom + 0.5;
+    if (!inside(cell) || !inside(box)) failures.push("the code " + li.textContent + " is outside its cell or the picture");
+  });
+  const canvas = document.createElement("canvas");
+  canvas.width = img.naturalWidth; canvas.height = img.naturalHeight;
+  const context = canvas.getContext("2d");
+  context.drawImage(img, 0, 0);
+  key.forEach((patch, index) => {
+    const column = index % columns, row = Math.floor(index / columns);
+    const x = Math.floor((column + 0.5) * img.naturalWidth / columns), y = Math.floor((row + 0.5) * img.naturalHeight / rows);
+    const [red, green, blue] = context.getImageData(x, y, 1, 1).data;
+    const hex = "#" + [red, green, blue].map((v) => v.toString(16).padStart(2, "0").toUpperCase()).join("");
+    if (hex !== patch.picture) failures.push(patch.code + ": In this picture says " + patch.picture + ", the PNG has " + hex + " at (" + x + ", " + y + ")");
+  });
+  return { codes: chips.length, shown, short: shown && getComputedStyle(chips[0].querySelector("span")).display === "none", failures };
+})()`;
 
 const frames = (count) => `new Promise((resolve) => { let n = ${count}; const step = () => (--n <= 0 ? resolve(true) : requestAnimationFrame(step)); requestAnimationFrame(step); })`;
 
@@ -300,6 +343,28 @@ export async function checkBrowser(directory, { all = false, log = (line) => pro
         const narrow = await session.evaluate(PHONE_PROBE);
         if (narrow.rows !== 1 || narrow.rowScroll <= 0) findings.fail(`${url} (320 px, ${value}): the link row does not scroll in one row (${narrow.rows} rows, ${narrow.rowScroll} px)`);
         if (narrow.overflow > 0) findings.fail(`${url} (320 px, ${value}): the page scrolls sideways by ${narrow.overflow} px`);
+      }
+    }
+
+    // The color patches figure (#851), at 1280 and 375 px.
+    for (const page of pages.filter((p) => p.html.includes("<figure class=\"example patches\">"))) {
+      current = page.url;
+      for (const width of [1280, 375]) {
+        await scheme("light");
+        await metrics(width);
+        await session.navigate(`${server.origin}${page.url}`);
+        await session.evaluate(`document.fonts.ready.then(() => ${frames(1)})`);
+        const result = await session.evaluate(PATCHES_PROBE);
+        for (const failure of result.failures) findings.fail(`${current} (${width} px): ${failure}`);
+        if (!result.shown) findings.fail(`${current} (${width} px): the codes over the picture are hidden`);
+      }
+      // Its failing fixture: the same page with one key value changed and one code too many.
+      await session.evaluate(`(() => { const figure = document.querySelector("figure.example.patches");
+        figure.querySelector("table.key tbody tr").cells[4].querySelector("code").textContent = "#010203";
+        figure.querySelector("ol.chips").append(figure.querySelector("ol.chips li").cloneNode(true)); return true; })()`);
+      const broken = await session.evaluate(PATCHES_PROBE);
+      if (!broken.failures.some((f) => f.includes("In this picture says #010203")) || !broken.failures.some((f) => f.includes("rows in the key"))) {
+        findings.fail(`${current}: the patches probe misses a changed key value or an extra code (${JSON.stringify(broken.failures)})`);
       }
     }
 

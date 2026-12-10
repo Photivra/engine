@@ -14,7 +14,7 @@ import { checkBudgets, pageKind } from "../checks/budgets.mjs";
 import { checkFonts, parseCharset } from "../checks/fonts.mjs";
 import { checkHtml } from "../checks/html.mjs";
 import { samplePages } from "../checks/browser.mjs";
-import { checkTables } from "../checks/tables.mjs";
+import { checkPatches, checkTables } from "../checks/tables.mjs";
 
 const root = fileURLToPath(new URL("../../", import.meta.url));
 const config = JSON.parse(readFileSync(join(root, "site/site.config.json"), "utf8"));
@@ -127,4 +127,17 @@ test("tables.mjs passes swatched hex values and short pinned names, and fails a 
   assert.match(failures[1], /is filled with #F4F4F5/u);
   assert.match(failures[2], /without aria-hidden/u);
   assert.match(failures[3], /over 12 characters/u);
+});
+
+test("tables.mjs passes a patches figure whose codes match its key and fails a missing code, a wrong count and a closed key", () => {
+  const figure = (codes, rows, { open = true, count = rows.length } = {}) => [{ url: "/p/", html: `<figure class="example patches"><div class="plate">
+<img src="/a.png" width="2" height="1" alt="Patches. Each patch carries its code, from ${rows[0]} at the top left to ${rows.at(-1)} at the bottom right.">
+<ol class="chips c2" aria-hidden="true">${codes.map((code) => `<li><span>PV-</span>${code.slice(3)}</li>`).join("")}</ol></div>
+<figcaption><details${open ? " open" : ""}><summary>Patch key: ${count} patches</summary><div class="scroll"><table class="data key pin"><tbody>
+${rows.map((row) => `<tr><th scope="row"><span class="v">${row}</span></th><td>x</td></tr>`).join("")}</tbody></table></div></details></figcaption></figure>` }];
+  assert.deepEqual(checkPatches(figure(["PV-N1", "PV-N2"], ["PV-N1", "PV-N2"])).failures, []);
+  assert.match(checkPatches(figure(["PV-N1"], ["PV-N1", "PV-N2"])).failures.join("\n"), /differ from the key's rows/u);
+  assert.match(checkPatches(figure(["PV-N2", "PV-N1"], ["PV-N1", "PV-N2"])).failures.join("\n"), /or their order/u);
+  assert.match(checkPatches(figure(["PV-N1", "PV-N2"], ["PV-N1", "PV-N2"], { count: 3 })).failures.join("\n"), /counts 3 patches/u);
+  assert.match(checkPatches(figure(["PV-N1", "PV-N2"], ["PV-N1", "PV-N2"], { open: false })).failures.join("\n"), /not open/u);
 });

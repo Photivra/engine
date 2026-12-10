@@ -14,7 +14,7 @@ import { parseCitation, parseNotice, readSources } from "../lib/sources.mjs";
 import { firstSentence, cut, longDate } from "../lib/html.mjs";
 import { buildPages, softwareSourceCode } from "../lib/pages.mjs";
 import { FIRST_COPYRIGHT_YEAR, buildDate, copyrightYears } from "../lib/copyright.mjs";
-import { codeBlock } from "../lib/examples.mjs";
+import { codeBlock, patchesOf } from "../lib/examples.mjs";
 import { breadcrumbs, layout } from "../lib/templates.mjs";
 
 const root = fileURLToPath(new URL("../../", import.meta.url));
@@ -274,4 +274,28 @@ test("the table pattern's table rules: row headers, number columns, data, wide, 
   assert.ok(seven.includes('<table class="data wide pin">') && seven.includes('<td class="text">A sentence') && seven.includes('<th scope="col">G</th>'));
   // A name over 12 characters is not pinned.
   assert.ok(render(table(["Name", "B", "C", "D", "E"], [["`thirteenChars`", "b", "c", "d", "e"]])).includes('<table class="data">'));
+});
+
+test("scene.patches: codes and names from the patch set, the result's order and grid, the pixel at each patch's center (#851)", () => {
+  const patchSet = { patches: [
+    { patchId: "a", code: "PV-N1", name: "One", reference: { srgbHex: "#F4F4F4" } },
+    { patchId: "b", code: "PV-N2", name: "Two", reference: { srgbHex: "#C9C9C9" } },
+    { patchId: "c", code: "PV-N3", name: "Three", reference: { srgbHex: "#A1A1A1" } }] };
+  // 2 columns, 2 rows, 4 × 4 pixels: the centers are (1, 1), (3, 1) and (1, 3).
+  const samples = new Uint8Array(4 * 4 * 3);
+  const set = (x, y, rgb) => samples.set(rgb, (y * 4 + x) * 3);
+  set(1, 1, [0xd3, 0xd4, 0xd3]); set(3, 1, [1, 2, 3]); set(1, 3, [255, 0, 16]);
+  const result = (over = {}) => ({ image: { format: "srgb-8", width: 4, height: 4, samples }, scene: { preset: "color-patches", framedWidthM: 1, framedHeightM: 1,
+    parameters: { patchIds: ["b", "a", "c"], columns: 2, rows: 2, gapFraction: 0.1 }, ...over } });
+  const facts = patchesOf(result(), patchSet);
+  assert.equal(facts.labeled, true);
+  assert.deepEqual(facts.patches, [
+    { code: "PV-N2", name: "Two", row: 1, column: 1, published: "#C9C9C9", picture: "#D3D4D3" },
+    { code: "PV-N1", name: "One", row: 1, column: 2, published: "#F4F4F4", picture: "#010203" },
+    { code: "PV-N3", name: "Three", row: 2, column: 1, published: "#A1A1A1", picture: "#FF0010" }]);
+  // Not filling the frame: the facts stay, the codes are not drawn.
+  assert.equal(patchesOf(result({ framedWidthM: 2 }), patchSet).labeled, false);
+  assert.throws(() => patchesOf(result({ preset: "siemens-star" }), patchSet), /color-patches preset/u);
+  assert.throws(() => patchesOf({ ...result(), image: { format: "png", width: 4, height: 4 } }, patchSet), /8-bit sRGB samples/u);
+  assert.throws(() => patchesOf(result({ parameters: { patchIds: ["z"], columns: 1, rows: 1 } }), patchSet), /no patch z/u);
 });

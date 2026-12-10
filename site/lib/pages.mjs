@@ -3,7 +3,7 @@
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { headingSlug } from "../../scripts/lib/anchors.mjs";
-import { loadDocument, renderTokens, renderInline, newRenderState, firstParagraph, plainInline, codeIndicesIn } from "./markdown.mjs";
+import { loadDocument, renderTokens, renderInline, newRenderState, firstParagraph, plainInline, codeIndicesIn, swatch } from "./markdown.mjs";
 import { splitChangelog, statusLine } from "./changelog.mjs";
 import { LinkMap } from "./links.mjs";
 import { highlight } from "./highlight.mjs";
@@ -99,7 +99,7 @@ export function buildPages(site) {
     if (!example) return undefined;
     usedExamples.add(example.name);
     counter.count++;
-    return figure(example, sources, site);
+    return figure(example, sources, site, { link: (href) => links.resolve(href, path) });
   };
 
   const sourceLink = (path) => `<div class="meta"><span>${escapeHtml(sources.packageName)} ${escapeHtml(version)}</span><a href="${escapeHtml(`${sources.repository}/blob/main/${path}`)}">Source of this page on GitHub</a></div>`;
@@ -553,22 +553,57 @@ export function softwareSourceCode(config, sources) {
 }
 
 /** The figure under an example's code block: the engine's PNG, its caption assembled from the result, and the facts. */
-function figure(example, sources, site, { home = false } = {}) {
+function figure(example, sources, site, { home = false, link } = {}) {
   const src = site.exampleUrls[example.name];
   const kb = Math.round(example.png.length / 1000);
   const where = home ? "" : "Output of the code above. ";
+  // The color patches figure (#851): codes laid over the picture in HTML, only on the guide's figure and only when the
+  // patches fill the frame; the PNG itself is unchanged.
+  const patches = !home && example.picture && example.facts.patches?.labeled ? example.facts.patches : undefined;
+  const labels = patches ? " The codes are labels on this page, not part of the picture." : "";
   // The home card (#814): what the picture is, then the same technical facts in a secondary line.
   const caption = home
     ? `<p class="label">${escapeHtml(example.homeLabel ?? "")}</p><p class="muted facts">${example.width} × ${example.height}, ${kb} kB, lossless: ${escapeHtml(example.encodedBy)} when this site was built, not resized or re-encoded.${example.label ? ` ${escapeHtml(example.label)}` : ""}</p>`
-    : `<p><span class="label">${where}</span>Run unchanged by ${escapeHtml(sources.packageName)} ${escapeHtml(sources.version)} when this site was built, ${escapeHtml(example.encodedBy)}: ${example.width} × ${example.height}, 8-bit sRGB, lossless, ${kb} kB. The picture is not resized or re-encoded.${example.label ? ` ${escapeHtml(example.label)}` : ""} <a href="${escapeHtml(src)}">Open the PNG</a>.</p>`;
-  const image = example.picture
-    ? `<img src="${escapeHtml(src)}" width="${example.width}" height="${example.height}" loading="lazy" decoding="async" alt="${escapeHtml(example.alt)}">\n`
-    : "";
-  const facts = home ? "" : factsHtml(example);
-  return `<figure class="example${home ? " home" : ""}">
+    : `<p><span class="label">${where}</span>Run unchanged by ${escapeHtml(sources.packageName)} ${escapeHtml(sources.version)} when this site was built, ${escapeHtml(example.encodedBy)}: ${example.width} × ${example.height}, 8-bit sRGB, lossless, ${kb} kB. The picture is not resized or re-encoded.${example.label ? ` ${escapeHtml(example.label)}` : ""}${labels} <a href="${escapeHtml(src)}">Open the PNG</a>.</p>`;
+  const alt = patches ? `${example.alt} ${patchesSentence(patches)}` : example.alt;
+  const img = `<img src="${escapeHtml(src)}" width="${example.width}" height="${example.height}" loading="lazy" decoding="async" alt="${escapeHtml(alt)}">\n`;
+  const image = !example.picture ? "" : patches ? `<div class="plate">\n${img}${chips(patches)}\n</div>\n` : img;
+  const facts = home ? "" : factsHtml(example, link);
+  return `<figure class="example${home ? " home" : ""}${patches ? " patches" : ""}">
 ${image}<figcaption>${caption}
 ${facts}</figcaption></figure>
 `;
+}
+
+/** The sentence added to the alternative text: where the first and the last code are. */
+function patchesSentence({ patches, columns, rows }) {
+  const first = patches[0];
+  const last = patches.at(-1);
+  const place = (patch) => (patch.row === 1 && patch.column === 1 ? "the top left" : patch.row === rows && patch.column === columns ? "the bottom right" : `row ${patch.row}, column ${patch.column}`);
+  return `Each patch carries its code, from ${first.code} at ${place(first)} to ${last.code} at ${place(last)}.`;
+}
+
+/** The codes over the picture: one item per patch in the result's order, in a grid of the result's columns. */
+function chips({ patches, columns }) {
+  const code = (text) => {
+    const [prefix, rest] = text.startsWith("PV-") ? ["PV-", text.slice(3)] : ["", text];
+    return prefix ? `<span>${escapeHtml(prefix)}</span>${escapeHtml(rest)}` : escapeHtml(rest);
+  };
+  return `<ol class="chips c${columns}" aria-hidden="true">${patches.map((patch) => `<li>${code(patch.code)}</li>`).join("")}</ol>`;
+}
+
+/** The patch key (#851): open, a sentence, and a table in the site's table pattern. */
+function patchKey({ patches }, link) {
+  const hex = (value) => `<span class="v">${swatch(value)}<code>${escapeHtml(value)}</code></span>`;
+  const colorimetry = link ? link("COLOR_PATCHES.md#reference-colorimetry") : "#reference-colorimetry";
+  const rows = patches.map((patch) => `<tr><th scope="row"><span class="v">${escapeHtml(patch.code)}</span></th><td>${escapeHtml(patch.name)}</td><td><span class="v">${patch.row}, ${patch.column}</span></td><td>${hex(patch.published)}</td><td>${hex(patch.picture)}</td></tr>`).join("\n");
+  return `<details open>
+<summary>Patch key: ${plural(patches.length, "patch", "patches")}</summary>
+<p class="small muted">Row and column count from the top left. Published sRGB is the patch's reference color under D65 (<a href="${escapeHtml(colorimetry)}">Reference colorimetry</a>). In this picture is the pixel at the center of the patch, read from the PNG. The two are not expected to be equal: the picture is a simulated capture of the patch.</p>
+<div class="scroll" tabindex="0" role="region" aria-label="Patch key"><table class="data key pin"><caption class="sr-only">Patch key: the ${plural(patches.length, "patch", "patches")} of the picture, row by row from the top left</caption>
+<thead><tr><th scope="col">Code</th><th scope="col">Name</th><th scope="col"><span class="v">Row, column</span></th><th scope="col"><span class="v">Published sRGB</span></th><th scope="col"><span class="v">In this picture</span></th></tr></thead>
+<tbody>${rows}</tbody></table></div>
+</details>`;
 }
 
 function shutter(seconds) {
@@ -576,7 +611,7 @@ function shutter(seconds) {
   return seconds < 1 && Math.abs(reciprocal - Math.round(reciprocal)) < 1e-6 ? `1/${Math.round(reciprocal)} s` : `${seconds} s`;
 }
 
-function factsHtml(example) {
+function factsHtml(example, link) {
   const parts = [];
   const { facts, result } = example;
   if (facts.layers) {
@@ -589,6 +624,7 @@ function factsHtml(example) {
   if (facts.exposure) sentences.push(`<code>${escapeHtml(result)}.exposure.settings</code>: f/${facts.exposure.fNumber}, ${shutter(facts.exposure.shutterSeconds)}, ISO ${facts.exposure.iso}.`);
   if (facts.assumptions !== undefined) sentences.push(`The ${example.kind === "display-view" ? "display view" : "capture"} recorded ${plural(facts.assumptions, "assumption")} (<code>${escapeHtml(result)}.assumptions</code>).`);
   if (sentences.length) parts.push(`<p class="small muted">${sentences.join(" ")}</p>`);
+  if (facts.patches?.labeled) parts.push(patchKey(facts.patches, link));
   return parts.length ? `${parts.join("\n")}\n` : "";
 }
 

@@ -246,6 +246,20 @@
   figure.example .label { font-weight: 600; }
   figure.example .scroll { margin-top: 0.75rem; }
   figure.example p { margin-top: 0.75rem; }
+  /* The color patches figure (#851): the PNG is the engine's file, unchanged; the codes are HTML laid over it in the
+     result's own grid, each a small ink-on-ground plate at the lower left of its patch (16.90:1 whatever the patch). */
+  figure.example.patches { container-type: inline-size; }
+  figure.example .plate { position: relative; width: fit-content; max-width: 100%; }
+  figure.example .chips { position: absolute; inset: 0; display: grid; grid-auto-rows: 1fr; margin: 0; padding: 0; list-style: none; }
+  figure.example .chips.c6 { grid-template-columns: repeat(6, 1fr); }
+  figure.example .chips li {
+    place-self: end start; margin: 0 0 calc(5% + 0.1875rem) calc(5% + 0.1875rem); padding: 0.1875rem 0.3125rem;
+    font-size: 0.6875rem; font-weight: 600; line-height: 1; letter-spacing: 0.01em; white-space: nowrap;
+    color: var(--ink); background: var(--ground); border: 1px solid transparent; border-radius: 0.25rem;
+  }
+  figure.example table.key td, figure.example table.key th { padding-top: 0.3125rem; padding-bottom: 0.3125rem; }
+  figure.example details { margin-top: 0.75rem; }
+  figure.example summary { cursor: pointer; font-weight: 600; min-height: 2.75rem; display: flex; align-items: center; gap: 0.5rem; }
   /* The home card (#814): sized to its picture and centered in its column, one frame (the picture meets the card's
      edges), the caption no wider than the picture. The width and height attributes reserve the box while it loads. */
   figure.example.home { width: fit-content; max-width: 100%; margin-inline: auto; align-self: start; padding: 0; overflow: hidden; }
@@ -381,6 +395,12 @@
   }
 }
 
+/* A narrow picture (a phone): the codes drop their shared "PV-" and read N1 to G2; the key gives them in full. Too narrow
+   even for that (text enlarged several times): no codes; the key carries each patch's row and column. In rem, so they
+   follow the reader's text size. */
+@container (width < 26rem) { figure.example .chips li span { display: none; } }
+@container (width < 13rem) { figure.example .chips { display: none; } }
+
 @media (forced-colors: active) {
   .side a[aria-current] { outline: 1px solid CanvasText; }
   .task.done { background: CanvasText; }
@@ -398,4 +418,5 @@
   /* Tables (#852): no fade, no pinned column, regions not clipped. */
   .prose .scroll, figure.example .scroll { background: none; overflow: visible; }
   .prose table.pin th { position: static; }
+  figure.example .chips li { color: #000; background: #fff; border-color: #000; }
 }

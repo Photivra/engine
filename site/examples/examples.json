@@ -10,7 +10,7 @@
       "homeLabel": "Color patches, display view.",
       "homeLink": "Color patches: the code for this picture",
       "alt": "The 30 color patches in six columns and five rows on a gray background: six neutral grays from near white to near black in the top row, then saturated and muted colors, skin tones, foliage, sky blue, orange and violet.",
-      "facts": ["exposure.settings", "assumptions"]
+      "facts": ["scene.patches", "exposure.settings", "assumptions"]
     },
     {
       "name": "layered-scenes-using-it",
