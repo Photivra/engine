@@ -18,11 +18,15 @@ There is also a separate time-based model of physical stabilisation (IBIS/OIS), 
 
 For a shutter-open time `t`, each angular displacement is:
 
-`theta = angularVelocity * t`
+```formula
+theta = angularVelocity * t
+```
 
 Its component on the image plane is:
 
-`d = v * tan(theta)`
+```formula
+d = v * tan(theta)
+```
 
 where `v` is the projection distance in millimetres. There are two projection modes:
 
@@ -104,15 +108,10 @@ Each corrected axis can declare:
 
 The first dynamic response is:
 
-```text
-requested correction(t)
-  = gain × disturbance(t - latency)
-
-applied correction
-  = symmetric clamp(requested correction, angular limit)
-
-residual
-  = current disturbance(t) - applied correction
+```formula
+requested correction(t) = gain × disturbance(t - latency)
+applied correction      = symmetric clamp(requested correction, angular limit)
+residual                = current disturbance(t) - applied correction
 ```
 
 Until the latency has passed, the delayed measurement is zero.
@@ -212,7 +211,9 @@ The model accepts `stabilizationStopsEquivalent`.
 
 For educational exploration, the supplied angular displacement is reduced by:
 
-`residualMotionFactor = 2 ^ (-stops)`
+```formula
+residualMotionFactor = 2 ^ (-stops)
+```
 
 For example, 3 equivalent stops gives a residual factor of 1/8 for the controlled synthetic shake profile.
 

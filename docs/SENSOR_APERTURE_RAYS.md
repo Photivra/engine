@@ -18,8 +18,10 @@
 
 **Sampling.** Points are spread evenly by area, at polar midpoints:
 
-- r = R sqrt((i + 1/2)/Nr)
-- theta = 2 pi (j + 1/2)/Na
+```formula
+r = R sqrt((i + 1/2)/Nr)
+theta = 2 pi (j + 1/2)/Na
+```
 
 Each ray has a normalised weight of 1/(Nr Na). Counts are limited to 1..32 radial and 4..64 angular samples, with at most 256 rays. These are integration samples, not a guarantee of convergence.
 

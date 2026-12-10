@@ -95,7 +95,9 @@ coded SI midpoint sum, not an engine reducer.
 
 For each exact wavelength node `lambda`:
 
-`E_lambda = L_lambda * pi/(4*Nworking^2) * T_lambda`
+```formula
+E_lambda = L_lambda * pi/(4*Nworking^2) * T_lambda
+```
 
 with:
 

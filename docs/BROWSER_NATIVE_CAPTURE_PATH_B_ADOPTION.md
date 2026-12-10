@@ -97,7 +97,9 @@ discrete sum.
 
 For a conceptual committed sum
 
-`S = Σ_i Σ_j w_i v_j f(i,j)`,
+```formula
+S = Σ_i Σ_j w_i v_j f(i,j)
+```
 
 a transformation may stay Path A when it is proven that, over the declared
 supported domain, the same represented quantity is obtained by an algebraically

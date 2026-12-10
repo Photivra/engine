@@ -19,7 +19,10 @@ The tests assert no values taken from CIE tables. They check internal consistenc
 
 `estimateCie1931ColorMatchingFunctions(λ)` evaluates the engine's own analytic **approximation** of the CIE 1931 2° observer. Each function is a sum of split Gaussian lobes. A lobe has an amplitude a, a centre μ, and one standard deviation for wavelengths below the centre and another for wavelengths above it:
 
-x̄(λ) = Σᵢ aᵢ exp(−½((λ − μᵢ)/σᵢ)²), with σᵢ = σᵢ,below for λ < μᵢ and σᵢ,above otherwise.
+```formula
+x̄(λ) = Σᵢ aᵢ exp(−½((λ − μᵢ)/σᵢ)²)
+σᵢ = σᵢ,below for λ < μᵢ, σᵢ,above otherwise
+```
 
 x̄ has three lobes (one of them negative), and ȳ and z̄ have two each. This kind of model, a sum of piecewise Gaussians, was proposed by Wyman, Sloan & Shirley (2013, JCGT 2(2)). The engine does not use that paper's coefficients (the paper is CC BY-ND 3.0). It fits its own:
 
@@ -100,7 +103,16 @@ These checks confirm the coefficients, but not their source text. The daylight p
 
 `calculateChromaticAdaptationMatrix()` builds a linear von Kries-type transform:
 
+```formula
 M = C⁻¹ · diag(D·(Y_s/Y_d)·ρ_d/ρ_s + 1 − D) · C
+
+C: the cone matrix, from XYZ to the cone space
+D: the degree of adaptation, from 0 to 1
+Y_s: the luminance Y of the source white
+Y_d: the luminance Y of the destination white
+ρ_s: the source white in the cone space
+ρ_d: the destination white in the cone space
+```
 
 This is the one-step two-illuminant form of Li et al. (2017), applied to every cone space. With D = 1 the source white maps exactly to the destination white, keeping the source-white luminance. With D = 0 the transform is the identity.
 

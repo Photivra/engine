@@ -76,7 +76,9 @@ A geometric request must bind:
 
 The reference ray is conceptually:
 
-`r(t) = origin + t * direction`.
+```formula
+r(t) = origin + t * direction
+```
 
 The initial source representation must define its valid forward-hit domain
 explicitly. Geometry code may not introduce a hidden “self-intersection epsilon”

@@ -49,9 +49,11 @@ Only `approximation` status is accepted. RGB or CFA names do not establish prima
 Development reads the attached RAW codes directly through the shared typed kernel (`src/capture/raw-development-kernel.ts`). `createNativeRawDevelopmentTask` uses the same kernel, so the bounded export and packed native development give byte-identical results for the same RAW and policy.
 
 1. **Effective white level.** Each site is normalised as `(code − black)/(W − black)`. `W` is the CFA phase's effective white (full-saturation) code, from `calculateEffectiveSaturationCode`:
-   - `I = B + min(C, P)/G`
-   - `A = min(Amax, round(I + INL(I)))`
-   - `W = min(D, round((A − B)·d + B))`
+   ```formula
+   I = B + min(C, P)/G
+   A = min(Amax, round(I + INL(I)))
+   W = min(D, round((A − B)·d + B))
+   ```
 
    Here C is capacity, P pre-ADC saturation, G conversion gain, B black, INL optional integral non-linearity, d optional digital gain, and D digital saturation.
 
@@ -59,7 +61,9 @@ Development reads the attached RAW codes directly through the shared typed kerne
 2. **Saturation handled.** A site whose code reaches `W`, or that carries any saturation flag (physical, pre-ADC or digital), is set to exactly 1 before reconstruction. Signed values below black are kept.
 3. **White balance once, for any matrix.** With normalised channels `c`:
 
-   `linear sRGB = X · M · diag(w) · highlight(diag(g) · c)`
+   ```formula
+   linear sRGB = X · M · diag(w) · highlight(diag(g) · c)
+   ```
 
    - `M` is the declared camera→XYZ matrix.
    - `X` is XYZ→linear sRGB.
