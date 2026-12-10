@@ -11,6 +11,7 @@
 //   only on the nested page, each pre's edge at least 1.5:1 against the page and its text at least 4.5:1, the header's
 //   Search button border at least 3:1 with an outline when focused; at 320 px the link row scrolls and the page does not;
 //   section headings at least 4.5:1 against the page, and the numbers of numbered lists inside the screen, there and on the longest list of sections (a guide's contents);
+// - text weight (#853): on a guide page, body text with grayscale antialiasing and `.prose strong` at 700;
 // - the search page with its script: a query gives the expected first result, count and status text, and the address
 //   carries the query.
 //
@@ -78,6 +79,10 @@ export const PHONE_PROBE = `(() => {
     overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth
   };
 })()`;
+
+/** The body's font smoothing and a `.prose strong` element's weight (#853). */
+export const TEXT_WEIGHT_PROBE = `(() => ({ smoothing: getComputedStyle(document.body).webkitFontSmoothing,
+  strong: getComputedStyle(document.querySelector(".prose strong")).fontWeight }))()`;
 
 const frames = (count) => `new Promise((resolve) => { let n = ${count}; const step = () => (--n <= 0 ? resolve(true) : requestAnimationFrame(step)); requestAnimationFrame(step); })`;
 
@@ -214,6 +219,19 @@ export async function checkBrowser(directory, { all = false, log = (line) => pro
         if (narrow.rows !== 1 || narrow.rowScroll <= 0) findings.fail(`${url} (320 px, ${value}): the link row does not scroll in one row (${narrow.rows} rows, ${narrow.rowScroll} px)`);
         if (narrow.overflow > 0) findings.fail(`${url} (320 px, ${value}): the page scrolls sideways by ${narrow.overflow} px`);
       }
+    }
+
+    // Text weight (#853): grayscale antialiasing on screens and strong at 700, on a guide page with emphasis.
+    const emphasis = pages.find((page) => pageKind(page.url) === "guide" && /<article[^>]*class="prose"[\s\S]*<strong>/u.test(page.html))?.url;
+    if (!emphasis) findings.fail("no guide page with a strong element to check the text weight on");
+    else {
+      current = emphasis;
+      await scheme("light");
+      await metrics(1280);
+      await session.navigate(`${server.origin}${emphasis}`);
+      const weight = await session.evaluate(TEXT_WEIGHT_PROBE);
+      if (weight.smoothing !== "antialiased") findings.fail(`${emphasis}: body text smoothing is ${weight.smoothing}, not antialiased`);
+      if (weight.strong !== "700") findings.fail(`${emphasis}: .prose strong has weight ${weight.strong}, not 700`);
     }
 
     // Search with its script.

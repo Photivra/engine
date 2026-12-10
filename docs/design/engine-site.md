@@ -294,12 +294,15 @@ Defined once in the Tailwind theme (section 9) as CSS variables. Since 2.31.0 th
 | `h3` | Inter | 1.1875rem | 600 |
 | Lead paragraph (home, not found) | Inter | 1.25rem | 400 |
 | Body | Inter | 1.0625rem, line height 1.55, lines at most 46rem | 400 |
+| Emphasis (`strong` in a document) | Inter | as its context | 700 (600 until 2.30; #853) |
+| Table headers, current navigation item, labels | Inter | as their context | 600 |
 | Small, tables, side navigation | Inter | 0.9375rem; the footer 0.875rem | 400 |
 | Code, export names | System monospace stack | 0.875em of its context | 400 |
 
 - **Inter** (SIL Open Font License 1.1), self-hosted, weights 400, 600 and 700 in two WOFF2 files (regular, and one file for 600 to 700), subset to the characters the built pages use. The content includes `µ`, `×`, `·`, `—`, `≤`, `→`, Greek letters, superscripts such as `⁻¹⁴` and the IPA of the pronunciation line. Characters outside the subset fall back to the system font through the stack; the builder confirms which of these Inter covers when making the subset (section 18).
 - **Code uses the reader's system monospace font** (`ui-monospace, "SF Mono", Menlo, Consolas, "Liberation Mono", monospace`). No file, nothing to subset or license, and code is the largest share of the reference.
 - Sizes are in `rem`, so the reader's text size is respected.
+- **Rendering (2.31.0, #853).** On screens, `html` sets `-webkit-font-smoothing: antialiased` and `-moz-osx-font-smoothing: grayscale` (inside `@media screen`). Both act on macOS only; Windows, Linux, iOS and Android draw as before, and print is not touched. macOS's default rendering thickens light text on a dark ground, so body text at 400 carried about as much ink as the semibold does with grayscale antialiasing, and read as bold (section 18.1). With grayscale antialiasing body text carries 21 to 27 % less ink, and `strong` at 700 carries 1.49 times the body's ink (1.24 to 1.26 times at 600 before). `ink` is unchanged; the contrast table of section 10 stands, since the rendering changes glyph coverage, not colors.
 - The font files are committed finished, as the build plan requires (no font tooling in the build), with the license text beside them. Decision 8 covers the font and its record.
 
 ### 8.4 Space, shape and layout
@@ -620,3 +623,16 @@ Measured on 2026-11-21 from `main` at 99782e7 (2.27.0), on an Apple silicon lapt
 - The search script's size and its filter time on a low-end phone; the 2.5 kB budget and the 200 ms target are design limits, checked at build and by hand.
 - Current versions and licenses of the tools; the build plan's table records what the registry declared on 2026-11-20, and each license is read when the lockfile is made.
 - The Pages and DNS behavior described in section 16, which follows the build plan and the sibling site's design, not a fresh reading of GitHub's documentation.
+
+### 18.1 2.31.0: text weight (#853)
+
+The same sentence ("Each patch is a reflectance spectrum, not an RGB value", Inter, 17 px, `ink` on `ground`) drawn at weights 400, 600 and 700 with the browser's default text rendering and with grayscale antialiasing, in headless Chromium on macOS (Apple silicon); the ink of each is the sum over the capture of each pixel's share of the way from `ground` to `ink`. Each row is relative to its own screen's default 400.
+
+| Rendering | 400 | 600 | 700 | 600 ÷ 400 | 700 ÷ 400 |
+| --- | --- | --- | --- | --- | --- |
+| Default, 1× screen | 1.00 | 1.24 | 1.35 | 1.24 | 1.35 |
+| Grayscale antialiasing, 1× | 0.73 | 0.97 | 1.09 | 1.33 | 1.49 |
+| Default, 2× screen | 1.00 | 1.26 | 1.39 | 1.26 | 1.39 |
+| Grayscale antialiasing, 2× | 0.79 | 1.06 | 1.18 | 1.33 | 1.49 |
+
+Not measured here: Safari and Firefox. The issue's acceptance asks for screenshots of the same paragraph in Safari and Chromium on macOS, body and `strong` clearly different in both; they are taken on a Mac and attached to the release pull request. The browser pass checks the two rules on a guide page: the body's computed `-webkit-font-smoothing` is `antialiased` and a `.prose strong` element's weight is 700.
