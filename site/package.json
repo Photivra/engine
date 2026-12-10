@@ -10,7 +10,8 @@
   "scripts": {
     "build": "node build.mjs",
     "test": "node --test test/*.mjs",
-    "check": "node checks/run-all.mjs"
+    "check": "node checks/run-all.mjs",
+    "preview": "node preview.mjs"
   },
   "devDependencies": {
     "@sentry/node": "file:./stubs/sentry-node",
