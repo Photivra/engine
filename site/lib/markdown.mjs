@@ -136,8 +136,8 @@ function codeSpan(text, first) {
   // Rule 4, over 24 characters: break after . ( , and _ (not after a "." between two digits), and inside a name of more than 20 letters before an inner
   // capital (decision 5). Nothing is written at spaces or hyphens: the browser breaks after them.
   const broken = text.replace(/[\p{L}\p{N}]+/gu, (name) => (name.length > LONG_NAME ? name.replace(/(?<=\p{Ll}|\p{N})(?=\p{Lu})/gu, "\u0000") : name))
-    .replace(/(?<=[.(,_])(?=.)/gu, "\u0000")
-    .replace(/(?<=\d\.)\u0000(?=\d)/gu, ""); // never inside a decimal number (0.18)
+    // After ( , _ and after a "." unless the "." is between two digits (a decimal number, 0.18).
+    .replace(/(?<=[(,_])(?=.)|(?<=(?<!\d)\.)(?=.)|(?<=\.)(?=\D)/gu, "\u0000");
   return `<code>${escapeHtml(broken).replaceAll("\u0000", "<wbr>")}</code>`;
 }
 
