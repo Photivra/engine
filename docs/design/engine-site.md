@@ -675,22 +675,24 @@ Not measured here: Safari and Firefox. The issue's acceptance asks for screensho
 
 ### 18.2 2.31.0: tables and the color patches figure (#850, #852, #851)
 
-Measured on the site built from branch `e231-st` in headless Chromium (Linux, Playwright's Chromium, device scale 1, Inter from `site/assets/fonts`), with `release-2.31.0` at `545a085` as "before" for sizes. Layout figures are CSS pixels.
+Measured on the site built from branch `e231-st` (after the review changes: header values capped at 12 characters, more units, no break inside a decimal, print tokens) in headless Chromium (Linux, Playwright's Chromium, device scale 1, Inter from `site/assets/fonts`), with `release-2.31.0` at `545a085` as "before" for sizes. Layout figures are CSS pixels.
 
 | | After |
 | --- | --- |
-| Browser check 1 (8.4 rules 1 to 4), every page with a table, 1280 and 375 px | 44 pages, 103 tables: no failure; no page scrolls sideways at 320, 375, 640 or 1280 px |
+| Browser check 1 (8.4 rules 1 to 4), every page with a table, 1280 and 375 px | 44 pages, 104 tables (the patch key included): no failure, a number and its unit on one line included; no page scrolls sideways at 320, 375, 640 or 1280 px |
 | "What comes back" | fits its 343 px region at 375 px; at 320 px the table is 309 px in a 288 px region, which scrolls, and the page does not |
 | Color patches, the 10-column patch table | scrolls (960 px in 688 px) at 1280 px, 2,573 px tall, code column pinned |
 | Color patches, the changed-values table | fits at 1280 px (688 px in 688 px), 983 px tall, header two lines; scrolls at 375 px (649 px in 343 px), 1,112 px tall, code column pinned |
-| The patch key | fits at 1280 px (654 px region); scrolls at 375 px (494 px in 309 px), code column pinned |
+| The patch key | fits at 1280 px (654 px region), headers one line; scrolls at 375 px (452 px in 309 px), headers "Published sRGB" and "In this picture" on two lines, code column pinned |
 | Codes over the picture | each inside its cell and the picture at 1280, 375 and 320 px; "PV-" hidden at 375 and 320 px |
 | "In this picture" | equal to the PNG's pixel at each patch's center, read back through a canvas, for all 30 patches |
-| Swatches | 116 in 103 tables, each filled with its cell's value |
-| Stylesheet, gzip level 9 | 5,293 B before, 5,741 B after (+448 B; the budget is 12,000 B) |
-| Color patches page, gzip level 9 | 16,137 B before, 19,427 B after (guide budget 40,000 B) |
-| All 486 pages, gzip level 9 | 2,904,829 B before, 2,912,179 B after (+7,350 B) |
-| Largest release page (`/releases/2.28.0/`) | 39,910 B before, 39,951 B after, against its 40,000 B budget |
-| Lighthouse performance, Color patches page, mobile profile | median of three paired, alternating runs: 99 before, 99 after (load average 7.9 to 9.3 on 4 CPUs from other work; read as a comparison, not as the page's score) |
+| Swatches | 176 in 104 tables (60 of them in the patch key), each filled with its cell's value; in emulated forced colors each keeps its fill and has a `CanvasText` edge |
+| Stylesheet, gzip level 9 | 5,293 B before, 5,871 B after (+578 B; the budget is 12,000 B) |
+| Color patches page, gzip level 9 | 16,137 B before, 19,614 B after (guide budget 40,000 B) |
+| All 486 pages, gzip level 9 | 2,904,829 B before, 2,911,874 B after (+7,045 B) |
+| Largest release page (`/releases/2.28.0/`) | 39,910 B before, 39,952 B after, against its 40,000 B budget (48 B left) |
+| Print, emulated, `/guides/color-patches/` | every visible text in `main` at least 4.5:1 on white, no background other than white; before: `muted` text 2.21:1, breadcrumb and source links 1.12:1, the pinned column on `#111113` |
+| Two builds | byte-identical |
+| Lighthouse performance, Color patches page, mobile profile | median of three paired, alternating runs: 99 before, 99 after (load average 7.9 to 9.3 on 4 CPUs from other work; read as a comparison, not as the page's score; measured at `03647a1`, before the review changes, and not repeated) |
 
 Not checked here: Safari and Firefox, a screen reader, forced colors beyond the swatch check in Chromium's emulation, and print preview beyond the print contrast check in Chromium's emulation. They belong to the manual pass of section 10.
