@@ -133,10 +133,11 @@ function codeSpan(text, first) {
   if (HEX.test(text)) return wrap(`${swatch(text)}<code>${escapeHtml(text)}</code>`);
   // Rule 2: a code span of at most 24 characters, spaces included, is a value without any <wbr>.
   if (first || text.length <= VALUE_MAX) return `<code class="v">${escapeHtml(text)}</code>`;
-  // Rule 4, over 24 characters: break after . ( , and _, and inside a name of more than 20 letters before an inner
+  // Rule 4, over 24 characters: break after . ( , and _ (not after a "." between two digits), and inside a name of more than 20 letters before an inner
   // capital (decision 5). Nothing is written at spaces or hyphens: the browser breaks after them.
   const broken = text.replace(/[\p{L}\p{N}]+/gu, (name) => (name.length > LONG_NAME ? name.replace(/(?<=\p{Ll}|\p{N})(?=\p{Lu})/gu, "\u0000") : name))
-    .replace(/(?<=[.(,_])(?=.)/gu, "\u0000");
+    .replace(/(?<=[.(,_])(?=.)/gu, "\u0000")
+    .replace(/(?<=\d\.)\u0000(?=\d)/gu, ""); // never inside a decimal number (0.18)
   return `<code>${escapeHtml(broken).replaceAll("\u0000", "<wbr>")}</code>`;
 }
 

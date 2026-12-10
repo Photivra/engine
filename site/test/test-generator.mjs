@@ -242,7 +242,8 @@ test("tableCell: one case per rule of the table pattern and its edges (#850, #85
     ["a side that is far longer than thirty-two characters → b", {}, `a side that is far longer than ${v("thirty-two")} characters ${v("→ b")}`],
     // Rule 4, over 24 characters: <wbr> after . ( , and _; before an inner capital only in a name of more than 20 letters.
     ["<code>result.exposure.settings(a_b, c)</code>", {}, "<code>result.<wbr>exposure.<wbr>settings(<wbr>a_<wbr>b,<wbr> c)</code>"],
-    ["<code>result.abcdefghijKlmnopqrstU</code>", {}, "<code>result.<wbr>abcdefghij<wbr>Klmnopqrst<wbr>U</code>"],
+    ["<code>{ preset: \"uniform\", reflectance: 0.18 }</code>", {}, "<code>{ preset: &quot;uniform&quot;,<wbr> reflectance: 0.18 }</code>"],
+        ["<code>result.abcdefghijKlmnopqrstU</code>", {}, "<code>result.<wbr>abcdefghij<wbr>Klmnopqrst<wbr>U</code>"],
     ["<code>result.abcdefghijKlmnopqrsT</code>", {}, "<code>result.<wbr>abcdefghijKlmnopqrsT</code>"],
     // Rule 7: a hex value gets its swatch, filled with its own text, inside the same value; in a pair, on both sides.
     ["<code>#D5C29B</code>", {}, v(`${swatch("#D5C29B")}<code>#D5C29B</code>`)],
