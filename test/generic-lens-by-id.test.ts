@@ -13,6 +13,8 @@ import { rolldown } from "rolldown";
 import { InvalidConfigurationError, InvalidScientificInputError } from "../src/index.js";
 import { GENERIC_LENS_IDS, resolveGenericLens } from "../src/equipment/generic-lens-catalogue.js";
 import { resolveGenericLensById } from "../src/equipment/generic-lens-by-id.js";
+import { calculateLateralColorFringe } from "../src/optics/generic-lens-lateral-color.js";
+import { createGenericLensCorrectionProfile } from "../src/output/generic-lens-corrections.js";
 import { scaledTimeout as testTimeout } from "./helpers/test-timeout.js";
 
 const FULL_FRAME = { widthMm: 36, heightMm: 24 }, PHONE = { widthMm: 9.8, heightMm: 7.35 };
@@ -64,6 +66,23 @@ describe("a catalogue lens resolved by id (#854)", () => {
     }
     expect(() => resolveGenericLensById(null as never)).toThrow(new InvalidConfigurationError("resolveGenericLensById input must be an object."));
   });
+
+  // #867: the two root functions that take a catalogue id only resolve it without the record check; a missing id is refused by its own
+  // option's name (it gave "Give exactly one lens: a catalogue id or a record.", which names a record they do not take).
+  it("is how the lateral color fringe and the lens correction profile resolve their lensId (#867)", async () => {
+    const message = "lensId must be a generic lens catalogue id (GENERIC_LENS_IDS), for example \"pv-50-1.2-pro\" or \"pv-50-1.8\".";
+    expect(() => calculateLateralColorFringe({ activeImagingArea: FULL_FRAME, pixelPitchMicrometers: 6 } as never)).toThrow(new InvalidConfigurationError(message));
+    const lens = resolveGenericLensById({ lensId: "pv-50-1.8", activeImagingArea: FULL_FRAME, fNumber: 4 });
+    const state = { bodyId: "b", bodyVersion: "1", lensId: "pv-50-1.8", lensVersion: "1", focalLengthMm: lens.focalLengthMm, aperture: 4, focusDistanceM: 5, captureMode: "still",
+      outputWidth: 600, outputHeight: 400, frameRateHz: 0, stabilizationMode: "off" } as const;
+    expect(createGenericLensCorrectionProfile({ lensId: "pv-50-1.8", activeImagingArea: FULL_FRAME, state })).toBeDefined();
+    expect(() => createGenericLensCorrectionProfile({ activeImagingArea: FULL_FRAME, state } as never)).toThrow(new InvalidConfigurationError(message));
+    for (const name of ["calculateLateralColorFringe", "createGenericLensCorrectionProfile"]) {
+      const modules = await bundledModules("src/index.ts", [name]);
+      expect(modules, name).toContain("equipment/generic-lens-catalogue-record.ts");
+      expect(modules.filter((id) => id.endsWith("generic-lens-record-check.ts")), name).toEqual([]);
+    }
+  }, testTimeout(120_000));
 
   it("bundles no module of the record check, and the record check bundles no sensor module", async () => {
     const byId = await bundledModules("src/equipment/generic-lens-by-id.ts", ["resolveGenericLensById"]);
