@@ -177,10 +177,12 @@ export const PATCHES_PROBE = `(async () => {
   canvas.width = img.naturalWidth; canvas.height = img.naturalHeight;
   const context = canvas.getContext("2d");
   context.drawImage(img, 0, 0);
+  const data = context.getImageData(0, 0, canvas.width, canvas.height).data;
   key.forEach((patch, index) => {
     const column = index % columns, row = Math.floor(index / columns);
     const x = Math.floor((column + 0.5) * img.naturalWidth / columns), y = Math.floor((row + 0.5) * img.naturalHeight / rows);
-    const [red, green, blue] = context.getImageData(x, y, 1, 1).data;
+    const at = (y * canvas.width + x) * 4;
+    const [red, green, blue] = [data[at], data[at + 1], data[at + 2]];
     const hex = "#" + [red, green, blue].map((v) => v.toString(16).padStart(2, "0").toUpperCase()).join("");
     if (hex !== patch.picture) failures.push(patch.code + ": In this picture says " + patch.picture + ", the PNG has " + hex + " at (" + x + ", " + y + ")");
   });
