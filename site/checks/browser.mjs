@@ -408,7 +408,7 @@ export async function checkBrowser(directory, { all = false, log = (line) => pro
     const cleared = await session.evaluate(`(() => { const field = document.getElementById("sq"); field.value = ""; field.dispatchEvent(new Event("input"));
       return ${frames(3)}.then(() => ({ rows: [...document.querySelectorAll('section[data-list="export"] li')].filter((li) => li.offsetParent !== null && li.querySelector(".what")).length, address: location.search })); })()`);
     if (cleared.address !== "" || cleared.rows < 2000) findings.fail(`/search/: clearing the query does not restore the index (${JSON.stringify(cleared)})`);
-    findings.note(`${pages.length} pages loaded; axe on ${sample.size} pages in two color schemes at two widths (${axeRuns} runs); ${Math.round((Date.now() - started) / 1000)} s`);
+    findings.note(`${pages.length} pages loaded; axe on ${sample.size} pages at two widths, one color scheme (${axeRuns} runs); ${Math.round((Date.now() - started) / 1000)} s`);
   } finally {
     session.close();
     await chrome.close();
