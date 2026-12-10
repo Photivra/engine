@@ -12,10 +12,10 @@ Node v26.13.1, 18-vCPU Apple M5 Pro, darwin, one process per case, 1 at a time, 
 Where the candidate ran (`diagnostics.fast.execution`): webgpu-f32 on {"vendor":"apple","architecture":"metal-3","device":"","description":""}, conformance self-check passed, Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/158.0.0.0 Safari/537.36.
 
 
-**Visual review.** The "no structured difference at 1:1" check is the maintainer's review of the difference images (|Δ| in 8-bit codes × 16, black is no difference; each PNG carries "Difference image, not a capture" in its text metadata):
+**Difference images.** One per case: |Δ| between the candidate's and the reference's noise-free expected images, in 8-bit codes × 16, clamped; black is no difference. Each PNG carries "Difference image, not a capture" in its text metadata. Each line gives the image's largest difference and its share of identical pixels; the script does not test the images for structured difference at 1:1.
 
-- `00-app-lens-speed-2028x1352-difference.png`: app-lens, speed, 2028 × 1352 (all black: identical expected images)
-- `01-app-lens-speed-2800x1867-difference.png`: app-lens, speed, 2800 × 1867 (all black: identical expected images)
+- `00-app-lens-speed-2028x1352-difference.png`: app-lens, speed, 2028 × 1352: largest difference 0.00 codes, 100.00 % of pixels identical (all black: identical expected images)
+- `01-app-lens-speed-2800x1867-difference.png`: app-lens, speed, 2800 × 1867: largest difference 0.00 codes, 100.00 % of pixels identical (all black: identical expected images)
 
 The images were written to the run's `--out` directory, not into this folder (`--record-images` copies them; an all-black PNG of a whole view is several megabytes).
 

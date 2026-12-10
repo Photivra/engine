@@ -12,34 +12,34 @@ Node v24.19.0, 18-vCPU Apple M5 Pro, darwin, one process per case, 1 at a time, 
 Where the candidate ran (`diagnostics.fast.execution`): webgpu-f32 on {"vendor":"apple","architecture":"metal-3","device":"","description":""}, conformance self-check passed, Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/156.0.0.0 Safari/537.36.
 
 
-**Visual review.** The "no structured difference at 1:1" check is the maintainer's review of the difference images (|Δ| in 8-bit codes × 16, black is no difference; each PNG carries "Difference image, not a capture" in its text metadata):
+**Difference images.** One per case: |Δ| between the candidate's and the reference's noise-free expected images, in 8-bit codes × 16, clamped; black is no difference. Each PNG carries "Difference image, not a capture" in its text metadata. Each line gives the image's largest difference and its share of identical pixels; the script does not test the images for structured difference at 1:1.
 
-- `00-app-speed-2028x1352-difference.png`: app, speed, 2028 × 1352
-- `01-app-quality-2028x1352-difference.png`: app, quality, 2028 × 1352
-- `02-app-speed-2800x1867-difference.png`: app, speed, 2800 × 1867
-- `03-app-quality-2800x1867-difference.png`: app, quality, 2800 × 1867
-- `04-app-defocus-speed-2028x1352-difference.png`: app-defocus, speed, 2028 × 1352
-- `05-app-defocus-speed-2800x1867-difference.png`: app-defocus, speed, 2800 × 1867
-- `06-slanted-edge-speed-2028x1352-difference.png`: slanted-edge, speed, 2028 × 1352
-- `07-slanted-edge-quality-2028x1352-difference.png`: slanted-edge, quality, 2028 × 1352
-- `08-slanted-edge-speed-2800x1867-difference.png`: slanted-edge, speed, 2800 × 1867
-- `09-slanted-edge-quality-2800x1867-difference.png`: slanted-edge, quality, 2800 × 1867
-- `10-siemens-star-speed-2028x1352-difference.png`: siemens-star, speed, 2028 × 1352
-- `11-siemens-star-quality-2028x1352-difference.png`: siemens-star, quality, 2028 × 1352
-- `12-siemens-star-speed-2800x1867-difference.png`: siemens-star, speed, 2800 × 1867
-- `13-siemens-star-quality-2800x1867-difference.png`: siemens-star, quality, 2800 × 1867
-- `14-bar-groups-speed-2028x1352-difference.png`: bar-groups, speed, 2028 × 1352
-- `15-bar-groups-quality-2028x1352-difference.png`: bar-groups, quality, 2028 × 1352
-- `16-bar-groups-speed-2800x1867-difference.png`: bar-groups, speed, 2800 × 1867
-- `17-bar-groups-quality-2800x1867-difference.png`: bar-groups, quality, 2800 × 1867
-- `18-dead-leaves-speed-2028x1352-difference.png`: dead-leaves, speed, 2028 × 1352
-- `19-dead-leaves-quality-2028x1352-difference.png`: dead-leaves, quality, 2028 × 1352
-- `20-dead-leaves-speed-2800x1867-difference.png`: dead-leaves, speed, 2800 × 1867
-- `21-dead-leaves-quality-2800x1867-difference.png`: dead-leaves, quality, 2800 × 1867
-- `22-step-wedge-speed-2028x1352-difference.png`: step-wedge, speed, 2028 × 1352
-- `23-step-wedge-quality-2028x1352-difference.png`: step-wedge, quality, 2028 × 1352
-- `24-step-wedge-speed-2800x1867-difference.png`: step-wedge, speed, 2800 × 1867
-- `25-step-wedge-quality-2800x1867-difference.png`: step-wedge, quality, 2800 × 1867
+- `00-app-speed-2028x1352-difference.png`: app, speed, 2028 × 1352: largest difference 0.00 codes, 1.32 % of pixels identical
+- `01-app-quality-2028x1352-difference.png`: app, quality, 2028 × 1352: largest difference 0.00 codes, 2.96 % of pixels identical
+- `02-app-speed-2800x1867-difference.png`: app, speed, 2800 × 1867: largest difference 0.00 codes, 1.06 % of pixels identical
+- `03-app-quality-2800x1867-difference.png`: app, quality, 2800 × 1867: largest difference 0.00 codes, 2.83 % of pixels identical
+- `04-app-defocus-speed-2028x1352-difference.png`: app-defocus, speed, 2028 × 1352: largest difference 0.00 codes, 0.00 % of pixels identical
+- `05-app-defocus-speed-2800x1867-difference.png`: app-defocus, speed, 2800 × 1867: largest difference 0.00 codes, 0.00 % of pixels identical
+- `06-slanted-edge-speed-2028x1352-difference.png`: slanted-edge, speed, 2028 × 1352: largest difference 0.00 codes, 0.02 % of pixels identical
+- `07-slanted-edge-quality-2028x1352-difference.png`: slanted-edge, quality, 2028 × 1352: largest difference 0.00 codes, 0.07 % of pixels identical
+- `08-slanted-edge-speed-2800x1867-difference.png`: slanted-edge, speed, 2800 × 1867: largest difference 0.00 codes, 0.01 % of pixels identical
+- `09-slanted-edge-quality-2800x1867-difference.png`: slanted-edge, quality, 2800 × 1867: largest difference 0.00 codes, 0.06 % of pixels identical
+- `10-siemens-star-speed-2028x1352-difference.png`: siemens-star, speed, 2028 × 1352: largest difference 0.00 codes, 0.21 % of pixels identical
+- `11-siemens-star-quality-2028x1352-difference.png`: siemens-star, quality, 2028 × 1352: largest difference 0.00 codes, 0.63 % of pixels identical
+- `12-siemens-star-speed-2800x1867-difference.png`: siemens-star, speed, 2800 × 1867: largest difference 0.00 codes, 0.20 % of pixels identical
+- `13-siemens-star-quality-2800x1867-difference.png`: siemens-star, quality, 2800 × 1867: largest difference 0.00 codes, 0.61 % of pixels identical
+- `14-bar-groups-speed-2028x1352-difference.png`: bar-groups, speed, 2028 × 1352: largest difference 0.00 codes, 0.01 % of pixels identical
+- `15-bar-groups-quality-2028x1352-difference.png`: bar-groups, quality, 2028 × 1352: largest difference 0.00 codes, 0.06 % of pixels identical
+- `16-bar-groups-speed-2800x1867-difference.png`: bar-groups, speed, 2800 × 1867: largest difference 0.00 codes, 0.01 % of pixels identical
+- `17-bar-groups-quality-2800x1867-difference.png`: bar-groups, quality, 2800 × 1867: largest difference 0.00 codes, 0.05 % of pixels identical
+- `18-dead-leaves-speed-2028x1352-difference.png`: dead-leaves, speed, 2028 × 1352: largest difference 0.00 codes, 2.21 % of pixels identical
+- `19-dead-leaves-quality-2028x1352-difference.png`: dead-leaves, quality, 2028 × 1352: largest difference 0.00 codes, 7.24 % of pixels identical
+- `20-dead-leaves-speed-2800x1867-difference.png`: dead-leaves, speed, 2800 × 1867: largest difference 0.00 codes, 1.62 % of pixels identical
+- `21-dead-leaves-quality-2800x1867-difference.png`: dead-leaves, quality, 2800 × 1867: largest difference 0.00 codes, 5.98 % of pixels identical
+- `22-step-wedge-speed-2028x1352-difference.png`: step-wedge, speed, 2028 × 1352: largest difference 0.00 codes, 0.01 % of pixels identical
+- `23-step-wedge-quality-2028x1352-difference.png`: step-wedge, quality, 2028 × 1352: largest difference 0.00 codes, 0.06 % of pixels identical
+- `24-step-wedge-speed-2800x1867-difference.png`: step-wedge, speed, 2800 × 1867: largest difference 0.00 codes, 0.01 % of pixels identical
+- `25-step-wedge-quality-2800x1867-difference.png`: step-wedge, quality, 2800 × 1867: largest difference 0.00 codes, 0.05 % of pixels identical
 
 The images were written to the run's `--out` directory, not into this folder (`--record-images` copies them; an all-black PNG of a whole view is several megabytes).
 
