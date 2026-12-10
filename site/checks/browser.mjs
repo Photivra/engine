@@ -211,6 +211,35 @@ export const PATCHES_PROBE = `(async () => {
   return { codes: chips.length, shown, short: shown && getComputedStyle(chips[0].querySelector("span")).display === "none", failures };
 })()`;
 
+/**
+ * Print (owner decision, 2.31.0): with print media emulated, every visible text in main is at least 4.5:1 on white, and
+ * no element in main has a background other than white or none. A color is read by painting it over white on a canvas,
+ * so a translucent color counts as it prints.
+ */
+export const PRINT_PROBE = `(() => {
+  const context = document.createElement("canvas").getContext("2d", { willReadFrequently: true });
+  context.canvas.width = context.canvas.height = 1;
+  const onWhite = (color) => { context.fillStyle = "#fff"; context.fillRect(0, 0, 1, 1); context.fillStyle = color; context.fillRect(0, 0, 1, 1); return [...context.getImageData(0, 0, 1, 1).data].slice(0, 3); };
+  const luminance = (rgb) => { const [r, g, b] = rgb.map((v) => { v /= 255; return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
+  const ratio = (rgb) => 1.05 / (luminance(rgb) + 0.05);
+  const name = (element) => element.tagName.toLowerCase() + (element.className && typeof element.className === "string" ? "." + element.className.trim().split(/\\s+/).join(".") : "");
+  const failures = new Map();
+  const walker = document.createTreeWalker(document.querySelector("main"), NodeFilter.SHOW_TEXT);
+  for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+    const element = node.parentElement;
+    if (!node.textContent.trim() || !element.checkVisibility({ visibilityProperty: true })) continue;
+    const contrast = ratio(onWhite(getComputedStyle(element).color));
+    if (contrast < 4.5) failures.set("text " + name(element) + " at " + contrast.toFixed(2) + ":1 on white", true);
+  }
+  for (const element of document.querySelectorAll("main *")) {
+    const style = getComputedStyle(element);
+    if (style.backgroundImage !== "none" && !element.closest("svg")) failures.set("a background image on " + name(element), true);
+    const [r, g, b] = onWhite(style.backgroundColor);
+    if (r + g + b !== 765 && element.checkVisibility()) failures.set("a background " + style.backgroundColor + " on " + name(element), true);
+  }
+  return [...failures.keys()];
+})()`;
+
 const frames = (count) => `new Promise((resolve) => { let n = ${count}; const step = () => (--n <= 0 ? resolve(true) : requestAnimationFrame(step)); requestAnimationFrame(step); })`;
 
 export async function checkBrowser(directory, { all = false, log = (line) => process.stdout.write(`${line}\n`) } = {}) {
@@ -421,6 +450,21 @@ export async function checkBrowser(directory, { all = false, log = (line) => pro
       if (!(await session.evaluate(forcedProbe)).some((f) => f.includes("not CanvasText"))) findings.fail(`${current}: the forced-colors probe misses a swatch edge that is not CanvasText`);
       await scheme("light");
     }
+
+    // Print (owner decision, 2.31.0): black on white on a guide page with a table, a pinned column and the patches figure.
+    current = "/guides/color-patches/";
+    await metrics(1280);
+    await session.send("Emulation.setEmulatedMedia", { media: "print", features: [{ name: "prefers-reduced-motion", value: "reduce" }] });
+    await session.navigate(`${server.origin}${current}`);
+    for (const failure of await session.evaluate(PRINT_PROBE)) findings.fail(`${current} (print): ${failure}`);
+    // Its failing fixture: a gray paragraph and a dark pinned cell.
+    await session.evaluate(`(() => { const sheet = document.styleSheets[document.styleSheets.length - 1];
+      sheet.insertRule("main p { color: #999 !important }", sheet.cssRules.length);
+      sheet.insertRule(".prose table.pin tbody th { background: #111113 !important }", sheet.cssRules.length); return true; })()`);
+    const smudged = await session.evaluate(PRINT_PROBE);
+    if (!smudged.some((f) => f.startsWith("text p")) || !smudged.some((f) => f.includes("rgb(17, 17, 19)"))) findings.fail(`${current}: the print probe misses gray text or a dark pinned cell (${JSON.stringify(smudged)})`);
+    await session.send("Emulation.setEmulatedMedia", { media: "", features: [] });
+    await scheme("light");
 
     // Text weight (#853): grayscale antialiasing on screens and strong at 700, on a guide page with emphasis.
     const emphasis = pages.find((page) => pageKind(page.url) === "guide" && /<article[^>]*class="prose"[\s\S]*<strong>/u.test(page.html))?.url;

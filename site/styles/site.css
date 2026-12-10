@@ -415,8 +415,19 @@
 }
 
 @media print {
+  /* Print tokens (8.2): black on white. Muted is #555555 (7.46:1 on white), rules and controls #767676 (4.54:1). */
+  :root {
+    color-scheme: light;
+    --ground: #fff; --surface: #fff; --ink: #000; --muted: #555555; --rule: #767676; --control: #767676; --heading: #000;
+  }
   header.site nav, form.search, .side, .toc, footer.site ul, .skip, .pager { display: none; }
   body, h2, h3 { background: #fff; color: #000; }
+  /* Links dark and underlined, the breadcrumb and source links included. */
+  a, .crumbs a, .meta a { color: #000; text-decoration: underline; }
+  /* Buttons print as outlined text. */
+  .button, button { background: none; color: #000; border: 1px solid #000; }
+  /* No table backgrounds. */
+  .prose table th, .prose table td { background: none; }
   .prose a[href]::after { content: " (" attr(href) ")"; font-size: 0.875em; overflow-wrap: anywhere; }
   /* Code prints dark on white; tokens by weight and style instead of color. */
   pre.code { background: #fff; color: #000; color-scheme: light; border: 1px solid #000; }
@@ -425,6 +436,6 @@
   .code .c { font-style: italic; }
   /* Tables (#852): no fade, no pinned column, regions not clipped. */
   .prose .scroll, figure.example .scroll { background: none; overflow: visible; }
-  .prose table.pin th { position: static; }
+  .prose table.pin th, .prose table.pin tbody th, .prose table.pin thead th:first-child { position: static; background: none; }
   figure.example .chips li { color: #000; background: #fff; border-color: #000; }
 }
