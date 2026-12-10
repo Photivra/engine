@@ -11,6 +11,8 @@
 //   only on the nested page, each pre's edge at least 1.5:1 against the page and its text at least 4.5:1, the header's
 //   Search button border at least 3:1 with an outline when focused; at 320 px the link row scrolls and the page does not;
 //   section headings at least 4.5:1 against the page, and the numbers of numbered lists inside the screen, there and on the longest list of sections (a guide's contents);
+// - tables (#850, #852), on every page with a table at 1280 and 375 px: no first-column code span, value (.v) or code span
+//   without a <wbr> on more than one line box, and no sideways scrolling;
 // - text weight (#853): on a guide page, body text with grayscale antialiasing and `.prose strong` at 700;
 // - the search page with its script: a query gives the expected first result, count and status text, and the address
 //   carries the query.
@@ -84,6 +86,23 @@ export const PHONE_PROBE = `(() => {
 export const TEXT_WEIGHT_PROBE = `(() => ({ smoothing: getComputedStyle(document.body).webkitFontSmoothing,
   strong: getComputedStyle(document.querySelector(".prose strong")).fontWeight }))()`;
 
+/**
+ * The table pattern (#850, #852): in every table, each first-column code span, each value (`.v`) and each code span
+ * without a <wbr> must sit on one line box (counted from getClientRects()); the page must not scroll sideways.
+ */
+export const TABLE_PROBE = `(() => {
+  const broken = [];
+  for (const table of document.querySelectorAll("main table")) {
+    const items = new Set([...table.querySelectorAll("tbody tr > :first-child code, .v")]);
+    for (const code of table.querySelectorAll("code")) if (!code.querySelector("wbr")) items.add(code);
+    for (const element of items) {
+      const lines = new Set([...element.getClientRects()].filter((r) => r.width > 0).map((r) => Math.round(r.top))).size;
+      if (lines > 1) broken.push(element.textContent.slice(0, 60) + " (" + lines + " lines)");
+    }
+  }
+  return { tables: document.querySelectorAll("main table").length, broken, overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth };
+})()`;
+
 const frames = (count) => `new Promise((resolve) => { let n = ${count}; const step = () => (--n <= 0 ? resolve(true) : requestAnimationFrame(step)); requestAnimationFrame(step); })`;
 
 export async function checkBrowser(directory, { all = false, log = (line) => process.stdout.write(`${line}\n`) } = {}) {
@@ -136,6 +155,15 @@ export async function checkBrowser(directory, { all = false, log = (line) => pro
       if (cookies.length) findings.fail(`${current}: set ${cookies.length} cookie(s)`);
       await noSidewaysScroll(320);
       await noSidewaysScroll(640);
+      if (page.html.includes("<table")) {
+        for (const width of [1280, 375]) {
+          await metrics(width);
+          await session.evaluate(`document.fonts.ready.then(() => ${frames(1)})`);
+          const tables = await session.evaluate(TABLE_PROBE);
+          for (const item of tables.broken) findings.fail(`${current} (${width} px): a table value breaks: ${item}`);
+          if (tables.overflow > 0) findings.fail(`${current} (${width} px): scrolls sideways by ${tables.overflow} px`);
+        }
+      }
       if (!sample.has(page.url)) continue;
       // Keyboard: the skip link first, a visible outline on a link and on a button.
       await metrics(1280);

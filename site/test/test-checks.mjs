@@ -14,6 +14,7 @@ import { checkBudgets, pageKind } from "../checks/budgets.mjs";
 import { checkFonts, parseCharset } from "../checks/fonts.mjs";
 import { checkHtml } from "../checks/html.mjs";
 import { samplePages } from "../checks/browser.mjs";
+import { checkTables } from "../checks/tables.mjs";
 
 const root = fileURLToPath(new URL("../../", import.meta.url));
 const config = JSON.parse(readFileSync(join(root, "site/site.config.json"), "utf8"));
@@ -108,4 +109,14 @@ test("html.mjs passes valid markup and fails invalid markup", async () => {
 test("the browser pass samples one page of each kind and the heaviest of each kind", () => {
   const sample = samplePages([{ url: "/api/a/", html: "x" }, { url: "/api/b/", html: "x".repeat(100) + Math.random().toString(36).repeat(50) }, { url: "/", html: "h" }]);
   assert.deepEqual(sample, ["/", "/api/a/", "/api/b/"]);
+});
+
+test("tables.mjs passes short pinned names and fails a long pinned name or a pinned table without row headers", () => {
+  const table = (cls, first) => `<div class="scroll"><table${cls ? ` class="${cls}"` : ""}><thead><tr><th scope="col">A</th><th scope="col">B</th></tr></thead>
+<tbody><tr>${first}<td>b</td></tr></tbody></table></div>`;
+  const pages = (body) => [{ url: "/t/", html: `<main>${body}</main>` }];
+  assert.deepEqual(checkTables(pages(table("data pin", '<th scope="row"><span class="v">PV-N1</span></th>'))).failures, []);
+  assert.deepEqual(checkTables(pages(table("", "<td>a first column well over twelve</td>"))).failures, []);
+  assert.match(checkTables(pages(table("data pin", '<th scope="row">a name of 13ch</th>'))).failures.join("\n"), /over 12 characters/u);
+  assert.match(checkTables(pages(table("data pin", "<td>PV-N1</td>"))).failures.join("\n"), /not a row header/u);
 });

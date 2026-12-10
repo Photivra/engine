@@ -7,7 +7,7 @@ import process from "node:process";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 import { headings } from "../../scripts/lib/anchors.mjs";
-import { loadDocument, idsIn, renderTokens } from "../lib/markdown.mjs";
+import { loadDocument, idsIn, renderTokens, tableCell } from "../lib/markdown.mjs";
 import { LinkMap } from "../lib/links.mjs";
 import { splitChangelog, publicationGuard, statusLine } from "../lib/changelog.mjs";
 import { parseCitation, parseNotice, readSources } from "../lib/sources.mjs";
@@ -207,4 +207,61 @@ test("a formula fence is a formula block: one equation a line aligned at \"=\", 
   // A math fence is left to GitHub's LaTeX rendering and the site's plain code block.
   assert.ok(!renderTokens(loadDocument("x.md", "```math\na = b\n```\n").tokens, { from: "x.md", links: new LinkMap({ root, repository: REPO }) }).includes("formula"));
   assert.throws(() => renderTokens(loadDocument("x.md", "```formula\na = b\n\nno colon here\n```\n").tokens, { from: "x.md", links: new LinkMap({ root, repository: REPO }) }), /"where" line/u);
+});
+
+test("tableCell: one case per rule of the table pattern and its edges (#850, #852)", () => {
+  const v = (html) => `<span class="v">${html}</span>`;
+  const cases = [
+    // Rule 1: every code span of a first-column cell is a value, whatever its length.
+    ["<code>image</code>", { first: true }, '<code class="v">image</code>'],
+    ["<code>standardExposureDeviationStops.long</code>", { first: true }, '<code class="v">standardExposureDeviationStops.long</code>'],
+    // Rule 2: a code span of at most 24 characters without a space; 25 characters or a space is not one.
+    ["<code>abcdefghijklmnopqrstuvwx</code>", {}, '<code class="v">abcdefghijklmnopqrstuvwx</code>'],
+    ["<code>fast: false</code>", {}, "<code>fast: false</code>"],
+    ["2 to 4 numbers: 43.75, 59.12, 35.74", {}, `2 to 4 numbers: ${v("43.75, 59.12, 35.74")}`],
+    ["five are not one: 1, 2, 3, 4, 5", {}, "five are not one: 1, 2, 3, 4, 5"],
+    ["signs: 56.59, −45.57, 33.69 and 60.05, 0.53, -33.31", {}, `signs: ${v("56.59, −45.57, 33.69")} and ${v("60.05, 0.53, -33.31")}`],
+    ["units: 0.8 s, 96 × 64 and 90.1 %", {}, `units: ${v("0.8 s")}, ${v("96 × 64")} and ${v("90.1 %")}`],
+    ["hyphens: PV-N1 and gamut-edge", {}, `hyphens: ${v("PV-N1")} and ${v("gamut-edge")}`],
+    // A parenthesis of 20 characters is a value; one of 21 is not.
+    ["(R 0.900 → 0.901234)", {}, v("(R 0.900 → 0.901234)")],
+    ["(R 0.900 → 0.9012345)", {}, `${v("(R 0.900")} ${v("→ 0.9012345)")}`],
+    // Rule 3: each side of a pair of at most 32 characters; the arrow starts the second; a parenthesis ends a side.
+    ["96.00, 0, 0 → 96.04, 0, 0 (R 0.900 → 0.901)", {}, `${v("96.00, 0, 0")} ${v("→ 96.04, 0, 0")} ${v("(R 0.900 → 0.901)")}`],
+    ["sRGB before → after", { header: true }, `${v("sRGB before")} ${v("→ after")}`],
+    ["a side that is far longer than thirty-two characters → b", {}, `a side that is far longer than ${v("thirty-two")} characters ${v("→ b")}`],
+    // Rule 4: <wbr> after . ( , and _; before an inner capital only in a name of more than 20 letters.
+    ["<code>result.exposure.settings(a_b, c)</code>", {}, "<code>result.<wbr>exposure.<wbr>settings(<wbr>a_<wbr>b,<wbr> c)</code>"],
+    ["<code>result.abcdefghijKlmnopqrstU</code>", {}, "<code>result.<wbr>abcdefghij<wbr>Klmnopqrst<wbr>U</code>"],
+    ["<code>result.abcdefghijKlmnopqrsT</code>", {}, "<code>result.<wbr>abcdefghijKlmnopqrsT</code>"],
+    // Header cells: a whole text of at most 24 characters with a space is one value.
+    ["Too close before to", { header: true }, v("Too close before to")],
+    ["Name", { header: true }, "Name"],
+    // Text is escaped once; links and emphasis keep their tags.
+    ['<a href="/x/">see <code>foo.bar</code></a> &amp; don&#39;t', {}, '<a href="/x/">see <code class="v">foo.bar</code></a> &amp; don&#39;t']
+  ];
+  for (const [html, where, expected] of cases) assert.equal(tableCell(html, where), expected, html);
+});
+
+test("the table pattern's table rules: row headers, number columns, data, wide, text and pin (#852)", () => {
+  const render = (md) => renderTokens(loadDocument("x.md", md).tokens, { from: "x.md", links: new LinkMap({ root, repository: REPO }) });
+  const row = (cells) => `| ${cells.join(" | ")} |\n`;
+  const table = (header, rows) => row(header) + row(header.map(() => "---")) + rows.map(row).join("");
+  // Rule 5: distinct short names become row headers; a repeated name gives none.
+  const named = render(table(["Field", "Contents"], [["`image`", "a"], ["`raw`", "b"]]));
+  assert.ok(named.includes('<th scope="row"><code class="v">image</code></th>') && named.startsWith('<div class="scroll" tabindex="0" role="region" aria-label="Table 1"><table>'));
+  assert.ok(!render(table(["Field", "Contents"], [["`image`", "a"], ["`image`", "b"]])).includes('scope="row"'));
+  assert.ok(!render(table(["Field", "Contents"], [["a text of twenty-five ch.", "a"], ["b", "b"]])).includes('scope="row"'));
+  // Rule 6: numbers or a dash make a number column; one word in it does not; a Markdown alignment wins.
+  const numbers = render(table(["A", "B", "C"], [["x", "1.5", "2"], ["y", "—", "word"]]));
+  assert.ok(numbers.includes('<th scope="col" class="num">B</th>') && numbers.includes('<td class="num">—</td>') && !numbers.includes('<th scope="col" class="num">C</th>'));
+  assert.ok(render("| A | B |\n| --- | :-: |\n| x | 1 |\n").includes('<td class="center">1</td>'));
+  // Rule 8: data from 5 columns, pin with short row headers; wide from 7, with a text column over 60 characters.
+  const long = "A sentence that is clearly longer than sixty characters in all, for the text rule.";
+  const five = render(table(["Code", "B", "C", "D", "E"], [["PV-N1", "b", "c", "d", "e"], ["PV-N2", "b", "c", "d", "e"]]));
+  assert.ok(five.includes('<table class="data pin">') && five.includes('<th scope="row"><span class="v">PV-N1</span></th>'));
+  const seven = render(table(["Code", "B", "C", "D", "E", "F", "G"], [["PV-N1", "b", "c", "d", "e", "f", long], ["PV-N2", "b", "c", "d", "e", "f", "g"]]));
+  assert.ok(seven.includes('<table class="data wide pin">') && seven.includes('<td class="text">A sentence') && seven.includes('<th scope="col">G</th>'));
+  // A name over 12 characters is not pinned.
+  assert.ok(render(table(["Name", "B", "C", "D", "E"], [["`thirteenChars`", "b", "c", "d", "e"]])).includes('<table class="data">'));
 });

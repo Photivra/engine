@@ -197,7 +197,30 @@
   .prose th { font-weight: 600; }
   .prose td.num, .prose th.num { text-align: right; font-variant-numeric: tabular-nums; }
   .prose td.center, .prose th.center { text-align: center; }
-  .prose td code, .prose th code { overflow-wrap: anywhere; }
+  /* The table pattern (8.4; #850, #852): markdown.mjs marks what must stay together. Code in a cell breaks only at the
+     <wbr> the renderer writes (after . ( , and _, and before an inner capital of a name over 20 letters); "anywhere"
+     let a column of code be squeezed to one letter. */
+  .prose td code, .prose th code { overflow-wrap: normal; }
+  /* A value: a first-column name, a short code span, a hex color with its swatch, a group of numbers, a number with its
+     unit, a hyphenated run, a short parenthesis, each side of a "before → after" pair (the arrow starts the second). */
+  .prose .v { white-space: nowrap; }
+  .prose th { text-wrap: balance; }
+  /* Row headers (the first column when it holds each row's name) read at the regular weight. */
+  .prose tbody th { font-weight: 400; }
+  .prose table { border-collapse: separate; border-spacing: 0; }
+  .prose table.data th, .prose table.data td { font-variant-numeric: tabular-nums; }
+  /* A table of seven or more columns scrolls at every width; a column of sentences keeps a readable measure. */
+  .prose table.wide td.text { min-width: 20rem; }
+  /* A short name column stays in view while a wide table scrolls sideways; a focused link is kept clear of it. */
+  .prose table.pin tbody th, .prose table.pin thead th:first-child { position: sticky; left: 0; background: var(--ground); }
+  .scroll:has(table.pin) { scroll-padding-left: 6rem; }
+  /* The region shows that more lies to the right: a fade at its right edge (ink at 22 %, decoration like rule), covered
+     by a ground-colored layer that scrolls with the content, so it is gone at the end and absent when nothing scrolls. */
+  .prose .scroll, figure.example .scroll {
+    background:
+      linear-gradient(to left, var(--ground) 50%, transparent) right / 1.5rem 100% no-repeat local,
+      linear-gradient(to left, color-mix(in srgb, var(--ink) 22%, transparent), transparent) right / 0.625rem 100% no-repeat scroll;
+  }
   .task { display: inline-block; width: 0.9em; height: 0.9em; border: 1px solid var(--control); border-radius: 0.2em; vertical-align: -0.1em; margin-right: 0.25rem; }
   .task.done { background: var(--ink); box-shadow: inset 0 0 0 2px var(--ground); }
   .prose .kind {
@@ -366,4 +389,7 @@
   .code span { color: #000; }
   .code .k, .code .f { font-weight: 700; }
   .code .c { font-style: italic; }
+  /* Tables (#852): no fade, no pinned column, regions not clipped. */
+  .prose .scroll, figure.example .scroll { background: none; overflow: visible; }
+  .prose table.pin th { position: static; }
 }

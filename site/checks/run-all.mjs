@@ -18,6 +18,7 @@ const steps = [
   ["budgets", [`${here}budgets.mjs`, directory]],
   ["fonts", [`${here}fonts.mjs`, directory]],
   ["html", [`${here}html.mjs`, directory]],
+  ["tables", [`${here}tables.mjs`, directory]],
   ["identity", [`${root}scripts/check-project-identity.mjs`, "--dir", directory]],
   ...(process.argv.includes("--no-browser") ? [] : [["browser", [`${here}browser.mjs`, directory]], ["lighthouse", [`${here}lighthouse.mjs`, directory]]])
 ];
