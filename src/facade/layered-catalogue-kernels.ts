@@ -16,7 +16,7 @@
  * axial and lateral colour; `createGenericLensPsfProfile` without a defocus kernel) follows the sum at each spectral node, per
  * field zone: the diffraction convolved with the geometric kernel per layer, the single-plane path's approximation. The kernel is
  * the same at every node: the axial colour stays in the PSF, so surfaces on either side of the focus plane do not fringe in
- * opposite colours (2.29.0 owner decision 4: a per-wavelength signed blur was measured against the lens's defocused wave PSF
+ * opposite colours (2.29.0 plan, decision 4: a per-wavelength signed blur was measured against the lens's defocused wave PSF
  * and not taken; see test/layered-catalogue-kernels.test.ts).
  *
  * Occlusion uses the nominal ray map: the visibility and the tap-to-pupil scale take each surface's thin-lens radius σ·c/2 (the

@@ -115,7 +115,7 @@ export interface LayeredCardPrint {
 
 /** Preset scales: the first depth step from the focus plane. */
 export const LAYERED_CHART_PRESET_SCALES = /* @__PURE__ */ Object.freeze({ macro: 0.001, tabletop: 0.01, large: 0.25 });
-/** Growth of successive depth steps away from the focus plane (owner decision 5 of the 2.27.0 plan). */
+/** Growth of successive depth steps away from the focus plane (decision 5 of the 2.27.0 plan). */
 export const LAYERED_CHART_PRESET_STEP_RATIO = 1.5;
 
 /** From 2.30.0 (#812): the preset's depth spacing, `resolveLayeredChartPreset`'s `spacing`. */

@@ -25,7 +25,7 @@
  * constant Px or Py in the pupil); the rows are split at every card edge's Py, so within a segment only the chord changes, and
  * there are n rows per site of the widest footprint the region's rays have on a card they cross, at least n per region
  * (n = `occlusionSamples`: 4 fast, 16 full; midpoints, each row weighted by its height). The fast and full counts differ by more
- * than the equivalence tolerance, so both are kept (the 2.27.0 plan's owner decision 4). The ray map is the aberration-free
+ * than the equivalence tolerance, so both are kept (the 2.27.0 plan's decision 4). The ray map is the aberration-free
  * linear one at every surface (with a shaped kernel, V is the share of the disc's rays in the tap's region).
  *
  * - A lattice point whose rays all reach one surface (no card edge within any surface's blur, `surfaceOf`) has V = 1 on that
@@ -73,7 +73,7 @@
  * - Global shutter: every site reads the same T midpoints (`instants`): T sums per frame.
  * - Rolling shutter (`instantsOfRow`): each native row has its own midpoints; every lattice point a site reads (its query offsets
  *   and the diffraction taps) is read at the site's instants, as the single-plane path reads every kernel tap at them (#640). The
- *   fast and full methods alike take every row at its own instants (no row bands on layered scenes, owner decision of 2.29.0:
+ *   fast and full methods alike take every row at its own instants (no row bands on layered scenes, 2.29.0:
  *   bands measured 0.18 code RMS against every row at about 1.1× less time). The frames of the rows read last are kept (their groups live, their tiles cached); a row
  *   frame dropped releases its groups (`releaseGroup`), so a render may read far more frames than the 4096 live groups.
  * - Every site of a moving camera takes the layered sum: a surface's single-plane input (`signalInput`) has no motion, so it is not
