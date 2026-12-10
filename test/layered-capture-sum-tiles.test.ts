@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 /**
- * #848 (2.30.1): the layered sum S's tile side per reader. 2.30.0 (#807) cut S's tiles from 32 lattice points a side to 8 for the
+ * #848 (2.31.0): the layered sum S's tile side per reader. 2.30.0 (#807) cut S's tiles from 32 lattice points a side to 8 for the
  * display view, which reads small clusters of sites; the capture reads whole rows of its region, and at 8 each block of S read the
- * surfaces' radiance tiles over its kernel reach again (a 96 × 72 region at f/2 of the tabletop preset took 2.1 times 2.29.0's CPU
- * time with the same bits). The capture's and the ideal reference's lattices keep S in the surface tiles' side (`rows`,
- * 2.29.0's), the view keeps 8, and the two give the same bits. A structural guard: the tile sides, not a timing.
+ * surfaces' radiance tiles over its kernel reach again (a 96 × 72 region at f/2 of the `large` preset focused at 0.633 m (the issue's
+ * "tabletop" scene) took 2.1 times 2.29.0's CPU time with the same bits). The capture's and the ideal reference's lattices keep S in
+ * the surface tiles' side (`rows`, 2.29.0's), the view keeps 8, and the two give the same bits. A structural guard: the tile sides,
+ * not a timing.
  */
 import { beforeAll, describe, expect, it, vi } from "vitest";
 import { prepareDisplayView, prepareLayeredChartScenes, simulateCapture, simulateIdealReference, type LayeredChartScene, type SimulateCaptureOptions } from "../src/index.js";
@@ -84,6 +85,29 @@ describe("layered sum tiles per reader (#848)", () => {
     const { lattice } = made[0]!;
     expect(lattice.tiles.surfaces.tilesComputed).toBe(12);
     expect(lattice.tiles.sum.tile).toBe(32);
+  }, scaledTimeout(60_000));
+
+  it("with tiles dropped, the capture's read pattern fills fewer surface tiles than tiles of 8 do: a pinned count and a growth guard", async () => {
+    // The pinned 12 above is taken at the default capacity, where nothing is dropped, so it does not catch refills coming back: at that
+    // size 2.30.0's tiles of 8 fill fewer tiles (10). Refills are what cost the issue's request its time (113,012 surface tiles filled
+    // with S in the surface tiles' side against 351,544 with tiles of 8 at its 96 × 72 region). Here the capture's own lattice input is
+    // given a capacity of 1 MiB, so the store drops tiles over this small region as it does over the issue's, and the region's rows are
+    // read as the first test reads them: S in the surface tiles' side fills 464 surface tiles, fewer than tiles of 8 fill.
+    made.length = 0;
+    await simulateCapture(options);
+    expect(made.length).toBe(1);
+    const { input, lattice: capture } = made[0]!, fills = (rows: boolean): number => {
+      const lattice = createLayeredSceneLattice({ ...input, rows, capacityBytes: 1 << 20 }), out = new Float64Array(lattice.nodes);
+      // The capture's frames (its live groups), as the first test reads them.
+      for (const frame of capture.groups) if (frame) {
+        const group = lattice.groupOf(frame.fx, frame.fy);
+        for (let q = 10; q < 42; q++) for (let p = 22; p < 62; p++) lattice.spectrumAt(group, p, q, out);
+      }
+      return lattice.tiles.surfaces.tilesComputed;
+    };
+    const rows = fills(true), clusters = fills(false);
+    expect(rows).toBe(464);
+    expect(rows).toBeLessThan(clusters);
   }, scaledTimeout(60_000));
 
   it("a moving camera keeps tiles of 8 for the capture and the view; the ideal reference has no camera motion and keeps 32", async () => {
