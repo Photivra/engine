@@ -50,8 +50,7 @@ const SCHEMA: Readonly<Record<string, FieldRange>> = /* @__PURE__ */ Object.assi
  */
 export function parseGenericLensRecord(value: unknown, path = "record"): GenericLensRecord {
   requireInputObject(value, path);
-  const copy = plainRecord(value as object, "");
-  knownFields(copy, "", path);
+  const copy = plainRecord(value as object, "", path);
   checkFieldRanges(copy, Object.keys(copy), "", SCHEMA, path + ".", true);
   const r = copy as unknown as GenericLensRecord, v = r.values, fisheye = r.projection !== "rectilinear", fail = (message: string): never => { throw new InvalidConfigurationError(path + message); };
   if (!Number.isInteger(r.bokeh.blades.count)) fail(".bokeh.blades.count must be a whole number.");
@@ -68,30 +67,21 @@ export function parseGenericLensRecord(value: unknown, path = "record"): Generic
 const keysAt = (prefix: string): string[] => Object.keys(SCHEMA).filter((k) => k.startsWith(prefix) && !k.slice(prefix.length).includes(".")).map((k) => k.slice(prefix.length));
 
 /**
- * #842: `record` at `prefix` as plain data, each field read once: its own fields in their order, then the schema's fields it does not
- * own (read as the check reads them, so an inherited one counts). A nested record of the schema is copied likewise (an array as an array,
- * so the refusals are the same); a field the schema does not know is kept as a name only, for the unknown-field refusal, and not read.
- * Every level is frozen.
+ * #842: `record` at `prefix` (refusals name `path`) as plain data, each field read once. Unknown fields are refused first, as the other
+ * record parsers refuse them (`<path> has unknown field "x".`), then the schema's fields are read in its order (an inherited one counts,
+ * as the check reads it) and a nested record of the schema is copied likewise, so the refusals come in the order they always have. The
+ * copy keeps the record's own field order, then the schema's fields it does not own; an array stays an array (refused as one by the
+ * check). Every level is frozen, so the record returned is frozen all the way down (#683).
  */
-function plainRecord(record: object, prefix: string): Record<string, unknown> {
-  const out: Record<string, unknown> = Array.isArray(record) ? ([] as unknown as Record<string, unknown>) : {}, known = keysAt(prefix);
-  for (const key of new Set([...Object.keys(record), ...known])) {
-    if (!known.includes(key)) { Object.defineProperty(out, key, { enumerable: true }); continue; }
+function plainRecord(record: object, prefix: string, path: string): Record<string, unknown> {
+  const known = keysAt(prefix), read: Record<string, unknown> = {}, out: Record<string, unknown> = Array.isArray(record) ? ([] as unknown as Record<string, unknown>) : {};
+  rejectUnknownFields(record, known, path);
+  for (const key of known) {
     const value = (record as Record<string, unknown>)[key];
-    out[key] = SCHEMA[prefix + key] === 0 && typeof value === "object" && value !== null ? plainRecord(value, prefix + key + ".") : value;
+    read[key] = SCHEMA[prefix + key] === 0 && typeof value === "object" && value !== null ? plainRecord(value, prefix + key + ".", path + "." + key) : value;
   }
-  // Frozen here, each level as it is copied, so the record returned is frozen all the way down (#683).
+  for (const key of new Set([...Object.keys(record), ...known])) out[key] = read[key];
   return Object.freeze(out);
-}
-
-/** Unknown fields refused as the other record parsers refuse them (`<path> has unknown field "x".`), at each level of the record. */
-function knownFields(record: Record<string, unknown>, prefix: string, path: string): void {
-  const keys = keysAt(prefix);
-  rejectUnknownFields(record, keys, path);
-  for (const key of keys) {
-    const child = record[key];
-    if (SCHEMA[prefix + key] === 0 && typeof child === "object" && child !== null) knownFields(child as Record<string, unknown>, prefix + key + ".", path + "." + key);
-  }
 }
 
 /**
