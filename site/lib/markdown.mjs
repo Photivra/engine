@@ -99,14 +99,21 @@ const PARENTHESIS_MAX = 20;
 const LONG_NAME = 20;
 const PIN_NAME_MAX = 12;
 const TEXT_COLUMN = 60;
-const NUMBER = String.raw`[−+-]?\d+(?:,\d{3})*(?:\.\d+)?`;
-const UNIT = String.raw`%|‰|°[CF]?|°|L\*|K|s|ms|µs|ns|min|h|m|mm|cm|µm|nm|km|px|pt|B|kB|KB|MB|GB|KiB|MiB|bits?|EV|dB|lx|cd|nits?|Hz|kHz|MHz|lm|W|mW|ppm|sites?|pixels?|stops?|deg`;
+// A number: an optional sign, digits grouped by "," or by a space (1 024, 210 000), and an optional decimal part.
+const NUMBER = String.raw`[−+-]?(?:\d{1,3}(?:[ \u00A0\u202F]\d{3})+(?!\d)|\d+(?:,\d{3})*)(?:\.\d+)?`;
+// A unit after a number: one of these, or a compound of them with "/" (cycles/pixel, rad/s).
+const UNIT_BASE = String.raw`%|‰|°[CF]?|°|L\*|K|s|ms|µs|ns|min|h|m|mm|mm²|cm|µm|µm²|nm|km|px|pt|B|kB|KB|MB|GB|KiB|MiB|bytes?|bits?|MP|e⁻|EV|dB|lx|cd|nits?|Hz|kHz|MHz|lm|W|mW|ppm|sites?|pixels?|cycles?|rad|mrad|lp|stops?|deg`;
+const UNIT = String.raw`(?:${UNIT_BASE})(?:/(?:${UNIT_BASE}))*`;
+/** A number with its unit, or a space-grouped number, as the browser check reads them (a match holds a space). */
+export const NUMBER_WITH_UNIT = String.raw`(?<![\p{L}\p{N}.])${NUMBER}(?:[ \u00A0](?:${UNIT}))?(?![\p{L}\p{N}])`;
 const TEXT_VALUE = new RegExp([
   // 2 to 4 numbers separated by ", " (not part of a longer list)
   String.raw`(?<![\p{L}\p{N}.]|\d, )${NUMBER}(?:, ${NUMBER}){1,3}(?!, [−+-]?\d|[\p{L}\p{N}])`,
   // a number with its unit, or numbers joined by " × " (96 × 64)
   String.raw`(?<![\p{L}\p{N}.])${NUMBER}(?: × ${NUMBER})+(?: (?:${UNIT}))?(?![\p{L}\p{N}])`,
   String.raw`(?<![\p{L}\p{N}.])${NUMBER}[ \u00A0](?:${UNIT})(?![\p{L}\p{N}])`,
+  // a number grouped by spaces (1 024)
+  String.raw`(?<![\p{L}\p{N}.])[−+-]?\d{1,3}(?:[ \u00A0\u202F]\d{3})+(?!\d)(?:\.\d+)?(?![\p{L}\p{N}])`,
   // a run joined by hyphens (PV-N1, gamut-edge)
   String.raw`(?<![\p{L}\p{N}-])[\p{L}\p{N}]+(?:-[\p{L}\p{N}]+)+(?![\p{L}\p{N}-])`
 ].join("|"), "gu");

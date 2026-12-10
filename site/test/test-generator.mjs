@@ -228,6 +228,11 @@ test("tableCell: one case per rule of the table pattern and its edges (#850, #85
     ["signs: 56.59, −45.57, 33.69 and 60.05, 0.53, -33.31", {}, `signs: ${v("56.59, −45.57, 33.69")} and ${v("60.05, 0.53, -33.31")}`],
     ["units: 0.8 s, 96 × 64 and 90.1 %", {}, `units: ${v("0.8 s")}, ${v("96 × 64")} and ${v("90.1 %")}`],
     ["hyphens: PV-N1 and gamut-edge", {}, `hyphens: ${v("PV-N1")} and ${v("gamut-edge")}`],
+    // Units of the documents, compound units with "/", and digits grouped by spaces.
+    ["0.25 cycles/pixel, 0.02 rad/s, 36 µm², 19,753 e⁻, 12 MP and 12 bytes", {},
+      `${v("0.25 cycles/pixel")}, ${v("0.02 rad/s")}, ${v("36 µm²")}, ${v("19,753 e⁻")}, ${v("12 MP")} and ${v("12 bytes")}`],
+    ["1 024 and 210 000; 3 100 mm", {}, `${v("1 024")} and ${v("210 000")}; ${v("3 100 mm")}`],
+    ["2026 100 tests and 12 tests", {}, "2026 100 tests and 12 tests"],
     // A parenthesis of 20 characters is a value; one of 21 is not.
     ["(R 0.900 → 0.901234)", {}, v("(R 0.900 → 0.901234)")],
     ["(R 0.900 → 0.9012345)", {}, `${v("(R 0.900")} ${v("→ 0.9012345)")}`],

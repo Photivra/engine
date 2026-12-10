@@ -29,6 +29,7 @@ import { launchChrome } from "./chrome.mjs";
 import { serve } from "./serve.mjs";
 import { pageKind } from "./budgets.mjs";
 import { Findings, readPages } from "./lib.mjs";
+import { NUMBER_WITH_UNIT } from "../lib/markdown.mjs";
 
 const AXE_TAGS = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"];
 
@@ -95,7 +96,8 @@ export const TEXT_WEIGHT_PROBE = `(() => ({ smoothing: getComputedStyle(document
  * (ii) any other code span on more than one line box has more than 24 characters, and each line break falls at a <wbr>,
  *      after a space or after a hyphen: breaks are found by comparing the client rects of adjacent characters (a Range
  *      per character), and a break inside one text node after a character other than a space or "-" fails;
- * (iii) no `.v` contains a <wbr>; (iv) the page does not scroll sideways.
+ * (iii) no `.v` contains a <wbr>; (iv) the page does not scroll sideways; (v) a number and its unit (or a number grouped by
+ *      spaces, as markdown.mjs's NUMBER_WITH_UNIT reads them) sit on one line.
  */
 export const TABLE_PROBE = `(() => {
   const failures = [];
@@ -105,6 +107,16 @@ export const TABLE_PROBE = `(() => {
     const values = new Set([...table.querySelectorAll("tbody tr > :first-child code, .v, .v code")]);
     for (const element of values) if (lines(element) > 1) failures.push("a value breaks: " + name(element) + " (" + lines(element) + " lines)");
     for (const value of table.querySelectorAll(".v")) if (value.querySelector("wbr")) failures.push("a value holds a <wbr>: " + name(value));
+    // A number and its unit, or a number grouped by spaces, on one line (markdown.mjs's pattern).
+    const texts = document.createTreeWalker(table, NodeFilter.SHOW_TEXT);
+    for (let node = texts.nextNode(); node; node = texts.nextNode()) {
+      for (const match of node.data.matchAll(new RegExp(${JSON.stringify(NUMBER_WITH_UNIT)}, "gu"))) {
+        if (!/\\s/u.test(match[0])) continue;
+        const top = (index) => { const range = document.createRange(); range.setStart(node, index); range.setEnd(node, index + 1); return range.getClientRects()[0]?.top; };
+        const first = top(match.index), last = top(match.index + match[0].length - 1);
+        if (first !== undefined && last !== undefined && last > first + 2) failures.push("a number and its unit break: " + JSON.stringify(match[0]));
+      }
+    }
     for (const code of table.querySelectorAll("code")) {
       if (values.has(code) || lines(code) < 2) continue;
       if (code.textContent.length <= 24) { failures.push("code of 24 characters or fewer breaks: " + name(code)); continue; }
@@ -136,12 +148,13 @@ export const TABLE_PROBE = `(() => {
 export const TABLE_FIXTURES = (() => {
   const page = (cells) => `<!DOCTYPE html><html><head><style>table{width:6ch;font:16px monospace} .v{white-space:nowrap}</style></head><body><main><table><tbody>${cells}</tbody></table></main></body></html>`;
   return {
-    pass: page(`<tr><th scope="row"><code class="v">image</code></th><td><code>result.<wbr>exposure.<wbr>settings.<wbr>fNumber</code> <code>a long code span with spaces only</code> <code>tabulated-expected-electrons</code></td></tr>`),
+    pass: page(`<tr><th scope="row"><code class="v">image</code></th><td><code>result.<wbr>exposure.<wbr>settings.<wbr>fNumber</code> <code>a long code span with spaces only</code> <code>tabulated-expected-electrons</code> <span class="v">36 µm²</span></td></tr>`),
     fail: [
       [page(`<tr><td>x</td><td><code>fast: false and more</code></td></tr>`), "code of 24 characters or fewer breaks"],
       [page(`<tr><td>x</td><td><code style="overflow-wrap:anywhere">abcdefghijklmnopqrstuvwxyz0123</code></td></tr>`), "code breaks inside a word"],
       [page(`<tr><td>x</td><td><span class="v"><code>result.<wbr>value</code></span></td></tr>`), "a value holds a <wbr>"],
-      [page(`<tr><td><code>first column name</code></td><td>x</td></tr>`), "a value breaks"]
+      [page(`<tr><td><code>first column name</code></td><td>x</td></tr>`), "a value breaks"],
+      [page(`<tr><td>x</td><td>36 µm²</td></tr>`), "a number and its unit break"]
     ]
   };
 })();
