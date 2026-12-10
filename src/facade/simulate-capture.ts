@@ -1113,6 +1113,14 @@ function plainDataCopy<T>(value: T): T {
   for (const key of Object.keys(value)) copy[key] = plainDataCopy((value as Record<string, unknown>)[key]);
   return copy as T;
 }
+/**
+ * #868: a copy of a caller's lens record, values or bokeh (records, arrays, primitives) with its fields defined, not assigned, so an own
+ * "__proto__" key stays an own field, refused as unknown by the check, instead of becoming the copy's prototype. The ordinary
+ * prototype and the key order are kept. Its own function: defining the fields is slower than plainDataCopy's assignment on the large
+ * diffraction profiles that one copies.
+ */
+const callerDataCopy = (value: unknown): unknown => Array.isArray(value) ? value.map(callerDataCopy) : value === null || typeof value !== "object" ? value :
+  Object.fromEntries(Object.keys(value).map((key) => [key, callerDataCopy((value as Record<string, unknown>)[key])]));
 /** The profile of `input` (a pure function of the input record): a copy of the kept one when the same input was built before. */
 function cachedDiffractionProfile(input: Parameters<typeof createDiffractionLimitedPsfProfile>[0]): DiffractionLimitedPsfProfile {
   const key = JSON.stringify(input);
@@ -2147,8 +2155,8 @@ export async function runCapture(options: SimulateCaptureOptions, run: CaptureRu
   let catalogueOver: [values: unknown, bokeh: unknown] | undefined, catalogueGiven: readonly string[] | undefined;
   if (lensOptions.catalogue !== undefined && typeof lensOptions.catalogue === "object" && lensOptions.catalogue !== null) {
     const record = allowKeys(lensOptions.catalogue, "lens.catalogue", ["kind", "record", "values", "bokeh", "fast", "flare", "breathing"]);
-    catalogueRecord = plainDataCopy(record.record);
-    if (record.values !== undefined || record.bokeh !== undefined) catalogueOver = [plainDataCopy(record.values), plainDataCopy(record.bokeh)];
+    catalogueRecord = callerDataCopy(record.record);
+    if (record.values !== undefined || record.bokeh !== undefined) catalogueOver = [callerDataCopy(record.values), callerDataCopy(record.bokeh)];
     if (catalogueRecord !== undefined && catalogueOver) fail("lens.catalogue.values and .bokeh change a catalogue lens (kind); a record gives its own.");
     if (catalogueRecord !== undefined ? record.kind !== undefined : typeof record.kind !== "string")
       fail(catalogueRecord !== undefined ? "lens.catalogue takes kind or record, not both." : "lens.catalogue.kind must be a catalogue lens id (GENERIC_LENS_IDS).");

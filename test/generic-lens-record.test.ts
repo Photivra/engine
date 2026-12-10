@@ -295,6 +295,19 @@ describe("lens records (#809)", () => {
     expect(lens).toStrictEqual(resolveGenericLens({ lensId: "pv-50-1.8", values: { comaWaves: 0.1 }, bokeh: { blades: { count: 6, curvature: 0.5 } }, activeImagingArea: FULL_FRAME }));
   });
 
+  // #868: an own "__proto__" key in a request's values is refused as an unknown field; the merge's copy took it as its prototype.
+  it("refuse an own __proto__ key in a request's values and bokeh (#868)", () => {
+    const proto = (inner: object): object => JSON.parse("{\"__proto__\":" + JSON.stringify(inner) + "}") as object;
+    const refused: [object, string][] = [
+      [{ values: proto({ comaWaves: 3, extra: 1 }) }, "resolveGenericLens.values has unknown field \"__proto__\"."],
+      [{ bokeh: proto({ catsEye: true }) }, "resolveGenericLens.bokeh has unknown field \"__proto__\"."],
+      [{ bokeh: { blades: proto({ count: 5 }) } }, "resolveGenericLens.bokeh.blades has unknown field \"__proto__\"."]
+    ];
+    for (const [over, text] of refused) {
+      expect(() => resolveGenericLens({ lensId: "pv-50-1.8", activeImagingArea: FULL_FRAME, ...over }), text).toThrow(new InvalidConfigurationError(text));
+    }
+  });
+
   it("keep a cat's eye open over the frame at every f-number up to its 1.35-stop limit, and the caller's evidence frozen", () => {
     // The frame corner's open-area ratio of the pupil, stopped down to the narrowest f-number (the smallest centered stop).
     const cornerOpen = (record: GenericLensRecord): number => {
