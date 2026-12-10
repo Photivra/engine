@@ -37,7 +37,7 @@
  * single-plane mixed path has no material access either.
  */
 
-import { InvalidConfigurationError } from "../core/configuration-error.js";
+import { fail } from "./layered-input.js";
 import type { DisplayViewScene } from "./expected-signal.js";
 import type { LayeredFramePoint } from "./layered-lattice-geometry.js";
 import { layeredSurfaceScene, type ResolvedLayeredSurface } from "./layered-chart-scene.js";
@@ -59,7 +59,6 @@ export interface LayeredSurfaceRadianceInput {
   layers: readonly { readonly scene: DisplayViewScene }[];
 }
 
-const fail = (message: string): never => { throw new InvalidConfigurationError(message); };
 
 /** Internal: each surface's radiance (see the module comment). */
 export function createLayeredSurfaceRadiance(input: LayeredSurfaceRadianceInput): LayeredSurfaceRadiance {

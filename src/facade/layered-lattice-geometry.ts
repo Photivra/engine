@@ -70,7 +70,7 @@
  * - {@link layeredBoxRelation}: a box against a card: 0 outside and 1 inside (both certain), 2 maybe across an edge.
  */
 
-import { InvalidConfigurationError } from "../core/configuration-error.js";
+import { fail } from "./layered-input.js";
 import { applyPhysicalCameraRotation, shakenAngularVelocity, type CameraAngularVelocityRadPerSec } from "../motion/camera-rotation.js";
 
 /**
@@ -218,7 +218,6 @@ export interface LayeredLatticeGeometry {
   chiefSurface(u: number, v: number): number;
 }
 
-const fail = (message: string): never => { throw new InvalidConfigurationError(message); };
 const GROUP_TOLERANCE = 1e-9;
 
 /**

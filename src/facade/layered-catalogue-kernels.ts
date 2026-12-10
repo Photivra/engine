@@ -33,13 +33,12 @@
  * map's point divided by it) is 1 / (1 + Δ) ({@link layeredCatalogueFocus}).
  */
 
-import { InvalidConfigurationError } from "../core/configuration-error.js";
+import { fail } from "./layered-input.js";
 import type { ResolvedGenericLens } from "../equipment/generic-lens-catalogue.js";
 import type { DefocusBokehKernelParameters, DefocusBokehSiteKernel, ResolvedDefocusBokehOptions } from "../optics/defocus-bokeh-kernel.js";
 import type { SiteKernelFieldZones } from "./diffraction-provider.js";
 import type { LayeredLayerKernel } from "./layered-edge-sum.js";
 
-const fail = (message: string): never => { throw new InvalidConfigurationError(message); };
 
 /** A surface's signed blur diameter for a catalogue lens, sites: σ·c − b (see the module comment), or 0 at the focus distance. */
 export function layeredCatalogueSignedBlurSites(lens: ResolvedGenericLens, pitchMicrometers: number, signedBlurDiameterSites: number): number {

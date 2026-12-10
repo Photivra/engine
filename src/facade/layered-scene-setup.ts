@@ -47,7 +47,7 @@
  *     takes the tabulated native RAW path, checked per CFA phase against the chain.
  */
 
-import { InvalidConfigurationError } from "../core/configuration-error.js";
+import { fail } from "./layered-input.js";
 import { siteKernelRuns } from "../optics/site-kernel-runs.js";
 import { createDefocusDiscSiteKernel, defocusDiscKernelRadius, defocusDiscLimitMessage } from "../optics/defocus-disc-kernel.js";
 import { defocusBokehKernelRadius, type DefocusBokehSiteKernel, type ResolvedDefocusBokehOptions } from "../optics/defocus-bokeh-kernel.js";
@@ -75,7 +75,6 @@ import type { DisplayViewScene } from "./expected-signal.js";
 import type { ResolvedMixedIllumination } from "./mixed-illumination.js";
 import type { PreparedDefocusImageSpaceGeometry } from "./defocus-image-space-provider.js";
 
-const fail = (message: string): never => { throw new InvalidConfigurationError(message); };
 const UNIT = /* @__PURE__ */ Float64Array.of(1);
 /** The PSF that follows the sum: each node's kernel, and (#741) the lens PSF's field zones. */
 type LayeredDiffraction = { radius: number; perNode: readonly Float64Array[]; zones?: LayeredDiffractionZones | undefined };

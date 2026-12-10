@@ -92,7 +92,7 @@
  * give the unzoned values bit for bit.
  */
 
-import { InvalidConfigurationError } from "../core/configuration-error.js";
+import { fail } from "./layered-input.js";
 import { createDisplayViewExpectedSignal, type DisplayViewExpectedSignal, type DisplayViewExpectedSignalInput, type DisplayViewQueryOffset,
   type DisplayViewScene } from "./expected-signal.js";
 import type { SiteKernelFieldZones } from "./diffraction-provider.js";
@@ -207,7 +207,6 @@ export interface LayeredSceneLattice {
   readonly parts: { geometry: LayeredLatticeGeometry; radiance: LayeredSurfaceRadiance; visibility: LayeredVisibility; edgeSum: LayeredEdgeSum };
 }
 
-const fail = (message: string): never => { throw new InvalidConfigurationError(message); };
 /** The lattice's input breaks an invariant the facade keeps (an internal error: the input is built by `layered-scene-setup.ts`). */
 const BAD = "Layered scene: invalid input.";
 /**
