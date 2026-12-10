@@ -11,7 +11,7 @@ import { join, resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 import { rolldown } from "rolldown";
 import { calculateChartFraming, calculateSubjectDistanceForFraming, InvalidConfigurationError, InvalidScientificInputError, resolveSensorProfile } from "../src/index.js";
-import { GENERIC_LENS_CATALOGUE, GENERIC_LENS_EVIDENCE, GENERIC_LENS_IDS, GENERIC_LENS_RECORD_RANGES, parseGenericLensRecord, resolveGenericLens, resolveGenericLensFromRecord,
+import { GENERIC_LENS_CATALOGUE, GENERIC_LENS_EVIDENCE, GENERIC_LENS_IDS, GENERIC_LENS_RECORD_RANGES, genericLensResolver, parseGenericLensRecord, resolveGenericLens, resolveGenericLensFromRecord,
   resolveGenericLensRecord, simulateGenericLensFocusError, type GenericLensRecord, type ResolvedGenericLens } from "../src/equipment/generic-lens-catalogue.js";
 import { resolveGenericLensRecordFor } from "../src/equipment/generic-lens-record.js";
 import { openPupilAreaRatio, resolveDefocusBokehOptions } from "../src/optics/defocus-bokeh-kernel.js";
@@ -39,7 +39,9 @@ describe("lens records (#809)", () => {
       const record = resolveGenericLensRecord(id);
       expect(Object.keys(record).sort()).toEqual(["bokeh", "equivalentFocalLengthMm", "fisheyeImage", "kind", "lensId", "maximumMagnification", "name", "narrowestFNumber", "note",
         "projection", "set", "summary", "values", "widestFNumber"]);
-      expect(parseGenericLensRecord(record)).toBe(record);
+      // #842: the parser returns a frozen plain-data copy of the record it checked, never the caller's object.
+      expect(parseGenericLensRecord(record)).toStrictEqual(record);
+      expect(parseGenericLensRecord(record)).not.toBe(record);
       for (const activeImagingArea of areaOf(id)) {
         for (const settings of settingsOf(resolveGenericLens({ lensId: id, activeImagingArea }))) {
           const fromId = resolveGenericLens({ lensId: id, activeImagingArea, ...settings });
@@ -158,6 +160,60 @@ describe("lens records (#809)", () => {
     expect(() => resolveGenericLens({ record: at("values.comaWaves", 3), activeImagingArea: FULL_FRAME })).toThrow("record.values.comaWaves must be a number from 0 to 2.");
     expect(() => calculateChartFraming({ sensor: FULL_FRAME, chart: { widthM: 1 }, subjectDistanceM: 2, catalogue: { record: at("maximumMagnification", 2) } }))
       .toThrow("catalogue.record.maximumMagnification must be a number from 0.01 to 1.");
+  });
+
+  // #842: the parser read the caller's record and returned it, and the resolution read it again, so a getter or a Proxy could give the
+  // check a valid value and the resolution another (NaN in the issue). Each field is now read once, into the copy that is resolved.
+  it("read each field of a caller's record once and resolve the values checked (#842)", () => {
+    const base = resolveGenericLensRecord("pv-50-1.8"), plain = resolveGenericLensFromRecord({ record: base, activeImagingArea: FULL_FRAME });
+    /** The issue's record: comaWaves is 0.1 for its first two reads and NaN after. */
+    const getterRecord = (): { record: GenericLensRecord; reads: () => number } => {
+      let reads = 0;
+      const values = { ...base.values };
+      Object.defineProperty(values, "comaWaves", { enumerable: true, get: () => (++reads <= 2 ? 0.1 : Number.NaN) });
+      return { record: { ...base, values }, reads: () => reads };
+    };
+    const resolvers: [string, (record: GenericLensRecord) => ResolvedGenericLens][] = [
+      ["resolveGenericLens", (record): ResolvedGenericLens => resolveGenericLens({ record, activeImagingArea: FULL_FRAME })],
+      ["resolveGenericLensFromRecord", (record): ResolvedGenericLens => resolveGenericLensFromRecord({ record, activeImagingArea: FULL_FRAME })],
+      // The layered pixel query and the framing functions resolve a record through genericLensResolver.
+      ["genericLensResolver", (record): ResolvedGenericLens => genericLensResolver(undefined, record, "lens.catalogue.record")(FULL_FRAME)]
+    ];
+    for (const [name, resolveRecord] of resolvers) {
+      const { record, reads } = getterRecord(), lens = resolveRecord(record);
+      expect(reads(), name).toBe(1);
+      expect(lens.character.aberrations.comaWaves, name).toBe(0.1);
+      expect(lens, name).toStrictEqual(resolveRecord({ ...base, values: { ...base.values, comaWaves: 0.1 } }));
+      // A getter that gives an invalid value on its one read is refused by name.
+      let first = true;
+      const values = { ...base.values };
+      Object.defineProperty(values, "comaWaves", { enumerable: true, get: () => (first ? (first = false, Number.NaN) : 0.1) });
+      expect(() => resolveRecord({ ...base, values }), name).toThrow(new InvalidConfigurationError(
+        (name === "genericLensResolver" ? "lens.catalogue.record" : "record") + ".values.comaWaves must be a number from 0 to 2."));
+    }
+    // A Proxy record (and Proxy values and bokeh): every field is read once, and the copy resolves as the plain record does.
+    const gets = new Map<string, number>();
+    const counted = <T extends object>(target: T, at: string): T => new Proxy(target, { get: (t, key, receiver): unknown => {
+      if (typeof key === "string") gets.set(at + key, (gets.get(at + key) ?? 0) + 1);
+      return Reflect.get(t, key, receiver) as unknown;
+    } });
+    const proxied = counted({ ...base, values: counted({ ...base.values }, "values."), bokeh: counted({ ...base.bokeh, blades: counted({ ...base.bokeh.blades }, "bokeh.blades.") },
+      "bokeh.") }, "");
+    expect(resolveGenericLensFromRecord({ record: proxied, activeImagingArea: FULL_FRAME })).toStrictEqual(plain);
+    expect([...gets.keys()].sort()).toEqual(Object.keys(GENERIC_LENS_RECORD_RANGES).concat(["lensId", "name", "set", "kind", "projection", "fisheyeImage", "values", "bokeh",
+      "bokeh.blades", "bokeh.catsEye", "note", "summary"]).sort());
+    expect([...gets.values()].every((n) => n === 1)).toBe(true);
+    // The returned record is a copy, frozen all the way down; the caller's record is not frozen or changed.
+    const caller = JSON.parse(JSON.stringify(base)) as GenericLensRecord, parsed = parseGenericLensRecord(caller);
+    expect(parsed).not.toBe(caller);
+    expect(parsed.values).not.toBe(caller.values);
+    expect(parsed.bokeh.blades).not.toBe(caller.bokeh.blades);
+    for (const part of [parsed, parsed.values, parsed.bokeh, parsed.bokeh.blades]) expect(Object.isFrozen(part)).toBe(true);
+    expect(Object.isFrozen(caller) || Object.isFrozen(caller.values)).toBe(false);
+    expect(parsed).toStrictEqual(base);
+    // A field named like Object.prototype's own accessor is still refused as unknown, and not read.
+    const proto = JSON.parse("{\"__proto__\": 1}") as object;
+    expect(() => parseGenericLensRecord({ ...base, ...proto })).toThrow(new InvalidConfigurationError("record has unknown field \"__proto__\"."));
   });
 
   it("keep a cat's eye open over the frame at every f-number up to its 1.35-stop limit, and the caller's evidence frozen", () => {

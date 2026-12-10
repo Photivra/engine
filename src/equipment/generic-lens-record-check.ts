@@ -44,13 +44,16 @@ const SCHEMA: Readonly<Record<string, FieldRange>> = /* @__PURE__ */ Object.assi
  * ({@link GENERIC_LENS_RECORD_RANGES}), a whole blade count, the widest f-number no larger than the narrowest, `kind` "fisheye" and a
  * `fisheyeImage` exactly with the fisheye projection, at most 2.5 stops of vignetting in all, and a cat's eye only on a rectilinear lens with
  * at most 1.35 stops of optical vignetting.
- * Refusals are `InvalidConfigurationError`s naming the field. Returns the record.
+ * Refusals are `InvalidConfigurationError`s naming the field. Returns a plain-data copy of the record it checked, frozen all the way
+ * down (#683): each field of the caller's record is read once (#842), so a getter or a Proxy cannot give the check one value and the
+ * resolution another.
  */
 export function parseGenericLensRecord(value: unknown, path = "record"): GenericLensRecord {
   requireInputObject(value, path);
-  knownFields(value as Record<string, unknown>, "", path);
-  checkFieldRanges(value as Record<string, unknown>, Object.keys(value as object), "", SCHEMA, path + ".", true);
-  const r = value as GenericLensRecord, v = r.values, fisheye = r.projection !== "rectilinear", fail = (message: string): never => { throw new InvalidConfigurationError(path + message); };
+  const copy = plainRecord(value as object, "");
+  knownFields(copy, "", path);
+  checkFieldRanges(copy, Object.keys(copy), "", SCHEMA, path + ".", true);
+  const r = copy as unknown as GenericLensRecord, v = r.values, fisheye = r.projection !== "rectilinear", fail = (message: string): never => { throw new InvalidConfigurationError(path + message); };
   if (!Number.isInteger(r.bokeh.blades.count)) fail(".bokeh.blades.count must be a whole number.");
   if (r.widestFNumber > r.narrowestFNumber) fail(".widestFNumber must not exceed narrowestFNumber.");
   if ((r.kind === "fisheye") !== fisheye || (r.fisheyeImage !== null) !== fisheye) fail(": kind \"fisheye\" and a fisheyeImage go exactly with the fisheye projection.");
@@ -61,9 +64,29 @@ export function parseGenericLensRecord(value: unknown, path = "record"): Generic
   return r;
 }
 
+/** The schema's field names at one level of the record (`prefix`: "", "values.", "bokeh." or "bokeh.blades."). */
+const keysAt = (prefix: string): string[] => Object.keys(SCHEMA).filter((k) => k.startsWith(prefix) && !k.slice(prefix.length).includes(".")).map((k) => k.slice(prefix.length));
+
+/**
+ * #842: `record` at `prefix` as plain data, each field read once: its own fields in their order, then the schema's fields it does not
+ * own (read as the check reads them, so an inherited one counts). A nested record of the schema is copied likewise (an array as an array,
+ * so the refusals are the same); a field the schema does not know is kept as a name only, for the unknown-field refusal, and not read.
+ * Every level is frozen.
+ */
+function plainRecord(record: object, prefix: string): Record<string, unknown> {
+  const out: Record<string, unknown> = Array.isArray(record) ? ([] as unknown as Record<string, unknown>) : {}, known = keysAt(prefix);
+  for (const key of new Set([...Object.keys(record), ...known])) {
+    if (!known.includes(key)) { Object.defineProperty(out, key, { enumerable: true }); continue; }
+    const value = (record as Record<string, unknown>)[key];
+    out[key] = SCHEMA[prefix + key] === 0 && typeof value === "object" && value !== null ? plainRecord(value, prefix + key + ".") : value;
+  }
+  // Frozen here, each level as it is copied, so the record returned is frozen all the way down (#683).
+  return Object.freeze(out);
+}
+
 /** Unknown fields refused as the other record parsers refuse them (`<path> has unknown field "x".`), at each level of the record. */
 function knownFields(record: Record<string, unknown>, prefix: string, path: string): void {
-  const keys = Object.keys(SCHEMA).filter((k) => k.startsWith(prefix) && !k.slice(prefix.length).includes(".")).map((k) => k.slice(prefix.length));
+  const keys = keysAt(prefix);
   rejectUnknownFields(record, keys, path);
   for (const key of keys) {
     const child = record[key];
