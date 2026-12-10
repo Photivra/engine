@@ -10,7 +10,7 @@
 
 import { InvalidConfigurationError } from "../core/configuration-error.js";
 import { rejectUnknownFields, requireInputObject } from "../core/record-validation.js";
-import { checkFieldRanges, type FieldRange } from "../sensor/sensor-characteristics.js";
+import { checkFieldRanges, fieldsAt, type FieldRange } from "../core/field-ranges.js";
 import type { GenericLensCharacterValues, GenericLensRecord } from "./generic-lens-record.js";
 
 /**
@@ -44,9 +44,22 @@ const SCHEMA: Readonly<Record<string, FieldRange>> = /* @__PURE__ */ Object.assi
  * ({@link GENERIC_LENS_RECORD_RANGES}), a whole blade count, the widest f-number no larger than the narrowest, `kind` "fisheye" and a
  * `fisheyeImage` exactly with the fisheye projection, at most 2.5 stops of vignetting in all, and a cat's eye only on a rectilinear lens with
  * at most 1.35 stops of optical vignetting.
- * Refusals are `InvalidConfigurationError`s naming the field. Returns the record.
+ * Refusals are `InvalidConfigurationError`s naming the field. Returns a plain-data copy of the record it checked, frozen all the way
+ * down (#683): each field of the caller's record is read once (#842), so a getter or a Proxy cannot give the check one value and the
+ * resolution another.
  */
 export function parseGenericLensRecord(value: unknown, path = "record"): GenericLensRecord {
+  requireInputObject(value, path);
+  return checkGenericLensRecord(plainRecord(value as object, "", path), path);
+}
+
+/**
+ * @internal The check of {@link parseGenericLensRecord} on a record that is already a private plain-data copy, so no copy is made and it is
+ * returned as given. Its callers pass such a copy: `simulateCapture`, through the opt-in kit, its `plainDataCopy` of
+ * `lens.catalogue.record`, and {@link mergeGenericLensValues} the record it builds from the lens's own and the request's values, each
+ * read once. A caller's own object goes through `parseGenericLensRecord`.
+ */
+export function checkGenericLensRecord(value: unknown, path: string): GenericLensRecord {
   requireInputObject(value, path);
   knownFields(value as Record<string, unknown>, "", path);
   checkFieldRanges(value as Record<string, unknown>, Object.keys(value as object), "", SCHEMA, path + ".", true);
@@ -63,12 +76,31 @@ export function parseGenericLensRecord(value: unknown, path = "record"): Generic
 
 /** Unknown fields refused as the other record parsers refuse them (`<path> has unknown field "x".`), at each level of the record. */
 function knownFields(record: Record<string, unknown>, prefix: string, path: string): void {
-  const keys = Object.keys(SCHEMA).filter((k) => k.startsWith(prefix) && !k.slice(prefix.length).includes(".")).map((k) => k.slice(prefix.length));
+  const keys = fieldsAt(SCHEMA, prefix);
   rejectUnknownFields(record, keys, path);
   for (const key of keys) {
     const child = record[key];
     if (SCHEMA[prefix + key] === 0 && typeof child === "object" && child !== null) knownFields(child as Record<string, unknown>, prefix + key + ".", path + "." + key);
   }
+}
+
+/**
+ * #842: `record` at `prefix` (refusals name `path`) as plain data, each field read once. Unknown fields are refused first, as the other
+ * record parsers refuse them (`<path> has unknown field "x".`), then the schema's fields are read in its order (an inherited one counts,
+ * as the check reads it) and a nested record of the schema is copied likewise, so the refusals come in the order they always have. The
+ * copy keeps the record's own field order, then the schema's fields it does not own; an array stays an array (refused as one by the
+ * check). Every level is frozen, so the record returned is frozen all the way down (#683).
+ */
+function plainRecord(record: object, prefix: string, path: string): Record<string, unknown> {
+  const known = fieldsAt(SCHEMA, prefix), out: Record<string, unknown> = Array.isArray(record) ? ([] as unknown as Record<string, unknown>) : {};
+  rejectUnknownFields(record, known, path);
+  // The record's own field order, kept by placeholders that the reads below overwrite (no field outside the schema is left: refused above).
+  for (const key of Object.keys(record)) out[key] = 0;
+  for (const key of known) {
+    const value = (record as Record<string, unknown>)[key];
+    out[key] = SCHEMA[prefix + key] === 0 && typeof value === "object" && value !== null ? plainRecord(value, prefix + key + ".", path + "." + key) : value;
+  }
+  return Object.freeze(out);
 }
 
 /**
@@ -83,7 +115,7 @@ export interface GenericLensValues {
 
 /**
  * @internal #810: `values` and `bokeh` (a {@link GenericLensValues}) merged over `base` (a catalogue lens's record) and checked once, as
- * one record, by {@link parseGenericLensRecord}: refusals name `path` + ".values.<field>" or ".bokeh.<field>". An undefined field keeps
+ * one record, by {@link checkGenericLensRecord} (the merge reads each of the request's fields once, into new objects): refusals name `path` + ".values.<field>" or ".bokeh.<field>". An undefined field keeps
  * the lens's own value. With `render` (a capture or a view), a `values.ghostFraction` other than the lens's own is refused: ghosts are
  * reported numbers, rendered on no path (the lens's own value passed back is accepted, so its whole record can be). Returns the merged
  * record and the paths of the values given ("values.comaWaves", "bokeh.blades.count", "bokeh.catsEye"), in the order given.
@@ -101,7 +133,7 @@ export function mergeGenericLensValues(base: GenericLensRecord, values: unknown,
     }
     return out;
   };
-  const record = parseGenericLensRecord({ ...base, values: merge(base.values, values, "values"), bokeh: merge(base.bokeh, bokeh, "bokeh") }, path);
+  const record = checkGenericLensRecord({ ...base, values: merge(base.values, values, "values"), bokeh: merge(base.bokeh, bokeh, "bokeh") }, path);
   if (render && record.values.ghostFraction !== base.values.ghostFraction)
     throw new InvalidConfigurationError(path + ".values.ghostFraction is not rendered on any path (ghosts are reported numbers only). Omit it, or give the lens's own.");
   return { record, given };

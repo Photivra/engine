@@ -10,8 +10,7 @@
  * @see docs/QUICK_START.md, "Sensor characteristics (#555)", for the options, the equations and their sources.
  */
 
-import { InvalidConfigurationError } from "../core/configuration-error.js";
-import { requireInputObject } from "../core/record-validation.js";
+import { checkFieldRanges, fail, type FieldRange } from "../core/field-ranges.js";
 import { calculateSiteEffectiveSaturationCode } from "../capture/raw-white-level.js";
 import { parseSensorReadoutConversionProfile, type SensorReadoutConversionProfile, type SensorReadoutConversionRegime } from "./raw-readout.js";
 import type { SensorFixedPatternNoiseProfile } from "./fixed-pattern-noise.js";
@@ -164,46 +163,17 @@ export interface NativeSensorInput { profile: SensorReadoutConversionProfile; ca
 /** The request's characteristics, range-checked, with the EQE scale peakQuantumEfficiency / 0.5. */
 export type ParsedSensorCharacteristics = SimulateCaptureSensorCharacteristics & { qeScale: number };
 
-/**
- * A field's check: [minimum, maximum] (a number), the values allowed, 0 (a nested record) or a predicate. #554 shares the checker
- * with the sensor profile parser.
- */
-export type FieldRange = readonly [number, number] | readonly unknown[] | 0 | ((value: unknown) => boolean);
+// #854: the checker and its type are in core/field-ranges.ts, so the lens record check bundles neither this module nor RANGES.
+export { checkFieldRanges, type FieldRange } from "../core/field-ranges.js";
 /** Accepted ranges (design limits) and values of each characteristic, by path below `sensor`. */
 const RANGES: Readonly<Record<string, FieldRange>> = { peakQuantumEfficiency: [0.05, 0.9], fullWell: 0, "fullWell.electrons": [100, 1e10],
   "fullWell.link": ["pixel-area", "none"], "fullWell.referencePixelPitchMicrometers": [0.5, 1000], readNoise: 0, "readNoise.lowGainElectrons": [0, 100],
   "readNoise.highGainElectrons": [0, 100], "readNoise.highGainFromIso": [32, 1e7], readoutSeconds: [1e-6, 1], adcBitDepth: [12, 14, 16], fixedPatternNoise: [true, false] };
-function fail(message: string): never { throw new InvalidConfigurationError(message); }
-/**
- * Checks `keys` of `record` against `ranges` (by path below `root`; nested records by "a.b"). An undefined field is skipped, or
- * with `required` refused, and with `required` every field `ranges` lists at that level is checked.
- */
-export function checkFieldRanges(record: Record<string, unknown>, keys: readonly string[], prefix: string, ranges: Readonly<Record<string, FieldRange>> = RANGES, root = "sensor.", required = false): void {
-  const all = required ? [...new Set([...keys, ...Object.keys(ranges).filter((k) => k.startsWith(prefix) && !k.slice(prefix.length).includes(".")).map((k) => k.slice(prefix.length))])] : keys;
-  for (const key of all) {
-    const path = prefix + key, value = record[key], range = ranges[path]!;
-    if (value === undefined && !required) continue;
-    // Own entries only: a key named like an Object.prototype member is unknown (foundation-04, sensor-02).
-    if (!Object.hasOwn(ranges, path)) fail("Unknown " + (root + prefix).slice(0, -1) + " field: " + key + ".");
-    if (value === undefined) fail(root + path + " is required.");
-    if (range === 0) {
-      requireInputObject(value, root + path);
-      checkFieldRanges(value as Record<string, unknown>, Object.keys(value as object), path + ".", ranges, root, required);
-    } else if (typeof range === "function") {
-      if (!range(value)) fail(root + path + " is invalid.");
-    } else {
-      const choice = range.length > 2 || typeof range[0] !== "number", [minimum, maximum] = range as readonly [number, number];
-      if (choice ? !(range as readonly unknown[]).includes(value) : typeof value !== "number" || !(value >= minimum && value <= maximum)) {
-        fail(root + path + " must be " + (choice ? range.map(String).join(" or ") : "a number from " + minimum + " to " + maximum) + ".");
-      }
-    }
-  }
-}
 
 /** Checks the characteristics of the request's `sensor` record (its other keys already checked); undefined when it sets none. */
 export function parseSensorCharacteristics(sensor: Record<string, unknown>): ParsedSensorCharacteristics | undefined {
   if (!SENSOR_CHARACTERISTIC_KEYS.some((key) => sensor[key] !== undefined)) return undefined;
-  checkFieldRanges(sensor, SENSOR_CHARACTERISTIC_KEYS, "");
+  checkFieldRanges(sensor, SENSOR_CHARACTERISTIC_KEYS, "", RANGES, "sensor.");
   const c = sensor as SimulateCaptureSensorCharacteristics, fullWell = c.fullWell;
   if (fullWell && fullWell.electrons === undefined) fail("sensor.fullWell.electrons is required.");
   // #786: an empty record is not an omitted option.
@@ -233,7 +203,7 @@ export function declaredReadNoise(profile: SensorReadoutConversionProfile): Simu
 export function characterizeReadout(profile: SensorReadoutConversionProfile, chargeScale: number, c?: ParsedSensorCharacteristics, readNoiseScale = 1): SensorReadoutConversionProfile {
   const bits = c?.adcBitDepth, n = c?.readNoise, declared = n && declaredReadNoise(profile);
   if (chargeScale === 1 && !bits && !n && readNoiseScale === 1) return profile;
-  // #753 sensor-03 (owner decision 2026-11-23): a high-gain read noise needs a switch, the request's or the body's.
+  // #753 sensor-03 (2026-11-23): a high-gain read noise needs a switch, the request's or the body's.
   if (n?.highGainElectrons !== undefined && (n.highGainFromIso ?? declared!.highGainFromIso) === null) fail("sensor.readNoise.highGainElectrons needs highGainFromIso: this sensor has one conversion gain.");
   const characterized = parseSensorReadoutConversionProfile({ ...profile, regimes: profile.regimes.map((regime) => {
     const adc = regime.adc, rescale = bits !== undefined && bits !== adc.bitDepth;
