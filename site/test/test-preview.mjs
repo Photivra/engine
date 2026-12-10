@@ -12,7 +12,7 @@ import { get } from "node:http";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 import {
-  FIRST_PORT, LAST_PORT, engineStaleReason, linkTarget, nodeRefusal, parseArguments, portFree, preview, toolsState
+  FIRST_PORT, LAST_PORT, engineStaleReason, linkTarget, nodeRefusal, parseArguments, preview, toolsState
 } from "../preview.mjs";
 
 const root = fileURLToPath(new URL("../../", import.meta.url));
@@ -312,48 +312,59 @@ test("--release builds as the deployment after a publish; the default mode as a 
   assert.equal((await fetch(second.origin, "/")).body.toString(), "label:first:unset", "SITE_PUBLISHED_VERSION from the shell is not passed on");
 });
 
-test("a taken port moves to the next one and says so; --port N taken stops", async (t) => {
-  const blockers = [];
-  t.after(() => Promise.all(blockers.map((server) => new Promise((done) => server.close(done)))));
-  const block = async (port) => {
-    const server = createServer();
-    await new Promise((done, reject) => server.once("error", reject).listen(port, "127.0.0.1", done));
-    blockers.push(server);
-  };
-  // Take 8053 (or, when something else already has it, the first free port of the range).
-  let taken = FIRST_PORT;
-  while (taken <= LAST_PORT && !(await portFree(taken))) taken += 1;
-  assert.ok(taken < LAST_PORT, "a port of the range is free for the test");
-  await block(taken);
-  let expected = taken + 1;
-  while (expected <= LAST_PORT && !(await portFree(expected))) expected += 1;
+/**
+ * Two consecutive ports this test holds on 127.0.0.1, so that neither another test run nor a running preview has them;
+ * `release(port)` frees one just before the preview tries it.
+ */
+async function holdTwoPorts(t) {
+  for (let attempt = 0; attempt < 20; attempt += 1) {
+    const first = await freePort();
+    if (first >= 65535) continue;
+    const held = [];
+    try {
+      for (const port of [first, first + 1]) {
+        const server = createServer();
+        await new Promise((done, reject) => server.once("error", reject).listen({ port, host: "127.0.0.1", exclusive: true }, done));
+        held.push(server);
+      }
+    } catch {
+      await Promise.all(held.map((server) => new Promise((done) => server.close(done))));
+      continue;
+    }
+    const open = new Set(held);
+    t.after(() => Promise.all([...open].map((server) => new Promise((done) => server.close(done)))));
+    const release = (port) => {
+      const server = held[port - first];
+      open.delete(server);
+      return new Promise((done) => server.close(done));
+    };
+    return { first, last: first + 1, release };
+  }
+  throw new Error("Found no two consecutive free ports on 127.0.0.1");
+}
 
-  const moved = setup({ argv: ["--no-open"] });
+test("a taken port moves to the next one and says so; --port N taken stops", async (t) => {
+  const { first, last, release } = await holdTwoPorts(t);
+  await release(last);
+  const moved = setup({ argv: ["--no-open"], ports: [first, last] });
   const handle = await preview(moved.options);
   t.after(() => handle.stop?.());
   assert.equal(handle.status, 0, moved.lines.join("\n"));
-  assert.equal(handle.port, expected);
-  assert.ok(moved.lines.includes(`Port ${FIRST_PORT} is in use; serving at http://127.0.0.1:${expected}/ instead.`), moved.lines.join("\n"));
+  assert.equal(handle.port, last);
+  assert.ok(moved.lines.includes(`Port ${first} is in use; serving at http://127.0.0.1:${last}/ instead.`), moved.lines.join("\n"));
 
-  const exact = setup({ argv: ["--no-open", "--port", String(taken)] });
+  const exact = setup({ argv: ["--no-open", "--port", String(first)] });
   const refused = await preview(exact.options);
   assert.equal(refused.status, 1);
-  assert.equal(exact.lines.at(-1), `Port ${taken} is in use.`);
+  assert.equal(exact.lines.at(-1), `Port ${first} is in use.`);
 });
 
-test("no free port in 8053 to 8062 stops with status 1", async (t) => {
-  const blockers = [];
-  t.after(() => Promise.all(blockers.map((server) => new Promise((done) => server.close(done)))));
-  for (let port = FIRST_PORT; port <= LAST_PORT; port += 1) {
-    if (!(await portFree(port))) continue;
-    const server = createServer();
-    await new Promise((done) => server.listen(port, "127.0.0.1", done));
-    blockers.push(server);
-  }
-  const full = setup({ argv: ["--no-open"] });
+test("no free port in the range stops with status 1", async (t) => {
+  const { first, last } = await holdTwoPorts(t);
+  const full = setup({ argv: ["--no-open"], ports: [first, last] });
   const handle = await preview(full.options);
   assert.equal(handle.status, 1);
-  assert.equal(full.lines.at(-1), "Ports 8053 to 8062 are in use. Stop another preview or pass --port N.");
+  assert.equal(full.lines.at(-1), `Ports ${first} to ${last} are in use. Stop another preview or pass --port N.`);
 });
 
 test("a failing first build serves nothing; a failing second build keeps the first one served", async (t) => {
