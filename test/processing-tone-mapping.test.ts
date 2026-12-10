@@ -134,6 +134,28 @@ describe("Mertens 2007 exposure fusion", () => {
   });
 });
 
+describe("exposure fusion's well-exposedness σ (#862)", () => {
+  const frames = [rgbImage(4, 4, () => 0.5), rgbImage(4, 4, () => 0.25)];
+  it("refuses a σ whose 2σ² is not a normal number at validation, naming wellExposednessSigma and its range", () => {
+    // 2.30.0 accepted 1e-200 and failed in the body: 2σ² underflowed to 0, a sample at 0.5 gave 0/0, and the message named the exponents.
+    for (const wellExposednessSigma of [1e-200, 1e-151, 0]) {
+      expect(() => createExposureFusionTask({ frames, wellExposednessSigma }, { yieldControl: async () => {} }))
+        .toThrow(new InvalidScientificInputError("wellExposednessSigma must be a finite number in [1e-150, 10]."));
+    }
+  });
+  it("completes for every option it accepts at the ends of their ranges (rule 12)", async () => {
+    const ramp = rgbImage(4, 4, (x, y, c) => (x + 4 * y + c) / 18), sets = [frames, [ramp, rgbImage(4, 4, () => 0), rgbImage(4, 4, () => 1)]];
+    for (const wellExposednessSigma of [1e-150, 10]) {
+      for (const [contrastExponent, saturationExponent, wellExposednessExponent] of [[0, 0, 0], [16, 16, 16], [0, 16, 0], [16, 0, 16], [0, 0, 16], [16, 16, 0]] as const) {
+        for (const set of sets) {
+          const fused = await runTask((p) => createExposureFusionTask({ frames: set, wellExposednessSigma, contrastExponent, saturationExponent, wellExposednessExponent }, p));
+          expect(fused.data.every(Number.isFinite)).toBe(true);
+        }
+      }
+    }
+  });
+});
+
 describe("non-finite results and the intensity-node cap (capture-10, capture-11, #698)", () => {
   const ramp = rgbImage(12, 4, (x, y) => 0.01 + 0.1 * (x + 12 * y));
   it("Reinhard with a tiny whiteLuminance and fusion of huge frames fail closed instead of storing Infinity or NaN", async () => {

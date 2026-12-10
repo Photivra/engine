@@ -332,7 +332,7 @@ export interface ExposureFusionInput {
   contrastExponent?: number;
   saturationExponent?: number;
   wellExposednessExponent?: number;
-  /** Well-exposedness Gaussian σ; default 0.2. */
+  /** Well-exposedness Gaussian σ, 1e-150 to 10; default 0.2. */
   wellExposednessSigma?: number;
   /** Pyramid levels; default down to a 1-pixel side (at most 12). */
   pyramidLevels?: number;
@@ -352,6 +352,12 @@ export interface ExposureFusionOutput extends ProcessingRgbImage {
  */
 const pow = (x: number, y: number): number => y === 0 ? 1 : y === 1 ? x : y === 2 ? x * x : portablePow(x, y);
 
+/**
+ * #862: the smallest well-exposedness σ, at which 2σ² (2 · 10⁻³⁰⁰) is a normal float64. Below about 10⁻¹⁶² it underflows to 0 and the
+ * Gaussian gives 0/0 for a sample at 0.5.
+ */
+const WELL_EXPOSEDNESS_SIGMA_MINIMUM = 1e-150;
+
 // Standard Mertens et al. Laplacian-pyramid fusion.
 /** Mertens, Kautz & Van Reeth (2007) exposure fusion with Laplacian-pyramid blending. */
 export function createExposureFusionTask(input: ExposureFusionInput, provider: ProcessingProvider): ProcessingTask<ExposureFusionOutput> {
@@ -359,7 +365,7 @@ export function createExposureFusionTask(input: ExposureFusionInput, provider: P
     "pyramidLevels", "maximumWorkingBytes"], "createExposureFusionTask input");
   const frames = requireImageList(r.frames, "frames", 1), W = frames[0]!.width, H = frames[0]!.height, n = W * H, K = frames.length;
   const wc = optionalFiniteIn(r.contrastExponent, 1, "contrastExponent", 0, 16), ws = optionalFiniteIn(r.saturationExponent, 1, "saturationExponent", 0, 16);
-  const we = optionalFiniteIn(r.wellExposednessExponent, 1, "wellExposednessExponent", 0, 16), sigma = optionalFiniteIn(r.wellExposednessSigma, 0.2, "wellExposednessSigma", 0, 10, true);
+  const we = optionalFiniteIn(r.wellExposednessExponent, 1, "wellExposednessExponent", 0, 16), sigma = optionalFiniteIn(r.wellExposednessSigma, 0.2, "wellExposednessSigma", WELL_EXPOSEDNESS_SIGMA_MINIMUM, 10);
   const levels = optionalIntegerIn(r.pyramidLevels, autoLevels(W, H, 12), "pyramidLevels", 1, autoLevels(W, H, 32));
   const rows = K * H + H + K * (laplacianPyramidRows(W, H, levels) + gaussianPyramidRows(W, H, levels)) + collapseRows(W, H, levels) + H;
   return createProcessingTask({
