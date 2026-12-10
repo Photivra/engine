@@ -505,7 +505,7 @@ export function resolveLayeredRequest(input: { top: Record<string, unknown>; len
   /**
    * The lattice's input. With `mapped` and a lens geometry (#744): the lens map, and as `marginSites` the reach of the readers beyond the
    * raster's outer site centres (the query offsets and the diffraction kernel); a fisheye is checked against the 75° limit there, at every temporal midpoint (#797).
-   * #848 (2.30.1): `rows` for the capture and the ideal reference, which read whole rows of a region (the sum's tiles in the surface tiles' side).
+   * #848 (2.31.0): `rows` for the capture and the ideal reference, which read whole rows of a region (the sum's tiles in the surface tiles' side).
    */
   function latticeInputOf(context: LayeredRequestContext, wavelengths: readonly number[], layers: LayeredSceneLayer[], diffraction: LayeredDiffraction | undefined,
     offsets: readonly { x: number; y: number }[], mapped: boolean, rows?: boolean): Parameters<typeof createLayeredSceneLattice>[0] {

@@ -46,7 +46,7 @@
  * of the frame: the sites that see one surface (most of them) take that surface's single-plane input by runs (about O(R) per site), and
  * the edge sites take the sum, about O(R) kernel rows per lattice point and surface in bands about 2R sites wide along each card edge.
  * The view's sum is filled in tiles of 8 lattice points a side, so a cluster of sites the view reads (a sampled real pixel and its demosaic
- * neighbors) computes few points it does not read; #848 (2.30.1): the capture and the ideal reference, which read whole rows of a region,
+ * neighbors) computes few points it does not read; #848 (2.31.0): the capture and the ideal reference, which read whole rows of a region,
  * keep the surface tiles' side (`rows`), since at 8 each block of the sum reads the surfaces' tiles over its kernel reach again.
  *
  * Modules (2.29.0, group L0: a split without a change of bits, pinned by test/layered-scene-seams.test.ts). Each holds one
@@ -158,7 +158,7 @@ export interface LayeredSceneLatticeInput extends LayeredGeometryInput, LayeredS
   /** Bytes the spectral tiles may hold in all. Default 64 MiB. */
   capacityBytes?: number;
   /**
-   * #848 (2.30.1): true when the sum S is read in whole rows of a region (the capture and the ideal reference): S in the surface tiles'
+   * #848 (2.31.0): true when the sum S is read in whole rows of a region (the capture and the ideal reference): S in the surface tiles'
    * side (2.29.0's), so a block of S reads the surfaces' tiles over its kernel reach once for 32 × 32 points, not 8 × 8. Default false:
    * a display view's small clusters of sites, S in tiles of 8 points a side (#807). The same bits either way.
    */
