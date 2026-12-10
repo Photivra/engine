@@ -253,14 +253,17 @@ describe("the catalogue PSF builder (#549)", () => {
       // Lateral colour moves the 450 nm image outward and the 650 nm image inward by L·R·H·D(λ).
       const radial = (m: { x: number; y: number }): number => (m.x * ux + m.y * uy) * 2;
       const expected = (nm: number): number => lens.character.lateralColor.fraction * lens.halfDiagonalMm * 1000 * genericLensDispersion(nm);
-      // #837: alignKernelCentroid stops at a residual under 1e-9 sites per axis, so the radial moment is within (|ux| + |uy|)·1e-9 sites
-      // of the model's shift, at the 2 µm pitch in µm (the cells' own quantised centroid is replaced by the alignment, #589).
+      // #837: alignKernelCentroid moves the centroid onto the model's shift (#589; the cells' own quantized centroid is replaced). When it
+      // leaves through its threshold the residual is under 1e-9 sites per axis; after its 8-pass cap there is no bound (other nodes of
+      // this profile end there at 4e-6 to 9e-6 sites). These corner nodes leave through the threshold after 3 or 4 shifts per axis, so
+      // the radial moment is within (|ux| + |uy|)·1e-9 sites of the shift, in µm at the 2 µm pitch.
       const tolerance = (Math.abs(ux) + Math.abs(uy)) * 1e-9 * 2;
-      const within = (actual: number, target: number): boolean => Math.abs(actual - target) <= tolerance;
       for (const [m, nm] of [[blue, 450], [red, 650]] as const) {
-        expect(within(radial(m), expected(nm)), sx + "," + sy + " " + nm + " nm").toBe(true);
-        // The check fails once the expected shift moves by the tolerance (away from the computed moment).
-        expect(within(radial(m), expected(nm) + (expected(nm) >= radial(m) ? tolerance : -tolerance))).toBe(false);
+        const label = sx + "," + sy + " " + nm + " nm";
+        expect(Math.abs(radial(m) - expected(nm)), label).toBeLessThanOrEqual(tolerance);
+        // The comparison fails when the expected shift moves by 2 × the tolerance either way. The tolerance's tightness is shown by
+        // the measured residual (1.2e-10 µm at most) and by the threshold raised to 1e-6 sites failing the line above, not by this one.
+        for (const side of [1, -1]) expect(Math.abs(radial(m) - (expected(nm) + side * 2 * tolerance)), label).toBeGreaterThan(tolerance);
       }
       expect(radial(blue)).toBeGreaterThan(0);
       expect(radial(red)).toBeLessThan(0);
