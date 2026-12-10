@@ -64,7 +64,7 @@ Look at the site before publishing: `npm run site:preview -- --release`. It buil
 4. builds the site into `site/.cache/preview-next` (`node site/build.mjs --out ...`, a child process, so a change to `site/lib/` is picked up by the next build) and, only when that succeeds, moves it to `_site/` (both ignored by git);
 5. serves `_site/` with the checks' server (`site/checks/serve.mjs`) on `127.0.0.1` only, port 8053 or the next free port up to 8062;
 6. opens the default browser at the address it prints (`open`, `xdg-open` or `start`), unless `--no-open`;
-7. waits: Return builds again (steps 2 to 4, skipping what is up to date) and keeps serving the previous build if that build fails; Ctrl-C stops the server and any running build and exits with status 0.
+7. waits: Return builds again (steps 2 to 4, skipping what is up to date) and keeps serving the previous build if that build fails; Ctrl-C stops the server and any running build; the preview exits with status 0 (`node site/preview.mjs`), and through `npm run` npm ends by the interrupt, so the shell shows status 130.
 
 Options:
 
@@ -84,7 +84,7 @@ What it prints (the version, page count and times are examples):
 | `--release` | `Mode: as the deployment after a publish builds it (2.31.0 shown as Published).` |
 | Tools up to date | `Engine: dist/ is up to date (2.31.0).` / `Site tools: up to date.` |
 | Tools missing | `Installing the pinned tools (npm ci --ignore-scripts) ...` / `Installing the site's pinned tools (npm ci --ignore-scripts --prefix site) ...` |
-| Tools missing, and `node_modules` (or `site/node_modules`) is a link | `<link> is a link to <target>, which does not hold the tools of <lock>.` / `The preview does not run npm ci through a link, because that would empty <target>.` / `Remove the link and start the preview again to install the tools here, or run npm ci --ignore-scripts in <folder> if its package-lock.json is the same.`, then `The site did not build. Nothing is being served.` (status 1; on Return, `The build failed. Still serving the previous build.`). `<link>` is `node_modules/` or `site/node_modules/`, `<lock>` is `package-lock.json` or `site/package-lock.json`, `<target>` the folder the link points to and `<folder>` the folder that holds it. |
+| Tools missing or out of date, and `node_modules` (or `site/node_modules`) is a link | `<link> is a link to <target>, which does not hold the tools of <lock>.` / `The preview does not run npm ci through a link, because that would empty <target>.` / `Remove the link and start the preview again to install the tools here, or run npm ci --ignore-scripts in <folder> if its package-lock.json is the same.`, then `The site did not build. Nothing is being served.` (status 1; on Return, `The build failed. Still serving the previous build.`). `<link>` is `node_modules/` or `site/node_modules/`, `<lock>` is `package-lock.json` or `site/package-lock.json`, `<target>` the folder the link points to and `<folder>` the folder that holds it. |
 | Engine stale | `Building the engine (npm run build): dist/ is older than src/ ...` (or `dist/ is missing`, or `dist/ reports <version>, package.json <version>`) |
 | Built | `Built 486 pages into _site/ in 41 s.` |
 | Guard | `Publication guard: a push to main would not deploy (<the guard's reason>).` (or `would deploy`) |
@@ -96,7 +96,7 @@ What it prints (the version, page count and times are examples):
 | Return pressed | `Building again ...` then `Built 486 pages in 38 s. Reload the page in the browser.` |
 | A build fails at start | The build's own message, then `The site did not build. Nothing is being served.` (status 1) |
 | A build fails on Return | The build's own message, then `The build failed. Still serving the previous build.` |
-| Ctrl-C | `Stopped.` (status 0) |
+| Ctrl-C | `Stopped.` (the preview exits with status 0; through `npm run`, npm ends by the interrupt and the shell shows 130) |
 | Old Node | `The site's tools need Node 24 or later; this is Node 22.13.0.` (status 1) |
 | No browser could be opened | `Open http://127.0.0.1:8053/ in a browser.` (not an error) |
 | Input is not a terminal | The "Press Return" line is left out; Ctrl-C (a signal) still stops it. |
