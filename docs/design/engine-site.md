@@ -149,7 +149,7 @@ Figures: `site-search`, `site-search-phone`, `site-search-index`.
 | Data kept twice | No | Yes: the index file repeats what the fallback page lists | No | Yes |
 | Fit with the checks | | The static check in the build plan fails any shipped script that contains `fetch(`; it would need an exception | Passes unchanged: no `fetch`, no storage, no cookie | |
 
-**Chosen: C.** The approved scope asks for search, and 2,110 exports in 246 modules are too many to find by browsing, so A does not meet it. C gives search with the least script, on one page, with no request and no duplicated data, and its no-script state is not a fallback built on the side: it is the same document. B's only advantage is results without leaving the page, which does not justify a script on every page.
+**Chosen: C.** The scope asks for search, and 2,110 exports in 246 modules are too many to find by browsing, so A does not meet it. C gives search with the least script, on one page, with no request and no duplicated data, and its no-script state is not a fallback built on the side: it is the same document. B's only advantage is results without leaving the page, which does not justify a script on every page.
 
 ### 6.2 The page
 
