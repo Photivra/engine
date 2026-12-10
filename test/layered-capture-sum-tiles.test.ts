@@ -70,4 +70,34 @@ describe("layered sum tiles per reader (#848)", () => {
     expect(points).toBeGreaterThan(1000);
     expect(rows.tiles.sum.tilesComputed).toBeLessThan(clusters.tiles.sum.tilesComputed);
   }, scaledTimeout(120_000));
+
+  it("the capture fills the surface tiles of this region 12 times: a pinned count of its read pattern", async () => {
+    // The count is the read pattern's, not a timing: each surface tile the capture's sum reads is filled once while the store holds it and
+    // again after it is dropped. At the issue's 96 × 72 region (the `large` preset at 0.633 m, 50 mm at f/2, 6 µm sites) the capture filled
+    // 113,012 surface tiles with S in the surface tiles' side and 351,544 with S in tiles of 8 (2.30.0, d9aa1a2): the store dropped tiles
+    // and filled them again for each 8 × 8 block. This region is small enough that nothing is dropped, so its count is the tiles the sum
+    // reaches: 12 with S in tiles of 32 (2.30.0's tiles of 8 give 10 here). Any change of the read pattern changes the number; a change
+    // that is meant updates it with its reason.
+    made.length = 0;
+    await simulateCapture(options);
+    expect(made.length).toBe(1);
+    const { lattice } = made[0]!;
+    expect(lattice.tiles.surfaces.tilesComputed).toBe(12);
+    expect(lattice.tiles.sum.tile).toBe(32);
+  }, scaledTimeout(60_000));
+
+  it("a moving camera keeps tiles of 8 for the capture and the view; the ideal reference has no camera motion and keeps 32", async () => {
+    const moving: SimulateCaptureOptions = { scene, subjectDistanceM: 2, lens: { ideal: { focalLengthMm: 50, widestFNumber: 1.2 }, fNumber: 5.6, focusDistanceM: 2 } as never,
+      sensor: { pixelPitchMicrometers: 12, spectralStepNanometers: 80 }, output: { width: 48, height: 32 }, exposure: options.exposure!,
+      motion: { angularVelocityRadPerSec: { yaw: 0.2 }, shutter: "rolling" } };
+    const sides = async (run: () => Promise<unknown>): Promise<{ rows: boolean; sum: number; surfaces: number }[]> => {
+      made.length = 0;
+      await run();
+      expect(made.length).toBeGreaterThan(0);
+      return made.map(({ input, lattice }) => ({ rows: input.rows === true, sum: lattice.tiles.sum.tile, surfaces: lattice.tiles.surfaces.tile }));
+    };
+    for (const side of await sides(() => simulateCapture(moving))) expect(side).toEqual({ rows: true, sum: 8, surfaces: 8 });
+    for (const side of await sides(async () => (await prepareDisplayView(moving, { gpu: "off" })).render({ width: 24, height: 16 }))) expect(side).toEqual({ rows: false, sum: 8, surfaces: 8 });
+    for (const side of await sides(() => simulateIdealReference(moving))) expect(side).toEqual({ rows: true, sum: 32, surfaces: 32 });
+  }, scaledTimeout(60_000));
 });
