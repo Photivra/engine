@@ -104,11 +104,25 @@ For color work use `sensor.spectralStepNanometers: 5` (see [Accuracy](#accuracy)
 
 Each reflectance is a constant plus a sum of Gaussian bumps and logistic steps on the wavelength λ in nanometers:
 
-R(λ) = min(1, max(0, b + Σₖ aₖ·φₖ(λ))), with
+```formula
+R(λ) = min(1, max(0, b + Σₖ aₖ·φₖ(λ)))
+G(μ, σ) = exp(−½·((λ − μ)/σ)²)
+S(λ₀, s) = 1/(1 + exp(−(λ − λ₀)/s))
+F(λ₀, s) = 1 − S(λ₀, s)
 
-- G(μ, σ): φ(λ) = exp(−½·((λ − μ)/σ)²), a Gaussian bump centered at μ with standard deviation σ;
-- S(λ₀, s): φ(λ) = 1/(1 + exp(−(λ − λ₀)/s)), a logistic step rising through ½ at λ₀ with scale s;
-- F(λ₀, s): φ(λ) = 1 − S(λ₀, s), the falling step.
+R: the reflectance, between 0 and 1
+λ: the wavelength in nanometers
+b: the constant
+aₖ: the amplitude of term k
+φₖ: term k, one of G, S and F, each a function of λ
+G: a Gaussian bump
+S: a logistic step, rising through ½ at λ₀
+F: the falling step
+μ: the center of a bump in nanometers
+σ: the standard deviation of a bump in nanometers
+λ₀: the midpoint of a step in nanometers
+s: the scale of a step in nanometers
+```
 
 The spectra are defined on 360–830 nm, the domain of the CIE 1931 observer. Every spectrum lies in [0.03, 0.901] on that
 whole domain (checked on a 0.25 nm grid), so the clamp never acts: it only states that a reflectance is between 0 and
