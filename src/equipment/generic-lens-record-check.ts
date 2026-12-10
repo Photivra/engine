@@ -126,12 +126,14 @@ export function mergeGenericLensValues(base: GenericLensRecord, values: unknown,
   const merge = (own: object, over: unknown, at: string): object => {
     if (over === undefined) return own;
     requireInputObject(over, path + "." + at);
-    const out: Record<string, unknown> = { ...own };
+    // #868: built without a prototype, so a request's own "__proto__" key is an own field here, then spread (which defines fields) into an
+    // ordinary object, where it stays an own field that the check refuses as unknown.
+    const out: Record<string, unknown> = { __proto__: null, ...own };
     for (const key of Object.keys(over as object)) {
       const value = (over as Record<string, unknown>)[key], to = at + "." + key;
       if (value !== undefined) out[key] = to === "bokeh.blades" ? merge(out[key] as object, value, to) : (given.push(to), value);
     }
-    return out;
+    return { ...out };
   };
   const record = checkGenericLensRecord({ ...base, values: merge(base.values, values, "values"), bokeh: merge(base.bokeh, bokeh, "bokeh") }, path);
   if (render && record.values.ghostFraction !== base.values.ghostFraction)
