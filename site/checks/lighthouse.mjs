@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 // Lighthouse floors (docs/design/engine-site.md, section 11, decision 10): performance 95, accessibility 100, best
-// practices 95, SEO 100, on Lighthouse's default mobile profile, the median of three runs, run locally against the built
-// site on 127.0.0.1 for one page of each kind and the heaviest page of each kind. Nothing is sent anywhere: Lighthouse's
-// error reporting is never turned on (site/stubs/sentry-node stands in for its optional package).
+// practices 95, SEO 100, on Lighthouse's default mobile profile, the median of three runs (five for /search/, #847), run
+// locally against the built site on 127.0.0.1 for one page of each kind and the heaviest page of each kind. Nothing is
+// sent anywhere: Lighthouse's error reporting is never turned on (site/stubs/sentry-node stands in for its optional
+// package).
 //
 // Two exceptions, printed with every result and never silent:
 // - Lighthouse's own robots-txt audit fetches /robots.txt from inside the page, and the pages' Content-Security-Policy
@@ -20,6 +21,9 @@ import { Findings, readPages } from "./lib.mjs";
 
 export const FLOORS = { performance: 95, accessibility: 100, "best-practices": 95, seo: 100 };
 
+/** Runs per page: `runs`, and at least five for /search/, whose blocking time differed with the runner in two Pages runs (#847). */
+export const runsFor = (url, runs) => (url === "/search/" ? Math.max(runs, 5) : runs);
+
 const median = (values) => [...values].sort((a, b) => a - b)[Math.floor(values.length / 2)];
 
 export async function checkLighthouse(directory, { runs = 3, log = (line) => process.stdout.write(`${line}\n`) } = {}) {
@@ -32,7 +36,7 @@ export async function checkLighthouse(directory, { runs = 3, log = (line) => pro
       const scores = Object.fromEntries(Object.keys(FLOORS).map((key) => [key, []]));
       const failedAudits = new Set();
       const notes = new Set();
-      for (let run = 0; run < runs; run++) {
+      for (let run = 0; run < runsFor(url, runs); run++) {
         const result = await lighthouse(`${server.origin}${url}`, { port: chrome.port, output: "json", logLevel: "error", onlyCategories: Object.keys(FLOORS) });
         const { lhr } = result;
         if (lhr.runtimeError) findings.fail(`${url}: Lighthouse error ${lhr.runtimeError.code}: ${lhr.runtimeError.message}`);
@@ -60,7 +64,7 @@ export async function checkLighthouse(directory, { runs = 3, log = (line) => pro
         if (medians[key] < floor) findings.fail(`${url}: ${key} ${medians[key]}, under the floor of ${floor}`);
       }
     }
-    findings.note(`${urls.length} pages, ${runs} runs each, median scored`);
+    findings.note(`${urls.length} pages, ${runs} runs each (/search/ ${runsFor("/search/", runs)}), median scored`);
   } finally {
     await chrome.close();
     await server.close();

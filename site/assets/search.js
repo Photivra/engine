@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // The search page's filter (docs/design/engine-site.md, 6.3). No request, no storage, no cookie, no timer beyond one frame.
+// The rows are read on the first query, not at load (#847), so a page opened without a query runs no work over them.
 const KINDS = ["Function", "Class", "Constant", "Type"];
 const LIMIT = 50;
 
@@ -29,7 +30,8 @@ function setUp() {
   const field = document.getElementById("sq");
   const status = document.getElementById("search-status");
   document.getElementById("noscript-note")?.remove();
-  const lists = [...document.querySelectorAll("section[data-list]")].map((section) => {
+  let lists;
+  const read = () => lists ??= [...document.querySelectorAll("section[data-list]")].map((section) => {
     const rows = [...section.querySelectorAll("li")].filter((li) => li.querySelector(".what")).map((li) => {
       const name = li.querySelector("a").textContent;
       const what = li.querySelector(".what").textContent;
@@ -71,14 +73,14 @@ function setUp() {
     if (query) url.searchParams.set("q", field.value.trim()); else url.searchParams.delete("q");
     history.replaceState(null, "", url);
     if (!query) {
-      lists.forEach(restore);
+      lists?.forEach(restore);
       status.textContent = "";
       return;
     }
     const terms = query.split(" ");
     const compact = query.replace(/ /g, "");
     const counts = [];
-    for (const list of lists) {
+    for (const list of read()) {
       list.all = false;
       list.shown = list.rows.filter((row) => matches(row.text, terms))
         .map((row) => Object.assign(row, { rank: rank(row.name, compact) })).sort(compare);
