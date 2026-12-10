@@ -212,7 +212,7 @@ export const PATCHES_PROBE = `(async () => {
 })()`;
 
 /**
- * Print (owner decision, 2.31.0): with print media emulated, every visible text in main is at least 4.5:1 on white, and
+ * Print (2.31.0): with print media emulated, every visible text in main is at least 4.5:1 on white, and
  * no element in main has a background other than white or none. A color is read by painting it over white on a canvas,
  * so a translucent color counts as it prints.
  */
@@ -451,7 +451,7 @@ export async function checkBrowser(directory, { all = false, log = (line) => pro
       await scheme("light");
     }
 
-    // Print (owner decision, 2.31.0): black on white on a guide page with a table, a pinned column and the patches figure.
+    // Print (2.31.0): black on white on a guide page with a table, a pinned column and the patches figure.
     current = "/guides/color-patches/";
     await metrics(1280);
     await session.send("Emulation.setEmulatedMedia", { media: "print", features: [{ name: "prefers-reduced-motion", value: "reduce" }] });
