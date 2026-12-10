@@ -601,7 +601,7 @@ function patchKey({ patches }, link) {
 <summary>Patch key: ${plural(patches.length, "patch", "patches")}</summary>
 <p class="small muted">Row and column count from the top left. Published sRGB is the patch's reference color under D65 (<a href="${escapeHtml(colorimetry)}">Reference colorimetry</a>). In this picture is the pixel at the center of the patch, read from the PNG. The two are not expected to be equal: the picture is a simulated capture of the patch.</p>
 <div class="scroll" tabindex="0" role="region" aria-label="Patch key"><table class="data key pin"><caption class="sr-only">Patch key: the ${plural(patches.length, "patch", "patches")} of the picture, row by row from the top left</caption>
-<thead><tr><th scope="col">Code</th><th scope="col">Name</th><th scope="col"><span class="v">Row, column</span></th><th scope="col"><span class="v">Published sRGB</span></th><th scope="col"><span class="v">In this picture</span></th></tr></thead>
+<thead><tr><th scope="col">Code</th><th scope="col">Name</th><th scope="col"><span class="v">Row, column</span></th><th scope="col">Published sRGB</th><th scope="col">In this picture</th></tr></thead>
 <tbody>${rows}</tbody></table></div>
 </details>`;
 }

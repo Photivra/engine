@@ -243,8 +243,11 @@ test("tableCell: one case per rule of the table pattern and its edges (#850, #85
     ["<code>#D5C29B</code>", {}, v(`${swatch("#D5C29B")}<code>#D5C29B</code>`)],
     ["<code>#F3F3F3</code> → <code>#F4F4F4</code>", {}, `${v(v(`${swatch("#F3F3F3")}<code>#F3F3F3</code>`))} ${v(`→ ${v(`${swatch("#F4F4F4")}<code>#F4F4F4</code>`)}`)}`],
     ["<code>#F4F4F</code> and <code>#F4F4F4F</code>", {}, '<code class="v">#F4F4F</code> and <code class="v">#F4F4F4F</code>'],
-    // Header cells: a whole text of at most 24 characters with a space is one value.
-    ["Too close before to", { header: true }, v("Too close before to")],
+    // Header cells: a whole text of at most 12 characters with a space is one value; 13 is not.
+    ["Row, column", { header: true }, v("Row, column")],
+    ["Twelve chars", { header: true }, v("Twelve chars")],
+    ["Thirteen char", { header: true }, "Thirteen char"],
+    ["Too close before to", { header: true }, "Too close before to"],
     ["Name", { header: true }, "Name"],
     // Text is escaped once; links and emphasis keep their tags.
     ['<a href="/x/">see <code>foo.bar</code></a> &amp; don&#39;t', {}, '<a href="/x/">see <code class="v">foo.bar</code></a> &amp; don&#39;t']

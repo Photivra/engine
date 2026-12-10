@@ -93,6 +93,7 @@ export function formula(text) {
 // The table pattern (docs/design/engine-site.md, section 8.4; #850, #852, #851): the renderer marks what must stay
 // together and the stylesheet stops breaking inside it. Rule numbers are those of the design's table.
 const VALUE_MAX = 24;
+const HEADER_VALUE_MAX = 12;
 const PAIR_SIDE_MAX = 32;
 const PARENTHESIS_MAX = 20;
 const LONG_NAME = 20;
@@ -210,7 +211,7 @@ function segment(units, first) {
 
 /**
  * One table cell's inline HTML in the table pattern (rules 1 to 4 and 7). `first`: a body cell of the first column
- * (rule 1); `header`: a header cell, whose whole text is one value when it is at most 24 characters.
+ * (rule 1); `header`: a header cell, whose whole text is one value when it is at most 12 characters.
  * @param {string} html The cell as marked renders it.
  * @param {{ first?: boolean, header?: boolean }} [where]
  */
@@ -218,7 +219,7 @@ export function tableCell(html, { first = false, header = false } = {}) {
   const parts = inlineParts(html);
   if (header && parts.every((part) => part.kind === "text")) {
     const text = parts.map((part) => part.text).join("");
-    if (!text.includes(ARROW) && /\s/u.test(text.trim()) && text.trim().length <= VALUE_MAX) return wrap(escapeHtml(text));
+    if (!text.includes(ARROW) && /\s/u.test(text.trim()) && text.trim().length <= HEADER_VALUE_MAX) return wrap(escapeHtml(text));
   }
   let out = "";
   let run = [];
