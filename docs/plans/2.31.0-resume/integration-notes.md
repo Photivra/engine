@@ -1,0 +1,31 @@
+# Integration notes, 2.31.0 (collected from builder and review reports)
+
+- M (#829, #861, #862), approved at 40a515706fe8aa5379f1c36977016667e8fdadff:
+  - Changelog for #862: wellExposednessSigma below 1e-150 is now refused at validation. 2.30.0 failed late below about 1.5e-162 and completed between there and 1e-150. Do NOT use the Handoff's sentence "2.30.0 accepted it and failed later", which overstates it.
+  - Regenerate docs/api/processing-tone-mapping.md (the ExposureFusionInput.wellExposednessSigma doc comment changed).
+- B (#844): regenerate the API reference (doc comments of prepareLayeredChartScenes and LAYERED_CHART_PRESET_STEP_RATIO); reword the src/index.ts comment at the preset export; lower the bundle limits to the measured rows; update the capture-bundle.test.ts comments. Pending Fable review.
+- R0 (#848): enter test/layered-capture-sum-tiles.test.ts in shard-weights (17.9 s under coverage). The changelog paragraph and timing table are in the body of 130f048.
+- T (#837): no changelog entry.
+- SP, D, M commits 353664e and 6d3064a carry a doubled Signed-off-by line; this is cosmetic and goes away in the squash.
+- #846 leftovers: test/fixtures/paired-export-acceptance/README.md:34; L fixes docs/api/facade-layered-chart-preset.md:36 source comment.
+- The engine AGENTS.md bug-fix rule is added during integration (owner, engine only).
+- D (#835) approved at 4a36dae32336d94866cf31ff0c822ad2e1df1a1c. When #861's conversion lands, update NUMERICAL_CORRECTNESS.md ('the integer powers the check passed before 2.31.0 are recorded') and the RECORDED note in the portable-powers header.
+- B (#844) merged at 9c5ec27, approved at bd311c6. In the release record use bd311c6, not "78b1c0f".
+  - Add a new row "layered preset exports" to test/capture-bundle.test.ts: the gzip of bundle(["resolveLayeredChartPreset","calculateLayeredChartPresetFocusLimit"]), 2,253 B. Its limit is the owner's (question 2). Add it as a measurement at the wave 1 merge so that wave 2 is checked against it.
+  - Lower the preset chunk limit to 822 B, with the comment "card prints only".
+  - Regenerate the API reference (prepareLayeredChartScenes, LAYERED_CHART_PRESET_STEP_RATIO). docs/WEBGPU.md:752 still says 8,331 B for the layered GPU row. The layered GPU figure after wave 0 is 8,302 B (the import hash changed; see Fable's ruling 4).
+  - Rows at 0 B of room can move by 1 B through an import hash.
+- Plan amendment (Fable): group B2, branch e231-b2, is cut from release-2.31.0 after wave 1 merges and merges first in wave 2. It covers the parseRange, parseSourcedPositiveNumber/parsePositiveFact and parseUncertainty duplicates and the refusal fragments in sensor/optics/equipment, and records the result on #844. The image-plane branches (≤102 B) are built only if #828 does not fit. generic-lens-capture.ts may take a tuple in C if needed.
+- Group L reports the preset-exports row before and after each of #834, #830, #831 and #832.
+- Owner decision (2026-12-10): the preset-exports row limit is 4,168 B during the build, then lowered to the measured size at integration.
+- Owner decision (2026-12-10): #658 closes at the measured on-demand row, which is its budget. The 102 B GPU candidate is built only if a 2.31.0 fix (#828) needs the room. Close #658 with the release.
+- SP (#849, #859, #860, #864, #865) approved at f88f297177761c12149d76192838915bd54dc9b4. Changelog sentences are in the bodies of 89d2c18 (#860) and c2fdb47 (#864). Not verified: Windows process cleanup and SIGHUP handling.
+- Owner decision (2026-12-10): allowlist the 8 docs/design/screens/site-231-*.html pages (Tailwind compiled preflight, MIT) in scripts/check-scancode-policy.mjs, and add a THIRD_PARTY.md line. Integration does it; ScanCode 32.5.0 then has to pass on them. Also rename the pages.yml step 'axe-core in both color schemes' (stale wording).
+- ST (#853, #850, #852, #851) approved at 3792bec3e4f3dfd73e25320a94cdd0c35c2ca4c8. Take the changelog paragraph from 2e28bd3's Handoff. The squash message must be written fresh: do not copy ceb76a2's "the owner's print decision". /releases/2.28.0/ has 48 B of room, so re-measure it after any change to the page chrome or table markup. Lighthouse three-run medians on a quiet machine are still owed. Mac: Safari/Chromium screenshots for #853, Safari/Firefox checks, manual a11y, forced colors, print preview.
+- Merged E (63a8428), M (40a5157) and T (172e6d8) at ec787db. After the merge: tsc and lint pass, and 8 files / 66 tests pass (capture-bundle, on-demand-kits, typical-processing-bundle, lens and tone-mapping files).
+- E: enter the resolveGenericLensById size row at the figure measured through the real root export (the builder measured 7,298 B through a temporary export; Fable measured 7,297 B from the catalogue module). The Handoff is in 7fb5336.
+- #868 changelog (migration, "new refusals at validation"): an own __proto__ key is refused for lens.catalogue.record, .values, .bokeh and .bokeh.blades, and for resolveGenericLens values/bokeh.
+- AGENT_GUIDE is now also changed (#869). Add it to the packed-documents note.
+- llms.txt:30 says '30 generic catalogue lenses'; integration changes it to '33 generic catalogue lenses (30 primes and three phone lenses)' (#869) and lists llms.txt among the changed packed documents.
+- Merged D (b22a181), ST (3792bec) and SP (f88f297) at 0f1c49b. Lint is clean and the site tests pass 61/61 (they need dist/ built first, as CI does). docs:check fails only on the stale generated API reference (5 pages: equipment-generic-lens-catalogue, equipment-generic-lens-record-check, facade-layered-chart-preset, facade-layered-scene-enable, processing-tone-mapping). With the reference regenerated it passes (424 files, 4740 links). Integration regenerates.
+- Merged E #868 (d51cef3) at 9a6f199. Rows: fast 338,743 B (150 B left), on demand 51,962 B (18 B left for #828). callerDataCopy does not slice typed arrays; they are refused anyway (no test).
