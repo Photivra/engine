@@ -534,7 +534,7 @@ projection; `rotation` yaw 0.05 and pitch 0.03 rad/s at 1/125 s, the default eig
 - *Newton inverse of radial distortion.* The view's lattice points invert a radial distortion by Newton steps from the start point
   r₀ = d / s(d), which depends on that point alone (so regions stay equal to the whole view), then the bisection's own final bracket test, falling back to the bisection when a step leaves the bracket
   (`src/optics/radial-distortion-newton.ts`; the geometry's `undistort` hook). Within 4 ULP of the bisection over 10⁶ radii of each
-  of the 30 catalogue profiles, so no flag; the capture keeps the bisection.
+  of the 33 catalogue profiles, so no flag; the capture keeps the bisection.
 - Cost: [2.27.0 cost cases](#2270-cost-cases).
 
 ### Front-of-lens filter (#624)
@@ -635,7 +635,7 @@ edge (20°) on a 192 × 128 frame at 187.5 µm, 8-bit codes of each component's 
 
 ### Catalogue lenses (#569)
 
-From #569 the view accepts `lens.catalogue` (the 30 generic lenses of [the lens catalogue](LENS_CATALOGUE.md)), at every
+From #569 the view accepts `lens.catalogue` (the 33 generic lenses of [the lens catalogue](LENS_CATALOGUE.md); the three phone lenses with a phone `sensor.profile`), at every
 f-number of each lens's range and down to its close focus, with `lens.defocus` and `lens.focusScatter`, the combinations
 `simulateCapture` renders. The lens's distortion, vignetting and (for the fisheyes) projection go through the
 [lens signal](#lens-projection-distortion-vignetting-and-rotation) as above; its PSF is the new part. With
@@ -722,7 +722,7 @@ capture's own site record, its catalogue PSF quadrature, evaluated with the capt
 | 60 × 40 sites of 1.5 µm, dead leaves or a radiance scene: PV 50 1.2 Pro, PV 8 and PV 15 fisheyes, PV 50 1.8 (kernel radius 3–10) | 1 site | ≤ 2e-15 (test: 1e-12) | |
 | The same frame, PV 24 1.4 Pro at f/2 with the 2 × 2 box, four-spot filter, AHD, `lens.defocus` and `lens.focusScatter` | 1 site | 2.5e-3 (test: 5e-3) | |
 | Whole 6 µm full frame (6000 × 4000), 300 sites, dead leaves: PV 24 1.8 and PV 16 2.8 wide open, PV 100 Macro at 1:1 f/22, PV 8 fisheye | 94 sites | 0.66 % (test: 1 %) | ≤ 1.2e-4 (test: 3e-4) |
-| All 30 lenses at their widest and narrowest f-number at their close focus, 12 µm full frame, 12 sites each | 47 sites | below 1 % (test) | |
+| The 30 lenses other than the phone lenses, at their widest and narrowest f-number at their close focus, 12 µm full frame, 12 sites each | 47 sites | below 1 % (test) | |
 
 - *Ties on chart boundaries.* Lattice source points that fall exactly on a chart boundary (a Siemens star's spokes through the
   frame centre) round as the lattice does in the view and, since 2.21.0, in the capture's quadrature too, which reads each tap at

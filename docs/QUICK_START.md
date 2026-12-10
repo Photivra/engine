@@ -199,8 +199,9 @@ same lens for any sensor size. `lens.focalLengthMm` keeps working as before and 
 
 ### Generic lens catalogue (#549)
 
-`lens.catalogue` picks one of the engine's 30 generic lenses by id: two sets of primes, Professional ("PV 50 1.2 Pro",
-`pv-50-1.2-pro`) and Consumer ("PV 50 1.8", `pv-50-1.8`), from the 8 mm circular fisheye to 1200 mm, listed in
+`lens.catalogue` picks one of the engine's 33 generic lenses by id: 30 primes in two sets, Professional ("PV 50 1.2 Pro",
+`pv-50-1.2-pro`) and Consumer ("PV 50 1.8", `pv-50-1.8`), from the 8 mm circular fisheye to 1200 mm, and (#554) three phone
+lenses that go only with a phone `sensor.profile`, listed in
 `GENERIC_LENS_CATALOGUE` and [docs/LENS_CATALOGUE.md](https://github.com/Photivra/engine/blob/main/docs/LENS_CATALOGUE.md). They are Photivra's own designs, not real products,
 and every number is a labelled approximation.
 

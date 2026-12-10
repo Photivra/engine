@@ -7715,8 +7715,8 @@ r.sensor.native.emva1288.dynamicRangeStops;
 
 ## Generic lens catalogue (#549)
 
-`GENERIC_LENS_CATALOGUE` lists the engine's 30 generic primes (17 professional, 13 consumer, "PV 50 1.2 Pro", "PV 50 1.8"; Photivra's
-own designs, not real products). `resolveGenericLens` resolves one for a sensor, an f-number and a focus distance: its focal length
+`GENERIC_LENS_CATALOGUE` lists the engine's 33 generic lenses: 30 primes (17 professional, 13 consumer, "PV 50 1.2 Pro", "PV 50 1.8")
+and (#554) three phone lenses, which go only with a phone `sensor.profile`; all are Photivra's own designs, not real products. `resolveGenericLens` resolves one for a sensor, an f-number and a focus distance: its focal length
 (scaled by the crop factor), aperture range, close focus, projection and its character, Seidel aberrations, axial and lateral
 colour, distortion and vignetting profiles, flare, breathing, focus scatter and its bokeh (`character.bokeh`, #567: the options of
 `lens.defocus` and `calculateDefocusBokehKernel`), each a labelled approximation.
