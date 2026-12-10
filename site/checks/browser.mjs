@@ -162,7 +162,7 @@ export const TABLE_FIXTURES = (() => {
 /**
  * The color patches figure (#851): every code over the picture lies inside its cell of the result's grid and inside the
  * picture; the key has one row per code; and each "In this picture" value equals the PNG's pixel at the patch's center,
- * read back in the browser through a canvas.
+ * read back in the browser through a canvas; and the key's summary shows a different marker open and closed.
  */
 export const PATCHES_PROBE = `(async () => {
   const figure = document.querySelector("figure.example.patches");
@@ -199,6 +199,15 @@ export const PATCHES_PROBE = `(async () => {
     const hex = "#" + [red, green, blue].map((v) => v.toString(16).padStart(2, "0").toUpperCase()).join("");
     if (hex !== patch.picture) failures.push(patch.code + ": In this picture says " + patch.picture + ", the PNG has " + hex + " at (" + x + ", " + y + ")");
   });
+  const details = figure.querySelector("details");
+  if (details) {
+    const marker = () => getComputedStyle(details.querySelector("summary"), "::before").content;
+    const was = details.open;
+    details.open = true; const open = marker();
+    details.open = false; const closed = marker();
+    details.open = was;
+    if (open === "none" || closed === "none" || open === closed) failures.push("the patch key's summary shows no open and closed marker (open " + open + ", closed " + closed + ")");
+  }
   return { codes: chips.length, shown, short: shown && getComputedStyle(chips[0].querySelector("span")).display === "none", failures };
 })()`;
 
@@ -373,13 +382,16 @@ export async function checkBrowser(directory, { all = false, log = (line) => pro
         for (const failure of result.failures) findings.fail(`${current} (${width} px): ${failure}`);
         if (!result.shown) findings.fail(`${current} (${width} px): the codes over the picture are hidden`);
       }
-      // Its failing fixture: the same page with one key value changed and one code too many.
+      // Its failing fixture: the same page with one key value changed, one code too many and no summary marker.
       await session.evaluate(`(() => { const figure = document.querySelector("figure.example.patches");
         figure.querySelector("table.key tbody tr").cells[4].querySelector("code").textContent = "#010203";
-        figure.querySelector("ol.chips").append(figure.querySelector("ol.chips li").cloneNode(true)); return true; })()`);
+        figure.querySelector("ol.chips").append(figure.querySelector("ol.chips li").cloneNode(true));
+        const sheet = document.styleSheets[document.styleSheets.length - 1];
+        sheet.insertRule("figure.example summary::before { content: none !important }", sheet.cssRules.length); return true; })()`);
       const broken = await session.evaluate(PATCHES_PROBE);
-      if (!broken.failures.some((f) => f.includes("In this picture says #010203")) || !broken.failures.some((f) => f.includes("rows in the key"))) {
-        findings.fail(`${current}: the patches probe misses a changed key value or an extra code (${JSON.stringify(broken.failures)})`);
+      const caught = ["In this picture says #010203", "rows in the key", "no open and closed marker"].every((text) => broken.failures.some((f) => f.includes(text)));
+      if (!caught) {
+        findings.fail(`${current}: the patches probe misses a changed key value, an extra code or a missing summary marker (${JSON.stringify(broken.failures)})`);
       }
     }
 

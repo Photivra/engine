@@ -260,6 +260,12 @@
   figure.example table.key td, figure.example table.key th { padding-top: 0.3125rem; padding-bottom: 0.3125rem; }
   figure.example details { margin-top: 0.75rem; }
   figure.example summary { cursor: pointer; font-weight: 600; min-height: 2.75rem; display: flex; align-items: center; gap: 0.5rem; }
+  /* display: flex drops the native disclosure triangle, so the open and closed state is drawn with the side navigation's signs:
+     "+" closed, "−" open, before the label, in muted, hidden from assistive technology (the details element states it). */
+  figure.example summary { list-style: none; }
+  figure.example summary::-webkit-details-marker { display: none; }
+  figure.example summary::before { content: "+"; content: "+" / ""; color: var(--muted); font-weight: 400; width: 1ch; text-align: center; }
+  figure.example details[open] > summary::before { content: "\2212"; content: "\2212" / ""; }
   /* The home card (#814): sized to its picture and centered in its column, one frame (the picture meets the card's
      edges), the caption no wider than the picture. The width and height attributes reserve the box while it loads. */
   figure.example.home { width: fit-content; max-width: 100%; margin-inline: auto; align-self: start; padding: 0; overflow: hidden; }
