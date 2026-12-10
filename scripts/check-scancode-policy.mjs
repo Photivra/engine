@@ -16,8 +16,8 @@
 // Anything else fails unless the exact file and finding are on the allowlists
 // below. An entry names one file and one licence expression (or one holder),
 // so a new licence or holder in an allowlisted file still fails. Every entry
-// gives its reason. An entry is added or widened in the pull request that needs
-// it. An entry whose file is scanned but no longer has that finding
+// gives its reason. Adding or widening an entry needs the maintainer's approval
+// in the pull request. An entry whose file is scanned but no longer has that finding
 // also fails, so the lists stay current.
 
 import { readFile } from "node:fs/promises";
