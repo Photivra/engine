@@ -505,7 +505,7 @@ console.log(inverse.value.sourceImagePointMm);
 
 The model is:
 
-```text
+```formula
 r = image-plane radius / normalizationRadiusMm
 scale = 1 + k1 r² + k2 r⁴ + k3 r⁶
 p_distorted = p_ideal × scale
@@ -637,7 +637,7 @@ console.log(illumination.value.attenuationStops);
 
 The generic radial model is:
 
-```text
+```formula
 rho = image-plane radius / normalizationRadiusMm
 T(rho) = 1 + r2*rho² + r4*rho⁴ + r6*rho⁶
 ```
@@ -651,7 +651,7 @@ The profile declares `maximumNormalizedRadius`. Photivra checks the whole range 
 
 The output also reports positive attenuation in stops:
 
-```text
+```formula
 attenuationStops = -log2(T)
 ```
 
@@ -1066,7 +1066,7 @@ A transmission factor of 0.5 is exactly one stop of attenuation. Base-10 optical
 
 Multiple filters compose multiplicatively:
 
-```text
+```formula
 T_stack = T_1 * T_2 * ... * T_n
 ```
 
@@ -1278,9 +1278,11 @@ const irradiance =
 
 The first bridge uses the paraxial circular-pupil approximation:
 
-```text
+```formula
 geometric acceptance ≈ pi / (4 * N_working^2)
+```
 
+```formula
 sensor spectral irradiance =
   scene spectral radiance
   * effective optical acceptance
@@ -1305,7 +1307,7 @@ Do not apply a spectral transmission curve and a T-stop together.
 
 For a spectral-transmission profile:
 
-```text
+```formula
 effective acceptance =
   pi / (4 * N_working^2)
   * spectral transmission
@@ -1313,7 +1315,7 @@ effective acceptance =
 
 For an effective-working-T-stop approximation:
 
-```text
+```formula
 effective acceptance =
   pi / (4 * T_working^2)
 ```
@@ -1324,13 +1326,13 @@ The T-stop approximation must not be smaller than the geometric working f-number
 
 At infinity focus:
 
-```text
+```formula
 N_working = N_nominal
 ```
 
 The ideal symmetric thin-lens option may use:
 
-```text
+```formula
 N_working = N_nominal * (1 + magnification)
 ```
 
@@ -1834,7 +1836,7 @@ Custom measurement:
 
 The first generic model is a deterministic grey-world-style estimate (it assumes the scene averages to grey). A neutralizing gain is derived from the weighted observed channels. Then the policy's `correctionStrength` is applied in logarithmic gain space:
 
-```text
+```formula
 resolved gain = neutralizing gain ^ correctionStrength
 ```
 
@@ -2528,10 +2530,8 @@ The first resolved footprint is deliberately narrow:
 
 The engine also derives `geometricSensitiveAreaFractionOfLatticeCell`:
 
-```text
-geometric sensitive rectangle area
-----------------------------------
-nominal site lattice cell area
+```formula
+geometricSensitiveAreaFractionOfLatticeCell = geometric sensitive rectangle area / nominal site lattice cell area
 ```
 
 This is a **geometry diagnostic**, not a calibrated sensitivity result. It does not establish QE, effective radiometric collection area, photon conversion, optical throughput or the true photodiode geometry.
@@ -2590,7 +2590,7 @@ The first scheme is a uniform midpoint rule on a grid (tensor product) over the 
 
 AA composition uses **inverse source sampling**. If the optical stack says a component shifts optical energy by `+delta` on the sensor plane, a destination aperture point reads the optical field before the AA filter (pre-AA) at:
 
-```text
+```formula
 pre-AA source = destination aperture point - AA displacement
 ```
 
@@ -2891,7 +2891,9 @@ The calculation is ν = c / λ_vac and E_photon = hν.
 
 A wavelength measured in **air** cannot be put directly into hc/λ, because light is slightly slower in air. The caller must supply a sourced phase refractive index at that **exact wavelength**, using the explicit definition:
 
-`n = λ_vacuum / λ_air`.
+```formula
+n = λ_vacuum / λ_air
+```
 
 Photivra then computes `λ_vacuum = n × λ_air` before deriving frequency and photon energy.
 
@@ -3052,7 +3054,9 @@ It therefore cannot be silently reused for a different site or shutter window.
 
 Under that explicit model, temporal integration is exactly:
 
-`accumulated quantity = reported rate × local exposure duration`.
+```formula
+accumulated quantity = reported rate × local exposure duration
+```
 
 For the EQE path:
 
@@ -3820,7 +3824,7 @@ Opening and closing schedules are independent. Each may currently be either:
 
 The nominal exposure duration is a separate evidence-backed quantity. For a native point:
 
-```text
+```formula
 local start = opening phase
 local end   = nominal exposure duration + closing phase
 local duration = local end - local start
@@ -3880,9 +3884,8 @@ Unlike pure camera rotation, translation **depends on depth**. Every scene sampl
 
 The model evaluates each scene point on its own, at deterministic midpoint times:
 
-```text
-relative scene position(t)
-  = reference scene position
+```formula
+relative scene position(t) = reference scene position
   + (subject velocity - camera translation velocity) * t
 ```
 
@@ -3962,7 +3965,7 @@ Call `resolveManualFlashSync()` with the resolved capture-mode timing.
 
 For an ordinary single-pulse flash, Photivra works out the interval during which **the whole active frame is exposed at the same time**:
 
-```text
+```formula
 whole-frame-open start = latest opening-boundary phase
 whole-frame-open end   = earliest closing-boundary phase
 ```
@@ -3971,7 +3974,7 @@ For a uniform focal-plane opening scan, the latest opening is the opening traver
 
 Front-curtain sync puts the pulse at the start of this interval. Rear-curtain sync puts it at the end:
 
-```text
+```formula
 front pulse start = whole-frame-open start
 rear pulse start  = whole-frame-open end - pulse support duration
 ```
@@ -4203,11 +4206,12 @@ The extended-object foundation takes:
 
 Each point is projected independently:
 
-```text
-relative point(t)
-  = reference point
+```formula
+relative point(t) = reference point
   + (object translation - camera translation) * t
+```
 
+```formula
 image x(t) = projection distance * x(t) / z(t)
 image y(t) = projection distance * y(t) / z(t)
 ```
@@ -4231,7 +4235,7 @@ Photivra verifies that every supplied reference point lies on that depth plane b
 
 Under the first shared rigid-translation model:
 
-```text
+```formula
 scale(t) = reference depth / current depth(t)
 ```
 
@@ -5040,11 +5044,13 @@ Exposure compensation is an **absolute offset applied to the target**, after met
 
 For a resolved target:
 
-```text
+```formula
 compensated stops =
   uncompensated meter stops
   + exposure compensation
+```
 
+```formula
 compensated exposure scale =
   uncompensated meter scale
   * 2^(exposure compensation stops)
@@ -5209,12 +5215,14 @@ This is the controlled rule for responding to live changes in scene light: if th
 
 If the manual optical settings differ from the reference, the resolver compensates only through ISO:
 
-```text
+```formula
 manual optical factor =
   (manual shutter / manual aperture^2)
   /
   (reference shutter / reference aperture^2)
+```
 
+```formula
 ideal Auto ISO =
   reference ISO
   * target exposure scale
@@ -5381,11 +5389,13 @@ This mode uses the same relative target/reference model as Manual + Auto ISO. It
 
 The ideal shutter is:
 
-```text
+```formula
 fixed-axis factor at reference shutter =
   (reference aperture^2 / manual aperture^2)
   * (manual ISO / reference ISO)
+```
 
+```formula
 ideal shutter =
   reference shutter
   * target exposure scale
@@ -5558,7 +5568,7 @@ shows.
 The camera turns at a constant angular velocity ω = (ω_yaw, ω_pitch), reduced by stabilization to r·ω with r = 2^−stops. A
 still point on the optical axis then moves
 
-```text
+```formula
 b(t) = v · hypot(tan(r·ω_yaw·t), tan(r·ω_pitch·t))
 ```
 
@@ -6206,7 +6216,7 @@ console.log(quadrature.value.points[0]?.nodes);
 
 The first model uses deterministic uniform midpoint quadrature. With `N` samples, node phases are:
 
-```text
+```formula
 phase_i = (i + 0.5) / N
 ```
 
@@ -6842,7 +6852,7 @@ if (
 
 A discrete line entry already is a wavelength-integrated contribution. So integrating lines is just:
 
-```text
+```formula
 total = sum(line integrated quantities)
 ```
 

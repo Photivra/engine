@@ -38,10 +38,12 @@ Related documents:
 
 **Definitions.**
 
-- `phi(x,y) = 2 pi (kx x/W + ky y/H)`
-- `m = mean(samples)`
-- `a = 2 mean(samples cos(phi))`
-- `b = 2 mean(samples sin(phi))`
+```formula
+phi(x,y) = 2 pi (kx x/W + ky y/H)
+m = mean(samples)
+a = 2 mean(samples cos(phi))
+b = 2 mean(samples sin(phi))
+```
 
 **Results.**
 

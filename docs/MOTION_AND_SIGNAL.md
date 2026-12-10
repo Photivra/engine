@@ -159,11 +159,13 @@ What was missing was the **row offset itself**. A rolling readout declaration de
 
 **The model.** `resolveElectronicRollingShutterExposureSchedule()` is the explicit linkage model (`electronic-rolling-shutter-line-reset-read` 1.0.0) for a fully electronic, line-by-line CMOS rolling shutter. Each line is reset, collects light for the exposure time `T`, and is then read. The reset pointer runs `T` ahead of the read pointer, and both advance at the line rate (El Gamal & Eltoukhy 2005; Liang, Chang & Chen 2008). With the uniform-linear scan used throughout this engine:
 
-```text
-s       = normalized scan position of the native point along the readout direction, s ∈ [0, 1]
-          (top-to-bottom: s = (y − rect.y)/rect.height; bottom-to-top: 1 − that; same for columns)
-τ       = declared first-to-last spatial sampling skew of the rolling readout (active capture)
-window  = [s·τ, s·τ + T]            local duration = T for every line
+```formula
+window         = [s·τ, s·τ + T]
+local duration = T, for every line
+
+s: normalized scan position of the native point along the readout direction, s ∈ [0, 1] (top-to-bottom: s = (y − rect.y)/rect.height; bottom-to-top: 1 − that; same for columns)
+τ: declared first-to-last spatial sampling skew of the rolling readout (active capture)
+T: the exposure time
 ```
 
 So both exposure edges become uniform-linear scans in the readout direction, with travel time `τ`.
@@ -194,12 +196,19 @@ The plan then checks that the schedule is exactly the one derived from its rolli
 
 `resolveVideoFrameSequence()` turns the existing `"video"` optical capture state (`OpticalProfileState` with `captureMode: "video"` and `frameRateHz > 0`) and a shutter angle into ordinary `ResolvedReleaseFrame`s. `createProductionCaptureSnapshotFromReleaseFrame()` consumes these unchanged.
 
-```text
+```formula
 frame period          = 1 / f
 exposure (angle θ)    = (θ / 360) / f              θ ∈ (0°, 360°]
 frame k opens at      = k / f                      seconds from sequence start (absolute index k)
 frame k seed          = MurmurHash3_x86_32(sequenceSeed, k, 0x56494446 "VIDF")
 rolling line s, frame k integrates [k/f + s·τ, k/f + s·τ + T],  requires τ ≤ 1/f
+
+f: the frame rate, in Hz
+θ: the shutter angle
+k: the absolute frame index
+T: the exposure time of a frame
+τ: the rolling readout's first-to-last skew
+s: the line's normalized scan position
 ```
 
 **Shutter angle.** `calculateShutterAngleExposureSeconds()` and `calculateShutterAngleFromExposureSeconds()` implement the shutter-angle relation of a rotary shutter, or an electronic equivalent (*American Cinematographer Manual*).
@@ -238,7 +247,7 @@ This trajectory model is still rotation-only. Future work: camera translation an
 
 The first model uses the uniform midpoint rule. For `N` time samples, the normalised local phases are:
 
-```text
+```formula
 phase_i = (i + 0.5) / N
 ```
 

@@ -32,7 +32,9 @@ It generates no pixels and no files. See [API conventions](API_STYLE.md), [stage
 
 **Equation.** Viewing a flat image straight on, a centred pixel of physical pitch `p` at distance `d` subtends:
 
-`theta = 2 atan(p / (2d))`
+```formula
+theta = 2 atan(p / (2d))
+```
 
 In radians, the largest allowed pitch is `p_max = 2d tan(theta_max/2)`, and in millimetres `derived PPI = 25.4 / p_max`.
 

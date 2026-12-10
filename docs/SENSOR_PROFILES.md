@@ -115,7 +115,9 @@ half-diagonal its distortion, vignetting and lateral colour are normalised to. T
 
 Each profile's base ISO is re-rated from its own full well FW, green peak QE η and pixel area A:
 
-S0 = 100 · (η / 0.5) · (A / 36 µm²) · (60 000 e⁻ / FW), rounded to the nearest third-stop marking.
+```formula
+S0 = 100 · (η / 0.5) · (A / 36 µm²) · (60 000 e⁻ / FW), rounded to the nearest third-stop marking
+```
 
 This is the engine's existing ISO 100 anchor, the Professional tier (60 000 e⁻ at the RAW white, 6 µm pixels, QE 0.5):
 the RAW white at base ISO is the full well, and the same ISO reaches the white at the same focal-plane exposure on every

@@ -61,7 +61,15 @@ them, so a capture bundle that does not import them is unchanged in size ([Cost]
 Each spectrum is a constant plus a sum of Gaussian bands on the wavelength λ in nanometers, in relative units (a capture
 scales its illuminant to the requested lux):
 
+```formula
 S(λ) = b + Σₖ aₖ·exp(−½·((λ − μₖ)/σₖ)²)
+
+S(λ): relative spectral power at wavelength λ in nanometers
+b: the constant
+aₖ: amplitude of band k
+μₖ: center of band k, in nm
+σₖ: standard deviation of band k, in nm
+```
 
 on 360–830 nm, the domain of the CIE 1931 observer. Every spectrum is positive on that whole domain.
 

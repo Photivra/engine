@@ -243,10 +243,8 @@ Use `parseSceneIlluminationTemporalProfile()` to declare:
 
 The registration equation is:
 
-```text
-waveform time =
-  capture time from first opening-boundary phase
-  - waveform t=0 offset from that capture reference
+```formula
+waveform time = capture time from first opening-boundary phase - waveform t=0 offset from that capture reference
 ```
 
 Evidence requirements:
