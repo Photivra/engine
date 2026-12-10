@@ -198,13 +198,13 @@ The plan then checks that the schedule is exactly the one derived from its rolli
 
 ```formula
 frame period          = 1 / f
-exposure (angle θ)    = (θ / 360) / f              θ ∈ (0°, 360°]
+exposure (angle θ)    = (θ / 360) / f
 frame k opens at      = k / f                      seconds from sequence start (absolute index k)
 frame k seed          = MurmurHash3_x86_32(sequenceSeed, k, 0x56494446 "VIDF")
 rolling line s, frame k integrates [k/f + s·τ, k/f + s·τ + T],  requires τ ≤ 1/f
 
 f: the frame rate, in Hz
-θ: the shutter angle
+θ: the shutter angle, in degrees, in (0°, 360°]
 k: the absolute frame index
 T: the exposure time of a frame
 τ: the rolling readout's first-to-last skew

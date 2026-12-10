@@ -413,8 +413,12 @@ The domain rules require an explicit contract review before a distortion or proj
 
 The depth-of-field (DOF) model uses the exact thin-lens near and far limits, with an acceptable circle of confusion `c` supplied by the caller. With focal length `f`, f-number `N`, focus distance `s`, and hyperfocal distance `H = f²/(Nc) + f`:
 
-- near limit `= s(H − f)/(H + s − 2f)`;
-- far limit `= s(H − f)/(H − s)`. It is infinite (`null`) when `s ≥ H`.
+```formula
+near limit = s(H − f)/(H + s − 2f)
+far limit  = s(H − f)/(H − s)
+```
+
+The far limit is infinite (`null`) when `s ≥ H`.
 
 These limits solve `f²|s − d|/(N d (s − f)) = c`. That expression is the thin-lens defocus-circle diameter used by `calculateDefocusCircle()`, so the defocus circle at either limit equals `c` exactly (thin-lens depth-of-field limits from the image-plane blur criterion: Greivenkamp, [OPTI-502 course notes, sec. 12](https://wp.optics.arizona.edu/jgreivenkamp/wp-content/uploads/sites/11/2019/08/502-12-Objectives.pdf), free. Also see: Ray, *Applied Photographic Optics*). Model `thin-lens-depth-of-field` 1.1.0 replaced the earlier approximation `Hs/(H ± (s − f))`. The old formula slightly misplaced both limits, and returned a finite far limit when focused at `H`.
 
@@ -624,8 +628,10 @@ This is a geometry and orientation model only. It does not compute diffraction i
 
 Yaw and pitch angular velocities are integrated over the shutter duration. The angular displacement is projected onto the image plane using the selected projection distance d:
 
-- Δx = +d·tan(yaw·t)
-- Δy = −d·tan(pitch·t)
+```formula
+Δx = +d·tan(yaw·t)
+Δy = −d·tan(pitch·t)
+```
 
 Signs follow the right-hand rule about camera +Y and +X: positive yaw turns the camera left, and positive pitch tilts it up. This is the same convention as `calculateCameraRotationImageMapping()`.
 

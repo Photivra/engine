@@ -56,7 +56,7 @@ E(p, λ) = c·S(λ)·cos θ / d²
 cos θ = heightM / d
 ```
 
-the inverse-square law with Lambert's cosine law. Both follow from the definitions of luminous intensity (flux per solid angle)
+This is the inverse-square law with Lambert's cosine law. Both follow from the definitions of luminous intensity (flux per solid angle)
 and illuminance (flux per area) and the solid angle dΩ = dA·cos θ/d² that a plane element dA subtends at the source (CIE S
 017:2020, *ILV: International Lighting Vocabulary*, 2nd edition, entries "luminous intensity" and "illuminance", free at
 [e-ilv.cie.co.at](https://e-ilv.cie.co.at/); BIPM, *The International System of Units*, 9th edition, 2019, Table 4, the
