@@ -92,6 +92,7 @@ What it prints (the version, page count and times are examples):
 | Port taken, a fallback found | `Port 8053 is in use; serving at http://127.0.0.1:8054/ instead.` |
 | No port free | `Ports 8053 to 8062 are in use. Stop another preview or pass --port N.` (status 1) |
 | `--port N` taken | `Port N is in use.` (status 1) |
+| The port was taken while the preview started | `Port N is in use. Start the preview again.` (status 1) |
 | Return pressed | `Building again ...` then `Built 486 pages in 38 s. Reload the page in the browser.` |
 | A build fails at start | The build's own message, then `The site did not build. Nothing is being served.` (status 1) |
 | A build fails on Return | The build's own message, then `The build failed. Still serving the previous build.` |

@@ -170,7 +170,7 @@ export function openBrowser(url) {
  * Runs the preview. Every outside effect can be injected for the tests: `write` (one line of output), `input` (the
  * stream Return is read from), `interactive` (default: `input.isTTY`), `opener` (opens the browser), `buildCommand`
  * (the build's [command, ...arguments] for an output folder), `npm` ([command, ...leading arguments] of the three npm
- * runs), `prepare` (false skips the Node, tool and engine steps),
+ * runs), `listen` (starts the server: site/checks/serve.mjs), `prepare` (false skips the Node, tool and engine steps),
  * `out` and `next` (the served folder and the folder a build writes into), `signals` (true: SIGINT and SIGTERM stop the
  * preview, from its first step, and exit the process with status 0; the command line sets it).
  * Resolves to a handle { status, origin, rebuild(), stop() }; `status` is 1 when nothing is served.
@@ -178,7 +178,7 @@ export function openBrowser(url) {
 export async function preview({
   argv = [], root = defaultRoot, env = process.env, write = (line) => process.stdout.write(`${line}\n`),
   input = process.stdin, interactive, opener = openBrowser, prepare = true, signals = false,
-  npm = [process.platform === "win32" ? "npm.cmd" : "npm"],
+  npm = [process.platform === "win32" ? "npm.cmd" : "npm"], listen = serve,
   out = join(root, "_site"), next = join(root, "site/.cache/preview-next"),
   buildCommand = (folder) => [process.execPath, join(root, "site/build.mjs"), "--out", folder]
 } = {}) {
@@ -356,7 +356,12 @@ export async function preview({
     if (port === undefined) return refuse(`Ports ${FIRST_PORT} to ${LAST_PORT} are in use. Stop another preview or pass --port N.`);
   }
   if (stopping) return pending;
-  server = await serve(out, port);
+  try {
+    server = await listen(out, port);
+  } catch (error) {
+    // The port was free when it was checked and taken before the server listened.
+    return refuse(`${error.message} Start the preview again.`);
+  }
   origin = server.origin;
   const address = `${origin}/`;
   if (options.port === undefined && port !== FIRST_PORT) write(`Port ${FIRST_PORT} is in use; serving at ${address} instead.`);

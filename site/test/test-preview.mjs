@@ -399,6 +399,16 @@ test("--no-open starts no browser; without it the opener gets the address, and a
   assert.equal(failing.lines.at(-1), `Open http://127.0.0.1:${other}/ in a browser.`);
 });
 
+test("a port taken while the preview starts stops it with status 1", async () => {
+  const taken = setup({
+    argv: ["--no-open", "--port", String(await freePort())],
+    listen: async () => { throw Object.assign(new Error("Port 8053 is in use."), { code: "EADDRINUSE" }); }
+  });
+  const handle = await preview(taken.options);
+  assert.equal(handle.status, 1);
+  assert.equal(taken.lines.at(-1), "Port 8053 is in use. Start the preview again.");
+});
+
 test("SIGINT stops the server and a running build, leaves no listener and no child process, and exits with 0", { skip: process.platform === "win32" ? "POSIX signals" : false, timeout: 60000 }, async () => {
   const { folder, options } = setup();
   const port = await freePort();
