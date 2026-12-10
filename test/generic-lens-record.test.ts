@@ -276,6 +276,25 @@ describe("lens records (#809)", () => {
     expect(() => parseGenericLensRecord({ ...base, ...proto })).toThrow(new InvalidConfigurationError("record has unknown field \"__proto__\"."));
   });
 
+  // #842: a request's values are read once too: the merge reads each of its fields into new objects, and the check reads those.
+  it("read each of a request's values once and resolve the values checked (#842)", () => {
+    const base = resolveGenericLensRecord("pv-50-1.8");
+    let reads = 0;
+    const values = {};
+    Object.defineProperty(values, "comaWaves", { enumerable: true, get: () => (++reads <= 1 ? 0.1 : Number.NaN) });
+    const gets = new Map<string, number>();
+    const blades = new Proxy({ count: 6, curvature: 0.5 }, { get: (t, key, receiver): unknown => {
+      if (typeof key === "string") gets.set(key, (gets.get(key) ?? 0) + 1);
+      return Reflect.get(t, key, receiver) as unknown;
+    } });
+    const lens = resolveGenericLens({ lensId: "pv-50-1.8", values, bokeh: { blades }, activeImagingArea: FULL_FRAME });
+    expect(reads).toBe(1);
+    expect([...gets.entries()].sort()).toEqual([["count", 1], ["curvature", 1]]);
+    expect(lens.character.aberrations.comaWaves).toBe(0.1);
+    expect(lens.character.bokeh.blades).toMatchObject({ count: 6, curvature: 0.5, circularAtOrBelowFNumber: base.bokeh.blades.circularAtOrBelowFNumber });
+    expect(lens).toStrictEqual(resolveGenericLens({ lensId: "pv-50-1.8", values: { comaWaves: 0.1 }, bokeh: { blades: { count: 6, curvature: 0.5 } }, activeImagingArea: FULL_FRAME }));
+  });
+
   it("keep a cat's eye open over the frame at every f-number up to its 1.35-stop limit, and the caller's evidence frozen", () => {
     // The frame corner's open-area ratio of the pupil, stopped down to the narrowest f-number (the smallest centered stop).
     const cornerOpen = (record: GenericLensRecord): number => {

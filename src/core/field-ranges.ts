@@ -17,12 +17,14 @@ export type FieldRange = readonly [number, number] | readonly unknown[] | 0 | ((
 
 /** @internal Throws an `InvalidConfigurationError` with `message`. */
 export function fail(message: string): never { throw new InvalidConfigurationError(message); }
+/** The field names `ranges` lists at one level (`prefix`: "" or "a." or "a.b."). */
+export const fieldsAt = (ranges: Readonly<Record<string, FieldRange>>, prefix: string): string[] => Object.keys(ranges).filter((k) => k.startsWith(prefix) && !k.slice(prefix.length).includes(".")).map((k) => k.slice(prefix.length));
 /**
  * Checks `keys` of `record` against `ranges` (by path below `root`; nested records by "a.b"). An undefined field is skipped, or
  * with `required` refused, and with `required` every field `ranges` lists at that level is checked.
  */
 export function checkFieldRanges(record: Record<string, unknown>, keys: readonly string[], prefix: string, ranges: Readonly<Record<string, FieldRange>>, root: string, required = false): void {
-  const all = required ? [...new Set([...keys, ...Object.keys(ranges).filter((k) => k.startsWith(prefix) && !k.slice(prefix.length).includes(".")).map((k) => k.slice(prefix.length))])] : keys;
+  const all = required ? [...new Set([...keys, ...fieldsAt(ranges, prefix)])] : keys;
   for (const key of all) {
     const path = prefix + key, value = record[key], range = ranges[path]!;
     if (value === undefined && !required) continue;
