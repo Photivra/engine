@@ -111,12 +111,20 @@ test("the browser pass samples one page of each kind and the heaviest of each ki
   assert.deepEqual(sample, ["/", "/api/a/", "/api/b/"]);
 });
 
-test("tables.mjs passes short pinned names and fails a long pinned name or a pinned table without row headers", () => {
-  const table = (cls, first) => `<div class="scroll"><table${cls ? ` class="${cls}"` : ""}><thead><tr><th scope="col">A</th><th scope="col">B</th></tr></thead>
-<tbody><tr>${first}<td>b</td></tr></tbody></table></div>`;
+test("tables.mjs passes swatched hex values and short pinned names, and fails a missing or wrong swatch and a long pinned name", () => {
+  const sw = (hex, extra = ' aria-hidden="true" focusable="false"') => `<svg class="sw" viewBox="0 0 1 1"${extra}><rect width="1" height="1" fill="${hex}"/></svg>`;
+  const table = (cls, first, cell) => `<div class="scroll"><table${cls ? ` class="${cls}"` : ""}><thead><tr><th scope="col">A</th><th scope="col">B</th></tr></thead>
+<tbody><tr><th scope="row"><span class="v">${first}</span></th><td>${cell}</td></tr></tbody></table></div>`;
   const pages = (body) => [{ url: "/t/", html: `<main>${body}</main>` }];
-  assert.deepEqual(checkTables(pages(table("data pin", '<th scope="row"><span class="v">PV-N1</span></th>'))).failures, []);
-  assert.deepEqual(checkTables(pages(table("", "<td>a first column well over twelve</td>"))).failures, []);
-  assert.match(checkTables(pages(table("data pin", '<th scope="row">a name of 13ch</th>'))).failures.join("\n"), /over 12 characters/u);
-  assert.match(checkTables(pages(table("data pin", "<td>PV-N1</td>"))).failures.join("\n"), /not a row header/u);
+  assert.deepEqual(checkTables(pages(table("data pin", "PV-N1", `<span class="v">${sw("#F4F4F4")}<code>#F4F4F4</code></span> <code>#nothex</code>`))).failures, []);
+  const failures = [
+    checkTables(pages(table("", "a", "<code>#F4F4F4</code>"))).failures,
+    checkTables(pages(table("", "a", `<span class="v">${sw("#F4F4F5")}<code>#F4F4F4</code></span>`))).failures,
+    checkTables(pages(table("", "a", `<span class="v">${sw("#F4F4F4", "")}<code>#F4F4F4</code></span>`))).failures,
+    checkTables(pages(table("data pin", "a name of 13ch", "b"))).failures
+  ].map((list) => list.join("\n"));
+  assert.match(failures[0], /has no swatch before it/u);
+  assert.match(failures[1], /is filled with #F4F4F5/u);
+  assert.match(failures[2], /without aria-hidden/u);
+  assert.match(failures[3], /over 12 characters/u);
 });

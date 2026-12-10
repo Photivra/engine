@@ -7,7 +7,7 @@ import process from "node:process";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 import { headings } from "../../scripts/lib/anchors.mjs";
-import { loadDocument, idsIn, renderTokens, tableCell } from "../lib/markdown.mjs";
+import { loadDocument, idsIn, renderTokens, swatch, tableCell } from "../lib/markdown.mjs";
 import { LinkMap } from "../lib/links.mjs";
 import { splitChangelog, publicationGuard, statusLine } from "../lib/changelog.mjs";
 import { parseCitation, parseNotice, readSources } from "../lib/sources.mjs";
@@ -234,6 +234,10 @@ test("tableCell: one case per rule of the table pattern and its edges (#850, #85
     ["<code>result.exposure.settings(a_b, c)</code>", {}, "<code>result.<wbr>exposure.<wbr>settings(<wbr>a_<wbr>b,<wbr> c)</code>"],
     ["<code>result.abcdefghijKlmnopqrstU</code>", {}, "<code>result.<wbr>abcdefghij<wbr>Klmnopqrst<wbr>U</code>"],
     ["<code>result.abcdefghijKlmnopqrsT</code>", {}, "<code>result.<wbr>abcdefghijKlmnopqrsT</code>"],
+    // Rule 7: a hex value gets its swatch, filled with its own text, inside the same value; in a pair, on both sides.
+    ["<code>#D5C29B</code>", {}, v(`${swatch("#D5C29B")}<code>#D5C29B</code>`)],
+    ["<code>#F3F3F3</code> → <code>#F4F4F4</code>", {}, `${v(v(`${swatch("#F3F3F3")}<code>#F3F3F3</code>`))} ${v(`→ ${v(`${swatch("#F4F4F4")}<code>#F4F4F4</code>`)}`)}`],
+    ["<code>#F4F4F</code> and <code>#F4F4F4F</code>", {}, '<code class="v">#F4F4F</code> and <code class="v">#F4F4F4F</code>'],
     // Header cells: a whole text of at most 24 characters with a space is one value.
     ["Too close before to", { header: true }, v("Too close before to")],
     ["Name", { header: true }, "Name"],
@@ -241,6 +245,7 @@ test("tableCell: one case per rule of the table pattern and its edges (#850, #85
     ['<a href="/x/">see <code>foo.bar</code></a> &amp; don&#39;t', {}, '<a href="/x/">see <code class="v">foo.bar</code></a> &amp; don&#39;t']
   ];
   for (const [html, where, expected] of cases) assert.equal(tableCell(html, where), expected, html);
+  assert.equal(swatch("#D5C29B"), '<svg class="sw" viewBox="0 0 1 1" aria-hidden="true" focusable="false"><rect width="1" height="1" fill="#D5C29B"/></svg>');
 });
 
 test("the table pattern's table rules: row headers, number columns, data, wide, text and pin (#852)", () => {

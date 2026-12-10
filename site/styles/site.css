@@ -216,6 +216,12 @@
   .scroll:has(table.pin) { scroll-padding-left: 6rem; }
   /* The region shows that more lies to the right: a fade at its right edge (ink at 22 %, decoration like rule), covered
      by a ground-colored layer that scrolls with the content, so it is gone at the end and absent when nothing scrolls. */
+  /* Swatches (#851): an inline SVG whose fill is the cell's own hex value (an attribute, so the page carries no style
+     attribute); hidden from assistive technology, kept in forced colors and in print; a control-colored edge. */
+  .sw {
+    display: inline-block; width: 1.125em; height: 1.125em; margin-right: 0.375em; vertical-align: -0.2em;
+    border: 1px solid var(--control); border-radius: 0.1875rem; forced-color-adjust: none;
+  }
   .prose .scroll, figure.example .scroll {
     background:
       linear-gradient(to left, var(--ground) 50%, transparent) right / 1.5rem 100% no-repeat local,

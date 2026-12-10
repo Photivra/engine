@@ -106,13 +106,20 @@ const TEXT_VALUE = new RegExp([
   // a run joined by hyphens (PV-N1, gamut-edge)
   String.raw`(?<![\p{L}\p{N}-])[\p{L}\p{N}]+(?:-[\p{L}\p{N}]+)+(?![\p{L}\p{N}-])`
 ].join("|"), "gu");
+const HEX = /^#[0-9A-Fa-f]{6}$/u;
 const NUMERIC_CELL = new RegExp(String.raw`^(?:${NUMBER}|[—–-])$`, "u");
 const ARROW = " → ";
 
 const wrap = (html) => `<span class="v">${html}</span>`;
 
-/** Rules 1, 2 and 4 for one code span. `text` is the decoded code. */
+/** Rule 7: the swatch of an sRGB hex value, its fill the value's own text. */
+export function swatch(hex) {
+  return `<svg class="sw" viewBox="0 0 1 1" aria-hidden="true" focusable="false"><rect width="1" height="1" fill="${escapeHtml(hex)}"/></svg>`;
+}
+
+/** Rules 1, 2, 4 and 7 for one code span. `text` is the decoded code. */
 function codeSpan(text, first) {
+  if (HEX.test(text)) return wrap(`${swatch(text)}<code>${escapeHtml(text)}</code>`);
   if (first || (text.length <= VALUE_MAX && !/\s/u.test(text))) return `<code class="v">${escapeHtml(text)}</code>`;
   // Rule 4: break after . ( , and _, and inside a name of more than 20 letters before an inner capital (decision 5).
   const broken = text.replace(/[\p{L}\p{N}]+/gu, (name) => (name.length > LONG_NAME ? name.replace(/(?<=\p{Ll}|\p{N})(?=\p{Lu})/gu, "\u0000") : name))
@@ -197,7 +204,7 @@ function segment(units, first) {
 }
 
 /**
- * One table cell's inline HTML in the table pattern (rules 1 to 4). `first`: a body cell of the first column
+ * One table cell's inline HTML in the table pattern (rules 1 to 4 and 7). `first`: a body cell of the first column
  * (rule 1); `header`: a header cell, whose whole text is one value when it is at most 24 characters.
  * @param {string} html The cell as marked renders it.
  * @param {{ first?: boolean, header?: boolean }} [where]
