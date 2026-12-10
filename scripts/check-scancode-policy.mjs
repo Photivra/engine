@@ -49,7 +49,7 @@ const OWN_KEYS = [
   "LGPL-2.1-only", "LicenseRef-scancode-other-copyleft", "LicenseRef-scancode-proprietary-license",
   "LicenseRef-scancode-public-domain", "LicenseRef-scancode-unknown-license-reference", "MIT", "MPL-2.0", "PSF-2.0",
   "LicenseRef-scancode-generic-cla",
-  // 2.22.0: found on the dual-licence constant below and on the JPEG XL patent-clue entry.
+  // 2.22.0: found on the dual-licence constant below and on the JPEG XL clue entry.
   "MIT OR Apache-2.0", "LicenseRef-scancode-unknown",
   // 2.28.0: the documentation site's entries and the gate-test entries below (#669, #703).
   "OFL-1.1", "0BSD", "GPL-3.0-only", "LGPL-3.0-only", "Unlicense", "LLVM-exception"
@@ -131,6 +131,7 @@ const LICENSE_ALLOWLIST = [
   { path: "docs/RELEASE_2_22_0.md", license: DUAL_MIT_APACHE, reason: `${DUAL_IN_DOCS} (the check:licenses dependency counts)` },
   { path: "CHANGELOG.md", license: DUAL_MIT_APACHE, reason: DUAL_IN_DOCS },
   { path: "THIRD_PARTY.md", license: DUAL_MIT_APACHE, reason: DUAL_IN_DOCS },
+  { path: "THIRD_PARTY.md", license: "LicenseRef-scancode-unknown", reason: "clue on the jxl-oxide-wasm licence sentence of the JPEG XL section; no licence text" },
   { path: "docs/IMPORT_AND_PNG.md", license: DUAL_MIT_APACHE, reason: DUAL_IN_DOCS },
   { path: "src/capture/jpeg-xl-tiles.ts", license: DUAL_MIT_APACHE, reason: `${DUAL_IN_DOCS}; a comment names the decoder package's licence, nothing is bundled` },
   { path: "test/dng-import-phone.test.ts", license: DUAL_MIT_APACHE, reason: `${DUAL_IN_DOCS}; a comment names the test decoder's licence` },
