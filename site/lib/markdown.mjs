@@ -210,7 +210,10 @@ function segment(units, first) {
     const html = raw(mine);
     const lead = html.match(/^\s*/u)[0];
     const trail = html.match(/\s*$/u)[0];
-    const core = html.trim();
+    // A side that is one value already (a hex value with its swatch, a short code span, a parenthesis) is not wrapped
+    // twice: its own .v is dropped for the side's.
+    const solid = mine.filter((unit) => unit.kind !== "text" || unit.text.trim());
+    const core = solid.length === 1 ? html.trim().replace(/^<span class="v">([\s\S]*)<\/span>$/u, "$1").replace(/^<code class="v">/u, "<code>") : html.trim();
     if (index === 0) out += render(before) + (fits ? lead + wrap(core) + trail : render(mine));
     else out += (fits ? ` ${wrap(`→ ${core}`)}${trail}` : ARROW + render(mine)) + render(after);
   });

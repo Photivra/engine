@@ -247,7 +247,8 @@ test("tableCell: one case per rule of the table pattern and its edges (#850, #85
     ["<code>result.abcdefghijKlmnopqrsT</code>", {}, "<code>result.<wbr>abcdefghijKlmnopqrsT</code>"],
     // Rule 7: a hex value gets its swatch, filled with its own text, inside the same value; in a pair, on both sides.
     ["<code>#D5C29B</code>", {}, v(`${swatch("#D5C29B")}<code>#D5C29B</code>`)],
-    ["<code>#F3F3F3</code> → <code>#F4F4F4</code>", {}, `${v(v(`${swatch("#F3F3F3")}<code>#F3F3F3</code>`))} ${v(`→ ${v(`${swatch("#F4F4F4")}<code>#F4F4F4</code>`)}`)}`],
+    ["<code>#F3F3F3</code> → <code>#F4F4F4</code>", {}, `${v(`${swatch("#F3F3F3")}<code>#F3F3F3</code>`)} ${v(`→ ${swatch("#F4F4F4")}<code>#F4F4F4</code>`)}`],
+    ["<code>fast</code> → <code>exact</code>", {}, `${v("<code>fast</code>")} ${v("→ <code>exact</code>")}`],
     ["<code>#F4F4F</code> and <code>#F4F4F4F</code>", {}, '<code class="v">#F4F4F</code> and <code class="v">#F4F4F4F</code>'],
     // Header cells: a whole text of at most 12 characters with a space is one value; 13 is not.
     ["Row, column", { header: true }, v("Row, column")],
