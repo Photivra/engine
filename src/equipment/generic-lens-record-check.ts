@@ -10,7 +10,7 @@
 
 import { InvalidConfigurationError } from "../core/configuration-error.js";
 import { rejectUnknownFields, requireInputObject } from "../core/record-validation.js";
-import { checkFieldRanges, type FieldRange } from "../sensor/sensor-characteristics.js";
+import { checkFieldRanges, type FieldRange } from "../core/field-ranges.js";
 import type { GenericLensCharacterValues, GenericLensRecord } from "./generic-lens-record.js";
 
 /**
