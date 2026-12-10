@@ -48,8 +48,8 @@ Size rows at 9a6f199 (measured / limit, gzip): fast 338,743 / 338,893 B; on dema
    branch cut from `release-2.31.0` (one group owning the files the plan lists for M and
    E's two `generic-lens-record.ts` sites). Before building, Fable confirms that adaptation,
    finds which import pushes the `calculateDetailLimit` row (10,300 B) over in the combined
-   build, and decides whether `src/optics/zernike-wavefront.ts:195` (`rho ** (n - 2 * k)`,
-   RECORDED since #803) is converted under rule 15. The fast row has 150 B of room at
+   build, and plans the form for `src/optics/zernike-wavefront.ts:195` (`rho ** (n - 2 * k)`,
+   RECORDED since #803), which is converted too (owner). The fast row has 150 B of room at
    9a6f199; the conversion adds 25–28 B.
 2. **SL (#847)**: run the Lighthouse and start-up series on a quiet machine with
    `sl-bench/lh-series.mjs` (`node lh-series.mjs <before> <after> <1|2|3> 10 lh.jsonl`)
@@ -93,8 +93,9 @@ Size rows at 9a6f199 (measured / limit, gzip): fast 338,743 / 338,893 B; on dema
   preflight, MIT) in `scripts/check-scancode-policy.mjs`, plus a `THIRD_PARTY.md` line (#851).
 - Print styles: plain black on white (#852).
 
-Open question for the owner (not blocking): catalogue PSF window truncation (up to about
-60 % of energy) is reported rather than refused.
+- Catalogue PSF window truncation (up to about 60 % of the light) stays reported, not
+  refused; 2.31.0 documents it (#870).
+- `src/optics/zernike-wavefront.ts:195` is converted in 2.31.0 with the #861 sites (#861).
 
 ## Integration items not in integration-notes.md
 
