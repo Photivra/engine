@@ -246,7 +246,7 @@ function* durandDorseyCompress(d: Float32Array, W: number, H: number, [wr, wg, w
 
 /**
  * #740 (2.29.0): the largest work of {@link createDurandDorseyDirectToneMappingTask}, in tap evaluations: pixels × (2⌈3σ_s⌉ + 1)²
- * ≤ 2 · 10¹¹ (owner decision, 2.29.0 plan decision 9). A request above it is refused before anything is allocated.
+ * ≤ 2 · 10¹¹ (2.29.0 plan, decision 9). A request above it is refused before anything is allocated.
  */
 export const DURAND_DORSEY_DIRECT_MAXIMUM_WORK = 2e11;
 
@@ -345,6 +345,12 @@ export interface ExposureFusionOutput extends ProcessingRgbImage {
   provenance: ProcessingProvenance;
 }
 
+/**
+ * #829: x^y for the fusion weight's exponents (0 to 16). An integer exponent keeps `**`, whose bits are the same on Node 22, 24 and 26
+ * (#803), so the default exponents (1) and every integer one give the 2.30.0 bits; a non-integer one takes portablePow.
+ */
+const pow = (x: number, y: number): number => Number.isInteger(y) ? x ** Math.trunc(y) : portablePow(x, y);
+
 // Standard Mertens et al. Laplacian-pyramid fusion.
 /** Mertens, Kautz & Van Reeth (2007) exposure fusion with Laplacian-pyramid blending. */
 export function createExposureFusionTask(input: ExposureFusionInput, provider: ProcessingProvider): ProcessingTask<ExposureFusionOutput> {
@@ -370,7 +376,7 @@ export function createExposureFusionTask(input: ExposureFusionInput, provider: P
             const c = Math.abs(gray(x - 1, y) + gray(x + 1, y) + gray(x, y - 1) + gray(x, y + 1) - 4 * gray(x, y));
             const mu = (R + G + B) / 3, s = Math.sqrt(((R - mu) ** 2 + (G - mu) ** 2 + (B - mu) ** 2) / 3);
             const e = Math.exp(-((R - 0.5) ** 2 + (G - 0.5) ** 2 + (B - 0.5) ** 2) / (2 * sigma * sigma));
-            w[i] = c ** wc * s ** ws * e ** we + 1e-12;
+            w[i] = pow(c, wc) * pow(s, ws) * pow(e, we) + 1e-12;
           }
           yield;
         }

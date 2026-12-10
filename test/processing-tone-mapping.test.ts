@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
+import { createHash } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import { createDurandDorseyToneMappingTask, createExposureFusionTask, createReinhardGlobalToneMappingTask, InvalidConfigurationError,
   InvalidScientificInputError, InvalidScientificResultError, type DurandDorseyToneMappingOutput } from "../src/index.js";
@@ -110,6 +111,24 @@ describe("Mertens 2007 exposure fusion", () => {
     expect(psnr(fused.data, base.data)).toBeGreaterThan(25);
     expect(psnr(fused.data, base.data)).toBeGreaterThan(psnr(dark.data, base.data) + 10);
     expect(() => createExposureFusionTask({ frames: [base, rgbImage(2, 2, () => 0)] }, { yieldControl: async () => {} })).toThrow(InvalidConfigurationError);
+  });
+
+  /*
+   * #829: the weight's three powers take portablePow for a non-integer exponent (V8 rounds `x ** 0.5` differently on Node 22 and on
+   * Node 24 and 26, #803) and stay `**` for an integer one. The default and integer exponents keep the 2.30.0 bits (hashes recorded
+   * on the 2.30.0 source); the non-integer hash is the same on Node 22 and Node 24.
+   */
+  it("gives the recorded bits with default, integer and non-integer weight exponents (#829)", async () => {
+    const random = mulberry32(7), base = rgbImage(24, 16, (x, y, c) => 0.5 + 0.3 * Math.sin(0.6 * x + c) * Math.cos(0.5 * y) + 0.05 * random());
+    const frames = [0.1, 1, 3].map((g) => rgbImage(24, 16, (x, y, c) => Math.min(1, base.data[3 * (y * 24 + x) + c]! * g)));
+    const hash = async (exponents: { contrastExponent?: number; saturationExponent?: number; wellExposednessExponent?: number }): Promise<string> => {
+      const fused = await runTask((p) => createExposureFusionTask({ frames, ...exponents }, p));
+      return createHash("sha256").update(new Uint8Array(fused.data.buffer, fused.data.byteOffset, fused.data.byteLength)).digest("hex");
+    };
+    expect(await hash({})).toBe("8d48cae6a80e42346b5a12d659d046ea61567cb019c13452f5b8b578cc39f877");
+    expect(await hash({ contrastExponent: 2, saturationExponent: 0, wellExposednessExponent: 3 })).toBe("d4c76a4faa2bd719725c2c912c669613ec3319892572dcf337e5000bc57a5901");
+    expect(await hash({ contrastExponent: 0.5, saturationExponent: 0.5, wellExposednessExponent: 0.5 })).toBe("b83bf408dc7bd014233e28d3f95d1342e08078df80236fe28a9ef2269e788a33");
+    expect(await hash({ contrastExponent: 1.25, saturationExponent: 0.75, wellExposednessExponent: 2.5 })).toBe("f5671f0a874d4a0c390ab0150169746a049cfe6f9d3fe86e95fa7d753646ece0");
   });
 });
 
