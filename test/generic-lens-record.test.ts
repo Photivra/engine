@@ -14,6 +14,7 @@ import { calculateChartFraming, calculateSubjectDistanceForFraming, InvalidConfi
 import { GENERIC_LENS_CATALOGUE, GENERIC_LENS_EVIDENCE, GENERIC_LENS_IDS, GENERIC_LENS_RECORD_RANGES, genericLensResolver, parseGenericLensRecord, resolveGenericLens, resolveGenericLensFromRecord,
   resolveGenericLensRecord, simulateGenericLensFocusError, type GenericLensRecord, type ResolvedGenericLens } from "../src/equipment/generic-lens-catalogue.js";
 import { resolveGenericLensRecordFor } from "../src/equipment/generic-lens-record.js";
+import { mergeGenericLensValues } from "../src/equipment/generic-lens-record-check.js";
 import { openPupilAreaRatio, resolveDefocusBokehOptions } from "../src/optics/defocus-bokeh-kernel.js";
 import { createGenericLensPsfProfile } from "../src/optics/generic-lens-psf.js";
 import { scaledTimeout as testTimeout } from "./helpers/test-timeout.js";
@@ -160,6 +161,65 @@ describe("lens records (#809)", () => {
     expect(() => resolveGenericLens({ record: at("values.comaWaves", 3), activeImagingArea: FULL_FRAME })).toThrow("record.values.comaWaves must be a number from 0 to 2.");
     expect(() => calculateChartFraming({ sensor: FULL_FRAME, chart: { widthM: 1 }, subjectDistanceM: 2, catalogue: { record: at("maximumMagnification", 2) } }))
       .toThrow("catalogue.record.maximumMagnification must be a number from 0.01 to 1.");
+  });
+
+  // #854 (E2.4): every refusal text of the record check and of the values merge, whole and byte for byte, pinned before the check was
+  // built from shared fragments and equal after it.
+  it("keep every refusal text of the record check and the values merge (#854)", () => {
+    const base = resolveGenericLensRecord("pv-24-1.4-pro"), fisheye = resolveGenericLensRecord("pv-15-2.8-fisheye-pro");
+    const texts: [unknown, string][] = [
+      [null, "lens.catalogue.record must be an object."],
+      [[], "lens.catalogue.record must be an object."],
+      [{ ...base, extra: 1 }, "lens.catalogue.record has unknown field \"extra\"."],
+      [{ ...base, values: { ...base.values, extra: 1 } }, "lens.catalogue.record.values has unknown field \"extra\"."],
+      [{ ...base, bokeh: { ...base.bokeh, extra: 1 } }, "lens.catalogue.record.bokeh has unknown field \"extra\"."],
+      [{ ...base, bokeh: { ...base.bokeh, blades: { ...base.bokeh.blades, extra: 1 } } }, "lens.catalogue.record.bokeh.blades has unknown field \"extra\"."],
+      [{ ...base, values: [1] }, "lens.catalogue.record.values has unknown field \"0\"."],
+      [{ ...base, values: [] }, "lens.catalogue.record.values must be an object."],
+      [{ ...base, bokeh: 1 }, "lens.catalogue.record.bokeh must be an object."],
+      [{ ...base, bokeh: { ...base.bokeh, blades: null } }, "lens.catalogue.record.bokeh.blades must be an object."],
+      [without(base, "lensId"), "lens.catalogue.record.lensId is required."],
+      [{ ...base, values: without(base.values, "closeFocusFactor") }, "lens.catalogue.record.values.closeFocusFactor is required."],
+      [{ ...base, bokeh: { ...base.bokeh, blades: without(base.bokeh.blades, "curvature") } }, "lens.catalogue.record.bokeh.blades.curvature is required."],
+      [{ ...base, lensId: "-x" }, "lens.catalogue.record.lensId is invalid."],
+      [{ ...base, name: "" }, "lens.catalogue.record.name is invalid."],
+      [{ ...base, note: "x".repeat(401) }, "lens.catalogue.record.note is invalid."],
+      [{ ...base, summary: 3 }, "lens.catalogue.record.summary is invalid."],
+      [{ ...base, set: "cine" }, "lens.catalogue.record.set must be professional or consumer or phone."],
+      [{ ...base, kind: "zoom" }, "lens.catalogue.record.kind must be standard or macro or fisheye."],
+      [{ ...base, projection: "fisheye-stereographic" }, "lens.catalogue.record.projection must be rectilinear or fisheye-equisolid-angle."],
+      [{ ...base, fisheyeImage: "cropped" }, "lens.catalogue.record.fisheyeImage must be null or circular or full-frame."],
+      [{ ...base, bokeh: { ...base.bokeh, catsEye: 1 } }, "lens.catalogue.record.bokeh.catsEye must be true or false."],
+      [{ ...base, equivalentFocalLengthMm: 0 }, "lens.catalogue.record.equivalentFocalLengthMm must be a number from 1 to 4000."],
+      [{ ...base, values: { ...base.values, distortionMagnitude: "0" } }, "lens.catalogue.record.values.distortionMagnitude must be a number from -0.1 to 0.1."],
+      [{ ...base, bokeh: { ...base.bokeh, blades: { ...base.bokeh.blades, circularAtOrBelowFNumber: 200 } } },
+        "lens.catalogue.record.bokeh.blades.circularAtOrBelowFNumber must be a number from 0.5 to 128."],
+      [{ ...base, bokeh: { ...base.bokeh, blades: { ...base.bokeh.blades, count: 7.5 } } }, "lens.catalogue.record.bokeh.blades.count must be a whole number."],
+      [{ ...base, widestFNumber: 8, narrowestFNumber: 4 }, "lens.catalogue.record.widestFNumber must not exceed narrowestFNumber."],
+      [{ ...base, kind: "fisheye" }, "lens.catalogue.record: kind \"fisheye\" and a fisheyeImage go exactly with the fisheye projection."],
+      [{ ...fisheye, fisheyeImage: null }, "lens.catalogue.record: kind \"fisheye\" and a fisheyeImage go exactly with the fisheye projection."],
+      [{ ...base, values: { ...base.values, naturalVignettingStops: 1.5, opticalVignettingStops: 1.2 } },
+        "lens.catalogue.record.values: naturalVignettingStops + opticalVignettingStops must not exceed 2.5."],
+      [{ ...fisheye, bokeh: { ...fisheye.bokeh, catsEye: true } }, "lens.catalogue.record.bokeh.catsEye applies to rectilinear lenses only."],
+      [{ ...base, values: { ...base.values, opticalVignettingStops: 1.4 } }, "lens.catalogue.record.bokeh.catsEye needs values.opticalVignettingStops of at most 1.35."]
+    ];
+    for (const [record, text] of texts) {
+      expect(() => parseGenericLensRecord(record, "lens.catalogue.record"), text).toThrow(new InvalidConfigurationError(text));
+      // The default path is "record".
+      expect(() => parseGenericLensRecord(record), text).toThrow(new InvalidConfigurationError(text.replace("lens.catalogue.record", "record")));
+    }
+    const merged: [unknown, unknown, boolean, string][] = [
+      [0.4, undefined, false, "lens.catalogue.values must be an object."],
+      [undefined, { blades: 7 }, false, "lens.catalogue.bokeh.blades must be an object."],
+      [{ comaWaves: 3 }, undefined, false, "lens.catalogue.values.comaWaves must be a number from 0 to 2."],
+      [{ extra: 1 }, undefined, false, "lens.catalogue.values has unknown field \"extra\"."],
+      [undefined, { blades: { count: 2 } }, false, "lens.catalogue.bokeh.blades.count must be a number from 3 to 32."],
+      [{ ghostFraction: 0.5 }, undefined, true,
+        "lens.catalogue.values.ghostFraction is not rendered on any path (ghosts are reported numbers only). Omit it, or give the lens's own."]
+    ];
+    for (const [values, bokeh, render, text] of merged) {
+      expect(() => mergeGenericLensValues(base, values, bokeh, "lens.catalogue", render), text).toThrow(new InvalidConfigurationError(text));
+    }
   });
 
   // #842: the parser read the caller's record and returned it, and the resolution read it again, so a getter or a Proxy could give the
