@@ -120,8 +120,10 @@ export function swatch(hex) {
 /** Rules 1, 2, 4 and 7 for one code span. `text` is the decoded code. */
 function codeSpan(text, first) {
   if (HEX.test(text)) return wrap(`${swatch(text)}<code>${escapeHtml(text)}</code>`);
-  if (first || (text.length <= VALUE_MAX && !/\s/u.test(text))) return `<code class="v">${escapeHtml(text)}</code>`;
-  // Rule 4: break after . ( , and _, and inside a name of more than 20 letters before an inner capital (decision 5).
+  // Rule 2: a code span of at most 24 characters, spaces included, is a value without any <wbr>.
+  if (first || text.length <= VALUE_MAX) return `<code class="v">${escapeHtml(text)}</code>`;
+  // Rule 4, over 24 characters: break after . ( , and _, and inside a name of more than 20 letters before an inner
+  // capital (decision 5). Nothing is written at spaces or hyphens: the browser breaks after them.
   const broken = text.replace(/[\p{L}\p{N}]+/gu, (name) => (name.length > LONG_NAME ? name.replace(/(?<=\p{Ll}|\p{N})(?=\p{Lu})/gu, "\u0000") : name))
     .replace(/(?<=[.(,_])(?=.)/gu, "\u0000");
   return `<code>${escapeHtml(broken).replaceAll("\u0000", "<wbr>")}</code>`;

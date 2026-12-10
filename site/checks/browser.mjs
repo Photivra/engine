@@ -11,8 +11,9 @@
 //   only on the nested page, each pre's edge at least 1.5:1 against the page and its text at least 4.5:1, the header's
 //   Search button border at least 3:1 with an outline when focused; at 320 px the link row scrolls and the page does not;
 //   section headings at least 4.5:1 against the page, and the numbers of numbered lists inside the screen, there and on the longest list of sections (a guide's contents);
-// - tables (#850, #852), on every page with a table at 1280 and 375 px: no first-column code span, value (.v) or code span
-//   without a <wbr> on more than one line box, and no sideways scrolling;
+// - tables (#850, #852), on every page with a table at 1280 and 375 px: no first-column code span or value (.v) on more
+//   than one line box, no <wbr> in a value, other code broken only after a <wbr>, a space or a hyphen and only when over
+//   24 characters, and no sideways scrolling; the probe's own passing and failing fixtures first;
 // - text weight (#853): on a guide page, body text with grayscale antialiasing and `.prose strong` at 700;
 // - the search page with its script: a query gives the expected first result, count and status text, and the address
 //   carries the query.
@@ -87,21 +88,61 @@ export const TEXT_WEIGHT_PROBE = `(() => ({ smoothing: getComputedStyle(document
   strong: getComputedStyle(document.querySelector(".prose strong")).fontWeight }))()`;
 
 /**
- * The table pattern (#850, #852): in every table, each first-column code span, each value (`.v`) and each code span
- * without a <wbr> must sit on one line box (counted from getClientRects()); the page must not scroll sideways.
+ * The table pattern (#850, #852), check 1 of engine-site.md section 15, for every code span inside a table:
+ * (i) a first-column code span and a `.v` (or a code span inside one) have one line box (getClientRects());
+ * (ii) any other code span on more than one line box has more than 24 characters, and each line break falls at a <wbr>,
+ *      after a space or after a hyphen: breaks are found by comparing the client rects of adjacent characters (a Range
+ *      per character), and a break inside one text node after a character other than a space or "-" fails;
+ * (iii) no `.v` contains a <wbr>; (iv) the page does not scroll sideways.
  */
 export const TABLE_PROBE = `(() => {
-  const broken = [];
+  const failures = [];
+  const lines = (element) => new Set([...element.getClientRects()].filter((r) => r.width > 0).map((r) => Math.round(r.top))).size;
+  const name = (element) => JSON.stringify(element.textContent.slice(0, 60));
   for (const table of document.querySelectorAll("main table")) {
-    const items = new Set([...table.querySelectorAll("tbody tr > :first-child code, .v")]);
-    for (const code of table.querySelectorAll("code")) if (!code.querySelector("wbr")) items.add(code);
-    for (const element of items) {
-      const lines = new Set([...element.getClientRects()].filter((r) => r.width > 0).map((r) => Math.round(r.top))).size;
-      if (lines > 1) broken.push(element.textContent.slice(0, 60) + " (" + lines + " lines)");
+    const values = new Set([...table.querySelectorAll("tbody tr > :first-child code, .v, .v code")]);
+    for (const element of values) if (lines(element) > 1) failures.push("a value breaks: " + name(element) + " (" + lines(element) + " lines)");
+    for (const value of table.querySelectorAll(".v")) if (value.querySelector("wbr")) failures.push("a value holds a <wbr>: " + name(value));
+    for (const code of table.querySelectorAll("code")) {
+      if (values.has(code) || lines(code) < 2) continue;
+      if (code.textContent.length <= 24) { failures.push("code of 24 characters or fewer breaks: " + name(code)); continue; }
+      const walker = document.createTreeWalker(code, NodeFilter.SHOW_TEXT);
+      for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+        let previous = null;
+        for (let index = 0; index < node.data.length; index++) {
+          const range = document.createRange();
+          range.setStart(node, index);
+          range.setEnd(node, index + 1);
+          const rect = [...range.getClientRects()].find((r) => r.width > 0);
+          // A collapsed space at a line's end has no box: it is the character the next box follows.
+          if (!rect) { if (previous) previous.index = index; continue; }
+          if (previous && rect.top > previous.top + 2 && !/[ -]/.test(node.data[previous.index])) {
+            failures.push("code breaks inside a word: " + name(code) + " after " + JSON.stringify(node.data.slice(Math.max(0, previous.index - 8), previous.index + 1)));
+          }
+          previous = { top: rect.top, index };
+        }
+      }
     }
   }
-  return { tables: document.querySelectorAll("main table").length, broken, overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth };
+  return { tables: document.querySelectorAll("main table").length, failures, overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth };
 })()`;
+
+/**
+ * Fixtures for TABLE_PROBE, run in the browser pass itself (the unit tests run before a browser is installed): the
+ * passing page must give no failure, and each failing page the failure named beside it.
+ */
+export const TABLE_FIXTURES = (() => {
+  const page = (cells) => `<!DOCTYPE html><html><head><style>table{width:6ch;font:16px monospace} .v{white-space:nowrap}</style></head><body><main><table><tbody>${cells}</tbody></table></main></body></html>`;
+  return {
+    pass: page(`<tr><th scope="row"><code class="v">image</code></th><td><code>result.<wbr>exposure.<wbr>settings.<wbr>fNumber</code> <code>a long code span with spaces only</code> <code>tabulated-expected-electrons</code></td></tr>`),
+    fail: [
+      [page(`<tr><td>x</td><td><code>fast: false and more</code></td></tr>`), "code of 24 characters or fewer breaks"],
+      [page(`<tr><td>x</td><td><code style="overflow-wrap:anywhere">abcdefghijklmnopqrstuvwxyz0123</code></td></tr>`), "code breaks inside a word"],
+      [page(`<tr><td>x</td><td><span class="v"><code>result.<wbr>value</code></span></td></tr>`), "a value holds a <wbr>"],
+      [page(`<tr><td><code>first column name</code></td><td>x</td></tr>`), "a value breaks"]
+    ]
+  };
+})();
 
 const frames = (count) => `new Promise((resolve) => { let n = ${count}; const step = () => (--n <= 0 ? resolve(true) : requestAnimationFrame(step)); requestAnimationFrame(step); })`;
 
@@ -137,6 +178,19 @@ export async function checkBrowser(directory, { all = false, log = (line) => pro
       const overflow = await session.evaluate(`${frames(1)}.then(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)`);
       if (overflow > 0) findings.fail(`${current}: scrolls sideways by ${overflow} px at ${width} px wide`);
     };
+    // The table probe's own fixtures (section 15: a passing and a failing fixture for each check).
+    current = "table probe fixtures";
+    const fixture = async (html) => {
+      await metrics(1280);
+      await session.navigate(`data:text/html;charset=utf-8,${encodeURIComponent(html)}`);
+      return session.evaluate(TABLE_PROBE);
+    };
+    const passing = await fixture(TABLE_FIXTURES.pass);
+    if (passing.failures.length) findings.fail(`the table probe fails its passing fixture: ${passing.failures.join("; ")}`);
+    for (const [html, expected] of TABLE_FIXTURES.fail) {
+      const result = await fixture(html);
+      if (!result.failures.some((failure) => failure.startsWith(expected))) findings.fail(`the table probe misses "${expected}" in its failing fixture (${JSON.stringify(result.failures)})`);
+    }
     let axeRuns = 0;
     for (const page of pages) {
       current = page.url;
@@ -160,7 +214,7 @@ export async function checkBrowser(directory, { all = false, log = (line) => pro
           await metrics(width);
           await session.evaluate(`document.fonts.ready.then(() => ${frames(1)})`);
           const tables = await session.evaluate(TABLE_PROBE);
-          for (const item of tables.broken) findings.fail(`${current} (${width} px): a table value breaks: ${item}`);
+          for (const item of tables.failures) findings.fail(`${current} (${width} px): ${item}`);
           if (tables.overflow > 0) findings.fail(`${current} (${width} px): scrolls sideways by ${tables.overflow} px`);
         }
       }

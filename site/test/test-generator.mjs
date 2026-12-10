@@ -215,9 +215,14 @@ test("tableCell: one case per rule of the table pattern and its edges (#850, #85
     // Rule 1: every code span of a first-column cell is a value, whatever its length.
     ["<code>image</code>", { first: true }, '<code class="v">image</code>'],
     ["<code>standardExposureDeviationStops.long</code>", { first: true }, '<code class="v">standardExposureDeviationStops.long</code>'],
-    // Rule 2: a code span of at most 24 characters without a space; 25 characters or a space is not one.
+    // Rule 2: a code span of at most 24 characters, spaces included, is a value without any <wbr>; 25 is not one.
     ["<code>abcdefghijklmnopqrstuvwx</code>", {}, '<code class="v">abcdefghijklmnopqrstuvwx</code>'],
-    ["<code>fast: false</code>", {}, "<code>fast: false</code>"],
+    ["<code>fast: false</code>", {}, '<code class="v">fast: false</code>'],
+    ["<code>npm run check:licenses x</code>", {}, '<code class="v">npm run check:licenses x</code>'],
+    ["<code>npm run check:licenses xy</code>", {}, "<code>npm run check:licenses xy</code>"],
+    ["<code>{ u, v }</code> <code>f(a, b).c_d</code>", {}, '<code class="v">{ u, v }</code> <code class="v">f(a, b).c_d</code>'],
+    // A hyphenated code span of 25 characters: not a value and no <wbr> (the browser breaks after a hyphen).
+    ["<code>minimum-iso-aperture-firs</code>", {}, "<code>minimum-iso-aperture-firs</code>"],
     ["2 to 4 numbers: 43.75, 59.12, 35.74", {}, `2 to 4 numbers: ${v("43.75, 59.12, 35.74")}`],
     ["five are not one: 1, 2, 3, 4, 5", {}, "five are not one: 1, 2, 3, 4, 5"],
     ["signs: 56.59, −45.57, 33.69 and 60.05, 0.53, -33.31", {}, `signs: ${v("56.59, −45.57, 33.69")} and ${v("60.05, 0.53, -33.31")}`],
@@ -230,7 +235,7 @@ test("tableCell: one case per rule of the table pattern and its edges (#850, #85
     ["96.00, 0, 0 → 96.04, 0, 0 (R 0.900 → 0.901)", {}, `${v("96.00, 0, 0")} ${v("→ 96.04, 0, 0")} ${v("(R 0.900 → 0.901)")}`],
     ["sRGB before → after", { header: true }, `${v("sRGB before")} ${v("→ after")}`],
     ["a side that is far longer than thirty-two characters → b", {}, `a side that is far longer than ${v("thirty-two")} characters ${v("→ b")}`],
-    // Rule 4: <wbr> after . ( , and _; before an inner capital only in a name of more than 20 letters.
+    // Rule 4, over 24 characters: <wbr> after . ( , and _; before an inner capital only in a name of more than 20 letters.
     ["<code>result.exposure.settings(a_b, c)</code>", {}, "<code>result.<wbr>exposure.<wbr>settings(<wbr>a_<wbr>b,<wbr> c)</code>"],
     ["<code>result.abcdefghijKlmnopqrstU</code>", {}, "<code>result.<wbr>abcdefghij<wbr>Klmnopqrst<wbr>U</code>"],
     ["<code>result.abcdefghijKlmnopqrsT</code>", {}, "<code>result.<wbr>abcdefghijKlmnopqrsT</code>"],

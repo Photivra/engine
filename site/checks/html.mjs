@@ -1,11 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
-// HTML validation of every built page with html-validate (offline, in Node), configured by site/.htmlvalidate.json.
+// HTML validation of every built page with html-validate (offline, in Node), configured by site/.htmlvalidate.json, then
+// the static checks of the table pattern (tables.mjs), so the workflow's HTML step runs both.
 //
 //   node site/checks/html.mjs [_site]
 import { readFileSync } from "node:fs";
 import process from "node:process";
 import { HtmlValidate, FileSystemConfigLoader } from "html-validate";
 import { Findings, readPages } from "./lib.mjs";
+import { checkTables } from "./tables.mjs";
 
 export async function checkHtml(pages, configPath = new URL("../.htmlvalidate.json", import.meta.url)) {
   const findings = new Findings("HTML validation (html.mjs)");
@@ -24,7 +26,19 @@ export async function checkHtml(pages, configPath = new URL("../.htmlvalidate.js
 }
 
 export async function main(directory = "_site") {
-  (await checkHtml(readPages(directory))).report();
+  const pages = readPages(directory);
+  const html = await checkHtml(pages);
+  const tables = checkTables(pages);
+  let failed;
+  for (const findings of [html, tables]) {
+    try {
+      findings.report();
+    } catch (error) {
+      process.stderr.write(`${error.message}\n`);
+      failed = true;
+    }
+  }
+  if (failed) process.exitCode = 1;
 }
 
 if (import.meta.url === `file://${process.argv[1]}`) await main(process.argv[2]);
