@@ -1,0 +1,1598 @@
+{
+ "benchmark": "layered-capture-region",
+ "issue": 848,
+ "recordedDateUtc": "2026-12-10",
+ "measurementPolicy": "informational-only-no-ci-threshold",
+ "summary": "Paired, alternating timings of the issue's simulateCapture request (see driver) at the 96 × 72 region at (202, 214) and the 384 × 288 region with the same center, at (58, 106): 2.29.0 (v2.29.0) and 2.30.0 (v2.30.0) each against the release tree (release-2.31.0 at 2e5959a, the #848 fix; its package.json still reads 2.30.0). One machine; another builder's work ran at the same time, so each run carries its load average and the records are read as paired CPU ratios (render CPU s from the driver's JSON line: process.cpuUsage around simulateCapture).",
+ "driver": {
+  "path": "scripts/benchmark-layered-capture-region.mjs",
+  "note": "Not in the repository: the repository has no script for the issue's request. The same file was copied into each scratch checkout (untracked) so that scripts/record-benchmark-pair.mjs could run it; its full text is here.",
+  "source": "// SPDX-License-Identifier: Apache-2.0\n/**\n * #848: the layered capture request of the issue, timed per region in this process. Informational only.\n * simulateCapture of the issue's \"tabletop\" scene: resolveLayeredChartPreset({ scale: \"large\", focusDistanceM: 0.633, lens: { focalLengthMm: 50 } }) (cards at 0.423 to 1.258 m, back plane at 2.66 m; PRESET env overrides, as JSON), camera \"professional\", the generic 50 mm\n * prime at f/2 focused at 0.633 m with the geometric-disc defocus, aperture priority, grey-card metering, ISO 100, fast: false,\n * 6 µm sites with four-spot anti-aliasing and a 2 × 2 box pixel aperture, srgb-8 at 6000 × 4000 with AHD and +2 stops, one region.\n * Env: DIST (a build's dist directory; default ../dist), REGIONS (\"x,y,w,h;x,y,w,h\"; default the issue's 96 × 72 at (202, 214)).\n * Prints one JSON line per region: CPU s (user + system of this process for the call), wall s, SHA-256 of the samples, load.\n */\nimport process from \"node:process\";\nimport { createHash } from \"node:crypto\";\nimport { loadavg } from \"node:os\";\nimport { performance } from \"node:perf_hooks\";\nimport { join, resolve } from \"node:path\";\nimport { fileURLToPath, pathToFileURL, URL } from \"node:url\";\n\nconst dist = resolve(process.env.DIST ?? fileURLToPath(new URL(\"../dist\", import.meta.url)));\nconst engine = await import(pathToFileURL(join(dist, \"index.js\")).href);\nawait engine.prepareLayeredChartScenes();\nconst preset = JSON.parse(process.env.PRESET ?? '{\"scale\":\"large\",\"focusDistanceM\":0.633,\"lens\":{\"focalLengthMm\":50}}');\nconst scene = engine.resolveLayeredChartPreset(preset);\nconst regions = (process.env.REGIONS ?? \"202,214,96,72\").split(\";\").map((r) => { const [x, y, width, height] = r.split(\",\").map(Number); return { x, y, width, height }; });\nconst cpu = () => { const u = process.cpuUsage(); return (u.user + u.system) / 1e6; };\nfor (const region of regions) {\n  const options = { camera: \"professional\", scene: { ...scene }, subjectDistanceM: 0.633,\n    lens: { prime: 50, fNumber: 2, focusDistanceM: 0.633, defocus: { model: \"geometric-disc\" } },\n    exposure: { mode: \"aperture-priority\", metering: \"grey-card\", iso: 100 },\n    sensor: { pixelPitchMicrometers: 6, antiAliasing: { kind: \"four-spot\" }, pixelAperture: { kind: \"box\", samplesPerAxis: 2 } },\n    output: { width: 6000, height: 4000, maximumPixels: engine.NATIVE_RAW_LIMITS.ceilingPixels, format: \"srgb-8\", demosaic: \"ahd\", exposureCompensationStops: 2, region }, fast: false };\n  const load0 = loadavg()[0], t = cpu(), w = performance.now();\n  const result = await engine.simulateCapture(options);\n  const cpuS = cpu() - t, wallS = (performance.now() - w) / 1000, s = result.image.samples;\n  console.log(JSON.stringify({ engine: engine.ENGINE_API_VERSION, region: `${region.width}x${region.height}@${region.x},${region.y}`, cpuS: +cpuS.toFixed(3), wallS: +wallS.toFixed(3),\n    sha256: createHash(\"sha256\").update(new Uint8Array(s.buffer, s.byteOffset, s.byteLength)).digest(\"hex\"), width: result.image.width, height: result.image.height,\n    load: [+load0.toFixed(2), +loadavg()[0].toFixed(2)] }));\n}\n"
+ },
+ "records": [
+  {
+   "benchmark": "layered-capture-region",
+   "script": "scripts/benchmark-layered-capture-region.mjs",
+   "args": [],
+   "env": {
+    "REGIONS": "202,214,96,72"
+   },
+   "nodeFlags": [],
+   "issue": 766,
+   "recordedAtUtc": "2026-12-10T01:10:18.407Z",
+   "measurementPolicy": "informational-only-no-ci-threshold",
+   "machine": {
+    "kind": "local/linux-x64/Intel(R) Xeon(R) Processor @ 2.10GHz/4 CPUs",
+    "source": "local",
+    "cpuModel": "Intel(R) Xeon(R) Processor @ 2.10GHz",
+    "logicalCpuCount": 4,
+    "totalMemoryGiB": 15.7,
+    "platform": "linux",
+    "arch": "x64",
+    "osRelease": "6.18.44-fc-v1478",
+    "node": "v24.22.3",
+    "hosted": null
+   },
+   "builds": {
+    "base": {
+     "ref": "v2.29.0",
+     "commit": "a9ce2056f9de171efc39a376499ac3e041968711",
+     "packageVersion": "2.29.0"
+    },
+    "head": {
+     "ref": "release-2.31.0",
+     "commit": "2e5959a17a5f7155a258b31e1dabbe0a09f6f084",
+     "packageVersion": "2.30.0"
+    }
+   },
+   "method": {
+    "rounds": 6,
+    "warmupRounds": 1,
+    "order": "one job; each round runs base and head once, base first in even rounds and head first in odd rounds",
+    "measures": "wall s per run; CPU s (user + system) and peak RSS of the script's own process, not of processes it starts; the script's JSON output lines on stdout and stderr"
+   },
+   "summary": {
+    "failedRuns": 0,
+    "medianWallS": {
+     "base": 39.727500000000006,
+     "head": 40.716499999999996
+    },
+    "medianCpuS": {
+     "base": 49.6565,
+     "head": 49.5415
+    },
+    "headOverBaseWall": {
+     "pairedRounds": 6,
+     "medianRatio": 0.9985,
+     "geometricMeanRatio": 1.0142,
+     "smallestRatio": 0.9541,
+     "largestRatio": 1.1059,
+     "interval95": [
+      0.952,
+      1.0804
+     ]
+    }
+   },
+   "runs": [
+    {
+     "round": 0,
+     "warmup": true,
+     "position": 0,
+     "build": "base",
+     "wallS": 40.377,
+     "cpuS": 50.501,
+     "peakRssMB": 282,
+     "load": [
+      1.69,
+      1.96
+     ],
+     "status": 0,
+     "signal": null,
+     "error": null,
+     "results": [
+      {
+       "engine": "2.29.0",
+       "region": "96x72@202,214",
+       "cpuS": 50.037,
+       "wallS": 39.967,
+       "sha256": "318a0b3b3370d01c6290aa41df98ca68d592e2d63f60c48fb115a4b259dfcc4b",
+       "width": 96,
+       "height": 72,
+       "load": [
+        1.69,
+        1.96
+       ]
+      }
+     ],
+     "stderrResults": [],
+     "stdoutTail": "{\"engine\":\"2.29.0\",\"region\":\"96x72@202,214\",\"cpuS\":50.037,\"wallS\":39.967,\"sha256\":\"318a0b3b3370d01c6290aa41df98ca68d592e2d63f60c48fb115a4b259dfcc4b\",\"width\":96,\"height\":72,\"load\":[1.69,1.96]}\n"
+    },
+    {
+     "round": 0,
+     "warmup": true,
+     "position": 1,
+     "build": "head",
+     "wallS": 43.244,
+     "cpuS": 52.488,
+     "peakRssMB": 277,
+     "load": [
+      1.96,
+      2.34
+     ],
+     "status": 0,
+     "signal": null,
+     "error": null,
+     "results": [
+      {
+       "engine": "2.30.0",
+       "region": "96x72@202,214",
+       "cpuS": 52.083,
+       "wallS": 42.89,
+       "sha256": "318a0b3b3370d01c6290aa41df98ca68d592e2d63f60c48fb115a4b259dfcc4b",
+       "width": 96,
+       "height": 72,
+       "load": [
+        1.96,
+        2.34
+       ]
+      }
+     ],
+     "stderrResults": [],
+     "stdoutTail": "{\"engine\":\"2.30.0\",\"region\":\"96x72@202,214\",\"cpuS\":52.083,\"wallS\":42.89,\"sha256\":\"318a0b3b3370d01c6290aa41df98ca68d592e2d63f60c48fb115a4b259dfcc4b\",\"width\":96,\"height\":72,\"load\":[1.96,2.34]}\n"
+    },
+    {
+     "round": 1,
+     "warmup": false,
+     "position": 0,
+     "build": "head",
+     "wallS": 38.997,
+     "cpuS": 49.471,
+     "peakRssMB": 275,
+     "load": [
+      2.34,
+      1.91
+     ],
+     "status": 0,
+     "signal": null,
+     "error": null,
+     "results": [
+      {
+       "engine": "2.30.0",
+       "region": "96x72@202,214",
+       "cpuS": 49.145,
+       "wallS": 38.712,
+       "sha256": "318a0b3b3370d01c6290aa41df98ca68d592e2d63f60c48fb115a4b259dfcc4b",
+       "width": 96,
+       "height": 72,
+       "load": [
+        2.34,
+        1.91
+       ]
+      }
+     ],
+     "stderrResults": [],
+     "stdoutTail": "{\"engine\":\"2.30.0\",\"region\":\"96x72@202,214\",\"cpuS\":49.145,\"wallS\":38.712,\"sha256\":\"318a0b3b3370d01c6290aa41df98ca68d592e2d63f60c48fb115a4b259dfcc4b\",\"width\":96,\"height\":72,\"load\":[2.34,1.91]}\n"
+    },
+    {
+     "round": 1,
+     "warmup": false,
+     "position": 1,
+     "build": "base",
+     "wallS": 40.871,
+     "cpuS": 47.436,
+     "peakRssMB": 273,
+     "load": [
+      1.91,
+      2.93
+     ],
+     "status": 0,
+     "signal": null,
+     "error": null,
+     "results": [
+      {
+       "engine": "2.29.0",
+       "region": "96x72@202,214",
+       "cpuS": 47.064,
+       "wallS": 40.526,
+       "sha256": "318a0b3b3370d01c6290aa41df98ca68d592e2d63f60c48fb115a4b259dfcc4b",
+       "width": 96,
+       "height": 72,
+       "load": [
+        1.91,
+        2.93
+       ]
+      }
+     ],
+     "stderrResults": [],
+     "stdoutTail": "{\"engine\":\"2.29.0\",\"region\":\"96x72@202,214\",\"cpuS\":47.064,\"wallS\":40.526,\"sha256\":\"318a0b3b3370d01c6290aa41df98ca68d592e2d63f60c48fb115a4b259dfcc4b\",\"width\":96,\"height\":72,\"load\":[1.91,2.93]}\n"
+    },
+    {
+     "round": 2,
+     "warmup": false,
+     "position": 0,
+     "build": "base",
+     "wallS": 41.665,
+     "cpuS": 50.222,
+     "peakRssMB": 266,
+     "load": [
+      2.93,
+      3.28
+     ],
+     "status": 0,
+     "signal": null,
+     "error": null,
+     "results": [
+      {
+       "engine": "2.29.0",
+       "region": "96x72@202,214",
+       "cpuS": 49.839,
+       "wallS": 41.302,
+       "sha256": "318a0b3b3370d01c6290aa41df98ca68d592e2d63f60c48fb115a4b259dfcc4b",
+       "width": 96,
+       "height": 72,
+       "load": [
+        2.93,
+        3.28
+       ]
+      }
+     ],
+     "stderrResults": [],
+     "stdoutTail": "{\"engine\":\"2.29.0\",\"region\":\"96x72@202,214\",\"cpuS\":49.839,\"wallS\":41.302,\"sha256\":\"318a0b3b3370d01c6290aa41df98ca68d592e2d63f60c48fb115a4b259dfcc4b\",\"width\":96,\"height\":72,\"load\":[2.93,3.28]}\n"
+    },
+    {
+     "round": 2,
+     "warmup": false,
+     "position": 1,
+     "build": "head",
+     "wallS": 40.618,
+     "cpuS": 49.612,
+     "peakRssMB": 269,
+     "load": [
+      3.28,
+      2.98
+     ],
+     "status": 0,
+     "signal": null,
+     "error": null,
+     "results": [
+      {
+       "engine": "2.30.0",
+       "region": "96x72@202,214",
+       "cpuS": 49.269,
+       "wallS": 40.301,
+       "sha256": "318a0b3b3370d01c6290aa41df98ca68d592e2d63f60c48fb115a4b259dfcc4b",
+       "width": 96,
+       "height": 72,
+       "load": [
+        3.28,
+        2.98
+       ]
+      }
+     ],
+     "stderrResults": [],
+     "stdoutTail": "{\"engine\":\"2.30.0\",\"region\":\"96x72@202,214\",\"cpuS\":49.269,\"wallS\":40.301,\"sha256\":\"318a0b3b3370d01c6290aa41df98ca68d592e2d63f60c48fb115a4b259dfcc4b\",\"width\":96,\"height\":72,\"load\":[3.28,2.98]}\n"
+    },
+    {
+     "round": 3,
+     "warmup": false,
+     "position": 0,
+     "build": "head",
+     "wallS": 43.688,
+     "cpuS": 51.368,
+     "peakRssMB": 318,
+     "load": [
+      2.98,
+      3.37
+     ],
+     "status": 0,
+     "signal": null,
+     "error": null,
+     "results": [
+      {
+       "engine": "2.30.0",
+       "region": "96x72@202,214",
+       "cpuS": 51.03,
+       "wallS": 43.282,
+       "sha256": "318a0b3b3370d01c6290aa41df98ca68d592e2d63f60c48fb115a4b259dfcc4b",
+       "width": 96,
+       "height": 72,
+       "load": [
+        2.98,
+        3.37
+       ]
+      }
+     ],
+     "stderrResults": [],
+     "stdoutTail": "{\"engine\":\"2.30.0\",\"region\":\"96x72@202,214\",\"cpuS\":51.03,\"wallS\":43.282,\"sha256\":\"318a0b3b3370d01c6290aa41df98ca68d592e2d63f60c48fb115a4b259dfcc4b\",\"width\":96,\"height\":72,\"load\":[2.98,3.37]}\n"
+    },
+    {
+     "round": 3,
+     "warmup": false,
+     "position": 1,
+     "build": "base",
+     "wallS": 39.506,
+     "cpuS": 49.236,
+     "peakRssMB": 267,
+     "load": [
+      3.37,
+      3.16
+     ],
+     "status": 0,
+     "signal": null,
+     "error": null,
+     "results": [
+      {
+       "engine": "2.29.0",
+       "region": "96x72@202,214",
+       "cpuS": 48.901,
+       "wallS": 39.215,
+       "sha256": "318a0b3b3370d01c6290aa41df98ca68d592e2d63f60c48fb115a4b259dfcc4b",
+       "width": 96,
+       "height": 72,
+       "load": [
+        3.37,
+        3.16
+       ]
+      }
+     ],
+     "stderrResults": [],
+     "stdoutTail": "{\"engine\":\"2.29.0\",\"region\":\"96x72@202,214\",\"cpuS\":48.901,\"wallS\":39.215,\"sha256\":\"318a0b3b3370d01c6290aa41df98ca68d592e2d63f60c48fb115a4b259dfcc4b\",\"width\":96,\"height\":72,\"load\":[3.37,3.16]}\n"
+    },
+    {
+     "round": 4,
+     "warmup": false,
+     "position": 0,
+     "build": "base",
+     "wallS": 39.929,
+     "cpuS": 49.615,
+     "peakRssMB": 261,
+     "load": [
+      3.16,
+      2.59
+     ],
+     "status": 0,
+     "signal": null,
+     "error": null,
+     "results": [
+      {
+       "engine": "2.29.0",
+       "region": "96x72@202,214",
+       "cpuS": 49.274,
+       "wallS": 39.617,
+       "sha256": "318a0b3b3370d01c6290aa41df98ca68d592e2d63f60c48fb115a4b259dfcc4b",
+       "width": 96,
+       "height": 72,
+       "load": [
+        3.16,
+        2.59
+       ]
+      }
+     ],
+     "stderrResults": [],
+     "stdoutTail": "{\"engine\":\"2.29.0\",\"region\":\"96x72@202,214\",\"cpuS\":49.274,\"wallS\":39.617,\"sha256\":\"318a0b3b3370d01c6290aa41df98ca68d592e2d63f60c48fb115a4b259dfcc4b\",\"width\":96,\"height\":72,\"load\":[3.16,2.59]}\n"
+    },
+    {
+     "round": 4,
+     "warmup": false,
+     "position": 1,
+     "build": "head",
+     "wallS": 40.815,
+     "cpuS": 51.08,
+     "peakRssMB": 328,
+     "load": [
+      2.59,
+      2.08
+     ],
+     "status": 0,
+     "signal": null,
+     "error": null,
+     "results": [
+      {
+       "engine": "2.30.0",
+       "region": "96x72@202,214",
+       "cpuS": 50.684,
+       "wallS": 40.446,
+       "sha256": "318a0b3b3370d01c6290aa41df98ca68d592e2d63f60c48fb115a4b259dfcc4b",
+       "width": 96,
+       "height": 72,
+       "load": [
+        2.59,
+        2.08
+       ]
+      }
+     ],
+     "stderrResults": [],
+     "stdoutTail": "{\"engine\":\"2.30.0\",\"region\":\"96x72@202,214\",\"cpuS\":50.684,\"wallS\":40.446,\"sha256\":\"318a0b3b3370d01c6290aa41df98ca68d592e2d63f60c48fb115a4b259dfcc4b\",\"width\":96,\"height\":72,\"load\":[2.59,2.08]}\n"
+    },
+    {
+     "round": 5,
+     "warmup": false,
+     "position": 0,
+     "build": "head",
+     "wallS": 42.336,
+     "cpuS": 49.036,
+     "peakRssMB": 279,
+     "load": [
+      2.08,
+      3.08
+     ],
+     "status": 0,
+     "signal": null,
+     "error": null,
+     "results": [
+      {
+       "engine": "2.30.0",
+       "region": "96x72@202,214",
+       "cpuS": 48.688,
+       "wallS": 42.044,
+       "sha256": "318a0b3b3370d01c6290aa41df98ca68d592e2d63f60c48fb115a4b259dfcc4b",
+       "width": 96,
+       "height": 72,
+       "load": [
+        2.08,
+        3.08
+       ]
+      }
+     ],
+     "stderrResults": [],
+     "stdoutTail": "{\"engine\":\"2.30.0\",\"region\":\"96x72@202,214\",\"cpuS\":48.688,\"wallS\":42.044,\"sha256\":\"318a0b3b3370d01c6290aa41df98ca68d592e2d63f60c48fb115a4b259dfcc4b\",\"width\":96,\"height\":72,\"load\":[2.08,3.08]}\n"
+    },
+    {
+     "round": 5,
+     "warmup": false,
+     "position": 1,
+     "build": "base",
+     "wallS": 39.526,
+     "cpuS": 49.698,
+     "peakRssMB": 264,
+     "load": [
+      3.08,
+      2.57
+     ],
+     "status": 0,
+     "signal": null,
+     "error": null,
+     "results": [
+      {
+       "engine": "2.29.0",
+       "region": "96x72@202,214",
+       "cpuS": 49.374,
+       "wallS": 39.199,
+       "sha256": "318a0b3b3370d01c6290aa41df98ca68d592e2d63f60c48fb115a4b259dfcc4b",
+       "width": 96,
+       "height": 72,
+       "load": [
+        3.08,
+        2.57
+       ]
+      }
+     ],
+     "stderrResults": [],
+     "stdoutTail": "{\"engine\":\"2.29.0\",\"region\":\"96x72@202,214\",\"cpuS\":49.374,\"wallS\":39.199,\"sha256\":\"318a0b3b3370d01c6290aa41df98ca68d592e2d63f60c48fb115a4b259dfcc4b\",\"width\":96,\"height\":72,\"load\":[3.08,2.57]}\n"
+    },
+    {
+     "round": 6,
+     "warmup": false,
+     "position": 0,
+     "build": "base",
+     "wallS": 39.378,
+     "cpuS": 50.046,
+     "peakRssMB": 270,
+     "load": [
+      2.57,
+      2.01
+     ],
+     "status": 0,
+     "signal": null,
+     "error": null,
+     "results": [
+      {
+       "engine": "2.29.0",
+       "region": "96x72@202,214",
+       "cpuS": 49.678,
+       "wallS": 39.057,
+       "sha256": "318a0b3b3370d01c6290aa41df98ca68d592e2d63f60c48fb115a4b259dfcc4b",
+       "width": 96,
+       "height": 72,
+       "load": [
+        2.44,
+        2.01
+       ]
+      }
+     ],
+     "stderrResults": [],
+     "stdoutTail": "{\"engine\":\"2.29.0\",\"region\":\"96x72@202,214\",\"cpuS\":49.678,\"wallS\":39.057,\"sha256\":\"318a0b3b3370d01c6290aa41df98ca68d592e2d63f60c48fb115a4b259dfcc4b\",\"width\":96,\"height\":72,\"load\":[2.44,2.01]}\n"
+    },
+    {
+     "round": 6,
+     "warmup": false,
+     "position": 1,
+     "build": "head",
+     "wallS": 38.042,
+     "cpuS": 48.944,
+     "peakRssMB": 264,
+     "load": [
+      2.01,
+      1.81
+     ],
+     "status": 0,
+     "signal": null,
+     "error": null,
+     "results": [
+      {
+       "engine": "2.30.0",
+       "region": "96x72@202,214",
+       "cpuS": 48.614,
+       "wallS": 37.757,
+       "sha256": "318a0b3b3370d01c6290aa41df98ca68d592e2d63f60c48fb115a4b259dfcc4b",
+       "width": 96,
+       "height": 72,
+       "load": [
+        2.01,
+        1.81
+       ]
+      }
+     ],
+     "stderrResults": [],
+     "stdoutTail": "{\"engine\":\"2.30.0\",\"region\":\"96x72@202,214\",\"cpuS\":48.614,\"wallS\":37.757,\"sha256\":\"318a0b3b3370d01c6290aa41df98ca68d592e2d63f60c48fb115a4b259dfcc4b\",\"width\":96,\"height\":72,\"load\":[2.01,1.81]}\n"
+    }
+   ]
+  },
+  {
+   "benchmark": "layered-capture-region",
+   "script": "scripts/benchmark-layered-capture-region.mjs",
+   "args": [],
+   "env": {
+    "REGIONS": "202,214,96,72"
+   },
+   "nodeFlags": [],
+   "issue": 766,
+   "recordedAtUtc": "2026-12-10T01:19:47.477Z",
+   "measurementPolicy": "informational-only-no-ci-threshold",
+   "machine": {
+    "kind": "local/linux-x64/Intel(R) Xeon(R) Processor @ 2.10GHz/4 CPUs",
+    "source": "local",
+    "cpuModel": "Intel(R) Xeon(R) Processor @ 2.10GHz",
+    "logicalCpuCount": 4,
+    "totalMemoryGiB": 15.7,
+    "platform": "linux",
+    "arch": "x64",
+    "osRelease": "6.18.44-fc-v1478",
+    "node": "v24.22.3",
+    "hosted": null
+   },
+   "builds": {
+    "base": {
+     "ref": "v2.30.0",
+     "commit": "b5b4246cc28c80cfd470ad6ef339fb2d35de9f35",
+     "packageVersion": "2.30.0"
+    },
+    "head": {
+     "ref": "release-2.31.0",
+     "commit": "2e5959a17a5f7155a258b31e1dabbe0a09f6f084",
+     "packageVersion": "2.30.0"
+    }
+   },
+   "method": {
+    "rounds": 6,
+    "warmupRounds": 1,
+    "order": "one job; each round runs base and head once, base first in even rounds and head first in odd rounds",
+    "measures": "wall s per run; CPU s (user + system) and peak RSS of the script's own process, not of processes it starts; the script's JSON output lines on stdout and stderr"
+   },
+   "summary": {
+    "failedRuns": 0,
+    "medianWallS": {
+     "base": 72.42150000000001,
+     "head": 37.150000000000006
+    },
+    "medianCpuS": {
+     "base": 100.1745,
+     "head": 47.824
+    },
+    "headOverBaseWall": {
+     "pairedRounds": 6,
+     "medianRatio": 0.5149,
+     "geometricMeanRatio": 0.5082,
+     "smallestRatio": 0.4747,
+     "largestRatio": 0.5215,
+     "interval95": [
+      0.4897,
+      0.5275
+     ]
+    }
+   },
+   "runs": [
+    {
+     "round": 0,
+     "warmup": true,
+     "position": 0,
+     "build": "base",
+     "wallS": 73.038,
+     "cpuS": 101.403,
+     "peakRssMB": 272,
+     "load": [
+      1.81,
+      1.36
+     ],
+     "status": 0,
+     "signal": null,
+     "error": null,
+     "results": [
+      {
+       "engine": "2.30.0",
+       "region": "96x72@202,214",
+       "cpuS": 101.041,
+       "wallS": 72.732,
+       "sha256": "318a0b3b3370d01c6290aa41df98ca68d592e2d63f60c48fb115a4b259dfcc4b",
+       "width": 96,
+       "height": 72,
+       "load": [
+        1.81,
+        1.36
+       ]
+      }
+     ],
+     "stderrResults": [],
+     "stdoutTail": "{\"engine\":\"2.30.0\",\"region\":\"96x72@202,214\",\"cpuS\":101.041,\"wallS\":72.732,\"sha256\":\"318a0b3b3370d01c6290aa41df98ca68d592e2d63f60c48fb115a4b259dfcc4b\",\"width\":96,\"height\":72,\"load\":[1.81,1.36]}\n"
+    },
+    {
+     "round": 0,
+     "warmup": true,
+     "position": 1,
+     "build": "head",
+     "wallS": 38.188,
+     "cpuS": 48.839,
+     "peakRssMB": 263,
+     "load": [
+      1.36,
+      1.37
+     ],
+     "status": 0,
+     "signal": null,
+     "error": null,
+     "results": [
+      {
+       "engine": "2.30.0",
+       "region": "96x72@202,214",
+       "cpuS": 48.502,
+       "wallS": 37.899,
+       "sha256": "318a0b3b3370d01c6290aa41df98ca68d592e2d63f60c48fb115a4b259dfcc4b",
+       "width": 96,
+       "height": 72,
+       "load": [
+        1.36,
+        1.37
+       ]
+      }
+     ],
+     "stderrResults": [],
+     "stdoutTail": "{\"engine\":\"2.30.0\",\"region\":\"96x72@202,214\",\"cpuS\":48.502,\"wallS\":37.899,\"sha256\":\"318a0b3b3370d01c6290aa41df98ca68d592e2d63f60c48fb115a4b259dfcc4b\",\"width\":96,\"height\":72,\"load\":[1.36,1.37]}\n"
+    },
+    {
+     "round": 1,
+     "warmup": false,
+     "position": 0,
+     "build": "head",
+     "wallS": 36.265,
+     "cpuS": 46.812,
+     "peakRssMB": 263,
+     "load": [
+      1.37,
+      1.21
+     ],
+     "status": 0,
+     "signal": null,
+     "error": null,
+     "results": [
+      {
+       "engine": "2.30.0",
+       "region": "96x72@202,214",
+       "cpuS": 46.468,
+       "wallS": 35.969,
+       "sha256": "318a0b3b3370d01c6290aa41df98ca68d592e2d63f60c48fb115a4b259dfcc4b",
+       "width": 96,
+       "height": 72,
+       "load": [
+        1.37,
+        1.21
+       ]
+      }
+     ],
+     "stderrResults": [],
+     "stdoutTail": "{\"engine\":\"2.30.0\",\"region\":\"96x72@202,214\",\"cpuS\":46.468,\"wallS\":35.969,\"sha256\":\"318a0b3b3370d01c6290aa41df98ca68d592e2d63f60c48fb115a4b259dfcc4b\",\"width\":96,\"height\":72,\"load\":[1.37,1.21]}\n"
+    },
+    {
+     "round": 1,
+     "warmup": false,
+     "position": 1,
+     "build": "base",
+     "wallS": 71.808,
+     "cpuS": 99.454,
+     "peakRssMB": 261,
+     "load": [
+      1.21,
+      1.91
+     ],
+     "status": 0,
+     "signal": null,
+     "error": null,
+     "results": [
+      {
+       "engine": "2.30.0",
+       "region": "96x72@202,214",
+       "cpuS": 99.08,
+       "wallS": 71.507,
+       "sha256": "318a0b3b3370d01c6290aa41df98ca68d592e2d63f60c48fb115a4b259dfcc4b",
+       "width": 96,
+       "height": 72,
+       "load": [
+        1.19,
+        1.91
+       ]
+      }
+     ],
+     "stderrResults": [],
+     "stdoutTail": "{\"engine\":\"2.30.0\",\"region\":\"96x72@202,214\",\"cpuS\":99.08,\"wallS\":71.507,\"sha256\":\"318a0b3b3370d01c6290aa41df98ca68d592e2d63f60c48fb115a4b259dfcc4b\",\"width\":96,\"height\":72,\"load\":[1.19,1.91]}\n"
+    },
+    {
+     "round": 2,
+     "warmup": false,
+     "position": 0,
+     "build": "base",
+     "wallS": 72.205,
+     "cpuS": 99.287,
+     "peakRssMB": 261,
+     "load": [
+      1.91,
+      1.74
+     ],
+     "status": 0,
+     "signal": null,
+     "error": null,
+     "results": [
+      {
+       "engine": "2.30.0",
+       "region": "96x72@202,214",
+       "cpuS": 98.966,
+       "wallS": 71.912,
+       "sha256": "318a0b3b3370d01c6290aa41df98ca68d592e2d63f60c48fb115a4b259dfcc4b",
+       "width": 96,
+       "height": 72,
+       "load": [
+        1.91,
+        1.74
+       ]
+      }
+     ],
+     "stderrResults": [],
+     "stdoutTail": "{\"engine\":\"2.30.0\",\"region\":\"96x72@202,214\",\"cpuS\":98.966,\"wallS\":71.912,\"sha256\":\"318a0b3b3370d01c6290aa41df98ca68d592e2d63f60c48fb115a4b259dfcc4b\",\"width\":96,\"height\":72,\"load\":[1.91,1.74]}\n"
+    },
+    {
+     "round": 2,
+     "warmup": false,
+     "position": 1,
+     "build": "head",
+     "wallS": 37.554,
+     "cpuS": 47.932,
+     "peakRssMB": 266,
+     "load": [
+      1.74,
+      1.99
+     ],
+     "status": 0,
+     "signal": null,
+     "error": null,
+     "results": [
+      {
+       "engine": "2.30.0",
+       "region": "96x72@202,214",
+       "cpuS": 47.59,
+       "wallS": 37.262,
+       "sha256": "318a0b3b3370d01c6290aa41df98ca68d592e2d63f60c48fb115a4b259dfcc4b",
+       "width": 96,
+       "height": 72,
+       "load": [
+        1.74,
+        1.99
+       ]
+      }
+     ],
+     "stderrResults": [],
+     "stdoutTail": "{\"engine\":\"2.30.0\",\"region\":\"96x72@202,214\",\"cpuS\":47.59,\"wallS\":37.262,\"sha256\":\"318a0b3b3370d01c6290aa41df98ca68d592e2d63f60c48fb115a4b259dfcc4b\",\"width\":96,\"height\":72,\"load\":[1.74,1.99]}\n"
+    },
+    {
+     "round": 3,
+     "warmup": false,
+     "position": 0,
+     "build": "head",
+     "wallS": 37.884,
+     "cpuS": 48.672,
+     "peakRssMB": 263,
+     "load": [
+      1.99,
+      1.55
+     ],
+     "status": 0,
+     "signal": null,
+     "error": null,
+     "results": [
+      {
+       "engine": "2.30.0",
+       "region": "96x72@202,214",
+       "cpuS": 48.343,
+       "wallS": 37.609,
+       "sha256": "318a0b3b3370d01c6290aa41df98ca68d592e2d63f60c48fb115a4b259dfcc4b",
+       "width": 96,
+       "height": 72,
+       "load": [
+        1.99,
+        1.55
+       ]
+      }
+     ],
+     "stderrResults": [],
+     "stdoutTail": "{\"engine\":\"2.30.0\",\"region\":\"96x72@202,214\",\"cpuS\":48.343,\"wallS\":37.609,\"sha256\":\"318a0b3b3370d01c6290aa41df98ca68d592e2d63f60c48fb115a4b259dfcc4b\",\"width\":96,\"height\":72,\"load\":[1.99,1.55]}\n"
+    },
+    {
+     "round": 3,
+     "warmup": false,
+     "position": 1,
+     "build": "base",
+     "wallS": 72.638,
+     "cpuS": 100.665,
+     "peakRssMB": 262,
+     "load": [
+      1.55,
+      1.34
+     ],
+     "status": 0,
+     "signal": null,
+     "error": null,
+     "results": [
+      {
+       "engine": "2.30.0",
+       "region": "96x72@202,214",
+       "cpuS": 100.323,
+       "wallS": 72.346,
+       "sha256": "318a0b3b3370d01c6290aa41df98ca68d592e2d63f60c48fb115a4b259dfcc4b",
+       "width": 96,
+       "height": 72,
+       "load": [
+        1.55,
+        1.34
+       ]
+      }
+     ],
+     "stderrResults": [],
+     "stdoutTail": "{\"engine\":\"2.30.0\",\"region\":\"96x72@202,214\",\"cpuS\":100.323,\"wallS\":72.346,\"sha256\":\"318a0b3b3370d01c6290aa41df98ca68d592e2d63f60c48fb115a4b259dfcc4b\",\"width\":96,\"height\":72,\"load\":[1.55,1.34]}\n"
+    },
+    {
+     "round": 4,
+     "warmup": false,
+     "position": 0,
+     "build": "base",
+     "wallS": 76.57,
+     "cpuS": 105.186,
+     "peakRssMB": 261,
+     "load": [
+      1.34,
+      1.46
+     ],
+     "status": 0,
+     "signal": null,
+     "error": null,
+     "results": [
+      {
+       "engine": "2.30.0",
+       "region": "96x72@202,214",
+       "cpuS": 104.859,
+       "wallS": 76.292,
+       "sha256": "318a0b3b3370d01c6290aa41df98ca68d592e2d63f60c48fb115a4b259dfcc4b",
+       "width": 96,
+       "height": 72,
+       "load": [
+        1.34,
+        1.46
+       ]
+      }
+     ],
+     "stderrResults": [],
+     "stdoutTail": "{\"engine\":\"2.30.0\",\"region\":\"96x72@202,214\",\"cpuS\":104.859,\"wallS\":76.292,\"sha256\":\"318a0b3b3370d01c6290aa41df98ca68d592e2d63f60c48fb115a4b259dfcc4b\",\"width\":96,\"height\":72,\"load\":[1.34,1.46]}\n"
+    },
+    {
+     "round": 4,
+     "warmup": false,
+     "position": 1,
+     "build": "head",
+     "wallS": 36.344,
+     "cpuS": 46.834,
+     "peakRssMB": 261,
+     "load": [
+      1.46,
+      1.26
+     ],
+     "status": 0,
+     "signal": null,
+     "error": null,
+     "results": [
+      {
+       "engine": "2.30.0",
+       "region": "96x72@202,214",
+       "cpuS": 46.522,
+       "wallS": 36.073,
+       "sha256": "318a0b3b3370d01c6290aa41df98ca68d592e2d63f60c48fb115a4b259dfcc4b",
+       "width": 96,
+       "height": 72,
+       "load": [
+        1.46,
+        1.26
+       ]
+      }
+     ],
+     "stderrResults": [],
+     "stdoutTail": "{\"engine\":\"2.30.0\",\"region\":\"96x72@202,214\",\"cpuS\":46.522,\"wallS\":36.073,\"sha256\":\"318a0b3b3370d01c6290aa41df98ca68d592e2d63f60c48fb115a4b259dfcc4b\",\"width\":96,\"height\":72,\"load\":[1.46,1.26]}\n"
+    },
+    {
+     "round": 5,
+     "warmup": false,
+     "position": 0,
+     "build": "head",
+     "wallS": 37.604,
+     "cpuS": 48.237,
+     "peakRssMB": 259,
+     "load": [
+      1.26,
+      1.4
+     ],
+     "status": 0,
+     "signal": null,
+     "error": null,
+     "results": [
+      {
+       "engine": "2.30.0",
+       "region": "96x72@202,214",
+       "cpuS": 47.897,
+       "wallS": 37.307,
+       "sha256": "318a0b3b3370d01c6290aa41df98ca68d592e2d63f60c48fb115a4b259dfcc4b",
+       "width": 96,
+       "height": 72,
+       "load": [
+        1.26,
+        1.4
+       ]
+      }
+     ],
+     "stderrResults": [],
+     "stdoutTail": "{\"engine\":\"2.30.0\",\"region\":\"96x72@202,214\",\"cpuS\":47.897,\"wallS\":37.307,\"sha256\":\"318a0b3b3370d01c6290aa41df98ca68d592e2d63f60c48fb115a4b259dfcc4b\",\"width\":96,\"height\":72,\"load\":[1.26,1.4]}\n"
+    },
+    {
+     "round": 5,
+     "warmup": false,
+     "position": 1,
+     "build": "base",
+     "wallS": 72.833,
+     "cpuS": 101.458,
+     "peakRssMB": 261,
+     "load": [
+      1.4,
+      1.29
+     ],
+     "status": 0,
+     "signal": null,
+     "error": null,
+     "results": [
+      {
+       "engine": "2.30.0",
+       "region": "96x72@202,214",
+       "cpuS": 101.104,
+       "wallS": 72.529,
+       "sha256": "318a0b3b3370d01c6290aa41df98ca68d592e2d63f60c48fb115a4b259dfcc4b",
+       "width": 96,
+       "height": 72,
+       "load": [
+        1.4,
+        1.29
+       ]
+      }
+     ],
+     "stderrResults": [],
+     "stdoutTail": "{\"engine\":\"2.30.0\",\"region\":\"96x72@202,214\",\"cpuS\":101.104,\"wallS\":72.529,\"sha256\":\"318a0b3b3370d01c6290aa41df98ca68d592e2d63f60c48fb115a4b259dfcc4b\",\"width\":96,\"height\":72,\"load\":[1.4,1.29]}\n"
+    },
+    {
+     "round": 6,
+     "warmup": false,
+     "position": 0,
+     "build": "base",
+     "wallS": 71.574,
+     "cpuS": 99.684,
+     "peakRssMB": 257,
+     "load": [
+      1.29,
+      1.17
+     ],
+     "status": 0,
+     "signal": null,
+     "error": null,
+     "results": [
+      {
+       "engine": "2.30.0",
+       "region": "96x72@202,214",
+       "cpuS": 99.355,
+       "wallS": 71.296,
+       "sha256": "318a0b3b3370d01c6290aa41df98ca68d592e2d63f60c48fb115a4b259dfcc4b",
+       "width": 96,
+       "height": 72,
+       "load": [
+        1.27,
+        1.17
+       ]
+      }
+     ],
+     "stderrResults": [],
+     "stdoutTail": "{\"engine\":\"2.30.0\",\"region\":\"96x72@202,214\",\"cpuS\":99.355,\"wallS\":71.296,\"sha256\":\"318a0b3b3370d01c6290aa41df98ca68d592e2d63f60c48fb115a4b259dfcc4b\",\"width\":96,\"height\":72,\"load\":[1.27,1.17]}\n"
+    },
+    {
+     "round": 6,
+     "warmup": false,
+     "position": 1,
+     "build": "head",
+     "wallS": 36.746,
+     "cpuS": 47.716,
+     "peakRssMB": 264,
+     "load": [
+      1.17,
+      1.17
+     ],
+     "status": 0,
+     "signal": null,
+     "error": null,
+     "results": [
+      {
+       "engine": "2.30.0",
+       "region": "96x72@202,214",
+       "cpuS": 47.341,
+       "wallS": 36.426,
+       "sha256": "318a0b3b3370d01c6290aa41df98ca68d592e2d63f60c48fb115a4b259dfcc4b",
+       "width": 96,
+       "height": 72,
+       "load": [
+        1.17,
+        1.17
+       ]
+      }
+     ],
+     "stderrResults": [],
+     "stdoutTail": "{\"engine\":\"2.30.0\",\"region\":\"96x72@202,214\",\"cpuS\":47.341,\"wallS\":36.426,\"sha256\":\"318a0b3b3370d01c6290aa41df98ca68d592e2d63f60c48fb115a4b259dfcc4b\",\"width\":96,\"height\":72,\"load\":[1.17,1.17]}\n"
+    }
+   ]
+  },
+  {
+   "benchmark": "layered-capture-region",
+   "script": "scripts/benchmark-layered-capture-region.mjs",
+   "args": [],
+   "env": {
+    "REGIONS": "58,106,384,288"
+   },
+   "nodeFlags": [],
+   "issue": 766,
+   "recordedAtUtc": "2026-12-10T01:32:38.794Z",
+   "measurementPolicy": "informational-only-no-ci-threshold",
+   "machine": {
+    "kind": "local/linux-x64/Intel(R) Xeon(R) Processor @ 2.10GHz/4 CPUs",
+    "source": "local",
+    "cpuModel": "Intel(R) Xeon(R) Processor @ 2.10GHz",
+    "logicalCpuCount": 4,
+    "totalMemoryGiB": 15.7,
+    "platform": "linux",
+    "arch": "x64",
+    "osRelease": "6.18.44-fc-v1478",
+    "node": "v24.22.3",
+    "hosted": null
+   },
+   "builds": {
+    "base": {
+     "ref": "v2.29.0",
+     "commit": "a9ce2056f9de171efc39a376499ac3e041968711",
+     "packageVersion": "2.29.0"
+    },
+    "head": {
+     "ref": "release-2.31.0",
+     "commit": "2e5959a17a5f7155a258b31e1dabbe0a09f6f084",
+     "packageVersion": "2.30.0"
+    }
+   },
+   "method": {
+    "rounds": 3,
+    "warmupRounds": 0,
+    "order": "one job; each round runs base and head once, base first in even rounds and head first in odd rounds",
+    "measures": "wall s per run; CPU s (user + system) and peak RSS of the script's own process, not of processes it starts; the script's JSON output lines on stdout and stderr"
+   },
+   "summary": {
+    "failedRuns": 0,
+    "medianWallS": {
+     "base": 477.536,
+     "head": 476.061
+    },
+    "medianCpuS": {
+     "base": 592.468,
+     "head": 594.697
+    },
+    "headOverBaseWall": {
+     "pairedRounds": 3,
+     "medianRatio": 0.9747,
+     "geometricMeanRatio": 0.9945,
+     "smallestRatio": 0.972,
+     "largestRatio": 1.0384,
+     "interval95": [
+      0.9063,
+      1.0913
+     ]
+    }
+   },
+   "runs": [
+    {
+     "round": 0,
+     "warmup": false,
+     "position": 0,
+     "build": "base",
+     "wallS": 477.536,
+     "cpuS": 592.468,
+     "peakRssMB": 347,
+     "load": [
+      1.17,
+      1.4
+     ],
+     "status": 0,
+     "signal": null,
+     "error": null,
+     "results": [
+      {
+       "engine": "2.29.0",
+       "region": "384x288@58,106",
+       "cpuS": 592.128,
+       "wallS": 477.184,
+       "sha256": "1d822356a63d2ade1a7ec2017217b585f21362cd8fab8d87614a10b012a4e6ad",
+       "width": 384,
+       "height": 288,
+       "load": [
+        1.17,
+        1.4
+       ]
+      }
+     ],
+     "stderrResults": [],
+     "stdoutTail": "{\"engine\":\"2.29.0\",\"region\":\"384x288@58,106\",\"cpuS\":592.128,\"wallS\":477.184,\"sha256\":\"1d822356a63d2ade1a7ec2017217b585f21362cd8fab8d87614a10b012a4e6ad\",\"width\":384,\"height\":288,\"load\":[1.17,1.4]}\n"
+    },
+    {
+     "round": 0,
+     "warmup": false,
+     "position": 1,
+     "build": "head",
+     "wallS": 464.145,
+     "cpuS": 580.299,
+     "peakRssMB": 349,
+     "load": [
+      1.4,
+      1.39
+     ],
+     "status": 0,
+     "signal": null,
+     "error": null,
+     "results": [
+      {
+       "engine": "2.30.0",
+       "region": "384x288@58,106",
+       "cpuS": 579.899,
+       "wallS": 463.813,
+       "sha256": "1d822356a63d2ade1a7ec2017217b585f21362cd8fab8d87614a10b012a4e6ad",
+       "width": 384,
+       "height": 288,
+       "load": [
+        1.4,
+        1.39
+       ]
+      }
+     ],
+     "stderrResults": [],
+     "stdoutTail": "{\"engine\":\"2.30.0\",\"region\":\"384x288@58,106\",\"cpuS\":579.899,\"wallS\":463.813,\"sha256\":\"1d822356a63d2ade1a7ec2017217b585f21362cd8fab8d87614a10b012a4e6ad\",\"width\":384,\"height\":288,\"load\":[1.4,1.39]}\n"
+    },
+    {
+     "round": 1,
+     "warmup": false,
+     "position": 0,
+     "build": "head",
+     "wallS": 476.061,
+     "cpuS": 594.697,
+     "peakRssMB": 335,
+     "load": [
+      1.39,
+      1.1
+     ],
+     "status": 0,
+     "signal": null,
+     "error": null,
+     "results": [
+      {
+       "engine": "2.30.0",
+       "region": "384x288@58,106",
+       "cpuS": 594.286,
+       "wallS": 475.662,
+       "sha256": "1d822356a63d2ade1a7ec2017217b585f21362cd8fab8d87614a10b012a4e6ad",
+       "width": 384,
+       "height": 288,
+       "load": [
+        1.39,
+        1.1
+       ]
+      }
+     ],
+     "stderrResults": [],
+     "stdoutTail": "{\"engine\":\"2.30.0\",\"region\":\"384x288@58,106\",\"cpuS\":594.286,\"wallS\":475.662,\"sha256\":\"1d822356a63d2ade1a7ec2017217b585f21362cd8fab8d87614a10b012a4e6ad\",\"width\":384,\"height\":288,\"load\":[1.39,1.1]}\n"
+    },
+    {
+     "round": 1,
+     "warmup": false,
+     "position": 1,
+     "build": "base",
+     "wallS": 488.441,
+     "cpuS": 608.123,
+     "peakRssMB": 349,
+     "load": [
+      1.1,
+      1.4
+     ],
+     "status": 0,
+     "signal": null,
+     "error": null,
+     "results": [
+      {
+       "engine": "2.29.0",
+       "region": "384x288@58,106",
+       "cpuS": 607.734,
+       "wallS": 488.105,
+       "sha256": "1d822356a63d2ade1a7ec2017217b585f21362cd8fab8d87614a10b012a4e6ad",
+       "width": 384,
+       "height": 288,
+       "load": [
+        1.1,
+        1.4
+       ]
+      }
+     ],
+     "stderrResults": [],
+     "stdoutTail": "{\"engine\":\"2.29.0\",\"region\":\"384x288@58,106\",\"cpuS\":607.734,\"wallS\":488.105,\"sha256\":\"1d822356a63d2ade1a7ec2017217b585f21362cd8fab8d87614a10b012a4e6ad\",\"width\":384,\"height\":288,\"load\":[1.1,1.4]}\n"
+    },
+    {
+     "round": 2,
+     "warmup": false,
+     "position": 0,
+     "build": "base",
+     "wallS": 461.967,
+     "cpuS": 576.203,
+     "peakRssMB": 328,
+     "load": [
+      1.4,
+      1.23
+     ],
+     "status": 0,
+     "signal": null,
+     "error": null,
+     "results": [
+      {
+       "engine": "2.29.0",
+       "region": "384x288@58,106",
+       "cpuS": 575.872,
+       "wallS": 461.672,
+       "sha256": "1d822356a63d2ade1a7ec2017217b585f21362cd8fab8d87614a10b012a4e6ad",
+       "width": 384,
+       "height": 288,
+       "load": [
+        1.4,
+        1.23
+       ]
+      }
+     ],
+     "stderrResults": [],
+     "stdoutTail": "{\"engine\":\"2.29.0\",\"region\":\"384x288@58,106\",\"cpuS\":575.872,\"wallS\":461.672,\"sha256\":\"1d822356a63d2ade1a7ec2017217b585f21362cd8fab8d87614a10b012a4e6ad\",\"width\":384,\"height\":288,\"load\":[1.4,1.23]}\n"
+    },
+    {
+     "round": 2,
+     "warmup": false,
+     "position": 1,
+     "build": "head",
+     "wallS": 479.699,
+     "cpuS": 598.226,
+     "peakRssMB": 351,
+     "load": [
+      1.23,
+      1.26
+     ],
+     "status": 0,
+     "signal": null,
+     "error": null,
+     "results": [
+      {
+       "engine": "2.30.0",
+       "region": "384x288@58,106",
+       "cpuS": 597.885,
+       "wallS": 479.365,
+       "sha256": "1d822356a63d2ade1a7ec2017217b585f21362cd8fab8d87614a10b012a4e6ad",
+       "width": 384,
+       "height": 288,
+       "load": [
+        1.23,
+        1.26
+       ]
+      }
+     ],
+     "stderrResults": [],
+     "stdoutTail": "{\"engine\":\"2.30.0\",\"region\":\"384x288@58,106\",\"cpuS\":597.885,\"wallS\":479.365,\"sha256\":\"1d822356a63d2ade1a7ec2017217b585f21362cd8fab8d87614a10b012a4e6ad\",\"width\":384,\"height\":288,\"load\":[1.23,1.26]}\n"
+    }
+   ]
+  },
+  {
+   "benchmark": "layered-capture-region",
+   "script": "scripts/benchmark-layered-capture-region.mjs",
+   "args": [],
+   "env": {
+    "REGIONS": "58,106,384,288"
+   },
+   "nodeFlags": [],
+   "issue": 766,
+   "recordedAtUtc": "2026-12-10T02:20:06.708Z",
+   "measurementPolicy": "informational-only-no-ci-threshold",
+   "machine": {
+    "kind": "local/linux-x64/Intel(R) Xeon(R) Processor @ 2.10GHz/4 CPUs",
+    "source": "local",
+    "cpuModel": "Intel(R) Xeon(R) Processor @ 2.10GHz",
+    "logicalCpuCount": 4,
+    "totalMemoryGiB": 15.7,
+    "platform": "linux",
+    "arch": "x64",
+    "osRelease": "6.18.44-fc-v1478",
+    "node": "v24.22.3",
+    "hosted": null
+   },
+   "builds": {
+    "base": {
+     "ref": "v2.30.0",
+     "commit": "b5b4246cc28c80cfd470ad6ef339fb2d35de9f35",
+     "packageVersion": "2.30.0"
+    },
+    "head": {
+     "ref": "release-2.31.0",
+     "commit": "2e5959a17a5f7155a258b31e1dabbe0a09f6f084",
+     "packageVersion": "2.30.0"
+    }
+   },
+   "method": {
+    "rounds": 3,
+    "warmupRounds": 0,
+    "order": "one job; each round runs base and head once, base first in even rounds and head first in odd rounds",
+    "measures": "wall s per run; CPU s (user + system) and peak RSS of the script's own process, not of processes it starts; the script's JSON output lines on stdout and stderr"
+   },
+   "summary": {
+    "failedRuns": 0,
+    "medianWallS": {
+     "base": 990.486,
+     "head": 489.675
+    },
+    "medianCpuS": {
+     "base": 1384.456,
+     "head": 609.023
+    },
+    "headOverBaseWall": {
+     "pairedRounds": 3,
+     "medianRatio": 0.4699,
+     "geometricMeanRatio": 0.478,
+     "smallestRatio": 0.4647,
+     "largestRatio": 0.5002,
+     "interval95": [
+      0.4331,
+      0.5275
+     ]
+    }
+   },
+   "runs": [
+    {
+     "round": 0,
+     "warmup": false,
+     "position": 0,
+     "build": "base",
+     "wallS": 1053.779,
+     "cpuS": 1465.328,
+     "peakRssMB": 433,
+     "load": [
+      1.26,
+      1.96
+     ],
+     "status": 0,
+     "signal": null,
+     "error": null,
+     "results": [
+      {
+       "engine": "2.30.0",
+       "region": "384x288@58,106",
+       "cpuS": 1464.95,
+       "wallS": 1053.436,
+       "sha256": "1d822356a63d2ade1a7ec2017217b585f21362cd8fab8d87614a10b012a4e6ad",
+       "width": 384,
+       "height": 288,
+       "load": [
+        1.26,
+        1.96
+       ]
+      }
+     ],
+     "stderrResults": [],
+     "stdoutTail": "{\"engine\":\"2.30.0\",\"region\":\"384x288@58,106\",\"cpuS\":1464.95,\"wallS\":1053.436,\"sha256\":\"1d822356a63d2ade1a7ec2017217b585f21362cd8fab8d87614a10b012a4e6ad\",\"width\":384,\"height\":288,\"load\":[1.26,1.96]}\n"
+    },
+    {
+     "round": 0,
+     "warmup": false,
+     "position": 1,
+     "build": "head",
+     "wallS": 489.675,
+     "cpuS": 609.023,
+     "peakRssMB": 344,
+     "load": [
+      1.96,
+      1.24
+     ],
+     "status": 0,
+     "signal": null,
+     "error": null,
+     "results": [
+      {
+       "engine": "2.30.0",
+       "region": "384x288@58,106",
+       "cpuS": 608.662,
+       "wallS": 489.333,
+       "sha256": "1d822356a63d2ade1a7ec2017217b585f21362cd8fab8d87614a10b012a4e6ad",
+       "width": 384,
+       "height": 288,
+       "load": [
+        1.96,
+        1.24
+       ]
+      }
+     ],
+     "stderrResults": [],
+     "stdoutTail": "{\"engine\":\"2.30.0\",\"region\":\"384x288@58,106\",\"cpuS\":608.662,\"wallS\":489.333,\"sha256\":\"1d822356a63d2ade1a7ec2017217b585f21362cd8fab8d87614a10b012a4e6ad\",\"width\":384,\"height\":288,\"load\":[1.96,1.24]}\n"
+    },
+    {
+     "round": 1,
+     "warmup": false,
+     "position": 0,
+     "build": "head",
+     "wallS": 495.439,
+     "cpuS": 613.186,
+     "peakRssMB": 354,
+     "load": [
+      1.24,
+      1.08
+     ],
+     "status": 0,
+     "signal": null,
+     "error": null,
+     "results": [
+      {
+       "engine": "2.30.0",
+       "region": "384x288@58,106",
+       "cpuS": 612.808,
+       "wallS": 495.076,
+       "sha256": "1d822356a63d2ade1a7ec2017217b585f21362cd8fab8d87614a10b012a4e6ad",
+       "width": 384,
+       "height": 288,
+       "load": [
+        1.24,
+        1.08
+       ]
+      }
+     ],
+     "stderrResults": [],
+     "stdoutTail": "{\"engine\":\"2.30.0\",\"region\":\"384x288@58,106\",\"cpuS\":612.808,\"wallS\":495.076,\"sha256\":\"1d822356a63d2ade1a7ec2017217b585f21362cd8fab8d87614a10b012a4e6ad\",\"width\":384,\"height\":288,\"load\":[1.24,1.08]}\n"
+    },
+    {
+     "round": 1,
+     "warmup": false,
+     "position": 1,
+     "build": "base",
+     "wallS": 990.486,
+     "cpuS": 1384.456,
+     "peakRssMB": 395,
+     "load": [
+      1.08,
+      1.46
+     ],
+     "status": 0,
+     "signal": null,
+     "error": null,
+     "results": [
+      {
+       "engine": "2.30.0",
+       "region": "384x288@58,106",
+       "cpuS": 1384.127,
+       "wallS": 990.166,
+       "sha256": "1d822356a63d2ade1a7ec2017217b585f21362cd8fab8d87614a10b012a4e6ad",
+       "width": 384,
+       "height": 288,
+       "load": [
+        1.08,
+        1.46
+       ]
+      }
+     ],
+     "stderrResults": [],
+     "stdoutTail": "{\"engine\":\"2.30.0\",\"region\":\"384x288@58,106\",\"cpuS\":1384.127,\"wallS\":990.166,\"sha256\":\"1d822356a63d2ade1a7ec2017217b585f21362cd8fab8d87614a10b012a4e6ad\",\"width\":384,\"height\":288,\"load\":[1.08,1.46]}\n"
+    },
+    {
+     "round": 2,
+     "warmup": false,
+     "position": 0,
+     "build": "base",
+     "wallS": 989.86,
+     "cpuS": 1382.829,
+     "peakRssMB": 392,
+     "load": [
+      1.46,
+      1.6
+     ],
+     "status": 0,
+     "signal": null,
+     "error": null,
+     "results": [
+      {
+       "engine": "2.30.0",
+       "region": "384x288@58,106",
+       "cpuS": 1382.448,
+       "wallS": 989.516,
+       "sha256": "1d822356a63d2ade1a7ec2017217b585f21362cd8fab8d87614a10b012a4e6ad",
+       "width": 384,
+       "height": 288,
+       "load": [
+        1.46,
+        1.6
+       ]
+      }
+     ],
+     "stderrResults": [],
+     "stdoutTail": "{\"engine\":\"2.30.0\",\"region\":\"384x288@58,106\",\"cpuS\":1382.448,\"wallS\":989.516,\"sha256\":\"1d822356a63d2ade1a7ec2017217b585f21362cd8fab8d87614a10b012a4e6ad\",\"width\":384,\"height\":288,\"load\":[1.46,1.6]}\n"
+    },
+    {
+     "round": 2,
+     "warmup": false,
+     "position": 1,
+     "build": "head",
+     "wallS": 465.142,
+     "cpuS": 580.014,
+     "peakRssMB": 346,
+     "load": [
+      1.6,
+      1.27
+     ],
+     "status": 0,
+     "signal": null,
+     "error": null,
+     "results": [
+      {
+       "engine": "2.30.0",
+       "region": "384x288@58,106",
+       "cpuS": 579.661,
+       "wallS": 464.809,
+       "sha256": "1d822356a63d2ade1a7ec2017217b585f21362cd8fab8d87614a10b012a4e6ad",
+       "width": 384,
+       "height": 288,
+       "load": [
+        1.55,
+        1.27
+       ]
+      }
+     ],
+     "stderrResults": [],
+     "stdoutTail": "{\"engine\":\"2.30.0\",\"region\":\"384x288@58,106\",\"cpuS\":579.661,\"wallS\":464.809,\"sha256\":\"1d822356a63d2ade1a7ec2017217b585f21362cd8fab8d87614a10b012a4e6ad\",\"width\":384,\"height\":288,\"load\":[1.55,1.27]}\n"
+    }
+   ]
+  }
+ ]
+}
