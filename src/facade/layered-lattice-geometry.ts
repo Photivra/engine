@@ -50,7 +50,7 @@
  *   the visibility takes each kernel tap's pupil region with the tangents at that region's own footprint instead, split in four
  *   until each piece is within the tolerance (`layered-visibility.ts`, `rowsHold`).
  *   Fisheyes: the wiring refuses a layered request that reads any point 75° or more off the axis at any temporal midpoint
- *   ({@link checkLayeredFisheyeFieldAngle}; owner decision), so the rule below applies only to lens maps used without that check.
+ *   ({@link checkLayeredFisheyeFieldAngle}), so the rule below applies only to lens maps used without that check.
  *   At the horizon (an approximation, labeled: the scene is not defined there). A ray whose point on a surface sees no scene ends
  *   there, dark. A lattice point whose whole reach box sees no scene has no card (every value it reads is 0); one whose box
  *   straddles the horizon has no tangent map to trust, so its rows do not hold and each tap's region takes its own tangents, a
@@ -70,7 +70,7 @@
  * - {@link layeredBoxRelation}: a box against a card: 0 outside and 1 inside (both certain), 2 maybe across an edge.
  */
 
-import { InvalidConfigurationError } from "../core/configuration-error.js";
+import { fail } from "./layered-input.js";
 import { applyPhysicalCameraRotation, shakenAngularVelocity, type CameraAngularVelocityRadPerSec } from "../motion/camera-rotation.js";
 
 /**
@@ -218,7 +218,6 @@ export interface LayeredLatticeGeometry {
   chiefSurface(u: number, v: number): number;
 }
 
-const fail = (message: string): never => { throw new InvalidConfigurationError(message); };
 const GROUP_TOLERANCE = 1e-9;
 
 /**
@@ -316,7 +315,7 @@ export function createLayeredLensMap(input: {
 }
 
 /**
- * The largest field angle, in degrees, a layered chart scene with a fisheye lens may read (owner decision, 2.29.0): 15° inside the
+ * The largest field angle, in degrees, a layered chart scene with a fisheye lens may read (2.29.0): 15° inside the
  * horizon. Nearer the horizon the frame coordinate (tan θ) blows up and the tangent edges are not within the layered sum's bounds.
  */
 export const LAYERED_FISHEYE_MAXIMUM_FIELD_ANGLE_DEGREES = 75;

@@ -16,7 +16,7 @@
  * axial and lateral colour; `createGenericLensPsfProfile` without a defocus kernel) follows the sum at each spectral node, per
  * field zone: the diffraction convolved with the geometric kernel per layer, the single-plane path's approximation. The kernel is
  * the same at every node: the axial colour stays in the PSF, so surfaces on either side of the focus plane do not fringe in
- * opposite colours (2.29.0 owner decision 4: a per-wavelength signed blur was measured against the lens's defocused wave PSF
+ * opposite colours (2.29.0 plan, decision 4: a per-wavelength signed blur was measured against the lens's defocused wave PSF
  * and not taken; see test/layered-catalogue-kernels.test.ts).
  *
  * Occlusion uses the nominal ray map: the visibility and the tap-to-pupil scale take each surface's thin-lens radius σ·c/2 (the
@@ -33,13 +33,12 @@
  * map's point divided by it) is 1 / (1 + Δ) ({@link layeredCatalogueFocus}).
  */
 
-import { InvalidConfigurationError } from "../core/configuration-error.js";
+import { fail } from "./layered-input.js";
 import type { ResolvedGenericLens } from "../equipment/generic-lens-catalogue.js";
 import type { DefocusBokehKernelParameters, DefocusBokehSiteKernel, ResolvedDefocusBokehOptions } from "../optics/defocus-bokeh-kernel.js";
 import type { SiteKernelFieldZones } from "./diffraction-provider.js";
 import type { LayeredLayerKernel } from "./layered-edge-sum.js";
 
-const fail = (message: string): never => { throw new InvalidConfigurationError(message); };
 
 /** A surface's signed blur diameter for a catalogue lens, sites: σ·c − b (see the module comment), or 0 at the focus distance. */
 export function layeredCatalogueSignedBlurSites(lens: ResolvedGenericLens, pitchMicrometers: number, signedBlurDiameterSites: number): number {

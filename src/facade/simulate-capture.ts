@@ -2128,7 +2128,7 @@ export async function runCapture(options: SimulateCaptureOptions, run: CaptureRu
     for (const key of ["prime", "catalogue", "focalLengthMm"]) if (lensOptions[key] !== undefined) fail("lens.ideal cannot be combined with lens." + key + ".");
     const io = allowKeys(lensOptions.ideal, "lens.ideal", ["focalLengthMm", "widestFNumber", "narrowestFNumber"]), f = io.focalLengthMm, { focalLengthMm: b, fNumber: n } = IDEAL_LENS_LIMITS;
     if (!(typeof f === "number" && f >= b.minimum && f <= b.maximum)) fail("lens.ideal.focalLengthMm must be " + b.minimum + "–" + b.maximum + " mm (IDEAL_LENS_LIMITS).");
-    // #576 (owner, 2026-11-09): an optional f-number range within IDEAL_LENS_LIMITS, for the automatic exposure modes; default the whole range.
+    // #576 (2026-11-09): an optional f-number range within IDEAL_LENS_LIMITS, for the automatic exposure modes; default the whole range.
     const ranged = io.widestFNumber !== undefined || io.narrowestFNumber !== undefined, lo = io.widestFNumber === undefined ? n.minimum : io.widestFNumber, hi = io.narrowestFNumber === undefined ? n.maximum : io.narrowestFNumber;
     if (!(typeof lo === "number" && typeof hi === "number" && lo >= n.minimum && hi <= n.maximum && lo <= hi))
       fail("lens.ideal.widestFNumber and narrowestFNumber must be f-numbers in f/" + n.minimum + "–f/" + n.maximum + " (IDEAL_LENS_LIMITS), the widest no larger than the narrowest.");
@@ -2343,7 +2343,7 @@ export async function runCapture(options: SimulateCaptureOptions, run: CaptureRu
   const height = integerIn(pick(outputOptions, "height", "output.height", DEFAULTS.height, "64 × 64 output pixels."), "output.height", 1, maximumSide);
   const format = pick<SimulateCaptureOutputFormat>(outputOptions, "format", "output.format", DEFAULTS.format, "8-bit sRGB samples.");
   if (!["srgb-8", "srgb-16", "jpeg", "png", "dng"].includes(format)) fail("output.format must be srgb-8, srgb-16, jpeg, png or dng.");
-  // 2.26.0 (owner decision 2026-11-16): the JPEG and PNG writers (and their text metadata) are the export kit, loaded on demand.
+  // 2.26.0 (2026-11-16): the JPEG and PNG writers (and their text metadata) are the export kit, loaded on demand.
   if (format === "jpeg" || format === "png") await exportKit.load();
   // #570 and #587: which of the catalogue lens's corrections an option selects; none on is no option at all.
   type Selection = { distortion: boolean; lateralColor: boolean; vignetting: boolean };
@@ -2447,7 +2447,7 @@ export async function runCapture(options: SimulateCaptureOptions, run: CaptureRu
     " at 20 nm, above " + SPECTRAL_SPIKINESS_THRESHOLD + " (a design threshold), so an exact request takes 5 nm. " + (fastTop ? "This fast request keeps 20 nm (4× fewer spectral queries): colors may carry a cast (measured up to " +
     "about 0.1 Δu′v′ on white under the tri-phosphor fluorescent source). Pass fast: false or sensor.spectralStepNanometers: 5 for the exact colors." : "The step costs 4× the spectral queries of 20 nm."));
   if (spectralStep < 1 || spectralStep > 100) fail("sensor.spectralStepNanometers must be 1-100.");
-  // 2.24.0 (owner decision 2026-11-12): the default count under motion follows the request's quality: 8 fast, 16 exact.
+  // 2.24.0 (2026-11-12): the default count under motion follows the request's quality: 8 fast, 16 exact.
   const motionTemporalDefault = fastTop ? ROTATING_TEMPORAL_SAMPLE_COUNT : EXACT_MOTION_TEMPORAL_SAMPLE_COUNT, motionWord = fastTop ? "Eight" : "Sixteen";
   let temporalSampleCount = integerIn(rotating || subject ? pick(sensorOptions, "temporalSampleCount", "sensor.temporalSampleCount", motionTemporalDefault,
     rotating ? motionWord + " temporal midpoints across each site's exposure window sample the camera rotation (motion blur; 8 on a fast request, 16 on an exact one); raise it for long exposures or fast rotation." :
@@ -2481,7 +2481,7 @@ export async function runCapture(options: SimulateCaptureOptions, run: CaptureRu
   const antiAliasing = sensorOptions.antiAliasing === undefined ? undefined : parseAntiAliasing(sensorOptions.antiAliasing, pitch);
   const antiAliasingFast = antiAliasing ? fastOverride(sensorOptions.antiAliasing as Record<string, unknown>, "sensor.antiAliasing") : undefined;
   // Pixel aperture (2.3): N × N midpoint nodes over the square photosite; 1 = the default centre sample.
-  // 2.24.0 (owner decision 2026-11-12): the default N follows the box's flag (its record's fast, else the request's): 4 fast, 8 exact.
+  // 2.24.0 (2026-11-12): the default N follows the box's flag (its record's fast, else the request's): 4 fast, 8 exact.
   let boxSamples = 1, boxFast: boolean | undefined, boxSamplesDefaulted = false;
   if (sensorOptions.pixelAperture !== undefined && sensorOptions.pixelAperture !== "point") {
     const a = sensorOptions.pixelAperture;
@@ -2826,7 +2826,7 @@ export async function runCapture(options: SimulateCaptureOptions, run: CaptureRu
   const compensation = exposureOptions.compensationStops === undefined ? DEFAULTS.compensationStops : exposureOptions.compensationStops;
   if (typeof compensation !== "number" || !Number.isFinite(compensation) || Math.abs(compensation) > 10) fail("exposure.compensationStops must be within ±10.");
   if (exposureOptions.compensationStops === undefined) assume("exposure.compensationStops", "default", 0, "No exposure compensation.");
-  // #730 facade-04 (owner decision 2026-11-23: note, not refuse): manual mode with a fixed ISO sets no exposure from the target.
+  // #730 facade-04 (2026-11-23: a note, not a refusal): manual mode with a fixed ISO sets no exposure from the target.
   else if (compensation && mode === "manual" && !automaticIso) assume("exposure.compensationStops", "model", compensation,
     "Manual mode with a fixed ISO: the compensation moves only the meter target (exposure.resolution.targetResidual), not the settings.");
   // #569: a lens whose range excludes f/8 (the catalogue's PV 800 9, f/9–f/32; an ideal lens with a narrowed range) takes the same reference
@@ -3010,7 +3010,7 @@ export async function runCapture(options: SimulateCaptureOptions, run: CaptureRu
   calls++;
   return resolution.resolvedSettings?.shutterSeconds ?? t;
   };
-  // #639 (owner decision 2026-11-16): with no ambient reading every shutter gives the same exposure, so an automatic mode takes 1/125 s
+  // #639 (2026-11-16): with no ambient reading every shutter gives the same exposure, so an automatic mode takes 1/125 s
   // (within the body's range) and resolves the rest at it: aperture priority as manual (Auto ISO from the reading), program as shutter priority.
   if (flashAt && (mode === "aperture-priority" || mode === "program") && flashAt.alone) {
     as = mode === "program" ? "shutter-priority" : "manual";
@@ -3286,7 +3286,7 @@ export async function runCapture(options: SimulateCaptureOptions, run: CaptureRu
   // #595: the same readout at the native photosite (a tier's 6 µm reference, a profile's own pitch): the area rule (or the full well's link) at
   // that pitch, and the read noise of one photosite (a profile's body carries the view's √N, removed here).
   const nativeScale = chargeScaleAt(nativePitch);
-  // sensor.readNoise is per photosite on a tier and a profile alike (owner decision 2026-11-11): the native report takes it as given.
+  // sensor.readNoise is per photosite on a tier and a profile alike (2026-11-11): the native report takes it as given.
   const nativeSensor = { profile: characterizeReadout(body.readout.find((a) => a.profile.channelId === "green")!.profile, nativeScale, characteristics, 1 / profileReadNoiseScale),
     capacityElectrons: capacityOf(nativeScale), pixelPitchMicrometers: nativePitch, framePhotosites: width * height * (pitch / nativePitch) ** 2 };
   assume("sensor.capacityElectrons", "derived", capacityElectrons, "Physical charge capacity set to the body's largest declared pre-ADC saturation (its base-ISO saturation signal), so storage never clips before the declared readout white.");
@@ -3570,7 +3570,7 @@ export async function runCapture(options: SimulateCaptureOptions, run: CaptureRu
     // The default reach is capped at the 32-site convolution limit; a capped window ends inside the third dark ring, and the
     // larger tail energy outside it is listed per wavelength like any other (2.2.1 states the cap in the explanation).
     const thirdRingSites = Math.max(1, Math.ceil(AIRY_THIRD_ZERO_PER_LAMBDA_N * lambdaN / pitch)), third = Math.min(32, thirdRingSites);
-    // #732 (owner decision 2026-11-21): a fast request without an explicit radius takes the window to the second dark ring.
+    // #732 (2026-11-21): a fast request without an explicit radius takes the window to the second dark ring.
     const second = Math.min(32, Math.ceil(AIRY_SECOND_ZERO_PER_LAMBDA_N * lambdaN / pitch)), window = diffractionRadiusOption === null && resolveFast(diffractionFast, fastTop) && second < third;
     const kernelRadiusSamples = diffractionRadiusOption ?? (window ? second : third);
     // #761, #762: where the lattice taps' quadrature (#565) would pass the bound of 100000 scene queries per site (a request refused before
@@ -3838,7 +3838,8 @@ export async function runCapture(options: SimulateCaptureOptions, run: CaptureRu
     fail("lens.catalogue.flare needs a still camera and a chart or material scene under uniform light, without sensor.antiAliasing or sensor.pixelAperture.");
   if (catalogueFlare || breathing) loadedKit(optInKit)[OK_CATALOGUE_OPTICS_ASSUMPTIONS](assume, catalogue!, breathing ? { scale: breathingScale, planeDistanceM } : undefined, catalogueFlare, veil);
   // #744: a layered view maps its own lattice through the lens geometry (layered-scene-setup.ts), not through the lens signal.
-  const viewLensKit = displayView && lensGeometry && !layered?.multi ? await kitLoader("display view lens", () => import("./display-view-lens-signal.js")).load() : undefined;
+  const viewLensKit = displayView && lensGeometry && !layered?.multi ? await kitLoader("display view lens", () => import("./display-view-lens-signal.js").then(({ createDisplayViewLensPsf, prepareDisplayViewLensSignal, undistortedImagePointNewton }) =>
+    ({ createDisplayViewLensPsf, prepareDisplayViewLensSignal, undistortedImagePointNewton }))).load() : undefined;
   // 2.20.0: the field zones are lens.catalogue's fast method in the view; exact resolves the PSF at every site (zones of one site).
   const displayViewLensPsf = viewLensKit && catalogue && lensPsf ?
     viewLensKit.createDisplayViewLensPsf(lensPsf.configuration.psf as Parameters<typeof viewLensKit.createDisplayViewLensPsf>[0], catalogueKernelRadius, nativeWidth, nativeHeight, pitch,
@@ -4099,7 +4100,7 @@ export async function runCapture(options: SimulateCaptureOptions, run: CaptureRu
     }
     // #791: the verification reads the whole frame's top-left and centre 2 × 2 blocks (as #733), each through a provider windowed
     // to that block, so a region and the whole frame take the same path; the window never changes a value (see diffraction-provider.ts).
-    // #731 (owner decision 2026-11-21: fast and exact requests): with kernels, a chart or material scene's sites take the display view's
+    // #731 (2026-11-21: fast and exact requests): with kernels, a chart or material scene's sites take the display view's
     // per-tap sum of the pre-integrated spectral radiance (#643, #653), one set of (2R + 1)² taps per site instead of one per lattice
     // group (N² groups for an N × N box): the same sum regrouped, within the verification's 1e-9.
     perTapSum = signalInput.kernels !== undefined && signalInput.scene.kind === "materials" && !signalInput.largeKernel;
