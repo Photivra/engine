@@ -246,7 +246,7 @@ function* durandDorseyCompress(d: Float32Array, W: number, H: number, [wr, wg, w
 
 /**
  * #740 (2.29.0): the largest work of {@link createDurandDorseyDirectToneMappingTask}, in tap evaluations: pixels × (2⌈3σ_s⌉ + 1)²
- * ≤ 2 · 10¹¹ (owner decision, 2.29.0 plan decision 9). A request above it is refused before anything is allocated.
+ * ≤ 2 · 10¹¹ (2.29.0 plan, decision 9). A request above it is refused before anything is allocated.
  */
 export const DURAND_DORSEY_DIRECT_MAXIMUM_WORK = 2e11;
 
@@ -332,7 +332,7 @@ export interface ExposureFusionInput {
   contrastExponent?: number;
   saturationExponent?: number;
   wellExposednessExponent?: number;
-  /** Well-exposedness Gaussian σ; default 0.2. */
+  /** Well-exposedness Gaussian σ, 1e-150 to 10; default 0.2. */
   wellExposednessSigma?: number;
   /** Pyramid levels; default down to a 1-pixel side (at most 12). */
   pyramidLevels?: number;
@@ -345,6 +345,19 @@ export interface ExposureFusionOutput extends ProcessingRgbImage {
   provenance: ProcessingProvenance;
 }
 
+/**
+ * #829: x^y for the fusion weight's exponents (0 to 16). The exponents 0, 1 and 2 are exact (1, x and x·x; y = 0 gives 1 for any
+ * base, as `**` does); every other exponent takes portablePow, because `**` gave different float64 results on Node 22.23.5 and
+ * Node 24.22.3 for the exponents 3, 4, 5, 8 and 16 and for non-integer ones such as 0.75, 1.25 and 2.5 (#861).
+ */
+const pow = (x: number, y: number): number => y === 0 ? 1 : y === 1 ? x : y === 2 ? x * x : portablePow(x, y);
+
+/**
+ * #862: the smallest well-exposedness σ, at which 2σ² (2 · 10⁻³⁰⁰) is a normal float64. Below about 10⁻¹⁶² it underflows to 0 and the
+ * Gaussian gives 0/0 for a sample at 0.5.
+ */
+const WELL_EXPOSEDNESS_SIGMA_MINIMUM = 1e-150;
+
 // Standard Mertens et al. Laplacian-pyramid fusion.
 /** Mertens, Kautz & Van Reeth (2007) exposure fusion with Laplacian-pyramid blending. */
 export function createExposureFusionTask(input: ExposureFusionInput, provider: ProcessingProvider): ProcessingTask<ExposureFusionOutput> {
@@ -352,7 +365,7 @@ export function createExposureFusionTask(input: ExposureFusionInput, provider: P
     "pyramidLevels", "maximumWorkingBytes"], "createExposureFusionTask input");
   const frames = requireImageList(r.frames, "frames", 1), W = frames[0]!.width, H = frames[0]!.height, n = W * H, K = frames.length;
   const wc = optionalFiniteIn(r.contrastExponent, 1, "contrastExponent", 0, 16), ws = optionalFiniteIn(r.saturationExponent, 1, "saturationExponent", 0, 16);
-  const we = optionalFiniteIn(r.wellExposednessExponent, 1, "wellExposednessExponent", 0, 16), sigma = optionalFiniteIn(r.wellExposednessSigma, 0.2, "wellExposednessSigma", 0, 10, true);
+  const we = optionalFiniteIn(r.wellExposednessExponent, 1, "wellExposednessExponent", 0, 16), sigma = optionalFiniteIn(r.wellExposednessSigma, 0.2, "wellExposednessSigma", WELL_EXPOSEDNESS_SIGMA_MINIMUM, 10);
   const levels = optionalIntegerIn(r.pyramidLevels, autoLevels(W, H, 12), "pyramidLevels", 1, autoLevels(W, H, 32));
   const rows = K * H + H + K * (laplacianPyramidRows(W, H, levels) + gaussianPyramidRows(W, H, levels)) + collapseRows(W, H, levels) + H;
   return createProcessingTask({
@@ -370,7 +383,7 @@ export function createExposureFusionTask(input: ExposureFusionInput, provider: P
             const c = Math.abs(gray(x - 1, y) + gray(x + 1, y) + gray(x, y - 1) + gray(x, y + 1) - 4 * gray(x, y));
             const mu = (R + G + B) / 3, s = Math.sqrt(((R - mu) ** 2 + (G - mu) ** 2 + (B - mu) ** 2) / 3);
             const e = Math.exp(-((R - 0.5) ** 2 + (G - 0.5) ** 2 + (B - 0.5) ** 2) / (2 * sigma * sigma));
-            w[i] = c ** wc * s ** ws * e ** we + 1e-12;
+            w[i] = pow(c, wc) * pow(s, ws) * pow(e, we) + 1e-12;
           }
           yield;
         }

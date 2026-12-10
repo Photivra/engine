@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
+import { createHash } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import { createDurandDorseyToneMappingTask, createExposureFusionTask, createReinhardGlobalToneMappingTask, InvalidConfigurationError,
   InvalidScientificInputError, InvalidScientificResultError, type DurandDorseyToneMappingOutput } from "../src/index.js";
@@ -110,6 +111,48 @@ describe("Mertens 2007 exposure fusion", () => {
     expect(psnr(fused.data, base.data)).toBeGreaterThan(25);
     expect(psnr(fused.data, base.data)).toBeGreaterThan(psnr(dark.data, base.data) + 10);
     expect(() => createExposureFusionTask({ frames: [base, rgbImage(2, 2, () => 0)] }, { yieldControl: async () => {} })).toThrow(InvalidConfigurationError);
+  });
+
+  /*
+   * #829: the weight's three powers are exact for the exponents 0, 1 and 2 (1, x, x·x) and take portablePow for every other
+   * exponent: `**` gave different float64 results on Node 22.23.5 and Node 24.22.3 for 3, 4, 5, 8, 16 and for 0.75, 1.25 and 2.5
+   * (#861). The weights are stored as float32, and in this fixture no fused bit moved: every hash below is the one recorded on the
+   * 2.30.0 source, on Node 22 and on Node 24.
+   */
+  it("gives the recorded bits with default, integer and non-integer weight exponents (#829)", async () => {
+    const random = mulberry32(7), base = rgbImage(24, 16, (x, y, c) => 0.5 + 0.3 * Math.sin(0.6 * x + c) * Math.cos(0.5 * y) + 0.05 * random());
+    const frames = [0.1, 1, 3].map((g) => rgbImage(24, 16, (x, y, c) => Math.min(1, base.data[3 * (y * 24 + x) + c]! * g)));
+    const hash = async (exponents: { contrastExponent?: number; saturationExponent?: number; wellExposednessExponent?: number }): Promise<string> => {
+      const fused = await runTask((p) => createExposureFusionTask({ frames, ...exponents }, p));
+      return createHash("sha256").update(new Uint8Array(fused.data.buffer, fused.data.byteOffset, fused.data.byteLength)).digest("hex");
+    };
+    expect(await hash({})).toBe("8d48cae6a80e42346b5a12d659d046ea61567cb019c13452f5b8b578cc39f877");
+    expect(await hash({ contrastExponent: 2, saturationExponent: 0, wellExposednessExponent: 3 })).toBe("d4c76a4faa2bd719725c2c912c669613ec3319892572dcf337e5000bc57a5901");
+    expect(await hash({ contrastExponent: 3, saturationExponent: 5, wellExposednessExponent: 16 })).toBe("8c49cfdfe2feaa7c749976b4e2ce306d3bac18f3abebe4c8ec321584f96d4199");
+    expect(await hash({ contrastExponent: 0.5, saturationExponent: 0.5, wellExposednessExponent: 0.5 })).toBe("b83bf408dc7bd014233e28d3f95d1342e08078df80236fe28a9ef2269e788a33");
+    expect(await hash({ contrastExponent: 1.25, saturationExponent: 0.75, wellExposednessExponent: 2.5 })).toBe("f5671f0a874d4a0c390ab0150169746a049cfe6f9d3fe86e95fa7d753646ece0");
+  });
+});
+
+describe("exposure fusion's well-exposedness σ (#862)", () => {
+  const frames = [rgbImage(4, 4, () => 0.5), rgbImage(4, 4, () => 0.25)];
+  it("refuses a σ whose 2σ² is not a normal number at validation, naming wellExposednessSigma and its range", () => {
+    // 2.30.0 accepted 1e-200 and failed in the body: 2σ² underflowed to 0, a sample at 0.5 gave 0/0, and the message named the exponents.
+    for (const wellExposednessSigma of [1e-200, 1e-151, 0]) {
+      expect(() => createExposureFusionTask({ frames, wellExposednessSigma }, { yieldControl: async () => {} }))
+        .toThrow(new InvalidScientificInputError("wellExposednessSigma must be a finite number in [1e-150, 10]."));
+    }
+  });
+  it("completes for every option it accepts at the ends of their ranges (rule 12)", async () => {
+    const ramp = rgbImage(4, 4, (x, y, c) => (x + 4 * y + c) / 18), sets = [frames, [ramp, rgbImage(4, 4, () => 0), rgbImage(4, 4, () => 1)]];
+    for (const wellExposednessSigma of [1e-150, 10]) {
+      for (const [contrastExponent, saturationExponent, wellExposednessExponent] of [[0, 0, 0], [16, 16, 16], [0, 16, 0], [16, 0, 16], [0, 0, 16], [16, 16, 0]] as const) {
+        for (const set of sets) {
+          const fused = await runTask((p) => createExposureFusionTask({ frames: set, wellExposednessSigma, contrastExponent, saturationExponent, wellExposednessExponent }, p));
+          expect(fused.data.every(Number.isFinite)).toBe(true);
+        }
+      }
+    }
   });
 });
 
