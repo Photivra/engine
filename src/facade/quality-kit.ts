@@ -7,7 +7,7 @@
  *
  * - Diffraction (2.1): the Airy profile, its site kernels and their convolution.
  * - The capture's AHD demosaic (`output.demosaic: "ahd"`).
- * - `lens.defocus` beyond the geometric disc (owner, 2026-11-10): the bokeh shapes, the cat's eye and their field zones, the
+ * - `lens.defocus` beyond the geometric disc (2026-11-10): the bokeh shapes, the cat's eye and their field zones, the
  *   lattice of a disc above the direct radius (#564) and the image-space provider (lens projection and distortion).
  * - The display view's coupled rendering steps (#593, #601: luminance tone curves, reconstruct, desaturation) and the neighbor
  *   highlight reconstruction (#602).
