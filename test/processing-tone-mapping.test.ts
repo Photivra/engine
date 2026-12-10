@@ -114,9 +114,10 @@ describe("Mertens 2007 exposure fusion", () => {
   });
 
   /*
-   * #829: the weight's three powers take portablePow for a non-integer exponent (V8 rounds `x ** 0.5` differently on Node 22 and on
-   * Node 24 and 26, #803) and stay `**` for an integer one. The default and integer exponents keep the 2.30.0 bits (hashes recorded
-   * on the 2.30.0 source); the non-integer hash is the same on Node 22 and Node 24.
+   * #829: the weight's three powers are exact for the exponents 0, 1 and 2 (1, x, x·x) and take portablePow for every other
+   * exponent: `**` gave different float64 results on Node 22.23.5 and Node 24.22.3 for 3, 4, 5, 8, 16 and for 0.75, 1.25 and 2.5
+   * (#861). The weights are stored as float32, and in this fixture no fused bit moved: every hash below is the one recorded on the
+   * 2.30.0 source, on Node 22 and on Node 24.
    */
   it("gives the recorded bits with default, integer and non-integer weight exponents (#829)", async () => {
     const random = mulberry32(7), base = rgbImage(24, 16, (x, y, c) => 0.5 + 0.3 * Math.sin(0.6 * x + c) * Math.cos(0.5 * y) + 0.05 * random());
@@ -127,6 +128,7 @@ describe("Mertens 2007 exposure fusion", () => {
     };
     expect(await hash({})).toBe("8d48cae6a80e42346b5a12d659d046ea61567cb019c13452f5b8b578cc39f877");
     expect(await hash({ contrastExponent: 2, saturationExponent: 0, wellExposednessExponent: 3 })).toBe("d4c76a4faa2bd719725c2c912c669613ec3319892572dcf337e5000bc57a5901");
+    expect(await hash({ contrastExponent: 3, saturationExponent: 5, wellExposednessExponent: 16 })).toBe("8c49cfdfe2feaa7c749976b4e2ce306d3bac18f3abebe4c8ec321584f96d4199");
     expect(await hash({ contrastExponent: 0.5, saturationExponent: 0.5, wellExposednessExponent: 0.5 })).toBe("b83bf408dc7bd014233e28d3f95d1342e08078df80236fe28a9ef2269e788a33");
     expect(await hash({ contrastExponent: 1.25, saturationExponent: 0.75, wellExposednessExponent: 2.5 })).toBe("f5671f0a874d4a0c390ab0150169746a049cfe6f9d3fe86e95fa7d753646ece0");
   });

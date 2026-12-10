@@ -346,10 +346,11 @@ export interface ExposureFusionOutput extends ProcessingRgbImage {
 }
 
 /**
- * #829: x^y for the fusion weight's exponents (0 to 16). An integer exponent keeps `**`, whose bits are the same on Node 22, 24 and 26
- * (#803), so the default exponents (1) and every integer one give the 2.30.0 bits; a non-integer one takes portablePow.
+ * #829: x^y for the fusion weight's exponents (0 to 16). The exponents 0, 1 and 2 are exact (1, x and x·x; y = 0 gives 1 for any
+ * base, as `**` does); every other exponent takes portablePow, because `**` gave different float64 results on Node 22.23.5 and
+ * Node 24.22.3 for the exponents 3, 4, 5, 8 and 16 and for non-integer ones such as 0.75, 1.25 and 2.5 (#861).
  */
-const pow = (x: number, y: number): number => Number.isInteger(y) ? x ** Math.trunc(y) : portablePow(x, y);
+const pow = (x: number, y: number): number => y === 0 ? 1 : y === 1 ? x : y === 2 ? x * x : portablePow(x, y);
 
 // Standard Mertens et al. Laplacian-pyramid fusion.
 /** Mertens, Kautz & Van Reeth (2007) exposure fusion with Laplacian-pyramid blending. */
