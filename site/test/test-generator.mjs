@@ -299,3 +299,9 @@ test("scene.patches: codes and names from the patch set, the result's order and 
   assert.throws(() => patchesOf({ ...result(), image: { format: "png", width: 4, height: 4 } }, patchSet), /8-bit sRGB samples/u);
   assert.throws(() => patchesOf(result({ parameters: { patchIds: ["z"], columns: 1, rows: 1 } }), patchSet), /no patch z/u);
 });
+
+test("a formula line that starts with ≈, ∝, ≤ or ≥ puts its sign in the operator cell, aligned with the \"=\" signs", () => {
+  const html = renderTokens(loadDocument("x.md", "```formula\nE = a × b\n≈ 2b\n∝ b\n≤ c\n≥ d\nno sign here\n```\n").tokens, { from: "x.md", links: new LinkMap({ root, repository: REPO }) });
+  const rows = [...html.matchAll(/<span class="eq"><span>(.*?)<\/span><span>(.*?)<\/span><span>(.*?)<\/span><\/span>/gu)].map((m) => m.slice(1));
+  assert.deepEqual(rows, [["E", "=", "a × b"], ["", "≈", "2b"], ["", "∝", "b"], ["", "≤", "c"], ["", "≥", "d"], ["", "", "no sign here"]]);
+});

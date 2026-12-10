@@ -61,7 +61,7 @@ const renderer = {
 
 /**
  * A fenced `formula` block as a formula block (#806; not `math`, which GitHub renders as LaTeX): plain text, one equation per line, aligned at its first "=" (a line
- * that starts with "=" continues the one above; a line without "=" stays whole in the right column). After a blank line,
+ * that starts with "=", "≈", "∝", "≤" or "≥" continues the one above, its sign in the operator cell; a line without "=" stays whole in the right column). After a blank line,
  * "name: meaning" lines are the "where" list, and those names are set as variables (`<var>`) in the equations wherever
  * no letter or "_" touches them and no digit follows (so "2f" and "f²" mark f). The cells are table cells, so selecting and copying gives the plain text, a tab on each side of "=".
  * @param {string} text
@@ -77,8 +77,11 @@ export function formula(text) {
   const standalone = names.length ? new RegExp(`(?<![\\p{L}_])(${names.join("|")})(?![\\p{L}0-9_])`, "gu") : null;
   const math = (part) => (standalone ? part.split(standalone).map((piece, index) => (index % 2 ? `<var>${escapeHtml(piece)}</var>` : escapeHtml(piece))).join("") : escapeHtml(part));
   const rows = equations.split("\n").filter((line) => line.trim()).map((line) => {
-    const match = line.match(/^(.*?)(?<![<>=!])=(?!=)(.*)$/u);
-    const [left, op, right] = match ? [match[1].trim(), "=", match[2].trim()] : ["", "", line.trim()];
+    // A line that starts with ≈, ∝, ≤ or ≥ continues the one above, like a line that starts with "=": the sign is the
+    // operator cell, so it aligns with the "=" signs.
+    const lead = line.trim().match(/^([≈∝≤≥])\s*(.*)$/u);
+    const match = lead ? null : line.match(/^(.*?)(?<![<>=!])=(?!=)(.*)$/u);
+    const [left, op, right] = lead ? ["", lead[1], lead[2].trim()] : match ? [match[1].trim(), "=", match[2].trim()] : ["", "", line.trim()];
     return `<span class="eq"><span>${math(left)}</span><span>${op}</span><span>${math(right)}</span></span>`;
   }).join("");
   const count = (context.regions.get("Formula") ?? 0) + 1;
