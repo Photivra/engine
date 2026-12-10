@@ -32,31 +32,18 @@
   --breakpoint-xl: 80rem;
 }
 
-/* Tokens (8.2): light, and dark under prefers-color-scheme. */
+/* Tokens (8.2): one theme, dark, whatever the reader's color-scheme setting (2.31.0). */
 :root {
-  color-scheme: light dark;
-  --ground: #ffffff;
-  --surface: #f2f2f7;
-  --ink: #1c1c1e;
-  --muted: #5f5f64;
-  --rule: #d1d1d6;
-  --control: #6e6e73;
-  --focus: #1c1c1e;
-  --code-edge: #111214;
-  --heading: #6b4e16;
-}
-@media (prefers-color-scheme: dark) {
-  :root {
-    --ground: #111113;
-    --surface: #1c1c1e;
-    --ink: #f2f2f7;
-    --muted: #aeaeb2;
-    --rule: #3a3a3c;
-    --control: #8e8e93;
-    --focus: #40c8e0;
-    --code-edge: var(--rule);
-    --heading: #f0d9a8;
-  }
+  color-scheme: dark;
+  --ground: #111113;
+  --surface: #1c1c1e;
+  --ink: #f2f2f7;
+  --muted: #aeaeb2;
+  --rule: #3a3a3c;
+  --control: #8e8e93;
+  --focus: #40c8e0;
+  --code-edge: var(--rule);
+  --heading: #e6c02a;
 }
 
 /* Inter, self-hosted subsets (site/assets/fonts; its licence beside them; THIRD_PARTY.md). The fallback is metric-matched
@@ -86,6 +73,11 @@
 
 @layer base {
   html { -webkit-text-size-adjust: 100%; }
+  /* Grayscale antialiasing on screens (#853): macOS otherwise draws light text on the dark ground heavier, so body text
+     at 400 read as bold. Both properties act on macOS only; print is not touched. */
+  @media screen {
+    html { -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale; }
+  }
   body {
     background: var(--ground);
     color: var(--ink);
@@ -106,7 +98,7 @@
   main:focus { outline: none; }
   h1, h2, h3, h4, h5, h6 { line-height: 1.2; letter-spacing: -0.015em; overflow-wrap: anywhere; }
   h1 { font-size: clamp(2rem, 1.5rem + 2vw, 2.75rem); font-weight: 700; }
-  /* Section headings (#806): their own token, a dark sand in light, a warm sand in dark; the page title, header, breadcrumb and code keep ink. */
+  /* Section headings (#806): their own token, Flashbulb Yellow (PV-S2, #e6c02a); the page title, header, breadcrumb and code keep ink. */
   h2, h3 { color: var(--heading); }
   h2 { font-size: 1.5rem; font-weight: 700; }
   h3 { font-size: 1.1875rem; font-weight: 600; }
@@ -165,7 +157,8 @@
   .prose ol { list-style: decimal; padding-left: 1.5rem; }
   .prose li + li { margin-top: 0.375rem; }
   .prose blockquote { border-left: 3px solid var(--control); padding-left: 1rem; color: var(--muted); }
-  .prose strong { font-weight: 600; }
+  /* Emphasis one step heavier than table headers and h3 (#853); the 600 to 700 font file already holds 700. */
+  .prose strong { font-weight: 700; }
   .prose em { font-style: italic; }
   .prose hr { border: 0; border-top: 1px solid var(--rule); }
   .prose :not(pre) > code, .card code, .lead code, footer code {
@@ -204,7 +197,36 @@
   .prose th { font-weight: 600; }
   .prose td.num, .prose th.num { text-align: right; font-variant-numeric: tabular-nums; }
   .prose td.center, .prose th.center { text-align: center; }
-  .prose td code, .prose th code { overflow-wrap: anywhere; }
+  /* The table pattern (8.4; #850, #852): markdown.mjs marks what must stay together. Code in a cell breaks only at the
+     <wbr> the renderer writes (after . ( , and _, and before an inner capital of a name over 20 letters); "anywhere"
+     let a column of code be squeezed to one letter. */
+  .prose td code, .prose th code { overflow-wrap: normal; }
+  /* A value: a first-column name, a short code span, a hex color with its swatch, a group of numbers, a number with its
+     unit, a hyphenated run, a short parenthesis, each side of a "before → after" pair (the arrow starts the second). */
+  .prose .v { white-space: nowrap; }
+  .prose th { text-wrap: balance; }
+  /* Row headers (the first column when it holds each row's name) read at the regular weight. */
+  .prose tbody th { font-weight: 400; }
+  .prose table { border-collapse: separate; border-spacing: 0; }
+  .prose table.data th, .prose table.data td { font-variant-numeric: tabular-nums; }
+  /* A table of seven or more columns scrolls at every width; a column of sentences keeps a readable measure. */
+  .prose table.wide td.text { min-width: 20rem; }
+  /* A short name column stays in view while a wide table scrolls sideways; a focused link is kept clear of it. */
+  .prose table.pin tbody th, .prose table.pin thead th:first-child { position: sticky; left: 0; background: var(--ground); }
+  .scroll:has(table.pin) { scroll-padding-left: 6rem; }
+  /* The region shows that more lies to the right: a fade at its right edge (ink at 22 %, decoration like rule), covered
+     by a ground-colored layer that scrolls with the content, so it is gone at the end and absent when nothing scrolls. */
+  /* Swatches (#851): an inline SVG whose fill is the cell's own hex value (an attribute, so the page carries no style
+     attribute); hidden from assistive technology, kept in forced colors and in print; a control-colored edge. */
+  .sw {
+    display: inline-block; width: 1.125em; height: 1.125em; margin-right: 0.375em; vertical-align: -0.2em;
+    border: 1px solid var(--control); border-radius: 0.1875rem; forced-color-adjust: none;
+  }
+  .prose .scroll, figure.example .scroll {
+    background:
+      linear-gradient(to left, var(--ground) 50%, transparent) right / 1.5rem 100% no-repeat local,
+      linear-gradient(to left, color-mix(in srgb, var(--ink) 22%, transparent), transparent) right / 0.625rem 100% no-repeat scroll;
+  }
   .task { display: inline-block; width: 0.9em; height: 0.9em; border: 1px solid var(--control); border-radius: 0.2em; vertical-align: -0.1em; margin-right: 0.25rem; }
   .task.done { background: var(--ink); box-shadow: inset 0 0 0 2px var(--ground); }
   .prose .kind {
@@ -224,6 +246,26 @@
   figure.example .label { font-weight: 600; }
   figure.example .scroll { margin-top: 0.75rem; }
   figure.example p { margin-top: 0.75rem; }
+  /* The color patches figure (#851): the PNG is the engine's file, unchanged; the codes are HTML laid over it in the
+     result's own grid, each a small ink-on-ground plate at the lower left of its patch (16.90:1 whatever the patch). */
+  figure.example.patches { container-type: inline-size; }
+  figure.example .plate { position: relative; width: fit-content; max-width: 100%; }
+  figure.example .chips { position: absolute; inset: 0; display: grid; grid-auto-rows: 1fr; margin: 0; padding: 0; list-style: none; }
+  figure.example .chips.c6 { grid-template-columns: repeat(6, 1fr); }
+  figure.example .chips li {
+    place-self: end start; margin: 0 0 calc(5% + 0.1875rem) calc(5% + 0.1875rem); padding: 0.1875rem 0.3125rem;
+    font-size: 0.6875rem; font-weight: 600; line-height: 1; letter-spacing: 0.01em; white-space: nowrap;
+    color: var(--ink); background: var(--ground); border: 1px solid transparent; border-radius: 0.25rem;
+  }
+  figure.example table.key td, figure.example table.key th { padding-top: 0.3125rem; padding-bottom: 0.3125rem; }
+  figure.example details { margin-top: 0.75rem; }
+  figure.example summary { cursor: pointer; font-weight: 600; min-height: 2.75rem; display: flex; align-items: center; gap: 0.5rem; }
+  /* display: flex drops the native disclosure triangle, so the open and closed state is drawn with the side navigation's signs:
+     "+" closed, "−" open, before the label, in muted, hidden from assistive technology (the details element states it). */
+  figure.example summary { list-style: none; }
+  figure.example summary::-webkit-details-marker { display: none; }
+  figure.example summary::before { content: "+"; content: "+" / ""; color: var(--muted); font-weight: 400; width: 1ch; text-align: center; }
+  figure.example details[open] > summary::before { content: "\2212"; content: "\2212" / ""; }
   /* The home card (#814): sized to its picture and centered in its column, one frame (the picture meets the card's
      edges), the caption no wider than the picture. The width and height attributes reserve the box while it loads. */
   figure.example.home { width: fit-content; max-width: 100%; margin-inline: auto; align-self: start; padding: 0; overflow: hidden; }
@@ -359,18 +401,41 @@
   }
 }
 
+/* A narrow picture (a phone): the codes drop their shared "PV-" and read N1 to G2; the key gives them in full. Too narrow
+   even for that (text enlarged several times): no codes; the key carries each patch's row and column. In rem, so they
+   follow the reader's text size. */
+@container (width < 26rem) { figure.example .chips li span { display: none; } }
+@container (width < 13rem) { figure.example .chips { display: none; } }
+
 @media (forced-colors: active) {
   .side a[aria-current] { outline: 1px solid CanvasText; }
   .task.done { background: CanvasText; }
+  /* A swatch keeps its fill (forced-color-adjust: none above), so its edge is set to a system color here. */
+  .sw { border-color: CanvasText; }
 }
 
 @media print {
+  /* Print tokens (8.2): black on white. Muted is #555555 (7.46:1 on white), rules and controls #767676 (4.54:1). */
+  :root {
+    color-scheme: light;
+    --ground: #fff; --surface: #fff; --ink: #000; --muted: #555555; --rule: #767676; --control: #767676; --heading: #000;
+  }
   header.site nav, form.search, .side, .toc, footer.site ul, .skip, .pager { display: none; }
   body, h2, h3 { background: #fff; color: #000; }
+  /* Links dark and underlined, the breadcrumb and source links included. */
+  a, .crumbs a, .meta a { color: #000; text-decoration: underline; }
+  /* Buttons print as outlined text. */
+  .button, button { background: none; color: #000; border: 1px solid #000; }
+  /* No table backgrounds. */
+  .prose table th, .prose table td { background: none; }
   .prose a[href]::after { content: " (" attr(href) ")"; font-size: 0.875em; overflow-wrap: anywhere; }
   /* Code prints dark on white; tokens by weight and style instead of color. */
   pre.code { background: #fff; color: #000; color-scheme: light; border: 1px solid #000; }
   .code span { color: #000; }
   .code .k, .code .f { font-weight: 700; }
   .code .c { font-style: italic; }
+  /* Tables (#852): no fade, no pinned column, regions not clipped. */
+  .prose .scroll, figure.example .scroll { background: none; overflow: visible; }
+  .prose table.pin th, .prose table.pin tbody th, .prose table.pin thead th:first-child { position: static; background: none; }
+  figure.example .chips li { color: #000; background: #fff; border-color: #000; }
 }

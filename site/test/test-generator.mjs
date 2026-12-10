@@ -7,14 +7,14 @@ import process from "node:process";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 import { headings } from "../../scripts/lib/anchors.mjs";
-import { loadDocument, idsIn, renderTokens } from "../lib/markdown.mjs";
+import { loadDocument, idsIn, renderTokens, swatch, tableCell } from "../lib/markdown.mjs";
 import { LinkMap } from "../lib/links.mjs";
 import { splitChangelog, publicationGuard, statusLine } from "../lib/changelog.mjs";
 import { parseCitation, parseNotice, readSources } from "../lib/sources.mjs";
 import { firstSentence, cut, longDate } from "../lib/html.mjs";
 import { buildPages, softwareSourceCode } from "../lib/pages.mjs";
 import { FIRST_COPYRIGHT_YEAR, buildDate, copyrightYears } from "../lib/copyright.mjs";
-import { codeBlock } from "../lib/examples.mjs";
+import { codeBlock, patchesOf } from "../lib/examples.mjs";
 import { breadcrumbs, layout } from "../lib/templates.mjs";
 
 const root = fileURLToPath(new URL("../../", import.meta.url));
@@ -207,4 +207,111 @@ test("a formula fence is a formula block: one equation a line aligned at \"=\", 
   // A math fence is left to GitHub's LaTeX rendering and the site's plain code block.
   assert.ok(!renderTokens(loadDocument("x.md", "```math\na = b\n```\n").tokens, { from: "x.md", links: new LinkMap({ root, repository: REPO }) }).includes("formula"));
   assert.throws(() => renderTokens(loadDocument("x.md", "```formula\na = b\n\nno colon here\n```\n").tokens, { from: "x.md", links: new LinkMap({ root, repository: REPO }) }), /"where" line/u);
+});
+
+test("tableCell: one case per rule of the table pattern and its edges (#850, #852)", () => {
+  const v = (html) => `<span class="v">${html}</span>`;
+  const cases = [
+    // Rule 1: every code span of a first-column cell is a value, whatever its length.
+    ["<code>image</code>", { first: true }, '<code class="v">image</code>'],
+    ["<code>standardExposureDeviationStops.long</code>", { first: true }, '<code class="v">standardExposureDeviationStops.long</code>'],
+    // Rule 2: a code span of at most 24 characters, spaces included, is a value without any <wbr>; 25 is not one.
+    ["<code>abcdefghijklmnopqrstuvwx</code>", {}, '<code class="v">abcdefghijklmnopqrstuvwx</code>'],
+    ["<code>fast: false</code>", {}, '<code class="v">fast: false</code>'],
+    ["<code>npm run check:licenses x</code>", {}, '<code class="v">npm run check:licenses x</code>'],
+    ["<code>npm run check:licenses xy</code>", {}, "<code>npm run check:licenses xy</code>"],
+    ["<code>{ u, v }</code> <code>f(a, b).c_d</code>", {}, '<code class="v">{ u, v }</code> <code class="v">f(a, b).c_d</code>'],
+    // A hyphenated code span of 25 characters: not a value and no <wbr> (the browser breaks after a hyphen).
+    ["<code>minimum-iso-aperture-firs</code>", {}, "<code>minimum-iso-aperture-firs</code>"],
+    ["2 to 4 numbers: 43.75, 59.12, 35.74", {}, `2 to 4 numbers: ${v("43.75, 59.12, 35.74")}`],
+    ["five are not one: 1, 2, 3, 4, 5", {}, "five are not one: 1, 2, 3, 4, 5"],
+    ["signs: 56.59, −45.57, 33.69 and 60.05, 0.53, -33.31", {}, `signs: ${v("56.59, −45.57, 33.69")} and ${v("60.05, 0.53, -33.31")}`],
+    ["units: 0.8 s, 96 × 64 and 90.1 %", {}, `units: ${v("0.8 s")}, ${v("96 × 64")} and ${v("90.1 %")}`],
+    ["hyphens: PV-N1 and gamut-edge", {}, `hyphens: ${v("PV-N1")} and ${v("gamut-edge")}`],
+    // Units of the documents, compound units with "/", and digits grouped by spaces.
+    ["0.25 cycles/pixel, 0.02 rad/s, 36 µm², 19,753 e⁻, 12 MP and 12 bytes", {},
+      `${v("0.25 cycles/pixel")}, ${v("0.02 rad/s")}, ${v("36 µm²")}, ${v("19,753 e⁻")}, ${v("12 MP")} and ${v("12 bytes")}`],
+    ["1 024 and 210 000; 3 100 mm", {}, `${v("1 024")} and ${v("210 000")}; ${v("3 100 mm")}`],
+    ["2026 100 tests and 12 tests", {}, "2026 100 tests and 12 tests"],
+    // A parenthesis of 20 characters is a value; one of 21 is not.
+    ["(R 0.900 → 0.901234)", {}, v("(R 0.900 → 0.901234)")],
+    ["(R 0.900 → 0.9012345)", {}, `${v("(R 0.900")} ${v("→ 0.9012345)")}`],
+    // Rule 3: each side of a pair of at most 32 characters; the arrow starts the second; a parenthesis ends a side.
+    ["96.00, 0, 0 → 96.04, 0, 0 (R 0.900 → 0.901)", {}, `${v("96.00, 0, 0")} ${v("→ 96.04, 0, 0")} ${v("(R 0.900 → 0.901)")}`],
+    ["sRGB before → after", { header: true }, `${v("sRGB before")} ${v("→ after")}`],
+    ["a side that is far longer than thirty-two characters → b", {}, `a side that is far longer than ${v("thirty-two")} characters ${v("→ b")}`],
+    // Rule 4, over 24 characters: <wbr> after . ( , and _; before an inner capital only in a name of more than 20 letters.
+    ["<code>result.exposure.settings(a_b, c)</code>", {}, "<code>result.<wbr>exposure.<wbr>settings(<wbr>a_<wbr>b,<wbr> c)</code>"],
+    ["<code>{ preset: \"uniform\", reflectance: 0.18 }</code>", {}, "<code>{ preset: &quot;uniform&quot;,<wbr> reflectance: 0.18 }</code>"],
+        ["<code>result.abcdefghijKlmnopqrstU</code>", {}, "<code>result.<wbr>abcdefghij<wbr>Klmnopqrst<wbr>U</code>"],
+    ["<code>result.abcdefghijKlmnopqrsT</code>", {}, "<code>result.<wbr>abcdefghijKlmnopqrsT</code>"],
+    // Rule 7: a hex value gets its swatch, filled with its own text, inside the same value; in a pair, on both sides.
+    ["<code>#D5C29B</code>", {}, v(`${swatch("#D5C29B")}<code>#D5C29B</code>`)],
+    ["<code>#F3F3F3</code> → <code>#F4F4F4</code>", {}, `${v(`${swatch("#F3F3F3")}<code>#F3F3F3</code>`)} ${v(`→ ${swatch("#F4F4F4")}<code>#F4F4F4</code>`)}`],
+    ["<code>fast</code> → <code>exact</code>", {}, `${v("<code>fast</code>")} ${v("→ <code>exact</code>")}`],
+    ["<code>#F4F4F</code> and <code>#F4F4F4F</code>", {}, '<code class="v">#F4F4F</code> and <code class="v">#F4F4F4F</code>'],
+    // Header cells: a whole text of at most 12 characters with a space is one value; 13 is not.
+    ["Row, column", { header: true }, v("Row, column")],
+    ["Twelve chars", { header: true }, v("Twelve chars")],
+    ["Thirteen char", { header: true }, "Thirteen char"],
+    ["Too close before to", { header: true }, "Too close before to"],
+    ["Name", { header: true }, "Name"],
+    // Text is escaped once; links and emphasis keep their tags.
+    ['<a href="/x/">see <code>foo.bar</code></a> &amp; don&#39;t', {}, '<a href="/x/">see <code class="v">foo.bar</code></a> &amp; don&#39;t']
+  ];
+  for (const [html, where, expected] of cases) assert.equal(tableCell(html, where), expected, html);
+  assert.equal(swatch("#D5C29B"), '<svg class="sw" viewBox="0 0 1 1" aria-hidden="true" focusable="false"><rect width="1" height="1" fill="#D5C29B"/></svg>');
+});
+
+test("the table pattern's table rules: row headers, number columns, data, wide, text and pin (#852)", () => {
+  const render = (md) => renderTokens(loadDocument("x.md", md).tokens, { from: "x.md", links: new LinkMap({ root, repository: REPO }) });
+  const row = (cells) => `| ${cells.join(" | ")} |\n`;
+  const table = (header, rows) => row(header) + row(header.map(() => "---")) + rows.map(row).join("");
+  // Rule 5: distinct short names become row headers; a repeated name gives none.
+  const named = render(table(["Field", "Contents"], [["`image`", "a"], ["`raw`", "b"]]));
+  assert.ok(named.includes('<th scope="row"><code class="v">image</code></th>') && named.startsWith('<div class="scroll" tabindex="0" role="region" aria-label="Table 1"><table>'));
+  assert.ok(!render(table(["Field", "Contents"], [["`image`", "a"], ["`image`", "b"]])).includes('scope="row"'));
+  assert.ok(!render(table(["Field", "Contents"], [["a text of twenty-five ch.", "a"], ["b", "b"]])).includes('scope="row"'));
+  // Rule 6: numbers or a dash make a number column; one word in it does not; a Markdown alignment wins.
+  const numbers = render(table(["A", "B", "C"], [["x", "1.5", "2"], ["y", "—", "word"]]));
+  assert.ok(numbers.includes('<th scope="col" class="num">B</th>') && numbers.includes('<td class="num">—</td>') && !numbers.includes('<th scope="col" class="num">C</th>'));
+  assert.ok(render("| A | B |\n| --- | :-: |\n| x | 1 |\n").includes('<td class="center">1</td>'));
+  // Rule 8: data from 5 columns, pin with short row headers; wide from 7, with a text column over 60 characters.
+  const long = "A sentence that is clearly longer than sixty characters in all, for the text rule.";
+  const five = render(table(["Code", "B", "C", "D", "E"], [["PV-N1", "b", "c", "d", "e"], ["PV-N2", "b", "c", "d", "e"]]));
+  assert.ok(five.includes('<table class="data pin">') && five.includes('<th scope="row"><span class="v">PV-N1</span></th>'));
+  const seven = render(table(["Code", "B", "C", "D", "E", "F", "G"], [["PV-N1", "b", "c", "d", "e", "f", long], ["PV-N2", "b", "c", "d", "e", "f", "g"]]));
+  assert.ok(seven.includes('<table class="data wide pin">') && seven.includes('<td class="text">A sentence') && seven.includes('<th scope="col">G</th>'));
+  // A name over 12 characters is not pinned.
+  assert.ok(render(table(["Name", "B", "C", "D", "E"], [["`thirteenChars`", "b", "c", "d", "e"]])).includes('<table class="data">'));
+});
+
+test("scene.patches: codes and names from the patch set, the result's order and grid, the pixel at each patch's center (#851)", () => {
+  const patchSet = { patches: [
+    { patchId: "a", code: "PV-N1", name: "One", reference: { srgbHex: "#F4F4F4" } },
+    { patchId: "b", code: "PV-N2", name: "Two", reference: { srgbHex: "#C9C9C9" } },
+    { patchId: "c", code: "PV-N3", name: "Three", reference: { srgbHex: "#A1A1A1" } }] };
+  // 2 columns, 2 rows, 4 × 4 pixels: the centers are (1, 1), (3, 1) and (1, 3).
+  const samples = new Uint8Array(4 * 4 * 3);
+  const set = (x, y, rgb) => samples.set(rgb, (y * 4 + x) * 3);
+  set(1, 1, [0xd3, 0xd4, 0xd3]); set(3, 1, [1, 2, 3]); set(1, 3, [255, 0, 16]);
+  const result = (over = {}) => ({ image: { format: "srgb-8", width: 4, height: 4, samples }, scene: { preset: "color-patches", framedWidthM: 1, framedHeightM: 1,
+    parameters: { patchIds: ["b", "a", "c"], columns: 2, rows: 2, gapFraction: 0.1 }, ...over } });
+  const facts = patchesOf(result(), patchSet);
+  assert.equal(facts.labeled, true);
+  assert.deepEqual(facts.patches, [
+    { code: "PV-N2", name: "Two", row: 1, column: 1, published: "#C9C9C9", picture: "#D3D4D3" },
+    { code: "PV-N1", name: "One", row: 1, column: 2, published: "#F4F4F4", picture: "#010203" },
+    { code: "PV-N3", name: "Three", row: 2, column: 1, published: "#A1A1A1", picture: "#FF0010" }]);
+  // Not filling the frame: the facts stay, the codes are not drawn.
+  assert.equal(patchesOf(result({ framedWidthM: 2 }), patchSet).labeled, false);
+  assert.throws(() => patchesOf(result({ preset: "siemens-star" }), patchSet), /color-patches preset/u);
+  assert.throws(() => patchesOf({ ...result(), image: { format: "png", width: 4, height: 4 } }, patchSet), /8-bit sRGB samples/u);
+  assert.throws(() => patchesOf(result({ parameters: { patchIds: ["z"], columns: 1, rows: 1 } }), patchSet), /no patch z/u);
+});
+
+test("a formula line that starts with ≈, ∝, ≤ or ≥ puts its sign in the operator cell, aligned with the \"=\" signs", () => {
+  const html = renderTokens(loadDocument("x.md", "```formula\nE = a × b\n≈ 2b\n∝ b\n≤ c\n≥ d\nno sign here\n```\n").tokens, { from: "x.md", links: new LinkMap({ root, repository: REPO }) });
+  const rows = [...html.matchAll(/<span class="eq"><span>(.*?)<\/span><span>(.*?)<\/span><span>(.*?)<\/span><\/span>/gu)].map((m) => m.slice(1));
+  assert.deepEqual(rows, [["E", "=", "a × b"], ["", "≈", "2b"], ["", "∝", "b"], ["", "≤", "c"], ["", "≥", "d"], ["", "", "no sign here"]]);
 });

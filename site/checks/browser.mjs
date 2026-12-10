@@ -4,13 +4,19 @@
 // - every page: no request to another host, no cookie, no storage write, no console error or policy violation, no running
 //   animation, no sideways scrolling at 320 px and 640 px wide (640 px is 1,280 px at 200 % zoom);
 // - sampled pages (one per kind and the heaviest of each kind; every page with --all): axe-core's WCAG 2.0, 2.1 and 2.2 A
-//   and AA rules in the light and the dark color scheme, the skip link as the first focusable element, a visible focus
+//   and AA rules with the reader's setting at light (the site has one theme, dark, and ignores the setting), the skip link as the first focusable element, a visible focus
 //   outline on a link and a button;
-// - phones (#824, #806): /install/ and the first guide section page at 360 and 390 px in both schemes: the five site
+// - phones (#824, #806): /install/ and the first guide section page at 360 and 390 px: the five site
 //   links in one row, GitHub on the brand's row, 12 px or more under the search row and above the content, a breadcrumb
 //   only on the nested page, each pre's edge at least 1.5:1 against the page and its text at least 4.5:1, the header's
 //   Search button border at least 3:1 with an outline when focused; at 320 px the link row scrolls and the page does not;
 //   section headings at least 4.5:1 against the page, and the numbers of numbered lists inside the screen, there and on the longest list of sections (a guide's contents);
+// - tables (#850, #852), on every page with a table at 1280 and 375 px: no first-column code span or value (.v) on more
+//   than one line box, no <wbr> in a value, other code broken only after a <wbr>, a space or a hyphen and only when over
+//   24 characters, and no sideways scrolling; the probe's own passing and failing fixtures first;
+// - the color patches figure (#851) at 1280 and 375 px: each code inside its cell and the picture, one key row per code,
+//   and each "In this picture" value equal to the PNG's pixel at the patch's center (read through a canvas);
+// - text weight (#853): on a guide page, body text with grayscale antialiasing and `.prose strong` at 700;
 // - the search page with its script: a query gives the expected first result, count and status text, and the address
 //   carries the query.
 //
@@ -23,6 +29,7 @@ import { launchChrome } from "./chrome.mjs";
 import { serve } from "./serve.mjs";
 import { pageKind } from "./budgets.mjs";
 import { Findings, readPages } from "./lib.mjs";
+import { NUMBER_WITH_UNIT } from "../lib/markdown.mjs";
 
 const AXE_TAGS = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"];
 
@@ -79,6 +86,160 @@ export const PHONE_PROBE = `(() => {
   };
 })()`;
 
+/** The body's font smoothing and a `.prose strong` element's weight (#853). */
+export const TEXT_WEIGHT_PROBE = `(() => ({ smoothing: getComputedStyle(document.body).webkitFontSmoothing,
+  strong: getComputedStyle(document.querySelector(".prose strong")).fontWeight }))()`;
+
+/**
+ * The table pattern (#850, #852), check 1 of engine-site.md section 15, for every code span inside a table:
+ * (i) a first-column code span and a `.v` (or a code span inside one) have one line box (getClientRects());
+ * (ii) any other code span on more than one line box has more than 24 characters, and each line break falls at a <wbr>,
+ *      after a space or after a hyphen: breaks are found by comparing the client rects of adjacent characters (a Range
+ *      per character), and a break inside one text node after a character other than a space or "-" fails;
+ * (iii) no `.v` contains a <wbr>; (iv) the page does not scroll sideways; (v) a number and its unit (or a number grouped by
+ *      spaces, as markdown.mjs's NUMBER_WITH_UNIT reads them) sit on one line.
+ */
+export const TABLE_PROBE = `(() => {
+  const failures = [];
+  const lines = (element) => new Set([...element.getClientRects()].filter((r) => r.width > 0).map((r) => Math.round(r.top))).size;
+  const name = (element) => JSON.stringify(element.textContent.slice(0, 60));
+  for (const table of document.querySelectorAll("main table")) {
+    const values = new Set([...table.querySelectorAll("tbody tr > :first-child code, .v, .v code")]);
+    for (const element of values) if (lines(element) > 1) failures.push("a value breaks: " + name(element) + " (" + lines(element) + " lines)");
+    for (const value of table.querySelectorAll(".v")) if (value.querySelector("wbr")) failures.push("a value holds a <wbr>: " + name(value));
+    // A number and its unit, or a number grouped by spaces, on one line (markdown.mjs's pattern).
+    const texts = document.createTreeWalker(table, NodeFilter.SHOW_TEXT);
+    for (let node = texts.nextNode(); node; node = texts.nextNode()) {
+      for (const match of node.data.matchAll(new RegExp(${JSON.stringify(NUMBER_WITH_UNIT)}, "gu"))) {
+        if (!/\\s/u.test(match[0])) continue;
+        const top = (index) => { const range = document.createRange(); range.setStart(node, index); range.setEnd(node, index + 1); return range.getClientRects()[0]?.top; };
+        const first = top(match.index), last = top(match.index + match[0].length - 1);
+        if (first !== undefined && last !== undefined && last > first + 2) failures.push("a number and its unit break: " + JSON.stringify(match[0]));
+      }
+    }
+    for (const code of table.querySelectorAll("code")) {
+      if (values.has(code) || lines(code) < 2) continue;
+      if (code.textContent.length <= 24) { failures.push("code of 24 characters or fewer breaks: " + name(code)); continue; }
+      const walker = document.createTreeWalker(code, NodeFilter.SHOW_TEXT);
+      for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+        let previous = null;
+        for (let index = 0; index < node.data.length; index++) {
+          const range = document.createRange();
+          range.setStart(node, index);
+          range.setEnd(node, index + 1);
+          const rect = [...range.getClientRects()].find((r) => r.width > 0);
+          // A collapsed space at a line's end has no box: it is the character the next box follows.
+          if (!rect) { if (previous) previous.index = index; continue; }
+          if (previous && rect.top > previous.top + 2 && !/[ -]/.test(node.data[previous.index])) {
+            failures.push("code breaks inside a word: " + name(code) + " after " + JSON.stringify(node.data.slice(Math.max(0, previous.index - 8), previous.index + 1)));
+          }
+          previous = { top: rect.top, index };
+        }
+      }
+    }
+  }
+  return { tables: document.querySelectorAll("main table").length, failures, overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth };
+})()`;
+
+/**
+ * Fixtures for TABLE_PROBE, run in the browser pass itself (the unit tests run before a browser is installed): the
+ * passing page must give no failure, and each failing page the failure named beside it.
+ */
+export const TABLE_FIXTURES = (() => {
+  const page = (cells) => `<!DOCTYPE html><html><head><style>table{width:6ch;font:16px monospace} .v{white-space:nowrap}</style></head><body><main><table><tbody>${cells}</tbody></table></main></body></html>`;
+  return {
+    pass: page(`<tr><th scope="row"><code class="v">image</code></th><td><code>result.<wbr>exposure.<wbr>settings.<wbr>fNumber</code> <code>a long code span with spaces only</code> <code>tabulated-expected-electrons</code> <span class="v">36 µm²</span></td></tr>`),
+    fail: [
+      [page(`<tr><td>x</td><td><code>fast: false and more</code></td></tr>`), "code of 24 characters or fewer breaks"],
+      [page(`<tr><td>x</td><td><code style="overflow-wrap:anywhere">abcdefghijklmnopqrstuvwxyz0123</code></td></tr>`), "code breaks inside a word"],
+      [page(`<tr><td>x</td><td><span class="v"><code>result.<wbr>value</code></span></td></tr>`), "a value holds a <wbr>"],
+      [page(`<tr><td><code>first column name</code></td><td>x</td></tr>`), "a value breaks"],
+      [page(`<tr><td>x</td><td>36 µm²</td></tr>`), "a number and its unit break"]
+    ]
+  };
+})();
+
+/**
+ * The color patches figure (#851): every code over the picture lies inside its cell of the result's grid and inside the
+ * picture; the key has one row per code; and each "In this picture" value equals the PNG's pixel at the patch's center,
+ * read back in the browser through a canvas; and the key's summary shows a different marker open and closed.
+ */
+export const PATCHES_PROBE = `(async () => {
+  const figure = document.querySelector("figure.example.patches");
+  const img = figure.querySelector(".plate img");
+  img.scrollIntoView();
+  await img.decode();
+  const ol = figure.querySelector("ol.chips");
+  const columns = Number([...ol.classList].find((c) => /^c\\d+$/.test(c)).slice(1));
+  const chips = [...ol.querySelectorAll("li")];
+  const rows = Math.ceil(chips.length / columns);
+  const key = [...figure.querySelectorAll("table.key tbody tr")].map((tr) => ({ code: tr.querySelector("th").textContent, picture: tr.cells[4].textContent }));
+  const failures = [];
+  if (key.length !== chips.length) failures.push(chips.length + " codes over the picture, " + key.length + " rows in the key");
+  const box = img.getBoundingClientRect();
+  const shown = getComputedStyle(ol).display !== "none";
+  chips.forEach((li, index) => {
+    if (!shown) return;
+    const r = li.getBoundingClientRect();
+    const column = index % columns, row = Math.floor(index / columns);
+    const cell = { left: box.left + column * box.width / columns, right: box.left + (column + 1) * box.width / columns, top: box.top + row * box.height / rows, bottom: box.top + (row + 1) * box.height / rows };
+    const inside = (outer) => r.left >= outer.left - 0.5 && r.right <= outer.right + 0.5 && r.top >= outer.top - 0.5 && r.bottom <= outer.bottom + 0.5;
+    if (!inside(cell) || !inside(box)) failures.push("the code " + li.textContent + " is outside its cell or the picture");
+  });
+  const canvas = document.createElement("canvas");
+  canvas.width = img.naturalWidth; canvas.height = img.naturalHeight;
+  const context = canvas.getContext("2d");
+  context.drawImage(img, 0, 0);
+  const data = context.getImageData(0, 0, canvas.width, canvas.height).data;
+  key.forEach((patch, index) => {
+    const column = index % columns, row = Math.floor(index / columns);
+    const x = Math.floor((column + 0.5) * img.naturalWidth / columns), y = Math.floor((row + 0.5) * img.naturalHeight / rows);
+    const at = (y * canvas.width + x) * 4;
+    const [red, green, blue] = [data[at], data[at + 1], data[at + 2]];
+    const hex = "#" + [red, green, blue].map((v) => v.toString(16).padStart(2, "0").toUpperCase()).join("");
+    if (hex !== patch.picture) failures.push(patch.code + ": In this picture says " + patch.picture + ", the PNG has " + hex + " at (" + x + ", " + y + ")");
+  });
+  const details = figure.querySelector("details");
+  if (details) {
+    const marker = () => getComputedStyle(details.querySelector("summary"), "::before").content;
+    const was = details.open;
+    details.open = true; const open = marker();
+    details.open = false; const closed = marker();
+    details.open = was;
+    if (open === "none" || closed === "none" || open === closed) failures.push("the patch key's summary shows no open and closed marker (open " + open + ", closed " + closed + ")");
+  }
+  return { codes: chips.length, shown, short: shown && getComputedStyle(chips[0].querySelector("span")).display === "none", failures };
+})()`;
+
+/**
+ * Print (2.31.0): with print media emulated, every visible text in main is at least 4.5:1 on white, and
+ * no element in main has a background other than white or none. A color is read by painting it over white on a canvas,
+ * so a translucent color counts as it prints.
+ */
+export const PRINT_PROBE = `(() => {
+  const context = document.createElement("canvas").getContext("2d", { willReadFrequently: true });
+  context.canvas.width = context.canvas.height = 1;
+  const onWhite = (color) => { context.fillStyle = "#fff"; context.fillRect(0, 0, 1, 1); context.fillStyle = color; context.fillRect(0, 0, 1, 1); return [...context.getImageData(0, 0, 1, 1).data].slice(0, 3); };
+  const luminance = (rgb) => { const [r, g, b] = rgb.map((v) => { v /= 255; return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
+  const ratio = (rgb) => 1.05 / (luminance(rgb) + 0.05);
+  const name = (element) => element.tagName.toLowerCase() + (element.className && typeof element.className === "string" ? "." + element.className.trim().split(/\\s+/).join(".") : "");
+  const failures = new Map();
+  const walker = document.createTreeWalker(document.querySelector("main"), NodeFilter.SHOW_TEXT);
+  for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+    const element = node.parentElement;
+    if (!node.textContent.trim() || !element.checkVisibility({ visibilityProperty: true })) continue;
+    const contrast = ratio(onWhite(getComputedStyle(element).color));
+    if (contrast < 4.5) failures.set("text " + name(element) + " at " + contrast.toFixed(2) + ":1 on white", true);
+  }
+  for (const element of document.querySelectorAll("main *")) {
+    const style = getComputedStyle(element);
+    if (style.backgroundImage !== "none" && !element.closest("svg")) failures.set("a background image on " + name(element), true);
+    const [r, g, b] = onWhite(style.backgroundColor);
+    if (r + g + b !== 765 && element.checkVisibility()) failures.set("a background " + style.backgroundColor + " on " + name(element), true);
+  }
+  return [...failures.keys()];
+})()`;
+
 const frames = (count) => `new Promise((resolve) => { let n = ${count}; const step = () => (--n <= 0 ? resolve(true) : requestAnimationFrame(step)); requestAnimationFrame(step); })`;
 
 export async function checkBrowser(directory, { all = false, log = (line) => process.stdout.write(`${line}\n`) } = {}) {
@@ -113,12 +274,28 @@ export async function checkBrowser(directory, { all = false, log = (line) => pro
       const overflow = await session.evaluate(`${frames(1)}.then(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)`);
       if (overflow > 0) findings.fail(`${current}: scrolls sideways by ${overflow} px at ${width} px wide`);
     };
+    // The table probe's own fixtures (section 15: a passing and a failing fixture for each check).
+    current = "table probe fixtures";
+    const fixture = async (html) => {
+      await metrics(1280);
+      await session.navigate(`data:text/html;charset=utf-8,${encodeURIComponent(html)}`);
+      return session.evaluate(TABLE_PROBE);
+    };
+    const passing = await fixture(TABLE_FIXTURES.pass);
+    if (passing.failures.length) findings.fail(`the table probe fails its passing fixture: ${passing.failures.join("; ")}`);
+    for (const [html, expected] of TABLE_FIXTURES.fail) {
+      const result = await fixture(html);
+      if (!result.failures.some((failure) => failure.startsWith(expected))) findings.fail(`the table probe misses "${expected}" in its failing fixture (${JSON.stringify(result.failures)})`);
+    }
     let axeRuns = 0;
     for (const page of pages) {
       current = page.url;
       await scheme("light");
       await metrics(1280);
       await session.navigate(`${server.origin}${page.url}`);
+      // One theme (2.31.0): the page is dark even when the reader's setting is light.
+      const ground = await session.evaluate(`getComputedStyle(document.body).backgroundColor`);
+      if (ground !== "rgb(17, 17, 19)") findings.fail(`${current}: the page ground is ${ground} with the reader's setting at light, not the dark theme's rgb(17, 17, 19)`);
       const state = await session.evaluate(`({ storage: localStorage.length + sessionStorage.length, animations: document.getAnimations().length,
         transitions: [...document.querySelectorAll("*")].filter((element) => { const style = getComputedStyle(element); return style.transitionDuration.split(",").some((d) => parseFloat(d) > 0) && style.transitionProperty !== "none"; }).length })`);
       if (state.storage) findings.fail(`${current}: wrote to storage`);
@@ -128,6 +305,15 @@ export async function checkBrowser(directory, { all = false, log = (line) => pro
       if (cookies.length) findings.fail(`${current}: set ${cookies.length} cookie(s)`);
       await noSidewaysScroll(320);
       await noSidewaysScroll(640);
+      if (page.html.includes("<table")) {
+        for (const width of [1280, 375]) {
+          await metrics(width);
+          await session.evaluate(`document.fonts.ready.then(() => ${frames(1)})`);
+          const tables = await session.evaluate(TABLE_PROBE);
+          for (const item of tables.failures) findings.fail(`${current} (${width} px): ${item}`);
+          if (tables.overflow > 0) findings.fail(`${current} (${width} px): scrolls sideways by ${tables.overflow} px`);
+        }
+      }
       if (!sample.has(page.url)) continue;
       // Keyboard: the skip link first, a visible outline on a link and on a button.
       await metrics(1280);
@@ -150,8 +336,8 @@ export async function checkBrowser(directory, { all = false, log = (line) => pro
       }
       if (!button) findings.fail(`${current}: no button reached by keyboard`);
       else if (!button.outline) findings.fail(`${current}: a focused button has no visible outline`);
-      // axe-core in both color schemes, at 1,280 px and at a phone's 360 px (#824).
-      for (const [value, width] of [["light", 1280], ["dark", 1280], ["light", 360], ["dark", 360]]) {
+      // axe-core at 1,280 px and at a phone's 360 px (#824). One theme, so one color-scheme setting.
+      for (const [value, width] of [["light", 1280], ["light", 360]]) {
         await scheme(value);
         await metrics(width);
         await session.navigate(`${server.origin}${page.url}`);
@@ -171,7 +357,7 @@ export async function checkBrowser(directory, { all = false, log = (line) => pro
     const contents = pages.filter((page) => pageKind(page.url) === "guide-contents").sort((a, b) => b.html.split("<li").length - a.html.split("<li").length)[0]?.url;
     for (const url of ["/install/", nested, contents]) {
       current = url;
-      for (const value of ["light", "dark"]) {
+      for (const value of ["light"]) {
         await scheme(value);
         for (const width of [360, 390]) {
           await metrics(width, 844);
@@ -213,6 +399,86 @@ export async function checkBrowser(directory, { all = false, log = (line) => pro
       }
     }
 
+    // The color patches figure (#851), at 1280 and 375 px.
+    for (const page of pages.filter((p) => p.html.includes("<figure class=\"example patches\">"))) {
+      current = page.url;
+      for (const width of [1280, 375]) {
+        await scheme("light");
+        await metrics(width);
+        await session.navigate(`${server.origin}${page.url}`);
+        await session.evaluate(`document.fonts.ready.then(() => ${frames(1)})`);
+        const result = await session.evaluate(PATCHES_PROBE);
+        for (const failure of result.failures) findings.fail(`${current} (${width} px): ${failure}`);
+        if (!result.shown) findings.fail(`${current} (${width} px): the codes over the picture are hidden`);
+      }
+      // Its failing fixture: the same page with one key value changed, one code too many and no summary marker.
+      await session.evaluate(`(() => { const figure = document.querySelector("figure.example.patches");
+        figure.querySelector("table.key tbody tr").cells[4].querySelector("code").textContent = "#010203";
+        figure.querySelector("ol.chips").append(figure.querySelector("ol.chips li").cloneNode(true));
+        const sheet = document.styleSheets[document.styleSheets.length - 1];
+        sheet.insertRule("figure.example summary::before { content: none !important }", sheet.cssRules.length); return true; })()`);
+      const broken = await session.evaluate(PATCHES_PROBE);
+      const caught = ["In this picture says #010203", "rows in the key", "no open and closed marker"].every((text) => broken.failures.some((f) => f.includes(text)));
+      if (!caught) {
+        findings.fail(`${current}: the patches probe misses a changed key value, an extra code or a missing summary marker (${JSON.stringify(broken.failures)})`);
+      }
+    }
+
+    // Swatches in forced colors (#851): the fill stays the hex value, the edge becomes CanvasText.
+    const swatched = pages.find((p) => p.html.includes("<svg class=\"sw\""));
+    if (!swatched) findings.fail("no page with a swatch to check forced colors on");
+    else {
+      current = swatched.url;
+      await metrics(1280);
+      await session.send("Emulation.setEmulatedMedia", { features: [{ name: "forced-colors", value: "active" }, { name: "prefers-reduced-motion", value: "reduce" }] });
+      await session.navigate(`${server.origin}${swatched.url}`);
+      const forcedProbe = `(() => { const probe = document.createElement("span"); probe.style.color = "CanvasText"; document.body.append(probe);
+        const canvasText = getComputedStyle(probe).color; probe.remove();
+        const hex = (rgb) => "#" + (rgb.match(/\\d+/g) ?? []).slice(0, 3).map((v) => Number(v).toString(16).padStart(2, "0").toUpperCase()).join("");
+        const failures = [];
+        if (!matchMedia("(forced-colors: active)").matches) failures.push("forced colors could not be emulated");
+        for (const svg of document.querySelectorAll("svg.sw")) {
+          const fill = svg.querySelector("[fill]").getAttribute("fill").toUpperCase(), shown = getComputedStyle(svg.querySelector("[fill]")).fill, edge = getComputedStyle(svg).borderTopColor;
+          if (hex(shown) !== fill) failures.push("a swatch shows " + shown + ", not its fill " + fill);
+          if (edge !== canvasText) failures.push("a swatch edge is " + edge + ", not CanvasText (" + canvasText + ")");
+        }
+        return [...new Set(failures)]; })()`;
+      for (const failure of await session.evaluate(forcedProbe)) findings.fail(`${current} (forced colors): ${failure}`);
+      // Its failing fixture: a swatch edge that is not a system color.
+      await session.evaluate(`(() => { const sheet = document.styleSheets[document.styleSheets.length - 1];
+        sheet.insertRule("svg.sw { border-color: #FF0000 !important }", sheet.cssRules.length); return true; })()`);
+      if (!(await session.evaluate(forcedProbe)).some((f) => f.includes("not CanvasText"))) findings.fail(`${current}: the forced-colors probe misses a swatch edge that is not CanvasText`);
+      await scheme("light");
+    }
+
+    // Print (2.31.0): black on white on a guide page with a table, a pinned column and the patches figure.
+    current = "/guides/color-patches/";
+    await metrics(1280);
+    await session.send("Emulation.setEmulatedMedia", { media: "print", features: [{ name: "prefers-reduced-motion", value: "reduce" }] });
+    await session.navigate(`${server.origin}${current}`);
+    for (const failure of await session.evaluate(PRINT_PROBE)) findings.fail(`${current} (print): ${failure}`);
+    // Its failing fixture: a gray paragraph and a dark pinned cell.
+    await session.evaluate(`(() => { const sheet = document.styleSheets[document.styleSheets.length - 1];
+      sheet.insertRule("main p { color: #999 !important }", sheet.cssRules.length);
+      sheet.insertRule(".prose table.pin tbody th { background: #111113 !important }", sheet.cssRules.length); return true; })()`);
+    const smudged = await session.evaluate(PRINT_PROBE);
+    if (!smudged.some((f) => f.startsWith("text p")) || !smudged.some((f) => f.includes("rgb(17, 17, 19)"))) findings.fail(`${current}: the print probe misses gray text or a dark pinned cell (${JSON.stringify(smudged)})`);
+    await session.send("Emulation.setEmulatedMedia", { media: "", features: [] });
+    await scheme("light");
+
+    // Text weight (#853): grayscale antialiasing on screens and strong at 700, on a guide page with emphasis.
+    const emphasis = pages.find((page) => pageKind(page.url) === "guide" && /<article[^>]*class="prose"[\s\S]*<strong>/u.test(page.html))?.url;
+    if (!emphasis) findings.fail("no guide page with a strong element to check the text weight on");
+    else {
+      current = emphasis;
+      await scheme("light");
+      await metrics(1280);
+      await session.navigate(`${server.origin}${emphasis}`);
+      const weight = await session.evaluate(TEXT_WEIGHT_PROBE);
+      if (weight.smoothing !== "antialiased") findings.fail(`${emphasis}: body text smoothing is ${weight.smoothing}, not antialiased`);
+      if (weight.strong !== "700") findings.fail(`${emphasis}: .prose strong has weight ${weight.strong}, not 700`);
+    }
+
     // Search with its script.
     current = "/search/";
     await scheme("light");
@@ -238,7 +504,7 @@ export async function checkBrowser(directory, { all = false, log = (line) => pro
     const cleared = await session.evaluate(`(() => { const field = document.getElementById("sq"); field.value = ""; field.dispatchEvent(new Event("input"));
       return ${frames(3)}.then(() => ({ rows: [...document.querySelectorAll('section[data-list="export"] li')].filter((li) => li.offsetParent !== null && li.querySelector(".what")).length, address: location.search })); })()`);
     if (cleared.address !== "" || cleared.rows < 2000) findings.fail(`/search/: clearing the query does not restore the index (${JSON.stringify(cleared)})`);
-    findings.note(`${pages.length} pages loaded; axe on ${sample.size} pages in two color schemes at two widths (${axeRuns} runs); ${Math.round((Date.now() - started) / 1000)} s`);
+    findings.note(`${pages.length} pages loaded; axe on ${sample.size} pages at two widths, one color scheme (${axeRuns} runs); ${Math.round((Date.now() - started) / 1000)} s`);
   } finally {
     session.close();
     await chrome.close();
