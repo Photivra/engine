@@ -175,7 +175,7 @@ A push to `main` runs only `main smoke` (0.4–2.2 min, 3 runs). Re-measure afte
 
 Write the report outside the repository, or the next scan will include it. `-n "$(nproc)"` runs one scan process per CPU, as CI does.
 
-To add an allowlist entry, add one object with `path`, the exact `license` (or `holder`) string from the failure message, and a `reason` that says why the material is allowed. Record any third-party material in [THIRD_PARTY.md](../THIRD_PARTY.md). A new or widened entry needs the maintainer's approval in the pull request before merge. Never add a directory-wide or wildcard entry.
+To add an allowlist entry, add one object with `path`, the exact `license` (or `holder`) string from the failure message, and a `reason` that says why the material is allowed. Record any third-party material in [THIRD_PARTY.md](../THIRD_PARTY.md). A new or widened entry is added in the pull request that needs it. Never add a directory-wide or wildcard entry.
 
 ## Benchmark records
 

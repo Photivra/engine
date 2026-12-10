@@ -40,6 +40,6 @@ The [new evidence record](validation/print-196-engine-acceptance.json) pins thes
 
 ## Acceptance decision and remaining gates
 
-The requirement audit is review material, not self-issued scientific certification. The existing #217 contribution was approved and merged. The new generator, artifact, tests and this ownership audit need DCO certification and green exact-head checks before engine #196 is accepted. Acceptance must explicitly retain the supported domains above; it must not be described as natural-image or device calibration.
+The requirement audit is review material, not self-issued scientific certification. The existing #217 contribution was merged. The new generator, artifact, tests and this ownership audit need DCO certification and green exact-head checks before engine #196 is accepted. Acceptance must explicitly retain the supported domains above; it must not be described as natural-image or device calibration.
 
 After engine acceptance, the requested engine release still requires final-main checks, version/distribution availability checks, configured publishing protections and explicit tagging/publication approval. No tag or package is created by this work. Downstream product acceptance is separate and is not decided by this audit.
