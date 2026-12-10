@@ -410,6 +410,8 @@
 @media (forced-colors: active) {
   .side a[aria-current] { outline: 1px solid CanvasText; }
   .task.done { background: CanvasText; }
+  /* A swatch keeps its fill (forced-color-adjust: none above), so its edge is set to a system color here. */
+  .sw { border-color: CanvasText; }
 }
 
 @media print {

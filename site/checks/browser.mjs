@@ -395,6 +395,33 @@ export async function checkBrowser(directory, { all = false, log = (line) => pro
       }
     }
 
+    // Swatches in forced colors (#851): the fill stays the hex value, the edge becomes CanvasText.
+    const swatched = pages.find((p) => p.html.includes("<svg class=\"sw\""));
+    if (!swatched) findings.fail("no page with a swatch to check forced colors on");
+    else {
+      current = swatched.url;
+      await metrics(1280);
+      await session.send("Emulation.setEmulatedMedia", { features: [{ name: "forced-colors", value: "active" }, { name: "prefers-reduced-motion", value: "reduce" }] });
+      await session.navigate(`${server.origin}${swatched.url}`);
+      const forcedProbe = `(() => { const probe = document.createElement("span"); probe.style.color = "CanvasText"; document.body.append(probe);
+        const canvasText = getComputedStyle(probe).color; probe.remove();
+        const hex = (rgb) => "#" + (rgb.match(/\\d+/g) ?? []).slice(0, 3).map((v) => Number(v).toString(16).padStart(2, "0").toUpperCase()).join("");
+        const failures = [];
+        if (!matchMedia("(forced-colors: active)").matches) failures.push("forced colors could not be emulated");
+        for (const svg of document.querySelectorAll("svg.sw")) {
+          const fill = svg.querySelector("[fill]").getAttribute("fill").toUpperCase(), shown = getComputedStyle(svg.querySelector("[fill]")).fill, edge = getComputedStyle(svg).borderTopColor;
+          if (hex(shown) !== fill) failures.push("a swatch shows " + shown + ", not its fill " + fill);
+          if (edge !== canvasText) failures.push("a swatch edge is " + edge + ", not CanvasText (" + canvasText + ")");
+        }
+        return [...new Set(failures)]; })()`;
+      for (const failure of await session.evaluate(forcedProbe)) findings.fail(`${current} (forced colors): ${failure}`);
+      // Its failing fixture: a swatch edge that is not a system color.
+      await session.evaluate(`(() => { const sheet = document.styleSheets[document.styleSheets.length - 1];
+        sheet.insertRule("svg.sw { border-color: #FF0000 !important }", sheet.cssRules.length); return true; })()`);
+      if (!(await session.evaluate(forcedProbe)).some((f) => f.includes("not CanvasText"))) findings.fail(`${current}: the forced-colors probe misses a swatch edge that is not CanvasText`);
+      await scheme("light");
+    }
+
     // Text weight (#853): grayscale antialiasing on screens and strong at 700, on a guide page with emphasis.
     const emphasis = pages.find((page) => pageKind(page.url) === "guide" && /<article[^>]*class="prose"[\s\S]*<strong>/u.test(page.html))?.url;
     if (!emphasis) findings.fail("no guide page with a strong element to check the text weight on");
