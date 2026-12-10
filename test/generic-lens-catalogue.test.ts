@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 /**
- * #549: the generic lens catalogue's data (30 lenses and, #554, 3 phone lenses, owner's names, apertures, close focus, projections, set baselines and
+ * #549: the generic lens catalogue's data (30 lenses and, #554, 3 phone lenses, names, apertures, close focus, projections, set baselines and
  * adjustments), its resolution on a sensor, the seeded focus-scatter sampler, and the PSF builder (against the engine's own
  * diffraction kernels, its sampling, and the orientation of coma and lateral colour).
  */
@@ -18,7 +18,7 @@ const FULL_FRAME = { widthMm: 36, heightMm: 24 };
 const EVIDENCE = [{ sourceOrigin: "photivra" as const, sourceReference: "test:generic-lens-catalogue", reuseStatus: "photivra-owned" as const }];
 
 describe("the generic lens catalogue (#549)", () => {
-  it("defines the owner's 33 lenses: 17 professional, 13 consumer and 3 phone (#554), named PV <focal> <aperture>", () => {
+  it("defines the 33 lenses: 17 professional, 13 consumer and 3 phone (#554), named PV <focal> <aperture>", () => {
     const pro = [[8, 3.5, "PV 8 3.5 Fisheye Pro"], [10, 3.2, "PV 10 3.2 Pro"], [15, 2.8, "PV 15 2.8 Fisheye Pro"], [16, 1.8, "PV 16 1.8 Pro"], [20, 1.4, "PV 20 1.4 Pro"],
       [24, 1.4, "PV 24 1.4 Pro"], [35, 1.2, "PV 35 1.2 Pro"], [50, 1.2, "PV 50 1.2 Pro"], [85, 1.2, "PV 85 1.2 Pro"], [100, 2.8, "PV 100 2.8 Macro Pro"], [200, 2, "PV 200 2 Pro"],
       [300, 2.8, "PV 300 2.8 Pro"], [400, 2.8, "PV 400 2.8 Pro"], [500, 4, "PV 500 4 Pro"], [600, 4, "PV 600 4 Pro"], [800, 5.6, "PV 800 5.6 Pro"], [1200, 8, "PV 1200 8 Pro"]] as const;
@@ -90,7 +90,7 @@ describe("the generic lens catalogue (#549)", () => {
     expect(resolveGenericLens({ lensId: "pv-15-2.8-fisheye-pro", activeImagingArea: FULL_FRAME }).imageCircleRadiusMm!).toBeGreaterThan(Math.hypot(18, 12) - 0.5);
   });
 
-  it("gives every set baseline the owner's ordering: professional better than consumer", () => {
+  it("gives every set baseline its ordering: professional better than consumer", () => {
     const pro = GENERIC_LENS_SET_BASELINES.professional, consumer = GENERIC_LENS_SET_BASELINES.consumer;
     for (const key of Object.keys(pro) as (keyof typeof pro)[]) {
       if (key === "breathingFraction") expect(Math.abs(pro[key])).toBeLessThan(Math.abs(consumer[key]));
@@ -253,8 +253,15 @@ describe("the catalogue PSF builder (#549)", () => {
       // Lateral colour moves the 450 nm image outward and the 650 nm image inward by L·R·H·D(λ).
       const radial = (m: { x: number; y: number }): number => (m.x * ux + m.y * uy) * 2;
       const expected = (nm: number): number => lens.character.lateralColor.fraction * lens.halfDiagonalMm * 1000 * genericLensDispersion(nm);
-      expect(radial(blue)).toBeCloseTo(expected(450), 0);
-      expect(radial(red)).toBeCloseTo(expected(650), 0);
+      // #837: alignKernelCentroid stops at a residual under 1e-9 sites per axis, so the radial moment is within (|ux| + |uy|)·1e-9 sites
+      // of the model's shift, at the 2 µm pitch in µm (the cells' own quantised centroid is replaced by the alignment, #589).
+      const tolerance = (Math.abs(ux) + Math.abs(uy)) * 1e-9 * 2;
+      const within = (actual: number, target: number): boolean => Math.abs(actual - target) <= tolerance;
+      for (const [m, nm] of [[blue, 450], [red, 650]] as const) {
+        expect(within(radial(m), expected(nm)), sx + "," + sy + " " + nm + " nm").toBe(true);
+        // The check fails once the expected shift moves by the tolerance (away from the computed moment).
+        expect(within(radial(m), expected(nm) + (expected(nm) >= radial(m) ? tolerance : -tolerance))).toBe(false);
+      }
       expect(radial(blue)).toBeGreaterThan(0);
       expect(radial(red)).toBeLessThan(0);
     }
