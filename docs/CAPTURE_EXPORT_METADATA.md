@@ -68,7 +68,7 @@ Models keep their existing scientific status and public evidence. A model is nev
 
 - Software / creator tool is `Photivra <captured engine API version>`, with an explicit `engineApiVersion`. This is not a claim about the npm distribution version.
 - Make / model are `Photivra` / `Photivra Virtual Camera`.
-- Photivra is not automatically the human creator or the rights holder.
+- Photivra is not automatically the creator or the rights holder.
 
 **What is left out.** Source bytes and float planes; private paths, hostnames, GPS and serial numbers; invented lens identity; creator and rights; commercial IDs; RAW-data digests; simulation hashes; format calibration; and false physical FileSource or SceneType claims.
 

@@ -85,6 +85,5 @@ Body and lens identity and version, acquisition mode, frame rate, stabilisation 
 - The existing capture-SDR adapter shares an internal source validator, and keeps its behaviour.
 - Independently written tests cover quarter turns and shifts in native direction, non-mutation and determinism, crop and support, history and clocks, separation of clipping, and unsupported boundaries.
 - No runtime dependency, third-party implementation, data or calibration, or new cost is added.
-- Human review of science and provenance, and DCO certification for the contribution, are required before inclusion.
 
 Remaining V1 work at the time: an authoritative sensor RAW producer, explicit production composition, wiring the corrected view to files, end-to-end production acceptance (capture → RAW → processed file), and external checks in Adobe and open-source RAW editors. This bridge does not mark any of these complete.

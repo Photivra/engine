@@ -950,8 +950,8 @@ the shift stays under 0.3 code.
 **History.** From 2.6 to 2.21 the view added a low-signal correction: where a sampled pixel's noise
 exceeded 0.01 in linear light, it added AHD's bias for a flat neighbourhood with its channel means,
 estimated by Monte Carlo draws (2048 per state, 8192 with `fast: false`) and kept per setup on a
-logarithmic grid of the three channel means, interpolated trilinearly. 2.22.0 removes it (owner
-decision, 2026-11-11): the view keeps no precomputed values indexed by channel signal levels, and its
+logarithmic grid of the three channel means, interpolated trilinearly. 2.22.0 removes it
+(2026-11-11): the view keeps no precomputed values indexed by channel signal levels, and its
 signals are integrated per site at use. Computing the correction per site at use instead was measured and
 rejected: one evaluation costs about 18 ms (2048 draws, about 10 µs each) or 74 ms (8192), so the 16 384
 samples of the 1.4 µm 32 × 32 block above would take about 290 s (fast) and 5.4 h (`fast: false`), against
@@ -1220,8 +1220,8 @@ Against the limits:
   deviation is 0.93–1.06 of the reference's for Speed and 0.89–1.16 for Quality (8 × 8 blocks at 96 pixels wide have a
   ±25 % limit). The miss is case 138: the 1.4 µm sensor with the Quality options at 800 pixels wide on an 18 % grey
   patch at ISO 6400, predicted ÷ reference R 1.164, G 1.133, B 1.030 against the 0.85–1.15 limit. The limit is
-  unchanged; the miss is recorded under #379 with case 92 and is accepted for 2.6.0 by the owner's decision of
-  October 20, 2026.
+  unchanged; the miss is recorded under #379 with case 92 and is accepted for 2.6.0
+  (October 20, 2026).
 - **Sharpness:** MTF50 of the slanted edge at ISO 100 changes by −2.7 % to +2.2 % for Speed and −1.0 % to +1.2 % for
   Quality (limit 3 %), over three sensors, f/2.8–f/16 and 192–800 pixels wide. The reference's own MTF50 varies by up to
   2.2 % (one standard deviation) between noise seeds. At ISO 6400 MTF50 measured on a noisy block is dominated by the
@@ -1265,7 +1265,7 @@ scheduled for it. #379 was closed on October 31, 2026 when #527 merged, although
 (October 31, 2026): a Monte Carlo through the engine's own AHD on flat mosaics reproduces the capture's noise within
 0.97–1.02 in every failing uniform-patch case; the in-engine estimator and its cost are open.
 
-Known-limit misses in the validation, recorded under #379 and accepted for 2.6.0 by the owner (October 20, 2026), with
+Known-limit misses in the validation, recorded under #379 and accepted for 2.6.0 (October 20, 2026), with
 the limits unchanged: case 138 (noise ratio, above) and case 92 (false colour +0.48 code, within its 0.5-code limit with
 seven reference seeds but at the limit across seeds).
 
@@ -1293,7 +1293,7 @@ built engine, so it covers both kernels (Speed, #478, and Quality, #479). Withou
 again, a self-check that must show exact equality ([record](validation/display-view-acceptance-self-check-2026-10-27/README.md)).
 Options, metrics, the GPU producer and the record format: [WebGPU, Preview acceptance](WEBGPU.md#preview-acceptance).
 
-**The owner's run on a Mac** (Chrome installed; Node 22.18 or later), from the repository:
+**The maintainer's run on a Mac** (Chrome installed; Node 22.18 or later), from the repository:
 
 ```sh
 npm ci && npm run build && npm run accept:gpu:hardware -- --record display-view-acceptance-m5-pro-$(date +%Y-%m-%d)
@@ -1316,7 +1316,8 @@ npm ci && npm run build && npm run accept:gpu:hardware -- --record display-view-
   lost device) is an error and fails the run, with the engine's reason: the harness never compares the CPU with itself by
   accident. The one exception is `app-defocus`: until the GPU renders `lens.defocus` (#492, step 2c) it is reported as an
   **expected fallback** with the engine's reason and is not compared; once the GPU covers it, it is compared like the rest.
-  The "no structured difference at 1:1" check is the owner's look at the listed difference images; the script does not judge it.
+  The script does not test the difference images for structured difference at 1:1; it lists each with its largest
+  difference and its share of identical pixels.
 - **If the adapter is wrong:** `--hardware` sets `PHOTIVRA_WEBGPU_ADAPTER=hardware` and `PHOTIVRA_WEBGPU_REQUIRE_HARDWARE=1`, as
   `npm run test:webgpu:hardware` does; a software adapter (SwiftShader) then fails every case. The suite's switches apply:
   `PHOTIVRA_WEBGPU_HEADLESS=0` (a visible window), `PHOTIVRA_WEBGPU_BROWSER=/path/to/chrome`, `PHOTIVRA_WEBGPU_FLAGS="…"`
@@ -1845,11 +1846,11 @@ root exports of the built package, minified, gzip level 9; `test/capture-bundle.
   much text) and the two chunks name their shared bindings. With the load-failure fallback below the rows measure 344,287 B
   (fast) and 20,026 B (on demand), 364,313 B in all.
 
-  **Two budget rows (owner decision 2026-11-10).** `test/capture-bundle.test.ts` checks the worker shape as two rows in place
+  **Two budget rows (2026-11-10).** `test/capture-bundle.test.ts` checks the worker shape as two rows in place
   of one all-chunk limit: the *fast worker* (every chunk except the on-demand Quality chunks; the GPU Speed session,
   catalogue and lens-signal chunks included) at most 344,300 B, and *on demand* (the chunks holding the Quality modules,
   found by module membership, not file name) at most 20,100 B, each its measurement rounded up to the next 100 B (after the
-  CPU split below: 337,500 B and 47,000 B; raised by owner decision 2026-11-16 for 2.25.0's named-lens work to
+  CPU split below: 337,500 B and 47,000 B; raised on 2026-11-16 for 2.25.0's named-lens work to
   338,900 B and 47,400 B, the measured 338,815 B and 47,358 B rounded up to the next 100 B). The
   Photivra app's bundle budget adopts the same two rows, with the same definitions, at app round 16.
 
@@ -1876,7 +1877,7 @@ root exports of the built package, minified, gzip level 9; `test/capture-bundle.
   | on demand | 19,379 B (GPU Quality) | **46,977 B** (GPU Quality 19,401 B, CPU Quality kit 18,249 B, GPU coupled steps 5,159 B, opt-in kit 4,168 B) | 47,000 B (2.25.0: 47,400 B) |
   | all chunks | 378,059 B | 384,390 B | — |
 
-  **The export kit: a third row (owner decision 2026-11-16, "Move export code out", for 2.26.0).** The JPEG and PNG writers
+  **The export kit: a third row (2026-11-16, "Move export code out", for 2.26.0).** The JPEG and PNG writers
   (`src/facade/export-kit.ts`: the print JPEG encoder and the export JPEG coder it uses, the PNG encoder, and the JPEG and PNG
   text-metadata writers, split from `output/text-metadata.ts` into `output/text-metadata-writers.ts`) are one chunk that
   `simulateCapture` loads where it parses `output.format` "jpeg" or "png". Its bytes are those of a static import (every export
@@ -1888,7 +1889,7 @@ root exports of the built package, minified, gzip level 9; `test/capture-bundle.
   | Row (worker shape, gzip) | release-2.26.0 before the move | After it | Limit |
   | --- | --- | --- | --- |
   | fast worker | 340,300 B | **331,482 B** | 338,900 B |
-  | on demand | 49,357 B | **49,382 B** | 49,400 B (owner decision 2026-11-16; was 47,400 B) |
+  | on demand | 49,357 B | **49,382 B** | 49,400 B (2026-11-16; was 47,400 B) |
   | export | in the fast worker | **10,403 B** | 10,500 B |
 
   The GPU coupled steps (#593) load on demand too and count in that row. The bundler now gives the entry ten small chunks it
@@ -2096,7 +2097,7 @@ with that reason for `"require"`:
   render asks the renderer again.
 - *Device loss.* A render during which the device is lost falls back to the CPU for that render, and every later render of the
   view runs on the CPU, labelled `device-lost`. With `"require"` that event is an error.
-- *Compile and memory failures (2.28.0, #692, owner decision 2026-11-21).* The self-check does not build every pipeline a render
+- *Compile and memory failures (2.28.0, #692, 2026-11-21).* The self-check does not build every pipeline a render
   uses (the composite material module and probe, the coupled and neighbor variants, the image-plane module). Under `"auto"` a
   render whose kernel the device does not compile runs the CPU reference, labelled `gpu-validation`, and that kernel is not
   compiled again for the view's device, so later renders that use it fall back the same way; a render during which the device

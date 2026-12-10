@@ -21,8 +21,7 @@
  *
  * Encoding (`createHdrImageEncodingTask`): linear RGB is converted to BT.2020 primaries (matrices from
  * `resolveRgbColorSpace`) and returned as unclipped float32 linear BT.2020. The PQ and HLG transfer
- * functions are not part of 2.0 (owner decision, 2026-10-17: their patent holders offer only
- * licence-on-request declarations; see THIRD_PARTY.md).
+ * functions are not implemented.
  * @see docs/PROCESSING.md for equations, sources and limits.
  */
 

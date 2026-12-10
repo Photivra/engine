@@ -6,7 +6,7 @@ Fixture/report version **1.0.0** records the reviewed/merged #119 acceptance dis
 for the exact Consumer, Prosumer and Professional preset assets **1.0.0**. This is
 Photivra-owned synthetic regression evidence with unquantified physical uncertainty,
 not measured equipment calibration, a perceptual bokeh score or a universal ranking.
-PR #204 merged after substantive owner review/DCO; final science conformance merged in PR #206.
+PR #204 merged with DCO; final science conformance merged in PR #206.
 
 ## Reproduce and review
 

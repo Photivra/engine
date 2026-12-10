@@ -211,7 +211,7 @@ and every number is a labelled approximation.
   lateral colour) through the environment PSF quadrature, its radial distortion, its vignetting and, for the fisheyes, the
   equisolid projection (beyond 90° there is no scene, so the 8 mm's circle is black outside). Flare and focus breathing are
   reported in the assumption `lens.catalogue.character`, not rendered.
-- **Professional lenses are better** where the owner's table says so: sharper centres and corners, less coma, lateral colour,
+- **Professional lenses are better** where the catalogue's table says so: sharper centres and corners, less coma, lateral colour,
   distortion and vignetting, better close focus and focus consistency. The measurements are in the catalogue page.
 - **Combinations:** `lens.defocus` convolves the lens's own bokeh kernel (#567: its blades, its W040 and, on the fast wides
   and normals, a cat's eye, which is lens.catalogue's exact method: on when the request resolves to exact (`fast: false`, the
@@ -990,8 +990,7 @@ in-house zlib, and the colour encoding signalled in the file.
 | `"display-p3"` | Linear colour converted to Display P3 primaries (W3C CSS Color 4 `display-p3`, D65), sRGB transfer. | cICP 12/13/0/1 |
 | `"rec2020"` | Linear colour converted to ITU-R BT.2020 primaries, BT.2020 OETF (the BT.709 curve). | cICP 9/1/0/1 |
 
-The BT.2100 PQ and HLG encodings are not part of 2.0: their patent holders offer only
-licence-on-request declarations (see the patent review in `THIRD_PARTY.md`).
+The BT.2100 PQ and HLG encodings are not part of 2.0.
 
 What is converted, and where:
 
@@ -1191,7 +1190,7 @@ vignetting correction, residual longitudinal CA, halo overshoot, nothing beyond 
   up to 5 away); `request.development` keeps the bilinear kernels, which validate the development but do
   not produce the pixels.
 
-The Malvar–He–Cutler kernels are not offered (a patent is still in force; see
+The Malvar–He–Cutler kernels are not offered (see
 [PROCESSING.md](https://github.com/Photivra/engine/blob/main/docs/PROCESSING.md)).
 
 `output.borderHandling` decides how edge pixels get their neighbours:
@@ -1250,7 +1249,7 @@ The optics options feed only what the environment site contract accepts:
     Creath 1992, §II, eqs. 1–4, free). The Bessel-function relations and expansions come from the
     NIST DLMF (free). Full references are under [Sources](#sources).
   - The kernel window reaches the third dark ring at the longest node by default on an exact request (2, 4 and 7 sites at
-    f/4, f/8 and f/16 with 6 µm pixels); set `kernelRadiusSamples` (0–32) to change it. 2.28.0 (#732, owner decision): on a
+    f/4, f/8 and f/16 with 6 µm pixels); set `kernelRadiusSamples` (0–32) to change it. 2.28.0 (#732): on a
     fast request (sRGB captures and display views by default) the default reaches the second dark ring (j₁,₂ = 7.0156,
     NIST DLMF Table 10.21.1; 15 → 10 sites at 1.4 µm f/8, 4 → 3 at 6 µm f/8), where that is fewer sites;
     `diagnostics.fast.applied["lens.diffraction"]` is then `true` and the `fast.lens.diffraction` assumption's `window` gives both
@@ -2195,12 +2194,12 @@ the whole frame again on one worker.
 
 `simulateExposureBuildUp(options, { fractions })` renders fractions of one exposure as one accumulating process, the way a
 camera's live readout of a long exposure shows the light building up. Each fraction is read out and developed as its own
-photo, and the fraction at 1 is `simulateCapture(options)`, byte for byte (owner decision, 2026-11-06).
+photo, and the fraction at 1 is `simulateCapture(options)`, byte for byte (2026-11-06).
 
 - **Signal.** Each fraction fⱼ below 1 is a capture of the same request in manual mode at the whole exposure's resolved
   f-number and ISO and the shutter fⱼ·t. So its expected signal at every site is integrated from the spectrum over the window
   [0, fⱼ·t] by the capture itself. That includes camera rotation, `motion.subject` (#551), mixed lighting (#550, which does not
-  change over time) and, with a rolling shutter, each row's own window. No per-channel signal is precomputed (owner rule).
+  change over time) and, with a rolling shutter, each row's own window. No per-channel signal is precomputed.
 - **Charge.** Photon and dark-charge arrivals are Poisson processes with any rate over time. Given a count n over [0, t], the
   count over [0, s] is Binomial(n, Λ(s)/Λ(t)), with Λ the expected count (R. G. Gallager, *Discrete Stochastic Processes*,
   chapter 2, sections 2.4 and 2.5, MIT OpenCourseWare 6.262, free). The whole exposure keeps its ordinary draws. Going down

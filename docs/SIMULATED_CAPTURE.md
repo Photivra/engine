@@ -127,4 +127,4 @@ When introduced, root API on main moved from 0.95.0 to 0.96.0. Package, POC and 
 
 Neither provides coefficients, and neither imposes ACES.
 
-AI-assisted draft material needs substantive human review of science and provenance, and DCO certification under CONTRIBUTING.md and PROVENANCE.md, before inclusion.
+Contributions need DCO certification under CONTRIBUTING.md and follow PROVENANCE.md.

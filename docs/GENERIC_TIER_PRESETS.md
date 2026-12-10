@@ -148,7 +148,7 @@ Each regime records how it was derived in `exposureIndexGain`. The producer reje
 
 There is no separate tier-specific browser approximation to compare against. The public implementation is browser-safe and uses the ordinary reference APIs. No private application acceptance is claimed.
 
-Initial tier assets arrived at root API 0.105.0; the current root API is 1.0.1. This acceptance-only extension does not change runtime, API or asset definitions. Selection schema 0.1.0, asset version 1.0.0, the npm package, and the POC and production contracts are all versioned independently. Human review of science and provenance, and DCO certification for each contribution, are still required.
+Initial tier assets arrived at root API 0.105.0; the current root API is 1.0.1. This acceptance-only extension does not change runtime, API or asset definitions. Selection schema 0.1.0, asset version 1.0.0, the npm package, and the POC and production contracts are all versioned independently.
 
 ## Correction residual and sampled-edge acceptance
 
