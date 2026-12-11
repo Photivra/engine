@@ -81,6 +81,7 @@
     "lint": "eslint .",
     "test": "vitest run",
     "test:watch": "vitest",
+    "test:affected": "node scripts/affected-tests.mjs run",
     "typecheck": "tsc --noEmit",
     "pack:check": "node scripts/check-package-surface.mjs",
     "coverage": "vitest run --coverage",

@@ -32,6 +32,7 @@ optics, exposure, sensor, RAW and image-formation science. It runs in browsers a
 ```sh
 npm ci                # install
 npm test              # unit tests
+npm run test:affected -- origin/main   # only the tests a change can affect (while building)
 npm run check         # lint, typecheck, licence/identity/browser gates, tests
 npm run coverage      # tests with coverage thresholds
 npm run build         # compile to dist/
@@ -39,7 +40,9 @@ npm run pack:check    # verify the published package contents
 npm run docs:check    # verify docs, links and examples
 ```
 
-Run the relevant tests while working and the full set above before merging.
+Run each test once per version of the code (CONTRIBUTING.md, "Run each test once per version of the code"):
+`npm run test:affected -- <base>` while working, the full set above once on the final commit before its pull request,
+and one CI run, which skips work already proven on the same inputs. Fix a flaky test; never re-run CI to get a pass.
 
 ## Where things live
 

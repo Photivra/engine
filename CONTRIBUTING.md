@@ -26,11 +26,23 @@ See [the runtime policy](NODE_SUPPORT.md) and [1.0.1 migration and release prepa
 
 For release preparation, also run `npm run docs:check` and `npm run release:consumer-check` after the build. The generated API reference must match the root exports. When public contracts change, regenerate it with `node scripts/generate-api-reference.mjs`.
 
+### Run each test once per version of the code
+
+While a change is being built, run only the tests it can affect, and run the whole suite once, on the final commit:
+
+1. **While building:** `npm run test:affected -- <base>` (for example `origin/main`). It runs the CI tools' and gates' own tests, then the Vitest files that `scripts/affected-tests.mjs` chooses from the paths changed since `<base>` (committed, uncommitted and untracked). A test file is chosen when its strings reach the changed path: an import, a helper it imports, a fixture or a folder it reads, a document it names (`scripts/lib/test-references.mjs`). Shared files (`package.json`, the lockfile, the Vitest configurations and what they load, the shard sequencer), a removed path and any path `scripts/affected-tests-rules.txt` does not name run the whole suite. `node scripts/affected-tests.mjs select <base>` prints the choice and why, without running it. Most source files are reached through `src/index.ts` by most tests, so a source change usually runs most of the suite; test, fixture and document changes run few.
+2. **On the final commit, once:** `npm run check`, `npm run coverage`, `npm run build`, `npm run pack:check`, `npm run docs:check` and `npm run release:consumer-check` (the list above). Do not open the pull request, or push the commit its CI will test, until they pass. CI is the second environment (Linux x64, the three Node lines), not the place to find failures.
+3. **In CI, once per input:** a job that already passed on the same inputs and Node.js release in an earlier run of this repository skips its work ([Test once per input](docs/DEVELOPERS.md#test-once-per-input)). A later push that changes only files no test reads, such as release notes, re-runs the gates and not the suite.
+
+A test that fails only sometimes is fixed, not retried: find what it depends on (time, order, the runner's speed) and remove the dependence, or give it the measured time it needs with `test/helpers/test-timeout.ts`. Do not re-run a failed CI job to get a pass.
+
+`node scripts/affected-tests.mjs check` (in `npm run prepush` and the `change scope` job) fails when a rule names a test file or path that does not exist, or when the last rule is not `full *`.
+
 ### Git hooks
 
 Run `npm run hooks:install` once per checkout. (From 2.0.0 the published manifest has no `prepare` or other lifecycle script, so this is not automatic.)
 
-It points this checkout's Git hooks at `.githooks`. The `pre-push` hook runs `npm run prepush`: lint, typecheck, licence, SPDX-header, identity, browser-surface and generated-docs gates. It reports every failure at the end.
+It points this checkout's Git hooks at `.githooks`. The `pre-push` hook runs `npm run prepush`: lint, typecheck, licence, SPDX-header, identity, browser-surface and generated-docs gates, the CI tools' and affected-test choice's own tests, and the affected-test rules check. It reports every failure at the end.
 
 - It leaves an existing custom `core.hooksPath` unchanged.
 - `git push --no-verify` skips it once.
@@ -57,6 +69,8 @@ Tag a release only after the `WebGPU conformance` workflow has passed on the rel
 Before the tag, a release whose changelog states a GPU result on hardware needs the owner's hardware run on the release commit, recorded in [docs/WEBGPU_DEVICES.md](docs/WEBGPU_DEVICES.md). The documentation site deploys after the publish run only once the owner has set up GitHub Pages and set the repository variable `PAGES_DEPLOY` to `true` ([docs/DEVELOPERS.md](docs/DEVELOPERS.md#documentation-site)); until then the site is built and checked and the deployment is skipped.
 
 Tests derive the expected engine version from `package.json` and `ENGINE_API_VERSION`, so a version bump needs no test edits.
+
+A release pull request gets one full CI run: run the final-commit list of [Run each test once per version of the code](#run-each-test-once-per-version-of-the-code) on the release commit first, and run it again after any later change to a test input. Changes that follow the run and touch only files no test reads (the changelog's wording in `docs/RELEASE_<version>.md`, `docs/DEVELOPERS.md`) keep the test parts', coverage's and macOS hash locks' proofs; CI then re-runs the gates and the hash-lock smoke check only. `node .github/test-input-key.mjs --left-out` lists the files that are not test inputs; `CHANGELOG.md` and `README.md` are inputs (tests and the scripts they load name them).
 
 ## Before submitting
 

@@ -4,8 +4,7 @@
 //   node .github/ci-scope.mjs <base-commit> [<head-commit>]
 //
 // It compares the two trees (no merge base or history needed): the pull request's test merge
-// against its first parent, or a merge-queue commit against the queue's base, which counts
-// every change queued ahead of it as well.
+// against its first parent (main, as the pull request will merge into it).
 //
 // Prints `tests=true` or `tests=false` (and appends it to $GITHUB_OUTPUT when set).
 // `tests=false` only when every changed path is a Markdown file outside src/, test/,

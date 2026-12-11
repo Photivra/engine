@@ -120,7 +120,8 @@ test("a gate that reads a matrix job's output, or counts blobs instead of decidi
     [({ publishText }) => ({ publishText: publishText.replace(/\n\s+grep -qxE 'action=\(merge\|proven\)' "\$GITHUB_OUTPUT"/, "") }), /\(publish\.yml, job `coverage`\) must decide[^\n]*fail unless it printed/],
     [({ publishText }) => ({ publishText: publishText.replace(/(name: Merge the ten parts[^\n]*\n\s+)if: [^\n]*/, "$1if: always()") }), /\(publish\.yml, job `coverage`\) must merge the parts only when/],
     [({ ciText }) => ({ ciText: ciText.replace("name: coverage-part-${{ matrix.shard }}", "name: coverage-blob-${{ matrix.shard }}") }), /Each coverage shard \(ci\.yml\) must upload one part/],
-    [({ ciText }) => ({ ciText: ciText.replace(/(id: proof-name\n\s+if: [^\n]*?) && steps\.parts\.outputs\.action == 'merge'/, "$1") }), /must name the `coverage` proof only after a merge/]
+    [({ ciText }) => ({ ciText: ciText.replace(/(id: coverage-name\n\s+if: [^\n]*?) && steps\.parts\.outputs\.action == 'merge'/, "$1") }), /must name the `coverage` proof only after a merge/],
+    [({ ciText }) => ({ ciText: ciText.replace(/(id: coverage-name\n\s+if: [^\n]*?) && steps\.same-node\.outputs\.same == 'true'/, "$1") }), /must name the `coverage` proof only after a merge of ten blobs run on its own Node\.js release/]
   ];
   for (const [change, expected] of cases) assert.match(ruleErrorsOf(change), expected);
 });
@@ -140,7 +141,8 @@ test("a release that does not wait for every part of the WebGPU conformance suit
   assert.deepEqual(matrixDrift(files, afterNode26Lts).errors, []);
 });
 test("a proof upload that can fail a passing job, or a job that hides its failure, fails (ci-20 and ci-21 in #703)", () => {
-  assert.equal((files.ciText.match(/- name: Keep the proof\n(?: {8}#.*\n)* {8}continue-on-error: true\n/g) ?? []).length, 4);
+  // The test parts, the coverage and tree proofs of verify (lts/*), the macOS hash locks and the main smoke check.
+  assert.equal((files.ciText.match(/- name: Keep the (?:coverage )?proof(?: of this tree)?\n(?: {8}#.*\n)* {8}continue-on-error: true\n/g) ?? []).length, 5);
   const cases = [
     [({ ciText }) => ({ ciText: ciText.replace(/(- name: Keep the proof\n(?: {8}#.*\n)*) {8}continue-on-error: true\n/, "$1") }), /"Keep the proof" step of job `test` must set `continue-on-error: true`/],
     [({ webgpuText }) => ({ webgpuText: webgpuText.replace("        continue-on-error: true\n", "") }), /webgpu\.yml: the "Keep the proof" step of job `webgpu-conformance`/],

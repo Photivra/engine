@@ -18,10 +18,10 @@ permissions:
 # was still running when the 25-minute limit cancelled it (run 40636849817, 2026-10-28), so
 # 2.11.0 never reached npm. Coverage now runs as ten parallel shards (eight in 2.22.0, six in 2.21.0), balanced as in ci.yml
 # (test/helpers/weighted-shard-sequencer.ts), beside `verify`. Each shard leaves one part: its
-# blob report, or a marker when ci.yml's coverage proof of this exact tree and Node.js release
-# lets it skip the repeat. `coverage gate` decides from the ten parts (.github/coverage-parts.mjs,
+# blob report, or a marker when ci.yml's coverage proof of these exact test inputs (the content key
+# of .github/test-input-key.mjs) and Node.js release lets it skip the repeat. `coverage gate` decides from the ten parts (.github/coverage-parts.mjs,
 # #666): ten blobs are merged and the thresholds of vitest.config.ts enforced on the whole suite;
-# a mix of markers and blobs passes on the proof (that run enforced them on this tree); a missing
+# a mix of markers and blobs passes on the proof (that run enforced them on these inputs); a missing
 # or doubled part fails. `conformance` requires the WebGPU conformance proofs of this tree
 # (webgpu.yml's three parts, uploaded when its run on main or on a pull request passed; #713).
 # `publish` needs all three: the package is published only from a tree that passed every gate,
@@ -189,14 +189,19 @@ jobs:
         run: |
           node --test .github/test-node-lts-policy.mjs
           node .github/node-lts-policy.mjs
-      - name: Coverage proof of the tagged tree
+      - name: Coverage proof of the tagged commit's test inputs
         id: proof
         env:
           GITHUB_TOKEN: ${{ github.token }}
-        run: node .github/ci-proof.mjs find coverage .github/workflows/ci.yml
+        run: node .github/ci-proof.mjs find coverage .github/workflows/ci.yml --key
       - name: Install
         if: steps.proof.outputs.found != 'true'
         run: npm ci --ignore-scripts
+      - name: Leave out the files the key leaves out
+        # The proof of this job is keyed on the suite's inputs (.github/test-input-key.mjs); the files the key leaves
+        # out are deleted, so a test that reads one fails here instead of passing on bytes the key does not cover.
+        if: steps.proof.outputs.found != 'true'
+        run: node .github/test-input-key.mjs --remove
       - name: Tests with coverage, this quarter
         if: steps.proof.outputs.found != 'true'
         run: npx vitest run --coverage --shard=${{ matrix.shard }}/10 --reporter=blob --outputFile=.vitest-reports/blob-${{ matrix.shard }}-10.json
@@ -222,7 +227,7 @@ jobs:
   coverage:
     # The coverage gate, decided from the ten parts (.github/coverage-parts.mjs, #666): ten blob
     # reports are merged and the thresholds enforced on the whole suite; parts proven by ci.yml's
-    # coverage proof of this tree pass without a merge. A failed or skipped shard fails it, and so
+    # coverage proof of these test inputs pass without a merge. A failed or skipped shard fails it, and so
     # does a part that is missing, present twice or not a blob or a marker.
     name: coverage gate
     needs: coverage-shard
