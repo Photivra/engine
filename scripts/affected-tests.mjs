@@ -30,10 +30,13 @@
 import console from "node:console";
 import process from "node:process";
 import { execFileSync, spawnSync } from "node:child_process";
-import { existsSync, readFileSync, realpathSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { CODE, TEST_CONFIG, TEST_FILE, foldersOf, reachable, referenceGraph, resolveReference } from "./lib/test-references.mjs";
 import { withoutComments } from "../.github/ci-scope.mjs";
+import { wgslRenames } from "./lib/wgsl-minify.mjs";
 
 export const RULES = "scripts/affected-tests-rules.txt";
 const KINDS = new Set(["full", "graph", "tests"]);
@@ -83,9 +86,7 @@ export function checkRules(rules, files) {
  * @param {{ rules: object[], files: string[], texts: Map<string, string> }} repo
  * @returns {{ mode: "full"|"some"|"none", files: string[], reasons: string[] }}
  */
-const WGSL = "/* wgsl */";
-
-export function choose(changed, { rules, files, texts, before = new Map() }) {
+export function choose(changed, { rules, files, texts, wgslChanged = false }) {
   const reasons = [];
   const tests = files.filter((file) => TEST_FILE.test(file));
   const configs = files.filter((file) => TEST_CONFIG.test(file));
@@ -113,12 +114,12 @@ export function choose(changed, { rules, files, texts, before = new Map() }) {
     } else if (!present.has(path)) {
       full = true;
       reasons.push(`${path}: removed or renamed, so everything runs (a test may still name it)`);
-    } else if (path.startsWith("src/") && (texts.get(path)?.includes(WGSL) || before.get(path)?.includes(WGSL))) {
-      // The WGSL minifier Vitest loads (scripts/lib/wgsl-minify.mjs) renames the shaders' names once across every
-      // `/* wgsl */` literal of src/, so a shader change can change the code of every shader, and nearly every test
-      // reaches one.
+    } else if (wgslChanged && /^src\/.+\.ts$/u.test(path)) {
+      // The WGSL minifier Vitest loads (scripts/lib/wgsl-minify.mjs) renames the shaders' names once across src/, from
+      // every word of its strings: when that plan differs from the base's, every shader's code changes, and nearly
+      // every test reaches one.
       full = true;
-      reasons.push(`${path}: has WGSL, which the minifier renames across all shaders, so everything runs`);
+      reasons.push(`${path}: changes the WGSL rename plan (scripts/lib/wgsl-minify.mjs), so everything runs`);
     } else if (configReach.has(path) && !TEST_FILE.test(path)) {
       full = true;
       reasons.push(`${path}: a Vitest configuration reaches it, so everything runs`);
@@ -156,20 +157,31 @@ export function changedPaths(base) {
   return [...paths].sort();
 }
 
+/** Whether the WGSL minifier's rename plan of the working tree equals the base commit's. */
+export function samePlan(base) {
+  if (!base) return false;
+  const directory = mkdtempSync(join(tmpdir(), "photivra-wgsl-"));
+  try {
+    const archive = execFileSync("git", ["archive", "--format=tar", base, "src", "package.json"], { maxBuffer: 1 << 30 });
+    execFileSync("tar", ["-x", "-C", directory], { input: archive });
+    symlinkSync(join(process.cwd(), "node_modules"), join(directory, "node_modules"));
+    const plan = (root) => JSON.stringify([...wgslRenames(root)]);
+    return plan(directory) === plan(process.cwd());
+  } catch {
+    return false;
+  } finally {
+    rmSync(directory, { recursive: true, force: true });
+  }
+}
+
 /** The choice as printed lines; anything unexpected is a full run. */
 export function selection(base, pathsFile) {
   try {
     const rules = parseRules(readFileSync(RULES, "utf8"));
     const changed = pathsFile ? readFileSync(pathsFile, "utf8").split("\n").map((line) => line.trim()).filter(Boolean) : changedPaths(base);
-    // A shader file's text at the base too: a change that removes its WGSL also changes the shared rename.
-    const before = new Map(changed.filter((path) => path.startsWith("src/") && CODE.test(path)).map((path) => {
-      try {
-        return [path, base ? execFileSync("git", ["show", `${base}:${path}`], { encoding: "utf8", maxBuffer: 1 << 28, stdio: ["ignore", "pipe", "ignore"] }) : ""];
-      } catch {
-        return [path, ""];
-      }
-    }));
-    return choose(changed, { rules, ...workingTree(), before });
+    // Whether the WGSL rename plan differs from the base's; with no base, or on any error, it does.
+    const wgslChanged = changed.some((path) => /^src\/.+\.ts$/u.test(path)) && !samePlan(base);
+    return choose(changed, { rules, ...workingTree(), wgslChanged });
   } catch (error) {
     return { mode: "full", files: [], reasons: [`* : ${error.message}, so everything runs`] };
   }

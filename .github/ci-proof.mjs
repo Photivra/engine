@@ -82,7 +82,9 @@ export function acceptedRun(artifacts, runs, repositoryId, workflow, tree, trees
     if (String(run.path).split("@")[0] !== workflow) continue;
     if (run.status !== "completed" || run.conclusion !== "success" || !provingEvent(run, repositoryId, tags, pulls)) continue;
     if (!/^[0-9a-f]{40}(?:[0-9a-f]{24})?$/.test(String(tree))) continue;
-    if (trees.get(run.head_sha) !== tree && !(run.event === "pull_request" && parents.includes(run.head_sha))) continue;
+    // A keyed proof (64 hex digits) is its run's own head commit's key, never a merge of it: no parent rule.
+    const keyed = String(tree).length === 64;
+    if (trees.get(run.head_sha) !== tree && !(!keyed && run.event === "pull_request" && parents.includes(run.head_sha))) continue;
     return run.id;
   }
   return undefined;

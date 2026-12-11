@@ -4,7 +4,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { readFileSync } from "node:fs";
-import { checkRules, choose, parseRules, patternRegExp, RULES } from "./affected-tests.mjs";
+import { spawnSync } from "node:child_process";
+import { checkRules, choose, parseRules, patternRegExp, RULES, samePlan } from "./affected-tests.mjs";
 import { foldersOf, pathArgument, reachable, referenceGraph, resolveReference, stringsOf } from "./lib/test-references.mjs";
 
 test("strings outside comments, and the fixed parts of a template literal", () => {
@@ -18,6 +19,8 @@ test("strings inside a template's expressions count; a quote inside a regular ex
   assert.deepEqual(stringsOf('const r = /a"b/u; const p = "docs/X.md";'), ["docs/X.md"]);
   assert.deepEqual(stringsOf("const t = `${join(\"docs\", name)}/x`;").filter(Boolean), ["/x", "docs"]);
   assert.deepEqual(stringsOf('const d = a / b / c; f("site/y")'), ["site/y"]);
+  assert.deepEqual(stringsOf('const f = (x) => /"/u.test(x); g("docs/Z.md")'), ["docs/Z.md"]);
+  assert.deepEqual(stringsOf('function h() { return /\'/u; } g("docs/Y.md")'), ["docs/Y.md"]);
 });
 test("a string names a file beside the file or from the top folder; .js names the .ts beside it", () => {
   assert.deepEqual(resolveReference("src/index.ts", "./core/a.js", files, folders).files, ["src/core/a.ts"]);
@@ -106,13 +109,16 @@ test("a tests rule adds its files; a path nothing reaches runs no tests", () => 
   assert.equal(pick("site/index.md").mode, "none");
   assert.equal(pick("src/cli.ts").mode, "none");
 });
-test("a source file with WGSL, now or at the base, runs everything (the minifier renames across all shaders)", () => {
-  const withShader = repo();
-  withShader.texts.set("src/b.ts", "export const b = /* wgsl */ `fn f() {}`;");
-  assert.equal(choose(["src/b.ts"], withShader).mode, "full");
-  assert.match(choose(["src/b.ts"], withShader).reasons[0], /has WGSL/);
-  assert.equal(choose(["src/a.ts"], { ...repo(), before: new Map([["src/a.ts", "/* wgsl */ `fn g() {}`"]]) }).mode, "full");
-  assert.equal(choose(["src/a.ts"], { ...repo(), before: new Map([["src/a.ts", "export const a = 0;"]]) }).mode, "some");
+test("a source file runs everything when the WGSL rename plan changed, and only its tests when it did not", () => {
+  assert.equal(choose(["src/b.ts"], { ...repo(), wgslChanged: true }).mode, "full");
+  assert.match(choose(["src/b.ts"], { ...repo(), wgslChanged: true }).reasons[0], /WGSL rename plan/);
+  assert.equal(choose(["src/b.ts"], { ...repo(), wgslChanged: false }).mode, "some");
+  // The flag concerns TypeScript under src/ only.
+  assert.equal(choose(["docs/C.md"], { ...repo(), wgslChanged: true }).mode, "some");
+});
+test("the rename plan compares equal with itself and differs with no base", () => {
+  assert.equal(samePlan("HEAD"), spawnSync("git", ["diff", "--quiet", "HEAD", "--", "src"]).status === 0);
+  assert.equal(samePlan(undefined), false);
 });
 test("shared files, what a configuration loads, removed paths and unnamed paths run everything", () => {
   assert.equal(pick("package.json").mode, "full");

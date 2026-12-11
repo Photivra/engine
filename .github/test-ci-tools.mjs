@@ -2,13 +2,14 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { spawnSync } from "node:child_process";
-import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import process from "node:process";
 import { fileURLToPath, URL } from "node:url";
 import { acceptedRun, listingKey, proofName } from "./ci-proof.mjs";
 import { inputKey, leftOut, mayLeaveOut } from "./test-input-key.mjs";
+import { sameNode } from "./coverage-node.mjs";
 import { docsOnlyReason } from "./ci-scope.mjs";
 import { TEST_FILE } from "../scripts/lib/test-references.mjs";
 import { coverageDecision } from "./coverage-parts.mjs";
@@ -172,6 +173,15 @@ test("a document a test reaches, through the graph or by name, stays an input", 
     ["test/b.test.ts", 'it("as docs/B.md says", () => {}); // docs/C.md']]);
   assert.deepEqual([...leftOut(files, texts)].sort(), ["README.md", "docs/C.md", "site/x.md"]);
 });
+test("the graph alone keeps a document: a folder a test reads, a name relative to a file a configuration loads", () => {
+  // Neither writes the document's own repository path, so the coarser by-name net does not catch them.
+  const files = ["test/a.test.ts", "vitest.config.ts", "docs/lib/load.mjs", "docs/walk/A.md", "docs/lib/D.md", "docs/E.md"];
+  const texts = new Map([
+    ["test/a.test.ts", 'import { readdirSync } from "node:fs"; readdirSync(join(root, "docs/walk"));'],
+    ["vitest.config.ts", 'import { load } from "./docs/lib/load.mjs";'],
+    ["docs/lib/load.mjs", 'import { readFileSync } from "node:fs"; export const load = () => readFileSync(new URL("./D.md", import.meta.url));']]);
+  assert.deepEqual([...leftOut(files, texts)], ["docs/E.md"]);
+});
 test("the key is the sorted inputs: order does not matter, any input byte or mode does, a left-out file does not", () => {
   const entries = [blob("src/a.ts"), blob("README.md", "b".repeat(40)), blob("test/a.test.ts", "c".repeat(40))];
   const { key } = inputKey(entries, new Set(["README.md"]));
@@ -207,6 +217,49 @@ test("a keyed proof counts only from a run whose head commit has that key; no pa
   assert.equal(acceptedRun([artifact(7)], new Map([run(7)]), repo, ci, key, new Map([[head, undefined]])), undefined);
   assert.equal(acceptedRun([artifact(7)], new Map([run(7, { conclusion: "failure" })]), repo, ci, key, new Map([[head, key]])), undefined);
   assert.equal(acceptedRun([artifact(7)], new Map([run(7, { head_repository: { id: 2002 } })]), repo, ci, key, new Map([[head, key]])), undefined);
+  // A pull request run whose head is a parent of the checked commit proves that commit's tree, never its key.
+  assert.equal(acceptedRun([artifact(7)], new Map([run(7)]), repo, ci, key, new Map([[head, "f".repeat(64)]]), [head]), undefined);
+  assert.equal(acceptedRun([artifact(7)], new Map([run(7)]), repo, ci, tree, new Map([[head, "e".repeat(40)]]), [head]), 7);
+});
+test("coverage-node: ten parts on this release pass; nine, eleven, a missing one, another release or an empty file do not", () => {
+  const parts = (versions) => new Map(versions.map((version, i) => [`node-${i + 1}.txt`, `${version}\n`]));
+  const ten = Array(10).fill("v24.12.0");
+  assert.equal(sameNode(parts(ten), 10, "v24.12.0").same, true);
+  assert.equal(sameNode(parts(ten.slice(1)), 10, "v24.12.0").same, false);
+  assert.equal(sameNode(parts([...ten, "v24.12.0"]), 10, "v24.12.0").same, false);
+  assert.equal(sameNode(parts(ten.map((v, i) => (i === 4 ? "v24.11.1" : v))), 10, "v24.12.0").same, false);
+  assert.equal(sameNode(parts(ten.map((v, i) => (i === 9 ? "" : v))), 10, "v24.12.0").same, false);
+  const renamed = parts(ten);
+  renamed.delete("node-3.txt");
+  renamed.set("node-11.txt", "v24.12.0\n");
+  assert.equal(sameNode(renamed, 10, "v24.12.0").same, false);
+  assert.equal(sameNode(parts(ten), 10, "v26.1.0").same, false);
+});
+test("--remove deletes the left-out files of HEAD from the working tree and keeps the inputs; the key does not change", (t) => {
+  const dir = mkdtempSync(join(tmpdir(), "photivra-remove-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const git = (...args) => assert.equal(spawnSync("git", args, { cwd: dir, encoding: "utf8" }).status, 0, args.join(" "));
+  git("init", "-q");
+  mkdirSync(join(dir, "test"));
+  mkdirSync(join(dir, "docs"));
+  writeFileSync(join(dir, "test/a.test.ts"), 'import { readFileSync } from "node:fs"; readFileSync(new URL("../docs/A.md", import.meta.url));\n');
+  writeFileSync(join(dir, "docs/A.md"), "read\n");
+  writeFileSync(join(dir, "docs/B.md"), "not read\n");
+  writeFileSync(join(dir, "README.md"), "not read\n");
+  git("add", "-A");
+  git("-c", "user.name=t", "-c", "user.email=t@example.invalid", "commit", "-qm", "t");
+  const script = fileURLToPath(new URL("./test-input-key.mjs", import.meta.url));
+  const key = () => spawnSync(process.execPath, [script], { cwd: dir, encoding: "utf8" }).stdout;
+  const before = key();
+  const run = spawnSync(process.execPath, [script, "--remove"], { cwd: dir, encoding: "utf8" });
+  assert.equal(run.status, 0, run.stderr);
+  assert.match(run.stdout, /removed 2 files/);
+  assert.equal(existsSync(join(dir, "docs/A.md")), true);
+  assert.equal(existsSync(join(dir, "test/a.test.ts")), true);
+  assert.equal(existsSync(join(dir, "docs/B.md")), false);
+  assert.equal(existsSync(join(dir, "README.md")), false);
+  assert.equal(key(), before);
+  assert.notEqual(spawnSync(process.execPath, [script, "--remove", "HEAD"], { cwd: dir }).status, 0, "--remove takes no commit");
 });
 
 // The workflows use the proofs as decided: these guard the wiring, not GitHub.
@@ -216,7 +269,12 @@ test("Vitest collects test files only where the key's reference graph starts (te
   const files = spawnSync("git", ["ls-files"], { encoding: "utf8" }).stdout.split("\n").filter(Boolean);
   const collected = files.filter((path) => /(?:^|\/)[^/]+\.(?:test|spec)\.[cm]?[jt]sx?$/u.test(path) && !path.startsWith("node_modules/"));
   assert.ok(collected.length > 100);
-  assert.deepEqual(collected.filter((path) => !TEST_FILE.test(path)), []);
+  assert.deepEqual(collected.filter((path) => !TEST_FILE.test(path)), []);  // Nor may a configuration widen what Vitest collects.
+  const config = readFileSync(fileURLToPath(new URL("../vitest.config.ts", import.meta.url)), "utf8");
+  for (const option of [/\binclude\s*:/gu, /\bdir\s*:/u, /\bprojects\s*:/u, /\bworkspace\s*:/u, /\broot\s*:/u])
+    for (const match of config.matchAll(new RegExp(option.source, "gu")))
+      assert.match(config.slice(match.index - 200, match.index), /coverage\s*:\s*\{[^}]*$/u, `vitest.config.ts sets ${match[0]} outside coverage`);
+  assert.deepEqual(files.filter((path) => /^vitest\.workspace\./u.test(path)), []);
 });
 const workflow = (name) => readFileSync(fileURLToPath(new URL(`./workflows/${name}`, import.meta.url)), "utf8");
 const job = (text, name) => {
@@ -246,6 +304,38 @@ test("ci.yml: the Vitest jobs look up keyed proofs on every event, the package p
   assert.match(job(ciText, "licence-scan"), /find licence-scan\n/u);
   assert.doesNotMatch(job(ciText, "licence-scan"), /--key/u);
 });
+const stepsOf = (body) => body.split(/\n(?= {6}- )/u).slice(1);
+const field = (step, name) => new RegExp(`^ {8}${name}: (.*)$`, "mu").exec(step)?.[1];
+test("each keyed Vitest job deletes the left-out files right before its suites, and nothing can mask a failure", () => {
+  const ciText = workflow("ci.yml"), publishText = workflow("publish.yml");
+  for (const [text, name] of [[ciText, "test"], [ciText, "coverage-shard"], [ciText, "hash-locks-macos"], [publishText, "coverage-shard"]]) {
+    const steps = stepsOf(job(text, name));
+    const removes = steps.flatMap((step, i) => (step.includes("test-input-key.mjs --remove") ? [i] : []));
+    assert.equal(removes.length, 1, `${name}: one removal step`);
+    const remove = steps[removes[0]];
+    assert.equal(field(remove, "run"), "node .github/test-input-key.mjs --remove", name);
+    assert.doesNotMatch(remove, /^ {8}continue-on-error:/mu, name);
+    const suites = steps.flatMap((step, i) => (/\bnpx vitest run\b/u.test(step) ? [i] : []));
+    assert.ok(suites.length >= 1, `${name}: a Vitest step`);
+    for (const i of suites) {
+      assert.ok(i > removes[0], `${name}: Vitest step ${i} runs after the removal`);
+      assert.equal(field(steps[i], "if"), field(remove, "if"), `${name}: the removal runs whenever Vitest step ${i} does`);
+      assert.doesNotMatch(steps[i], /continue-on-error|\|\|\s*true|always\(\)|failure\(\)/u, `${name}: Vitest step ${i} cannot mask a failure`);
+    }
+    for (const step of steps.slice(removes[0])) assert.doesNotMatch(step, /\bgit\s+(?:checkout|restore|stash|reset)\b/u, `${name}: nothing puts the files back`);
+    // Steps that name a proof run only after every earlier step passed.
+    for (const step of steps.filter((candidate) => /- name: Name the[^\n]*proof/u.test(candidate)))
+      assert.doesNotMatch(step, /continue-on-error|always\(\)|failure\(\)|cancelled\(\)/u, `${name}: ${field(step, "id")}`);
+  }
+  for (const step of stepsOf(job(ciText, "verify-primary")).filter((candidate) => /- name: Name the[^\n]*proof/u.test(candidate)))
+    assert.doesNotMatch(step, /continue-on-error|always\(\)|failure\(\)|cancelled\(\)/u, field(step, "id"));
+  const verify = stepsOf(job(ciText, "verify-primary"));
+  assert.match(field(verify.find((step) => /id: coverage-name\n/u.test(step)), "if"), /steps\.coverage\.outputs\.found != 'true' && steps\.parts\.outputs\.action == 'merge' && steps\.same-node\.outputs\.same == 'true'$/u);
+  assert.match(field(verify.find((step) => /id: proof-name\n/u.test(step)), "if"), /steps\.proof\.outputs\.found != 'true' && \(steps\.parts\.outputs\.action == 'merge' \|\| steps\.coverage\.outputs\.found == 'true'\)$/u);
+  // CI runs these tests.
+  assert.match(job(ciText, "scope"), /node --test \.github\/test-ci-tools\.mjs/u);
+  assert.match(job(ciText, "scope"), /node --test \.github\/test-node-ci-roles\.mjs/u);
+});
 test("ci.yml: verify (lts/*) keeps the gates on the tree and the coverage on the key, with a smoke check on a proof", () => {
   const verify = job(workflow("ci.yml"), "verify-primary");
   assert.match(verify, /find verify-primary\n/u);
@@ -254,7 +344,7 @@ test("ci.yml: verify (lts/*) keeps the gates on the tree and the coverage on the
   assert.match(verify, /name coverage --key/u);
   assert.match(verify, /Name the coverage proof[\s\S]*steps\.parts\.outputs\.action == 'merge'/u);
   // The coverage proof is named only when all ten parts recorded this runner's Node.js release.
-  assert.match(verify, /id: same-node\n[\s\S]*"\$count" -eq 10[\s\S]*Name the coverage proof[\s\S]*steps\.same-node\.outputs\.same == 'true'/u);
+  assert.match(verify, /id: same-node\n {8}if: [^\n]*\n {8}run: node \.github\/coverage-node\.mjs "\$RUNNER_TEMP\/coverage-node" 10\n[\s\S]*Name the coverage proof[\s\S]*steps\.same-node\.outputs\.same == 'true'/u);
   assert.match(job(workflow("ci.yml"), "coverage-shard"), /node -p process\.version[\s\S]*name: coverage-node-\$\{\{ matrix\.shard \}\}/u);
   // The gates run whenever the tree has no proof, a coverage proof or not.
   for (const step of ["Verify static and policy gates", "Build", "Generated documentation and navigation", "Packed consumer acceptance", "Package dry run"]) {

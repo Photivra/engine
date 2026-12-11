@@ -454,18 +454,7 @@ jobs:
         # The proof is named with this runner's release; a later run on another release looks for another name.
         id: same-node
         if: env.TESTS == 'true' && steps.proof.outputs.found != 'true' && steps.coverage.outputs.found != 'true' && steps.parts.outputs.action == 'merge'
-        run: |
-          here="$(node -p process.version)"
-          count=0
-          for file in "$RUNNER_TEMP"/coverage-node/node-*.txt; do
-            [ -f "$file" ] || continue
-            count=$((count + 1))
-            if [ "$(cat "$file")" != "$here" ]; then
-              echo "::notice title=Coverage proof::$(basename "$file") ran on $(cat "$file"), not $here: no coverage proof is named."
-              exit 0
-            fi
-          done
-          if [ "$count" -eq 10 ]; then echo "same=true" >> "$GITHUB_OUTPUT"; else echo "::notice title=Coverage proof::$count of 10 parts recorded a release: no coverage proof is named."; fi
+        run: node .github/coverage-node.mjs "$RUNNER_TEMP/coverage-node" 10
       - name: Name the coverage proof
         # Only after a merge here: a decision made on markers ran no coverage on this runner's Node.js release (#666).
         id: coverage-name
