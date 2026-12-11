@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { spawnSync } from "node:child_process";
-import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import process from "node:process";
@@ -238,8 +238,12 @@ test("coverage-node: ten parts on this release pass; nine, eleven, a missing one
 test("--remove deletes the left-out files of HEAD from the working tree and keeps the inputs; the key does not change", (t) => {
   const dir = mkdtempSync(join(tmpdir(), "photivra-remove-"));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
-  const git = (...args) => assert.equal(spawnSync("git", args, { cwd: dir, encoding: "utf8" }).status, 0, args.join(" "));
+  // Without the GIT_* variables a git hook sets (GIT_DIR, GIT_INDEX_FILE, ...): they would point these commands at this
+  // repository instead of the temporary one.
+  const env = Object.fromEntries(Object.entries(process.env).filter(([name]) => !name.startsWith("GIT_")));
+  const git = (...args) => assert.equal(spawnSync("git", args, { cwd: dir, encoding: "utf8", env }).status, 0, args.join(" "));
   git("init", "-q");
+  assert.equal(spawnSync("git", ["rev-parse", "--show-toplevel"], { cwd: dir, encoding: "utf8", env }).stdout.trim(), realpathSync(dir));
   mkdirSync(join(dir, "test"));
   mkdirSync(join(dir, "docs"));
   writeFileSync(join(dir, "test/a.test.ts"), 'import { readFileSync } from "node:fs"; readFileSync(new URL("../docs/A.md", import.meta.url));\n');
@@ -249,9 +253,9 @@ test("--remove deletes the left-out files of HEAD from the working tree and keep
   git("add", "-A");
   git("-c", "user.name=t", "-c", "user.email=t@example.invalid", "commit", "-qm", "t");
   const script = fileURLToPath(new URL("./test-input-key.mjs", import.meta.url));
-  const key = () => spawnSync(process.execPath, [script], { cwd: dir, encoding: "utf8" }).stdout;
+  const key = () => spawnSync(process.execPath, [script], { cwd: dir, encoding: "utf8", env }).stdout;
   const before = key();
-  const run = spawnSync(process.execPath, [script, "--remove"], { cwd: dir, encoding: "utf8" });
+  const run = spawnSync(process.execPath, [script, "--remove"], { cwd: dir, encoding: "utf8", env });
   assert.equal(run.status, 0, run.stderr);
   assert.match(run.stdout, /removed 2 files/);
   assert.equal(existsSync(join(dir, "docs/A.md")), true);
@@ -259,7 +263,7 @@ test("--remove deletes the left-out files of HEAD from the working tree and keep
   assert.equal(existsSync(join(dir, "docs/B.md")), false);
   assert.equal(existsSync(join(dir, "README.md")), false);
   assert.equal(key(), before);
-  assert.notEqual(spawnSync(process.execPath, [script, "--remove", "HEAD"], { cwd: dir }).status, 0, "--remove takes no commit");
+  assert.notEqual(spawnSync(process.execPath, [script, "--remove", "HEAD"], { cwd: dir, env }).status, 0, "--remove takes no commit");
 });
 
 // The workflows use the proofs as decided: these guard the wiring, not GitHub.
