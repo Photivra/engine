@@ -16,7 +16,7 @@ const gates = [
   ["licenses", ["scripts/check-license-policy.mjs"]],
   ["site tool licenses", ["scripts/check-license-policy.mjs", "site/package-lock.json"]],
   ["gate unit tests", ["--test", "scripts/test-gates.mjs"]],
-  ["CI tool and affected-test tests", ["--test", ".github/test-ci-tools.mjs", "scripts/test-affected-tests.mjs"]],
+  ["CI tool, Node role and affected-test tests", ["--test", ".github/test-ci-tools.mjs", ".github/test-node-ci-roles.mjs", ".github/test-node-lts-policy.mjs", "scripts/test-affected-tests.mjs"]],
   ["affected-test rules", ["scripts/affected-tests.mjs", "check"]],
   ["license headers", ["scripts/check-license-headers.mjs"]],
   ["identity", ["scripts/check-project-identity.mjs"]],

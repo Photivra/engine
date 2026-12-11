@@ -30,7 +30,9 @@ export const TEST_CONFIG = /^vitest(?:\..+)?\.config\.ts$/u;
 /** A file that can read a folder by its name. */
 export const FILE_SYSTEM = /node:fs|from "fs|from 'fs|require\(["']fs|node:child_process|\bfs\./u;
 
-const STRING = /"(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*'|`(?:\\.|[^`\\])*`|\/\*[\s\S]*?\*\/|\/\/[^\n]*/gu;
+// A regular-expression literal (a "/" after an operator or an opening bracket) is matched and skipped, so a quote inside
+// one does not start a string.
+const STRING = /"(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*'|`(?:\\.|[^`\\])*`|\/\*[\s\S]*?\*\/|\/\/[^\n]*|(?<=[(,=:[!&|?{};]\s*)\/(?![*/])(?:\\.|\[(?:\\.|[^\]\\\n])*\]|[^/\\\n[])+\/[a-z]*/gu;
 
 /**
  * The strings of a code file, outside comments. A template literal gives each of its fixed parts
@@ -41,9 +43,13 @@ const STRING = /"(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*'|`(?:\\.|[^`\\])*`|\/\*[\
 export function stringsOf(text) {
   const found = [];
   for (const [match] of text.matchAll(STRING)) {
-    if (match.startsWith("//") || match.startsWith("/*")) continue;
+    if (match[0] === "/") continue;
     const body = match.slice(1, -1);
-    if (match[0] === "`") found.push(...body.split(/\$\{[^}]*\}/u));
+    if (match[0] === "`") {
+      found.push(...body.split(/\$\{[^}]*\}/u));
+      // The strings inside the template's expressions: `${join("docs", name)}`.
+      for (const [, expression] of body.matchAll(/\$\{([^}]*)\}/gu)) found.push(...stringsOf(expression));
+    }
     else found.push(body);
   }
   return found;

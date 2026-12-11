@@ -15,7 +15,9 @@
 // only files no test reads (release notes, most of docs/) keeps the proof of the commit before it. A keyed proof counts
 // only from a run whose head commit has the same key, recomputed here from that commit's file list (GitHub's tree API)
 // with this checkout's rule for what is left out: a run never proves a key other than its own head commit's, and a
-// truncated or failed listing proves nothing. A pull request may skip on a keyed or a tree proof (owner decision
+// truncated or failed listing proves nothing. A pull request's run tests (and names its proof from) the merge of its head
+// with the base, so its keyed proof counts only while that merge has the head commit's own key: when the base had changed
+// the inputs, the names differ and nothing is reused. A pull request may skip on a keyed or a tree proof (owner decision
 // 2026-12-11), from any earlier passing run of this repository that meets the rules below.
 //
 // A proof counts only when it was uploaded by the same workflow file (or the one given, as

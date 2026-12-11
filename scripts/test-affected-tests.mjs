@@ -14,6 +14,11 @@ test("strings outside comments, and the fixed parts of a template literal", () =
 
 const files = new Set(["src/index.ts", "src/core/a.ts", "test/a.test.ts", "test/fixtures/x.dng", "docs/USAGE.md", "LICENSE", "package.json"]);
 const folders = foldersOf(files);
+test("strings inside a template's expressions count; a quote inside a regular expression starts no string", () => {
+  assert.deepEqual(stringsOf('const r = /a"b/u; const p = "docs/X.md";'), ["docs/X.md"]);
+  assert.deepEqual(stringsOf("const t = `${join(\"docs\", name)}/x`;").filter(Boolean), ["/x", "docs"]);
+  assert.deepEqual(stringsOf('const d = a / b / c; f("site/y")'), ["site/y"]);
+});
 test("a string names a file beside the file or from the top folder; .js names the .ts beside it", () => {
   assert.deepEqual(resolveReference("src/index.ts", "./core/a.js", files, folders).files, ["src/core/a.ts"]);
   assert.deepEqual(resolveReference("test/a.test.ts", "../src/core/a", files, folders).files, ["src/core/a.ts"]);
@@ -100,6 +105,14 @@ test("a tests rule adds its files; a path nothing reaches runs no tests", () => 
   assert.deepEqual(pick("docs/C.md").files, ["test/b.test.ts"]);
   assert.equal(pick("site/index.md").mode, "none");
   assert.equal(pick("src/cli.ts").mode, "none");
+});
+test("a source file with WGSL, now or at the base, runs everything (the minifier renames across all shaders)", () => {
+  const withShader = repo();
+  withShader.texts.set("src/b.ts", "export const b = /* wgsl */ `fn f() {}`;");
+  assert.equal(choose(["src/b.ts"], withShader).mode, "full");
+  assert.match(choose(["src/b.ts"], withShader).reasons[0], /has WGSL/);
+  assert.equal(choose(["src/a.ts"], { ...repo(), before: new Map([["src/a.ts", "/* wgsl */ `fn g() {}`"]]) }).mode, "full");
+  assert.equal(choose(["src/a.ts"], { ...repo(), before: new Map([["src/a.ts", "export const a = 0;"]]) }).mode, "some");
 });
 test("shared files, what a configuration loads, removed paths and unnamed paths run everything", () => {
   assert.equal(pick("package.json").mode, "full");

@@ -4,6 +4,10 @@
 //   node .github/test-input-key.mjs [<commit>]            prints key=<64 hex digits> (default HEAD)
 //   node .github/test-input-key.mjs --inputs [<commit>]   prints the lines the key is the SHA-256 of
 //   node .github/test-input-key.mjs --left-out [<commit>] prints the paths the key leaves out
+//   node .github/test-input-key.mjs --remove              deletes HEAD's left-out paths from the working tree
+//
+// CI runs `--remove` before each keyed Vitest job, so the suite runs without the files the key leaves
+// out: a test that reads one fails there instead of passing on bytes the key does not cover.
 //
 // The inputs are every file of the commit (its mode, blob id and path) except the ones no test can
 // read: Markdown outside src/, test/, scripts/ and .github/, the documentation site (site/) and its
@@ -21,7 +25,7 @@ import console from "node:console";
 import process from "node:process";
 import { createHash } from "node:crypto";
 import { execFileSync, spawnSync } from "node:child_process";
-import { realpathSync } from "node:fs";
+import { realpathSync, rmSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 import { CODE, reachable, referenceGraph, testEntries } from "../scripts/lib/test-references.mjs";
 import { withoutComments } from "./ci-scope.mjs";
@@ -108,14 +112,19 @@ export function commitKey(commit = "HEAD") {
 function main(argv) {
   const args = [...argv];
   const mode = args[0]?.startsWith("--") ? args.shift() : "--key";
-  if (!["--key", "--inputs", "--left-out"].includes(mode) || args.length > 1) {
-    console.error("usage: node .github/test-input-key.mjs [--inputs|--left-out] [<commit>]");
+  if (!["--key", "--inputs", "--left-out", "--remove"].includes(mode) || args.length > 1 || (mode === "--remove" && args.length)) {
+    console.error("usage: node .github/test-input-key.mjs [--inputs|--left-out] [<commit>] | --remove");
     process.exitCode = 2;
     return;
   }
   const result = commitKey(args[0] ?? "HEAD");
   if (mode === "--inputs") console.log(result.lines.join("\n"));
   else if (mode === "--left-out") console.log([...result.excluded].sort().join("\n"));
+  else if (mode === "--remove") {
+    const root = execFileSync("git", ["rev-parse", "--show-toplevel"], { encoding: "utf8" }).trim();
+    for (const path of result.excluded) rmSync(`${root}/${path}`, { force: true, recursive: true });
+    console.log(`removed ${result.excluded.size} files the tests do not read`);
+  }
   else console.log(`key=${result.key}`);
 }
 

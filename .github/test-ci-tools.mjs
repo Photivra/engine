@@ -10,6 +10,7 @@ import { fileURLToPath, URL } from "node:url";
 import { acceptedRun, listingKey, proofName } from "./ci-proof.mjs";
 import { inputKey, leftOut, mayLeaveOut } from "./test-input-key.mjs";
 import { docsOnlyReason } from "./ci-scope.mjs";
+import { TEST_FILE } from "../scripts/lib/test-references.mjs";
 import { coverageDecision } from "./coverage-parts.mjs";
 
 const readers = [{ file: "test/fast-flag-convention.test.ts", text: 'new URL("../docs/API_STYLE.md", import.meta.url)' }];
@@ -209,6 +210,14 @@ test("a keyed proof counts only from a run whose head commit has that key; no pa
 });
 
 // The workflows use the proofs as decided: these guard the wiring, not GitHub.
+test("Vitest collects test files only where the key's reference graph starts (test/)", () => {
+  // Vitest's default include is every **/*.{test,spec}.?(c|m)[jt]s?(x); a test file elsewhere would run without the key
+  // following what it reads (scripts/lib/test-references.mjs TEST_FILE).
+  const files = spawnSync("git", ["ls-files"], { encoding: "utf8" }).stdout.split("\n").filter(Boolean);
+  const collected = files.filter((path) => /(?:^|\/)[^/]+\.(?:test|spec)\.[cm]?[jt]sx?$/u.test(path) && !path.startsWith("node_modules/"));
+  assert.ok(collected.length > 100);
+  assert.deepEqual(collected.filter((path) => !TEST_FILE.test(path)), []);
+});
 const workflow = (name) => readFileSync(fileURLToPath(new URL(`./workflows/${name}`, import.meta.url)), "utf8");
 const job = (text, name) => {
   const start = text.indexOf(`\n  ${name}:\n`);
@@ -227,6 +236,13 @@ test("ci.yml: the Vitest jobs look up keyed proofs on every event, the package p
     assert.doesNotMatch(job(ciText, name), /event_name == 'merge_group'/u, `${name} still looks up proofs on merge-queue entries only`);
   assert.match(job(ciText, "coverage-shard"), /find coverage --key/u);
   assert.match(job(ciText, "hash-locks-macos"), /find hash-locks-macos --key[\s\S]*name hash-locks-macos --key/u);
+  // Each keyed Vitest job deletes the files its key leaves out before the suite runs.
+  for (const [text, name, run] of [[ciText, "test", "Test suite, this part"], [ciText, "coverage-shard", "Tests with coverage, this quarter"],
+    [ciText, "hash-locks-macos", "Hash-lock tests"], [workflow("publish.yml"), "coverage-shard", "Tests with coverage, this quarter"]]) {
+    const body = job(text, name);
+    const removed = body.indexOf("node .github/test-input-key.mjs --remove");
+    assert.ok(removed > body.indexOf("- name: Install\n") && removed < body.indexOf(`- name: ${run}\n`), `${name}: the left-out files are deleted after the install, before ${run}`);
+  }
   assert.match(job(ciText, "licence-scan"), /find licence-scan\n/u);
   assert.doesNotMatch(job(ciText, "licence-scan"), /--key/u);
 });
@@ -237,6 +253,9 @@ test("ci.yml: verify (lts/*) keeps the gates on the tree and the coverage on the
   assert.match(verify, /Smoke check on the proven inputs[\s\S]*steps\.coverage\.outputs\.found == 'true'[\s\S]*native-environment-bit-identity/u);
   assert.match(verify, /name coverage --key/u);
   assert.match(verify, /Name the coverage proof[\s\S]*steps\.parts\.outputs\.action == 'merge'/u);
+  // The coverage proof is named only when all ten parts recorded this runner's Node.js release.
+  assert.match(verify, /id: same-node\n[\s\S]*"\$count" -eq 10[\s\S]*Name the coverage proof[\s\S]*steps\.same-node\.outputs\.same == 'true'/u);
+  assert.match(job(workflow("ci.yml"), "coverage-shard"), /node -p process\.version[\s\S]*name: coverage-node-\$\{\{ matrix\.shard \}\}/u);
   // The gates run whenever the tree has no proof, a coverage proof or not.
   for (const step of ["Verify static and policy gates", "Build", "Generated documentation and navigation", "Packed consumer acceptance", "Package dry run"]) {
     const at = verify.indexOf(`- name: ${step}\n`);

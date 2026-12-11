@@ -145,6 +145,11 @@ jobs:
       - name: Install
         if: env.RUNS == 'true' && steps.proof.outputs.found != 'true' && steps.same.outputs.skip != 'true'
         run: npm ci --ignore-scripts
+      - name: Leave out the files the key leaves out
+        # The proof of this job is keyed on the suite's inputs (.github/test-input-key.mjs); the files the key leaves
+        # out are deleted, so a test that reads one fails here instead of passing on bytes the key does not cover.
+        if: matrix.part != 'package' && env.RUNS == 'true' && steps.proof.outputs.found != 'true' && steps.same.outputs.skip != 'true'
+        run: node .github/test-input-key.mjs --remove
       - name: Test suite, this part
         if: matrix.part != 'package' && env.RUNS == 'true' && steps.proof.outputs.found != 'true' && steps.same.outputs.skip != 'true'
         run: npx vitest run --shard=${{ matrix.part }}
@@ -268,12 +273,32 @@ jobs:
       - name: Install
         if: env.RUNS == 'true' && steps.proof.outputs.found != 'true'
         run: npm ci --ignore-scripts
+      - name: Leave out the files the key leaves out
+        # The proof of this job is keyed on the suite's inputs (.github/test-input-key.mjs); the files the key leaves
+        # out are deleted, so a test that reads one fails here instead of passing on bytes the key does not cover.
+        if: env.RUNS == 'true' && steps.proof.outputs.found != 'true'
+        run: node .github/test-input-key.mjs --remove
       - name: Tests with coverage, this quarter
         if: env.RUNS == 'true' && steps.proof.outputs.found != 'true'
         run: >-
           npx vitest run --coverage --shard=${{ matrix.shard }}/10
           --reporter=blob --outputFile.blob=.vitest-reports/blob-${{ matrix.shard }}-10.json
           --reporter=json --outputFile.json=.vitest-timings/coverage-${{ matrix.shard }}-10.json
+      - name: Record this part's Node.js release
+        # verify (lts/*) names the coverage proof for its own release only when all ten parts ran on that release.
+        if: env.RUNS == 'true' && steps.proof.outputs.found != 'true'
+        run: |
+          mkdir -p "$RUNNER_TEMP/coverage-node"
+          node -p process.version > "$RUNNER_TEMP/coverage-node/node-${{ matrix.shard }}.txt"
+      - name: Keep this part's Node.js release
+        if: env.RUNS == 'true' && steps.proof.outputs.found != 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: coverage-node-${{ matrix.shard }}
+          path: ${{ runner.temp }}/coverage-node/node-${{ matrix.shard }}.txt
+          if-no-files-found: error
+          retention-days: 1
+          overwrite: true
       - name: Mark this part as proven
         # The part found the `coverage` proof of these inputs on this runner's release.
         if: env.RUNS == 'true' && steps.proof.outputs.found == 'true'
@@ -418,10 +443,33 @@ jobs:
       - name: Package dry run
         if: steps.proof.outputs.found != 'true'
         run: npm run pack:check
+      - name: Download the ten parts' Node.js releases
+        if: env.TESTS == 'true' && steps.proof.outputs.found != 'true' && steps.coverage.outputs.found != 'true' && steps.parts.outputs.action == 'merge'
+        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          pattern: coverage-node-*
+          merge-multiple: true
+          path: ${{ runner.temp }}/coverage-node
+      - name: Same Node.js release on all ten parts
+        # The proof is named with this runner's release; a later run on another release looks for another name.
+        id: same-node
+        if: env.TESTS == 'true' && steps.proof.outputs.found != 'true' && steps.coverage.outputs.found != 'true' && steps.parts.outputs.action == 'merge'
+        run: |
+          here="$(node -p process.version)"
+          count=0
+          for file in "$RUNNER_TEMP"/coverage-node/node-*.txt; do
+            [ -f "$file" ] || continue
+            count=$((count + 1))
+            if [ "$(cat "$file")" != "$here" ]; then
+              echo "::notice title=Coverage proof::$(basename "$file") ran on $(cat "$file"), not $here: no coverage proof is named."
+              exit 0
+            fi
+          done
+          if [ "$count" -eq 10 ]; then echo "same=true" >> "$GITHUB_OUTPUT"; else echo "::notice title=Coverage proof::$count of 10 parts recorded a release: no coverage proof is named."; fi
       - name: Name the coverage proof
         # Only after a merge here: a decision made on markers ran no coverage on this runner's Node.js release (#666).
         id: coverage-name
-        if: env.TESTS == 'true' && steps.proof.outputs.found != 'true' && steps.coverage.outputs.found != 'true' && steps.parts.outputs.action == 'merge'
+        if: env.TESTS == 'true' && steps.proof.outputs.found != 'true' && steps.coverage.outputs.found != 'true' && steps.parts.outputs.action == 'merge' && steps.same-node.outputs.same == 'true'
         run: |
           node .github/ci-proof.mjs name coverage --key
           echo "$GITHUB_RUN_ID" > "$RUNNER_TEMP/ci-proof.txt"
@@ -560,6 +608,11 @@ jobs:
       - name: Install
         if: steps.proof.outputs.found != 'true'
         run: npm ci --ignore-scripts
+      - name: Leave out the files the key leaves out
+        # The proof of this job is keyed on the suite's inputs (.github/test-input-key.mjs); the files the key leaves
+        # out are deleted, so a test that reads one fails here instead of passing on bytes the key does not cover.
+        if: steps.proof.outputs.found != 'true'
+        run: node .github/test-input-key.mjs --remove
       - name: Hash-lock tests
         if: steps.proof.outputs.found != 'true'
         run: >-

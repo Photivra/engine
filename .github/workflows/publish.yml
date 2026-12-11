@@ -197,6 +197,11 @@ jobs:
       - name: Install
         if: steps.proof.outputs.found != 'true'
         run: npm ci --ignore-scripts
+      - name: Leave out the files the key leaves out
+        # The proof of this job is keyed on the suite's inputs (.github/test-input-key.mjs); the files the key leaves
+        # out are deleted, so a test that reads one fails here instead of passing on bytes the key does not cover.
+        if: steps.proof.outputs.found != 'true'
+        run: node .github/test-input-key.mjs --remove
       - name: Tests with coverage, this quarter
         if: steps.proof.outputs.found != 'true'
         run: npx vitest run --coverage --shard=${{ matrix.shard }}/10 --reporter=blob --outputFile=.vitest-reports/blob-${{ matrix.shard }}-10.json
