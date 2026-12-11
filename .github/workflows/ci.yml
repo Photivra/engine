@@ -2,7 +2,6 @@ name: CI
 
 on:
   pull_request:
-  merge_group:
   push:
     branches: [main]
 
@@ -13,19 +12,19 @@ permissions:
 
 concurrency:
   # A newer push to a pull request cancels that pull request's older run, which
-  # would never be merged. Each push to main and each merge-queue entry has its own
-  # group (its commit), so those runs are never cancelled or queued behind each other.
+  # would never be merged. Each push to main has its own group (its commit), so those runs
+  # are never cancelled or queued behind each other.
   group: ci-${{ github.event.pull_request.number || github.sha }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 # Test once per input and runtime (Photivra/engine#510; docs/DEVELOPERS.md, "Test once per input").
-# Pull requests and merge-queue entries run the required set below. A job that passes every
+# Pull requests run the required set below; pull requests merge directly once it passes (no merge queue). A job that passes every
 # step uploads a proof named by what it tested, the job and its Node.js version
 # (.github/ci-proof.mjs): the Vitest jobs (the four test parts, the coverage shards and
 # `verify (lts/*)`'s coverage, the macOS hash locks) name the content key of the suite's inputs
 # (.github/test-input-key.mjs: every file except Markdown and the documentation site that no
 # test reaches); the package part, the licence scan and `verify (lts/*)`'s gates name the tree.
-# A pull request, merge-queue entry or push to main that finds that job's proof from an earlier
+# A pull request or push to main that finds that job's proof from an earlier
 # passing run of this repository skips the job's work and reports success (owner decision
 # 2026-12-11: pull requests too); `verify (lts/*)` then runs the hash-lock tests as a smoke
 # check. Any other input, a different Node.js release or a failed lookup runs it in full.
@@ -64,16 +63,7 @@ jobs:
           node .github/node-ci-roles.mjs
       - name: Classify the change
         id: scope
-        env:
-          QUEUE_BASE: ${{ github.event.merge_group.base_sha }}
-        run: |
-          if [ "$GITHUB_EVENT_NAME" = "merge_group" ]; then
-            git fetch --depth=1 --no-tags origin "$QUEUE_BASE"
-            BASE="$QUEUE_BASE"
-          else
-            BASE="HEAD^1"
-          fi
-          node .github/ci-scope.mjs "$BASE" HEAD
+        run: node .github/ci-scope.mjs HEAD^1 HEAD
 
   test:
     # The suite on every supported line, in four parts balanced by measured time (two before 2.23.0;
@@ -642,7 +632,7 @@ jobs:
 
   main-smoke:
     # A push to main re-runs nothing already proved on the same tree. Its tree has the
-    # `verify-primary` proof when a pull request or merge-queue run passed `verify (lts/*)` on it
+    # `verify-primary` proof when a pull request run passed `verify (lts/*)` on it
     # (the gates, the build and the packed-consumer acceptance on Node 24, with the coverage run
     # merged there or proven for the same test inputs), and then it does nothing more. Otherwise it builds the merged commit and runs a quick subset: the
     # bit-identity hash-lock tests and the packed-consumer acceptance.

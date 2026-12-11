@@ -2,8 +2,8 @@
 // Test-once proofs for CI (Photivra/engine#510).
 //
 // A CI job that passes every step uploads an empty artifact named by `proofName`: the tree
-// it tested, the job and its runtime. A later run on the same tree and runtime (the merge
-// queue after a pull request, or main after the queue) looks that name up and skips the work
+// it tested, the job and its runtime. A later run on the same tree and runtime (a later push
+// to the pull request, or main after the merge) looks that name up and skips the work
 // it already proved, instead of running the same tests on the same tree again.
 //
 //   node .github/ci-proof.mjs name <job> [--key]    prints name=<proof name> for this checkout
@@ -24,7 +24,7 @@
 // publish.yml asks for ci.yml's coverage proof) in a run of this
 // repository (not a fork) that has not expired, that completed with success, whose event is a
 // pull request into main (its run lists only pull requests into main, or, once merged or closed, every
-// pull request with its head commit is into main), a merge-queue entry, a push or manual run on main, or
+// pull request with its head commit is into main), a push or manual run on main, or
 // a manual run on a release tag that names the run's head commit (`gh workflow run webgpu.yml --ref <tag>`,
 // CONTRIBUTING.md), and that ran on the tree
 // the proof names: its head commit has that tree, or (a pull request, which tests its merge
@@ -63,7 +63,6 @@ export function provingEvent(run, repositoryId, tags = new Map(), pulls = new Ma
       const heads = (pulls.get(run.head_sha) ?? []).filter((pull) => pull?.head?.sha === run.head_sha && String(pull.head.repo?.id) === String(repositoryId));
       return intoMain(heads, repositoryId) && heads.length === (pulls.get(run.head_sha) ?? []).length;
     }
-    case "merge_group": return branch.startsWith("gh-readonly-queue/main/");
     case "push": return branch === "main";
     case "workflow_dispatch": return branch === "main" || (releaseTag.test(branch) && tags.get(branch) === run.head_sha);
     default: return false;

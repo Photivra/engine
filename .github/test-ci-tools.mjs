@@ -71,16 +71,16 @@ test("a proof counts only from this repository's same workflow and before it exp
 });
 test("a proof counts only from a successful run of a proving event on the tree it names", () => {
   const accepted = (extra, wanted = tree) => acceptedRun([artifact(7)], new Map([run(7, extra)]), repo, ci, wanted, trees);
-  for (const extra of [{ event: "merge_group", head_branch: "gh-readonly-queue/main/pr-12-abc" }, { event: "push", head_branch: "main" }, { event: "workflow_dispatch", head_branch: "main" }])
+  for (const extra of [{ event: "push", head_branch: "main" }, { event: "workflow_dispatch", head_branch: "main" }])
     assert.equal(accepted(extra), 7);
   for (const extra of [{ conclusion: "failure" }, { status: "in_progress", conclusion: null }, { conclusion: "cancelled" }, { event: "push", head_branch: "feature" },
-    { event: "workflow_dispatch", head_branch: "feature" }, { event: "merge_group", head_branch: "gh-readonly-queue/other/pr-1" }, { event: "schedule", head_branch: "main" },
+    { event: "workflow_dispatch", head_branch: "feature" }, { event: "merge_group", head_branch: "gh-readonly-queue/main/pr-1" }, { event: "schedule", head_branch: "main" },
     { event: "pull_request_target" }, { head_sha: "0000000000000000000000000000000000000000" }])
     assert.equal(accepted(extra), undefined, JSON.stringify(extra));
   // The proof's tree must be the run's head tree: a run cannot prove another tree.
   assert.equal(accepted({}, "1111111111111111111111111111111111111111"), undefined);
   assert.equal(accepted({}, "main"), undefined);
-  // A pull request's run also proves a merge of its head (the merge queue's commit has that head as a parent); other events do not.
+  // A pull request's run also proves a merge of its head (the merge commit on main has that head as a parent); other events do not.
   const other = "1111111111111111111111111111111111111111", base = "2222222222222222222222222222222222222222";
   assert.equal(acceptedRun([artifact(7)], new Map([run(7)]), repo, ci, other, trees, [base, head]), 7);
   assert.equal(acceptedRun([artifact(7)], new Map([run(7)]), repo, ci, other, trees, [base]), undefined);
@@ -295,7 +295,9 @@ test("ci.yml: the Vitest jobs look up keyed proofs on every event, the package p
   assert.match(testJob, /find "test-\$\{\{ matrix\.part \}\}" \$KEYED/u);
   assert.match(testJob, /name "test-\$\{\{ matrix\.part \}\}" \$KEYED/u);
   for (const name of ["test", "coverage-shard", "verify-primary", "hash-locks-macos", "licence-scan"])
-    assert.doesNotMatch(job(ciText, name), /event_name == 'merge_group'/u, `${name} still looks up proofs on merge-queue entries only`);
+    assert.doesNotMatch(job(ciText, name), /event_name == 'merge_group'/u, `${name} looks up proofs on one event only`);
+  // No merge queue (owner decision 2026-12-11): pull requests merge directly, so ci.yml has no merge_group trigger.
+  assert.doesNotMatch(ciText.slice(0, ciText.indexOf("\njobs:")), /^\s+merge_group:/mu);
   assert.match(job(ciText, "coverage-shard"), /find coverage --key/u);
   assert.match(job(ciText, "hash-locks-macos"), /find hash-locks-macos --key[\s\S]*name hash-locks-macos --key/u);
   // Each keyed Vitest job deletes the files its key leaves out before the suite runs.
