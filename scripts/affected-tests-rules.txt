@@ -1,0 +1,42 @@
+# Which Vitest files a change can affect, for scripts/affected-tests.mjs (docs/DEVELOPERS.md, "Run the tests a
+# change affects"). Used while a change is built; the whole suite still runs on the final commit before its pull
+# request (npm run check, npm run coverage), and CI runs it again unless a proof of the same inputs exists.
+#
+# One rule per line: a kind, a path pattern and, for "tests", one or more test file patterns.
+#   full  <path>              the whole suite
+#   graph <path>              the test files whose strings reach the path (scripts/lib/test-references.mjs)
+#   tests <path> <test>…      the graph's choice and the test files matching the patterns
+# The first rule that matches a path decides it. "*" matches any text, "/" included; patterns are matched against
+# the whole path from the top of the repository. A path a Vitest configuration reaches, and a removed path, run
+# everything whatever the rule. The last rule, "full *", catches every path no rule names.
+
+# --- Shared by every test: the whole suite ------------------------------------------------------------------------
+full package.json
+full package-lock.json
+full vitest*.config.ts
+full tsconfig.json
+full test/helpers/weighted-shard-sequencer.ts
+full test/shard-weights.json
+
+# --- Followed through the reference graph ---------------------------------------------------------------------------
+graph src/*
+graph test/*
+graph scripts/*
+graph .github/*
+graph docs/*
+graph site/*
+graph *.md
+graph tsconfig.build.json
+graph tsconfig.browser.json
+graph eslint.config.js
+graph .githooks/*
+graph .claude/*
+graph .gitignore
+graph llms.txt
+graph CITATION.cff
+graph LICENSE
+graph NOTICE
+graph DCO
+graph output/*
+
+full *

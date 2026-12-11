@@ -18,13 +18,19 @@ concurrency:
   group: ci-${{ github.event.pull_request.number || github.sha }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
-# Test once per tree and runtime (Photivra/engine#510). Pull requests and merge-queue
-# entries run the required set below. A job that passes every step uploads a proof named by
-# the tree it tested, the job and its Node.js version (.github/ci-proof.mjs). A merge-queue
-# entry or push to main whose tree already has that job's proof skips the job's work and
-# reports success; any other tree, a different Node.js release or a failed lookup runs it in
-# full. A pull request never skips on a proof. A docs-only change (.github/ci-scope.mjs)
-# skips the test suite and the coverage run and keeps every other gate.
+# Test once per input and runtime (Photivra/engine#510; docs/DEVELOPERS.md, "Test once per input").
+# Pull requests and merge-queue entries run the required set below. A job that passes every
+# step uploads a proof named by what it tested, the job and its Node.js version
+# (.github/ci-proof.mjs): the Vitest jobs (the four test parts, the coverage shards and
+# `verify (lts/*)`'s coverage, the macOS hash locks) name the content key of the suite's inputs
+# (.github/test-input-key.mjs: every file except Markdown and the documentation site that no
+# test reaches); the package part, the licence scan and `verify (lts/*)`'s gates name the tree.
+# A pull request, merge-queue entry or push to main that finds that job's proof from an earlier
+# passing run of this repository skips the job's work and reports success (owner decision
+# 2026-12-11: pull requests too); `verify (lts/*)` then runs the hash-lock tests as a smoke
+# check. Any other input, a different Node.js release or a failed lookup runs it in full.
+# A docs-only change (.github/ci-scope.mjs) skips the test suite and the coverage run and
+# keeps every other gate.
 jobs:
   scope:
     name: change scope
@@ -44,8 +50,10 @@ jobs:
         uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7
         with:
           node-version: "lts/*"
-      - name: Test the CI scope and proof rules
-        run: node --test .github/test-ci-tools.mjs
+      - name: Test the CI scope and proof rules, the content key and the affected-test choice
+        run: |
+          node --test .github/test-ci-tools.mjs scripts/test-affected-tests.mjs
+          node scripts/affected-tests.mjs check
       - name: Check the Node matrix against the support policy
         # The matrix, the required checks, publish.yml, NODE_SUPPORT.md and engines.node must
         # agree with the roles of .github/node-lts-policy.mjs (Photivra/engine#231). Under a
@@ -125,12 +133,15 @@ jobs:
         # from process.versions.node and primaryNodeMajor alone (ci-08 in #703).
         id: same
         run: node .github/node-lts-lookahead.mjs --same-as-primary
-      - name: Proof of this tree
+      - name: Proof of these inputs
+        # The four test parts are keyed on the suite's inputs; the package part (the build and the packed-consumer
+        # acceptance, which reads every document) on the tree.
         id: proof
-        if: github.event_name == 'merge_group' && env.RUNS == 'true' && steps.same.outputs.skip != 'true'
+        if: env.RUNS == 'true' && steps.same.outputs.skip != 'true'
         env:
           GITHUB_TOKEN: ${{ github.token }}
-        run: node .github/ci-proof.mjs find "test-${{ matrix.part }}"
+          KEYED: ${{ matrix.part != 'package' && '--key' || '' }}
+        run: node .github/ci-proof.mjs find "test-${{ matrix.part }}" $KEYED
       - name: Install
         if: env.RUNS == 'true' && steps.proof.outputs.found != 'true' && steps.same.outputs.skip != 'true'
         run: npm ci --ignore-scripts
@@ -148,8 +159,10 @@ jobs:
       - name: Name the proof
         id: proof-name
         if: env.RUNS == 'true' && steps.proof.outputs.found != 'true' && steps.same.outputs.skip != 'true'
+        env:
+          KEYED: ${{ matrix.part != 'package' && '--key' || '' }}
         run: |
-          node .github/ci-proof.mjs name "test-${{ matrix.part }}"
+          node .github/ci-proof.mjs name "test-${{ matrix.part }}" $KEYED
           echo "$GITHUB_RUN_ID" > "$RUNNER_TEMP/ci-proof.txt"
       - name: Keep the proof
         # A failed upload (a network error) must not fail a job whose work passed: the proof only lets a later run skip
@@ -246,12 +259,12 @@ jobs:
         run: |
           node --test .github/test-node-lts-policy.mjs
           node .github/node-lts-policy.mjs
-      - name: Proof of this tree
+      - name: Proof of these inputs
         id: proof
-        if: github.event_name == 'merge_group' && env.RUNS == 'true'
+        if: env.RUNS == 'true'
         env:
           GITHUB_TOKEN: ${{ github.token }}
-        run: node .github/ci-proof.mjs find coverage
+        run: node .github/ci-proof.mjs find coverage --key
       - name: Install
         if: env.RUNS == 'true' && steps.proof.outputs.found != 'true'
         run: npm ci --ignore-scripts
@@ -262,8 +275,8 @@ jobs:
           --reporter=blob --outputFile.blob=.vitest-reports/blob-${{ matrix.shard }}-10.json
           --reporter=json --outputFile.json=.vitest-timings/coverage-${{ matrix.shard }}-10.json
       - name: Mark this part as proven
-        # Merge-queue entries only (the only lookup): the part found the `coverage` proof of this tree on this runner's release.
-        if: github.event_name == 'merge_group' && env.RUNS == 'true' && steps.proof.outputs.found == 'true'
+        # The part found the `coverage` proof of these inputs on this runner's release.
+        if: env.RUNS == 'true' && steps.proof.outputs.found == 'true'
         env:
           PROOF_RUN: ${{ steps.proof.outputs.run }}
         run: |
@@ -295,11 +308,12 @@ jobs:
     # The required `verify (lts/*)` check. It runs even when a shard failed (a
     # skipped required check would count as passing) and then fails at once; it
     # merges the ten coverage parts and enforces the coverage thresholds of
-    # vitest.config.ts on the whole suite (on a merge-queue entry, parts proven by the
-    # `coverage` proof pass without the merge: .github/coverage-parts.mjs, #666), and runs the static, documentation and
+    # vitest.config.ts on the whole suite (parts proven by the keyed `coverage` proof pass
+    # without the merge: .github/coverage-parts.mjs, #666), and runs the static, documentation and
     # package gates on the primary leg, Node 24 (pinned since 2.20.0, #231; the check
-    # keeps its required name `verify (lts/*)`). Its proof is the `coverage` proof the
-    # shards and `main smoke` look up.
+    # keeps its required name `verify (lts/*)`). It keeps two proofs: `coverage`, keyed on the
+    # suite's inputs, which the shards and the publish workflow look up, and `verify-primary`,
+    # named by the tree, which this job and `main smoke` look up.
     name: verify (lts/*)
     needs: [scope, coverage-shard]
     if: ${{ !cancelled() && github.event_name != 'push' }}
@@ -334,11 +348,20 @@ jobs:
           node --test .github/test-node-lts-policy.mjs
           node .github/node-lts-policy.mjs
       - name: Proof of this tree
+        # The whole job (gates and coverage) passed on this tree and Node.js release: nothing here runs again.
         id: proof
-        if: github.event_name == 'merge_group' && env.TESTS == 'true'
+        if: env.TESTS == 'true'
         env:
           GITHUB_TOKEN: ${{ github.token }}
-        run: node .github/ci-proof.mjs find coverage
+        run: node .github/ci-proof.mjs find verify-primary
+      - name: Coverage proof of these inputs
+        # The coverage run (merged and held to the thresholds) passed on these test inputs: the gates still run on this
+        # tree, the coverage parts are not merged again, and the hash-lock tests run as a smoke check.
+        id: coverage
+        if: env.TESTS == 'true' && steps.proof.outputs.found != 'true'
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: node .github/ci-proof.mjs find coverage --key
       - name: Install
         if: steps.proof.outputs.found != 'true'
         run: npm ci --ignore-scripts
@@ -353,23 +376,33 @@ jobs:
         if: steps.proof.outputs.found != 'true'
         run: node --test scripts/test-gates.mjs
       - name: Download the ten coverage parts
-        if: env.TESTS == 'true' && steps.proof.outputs.found != 'true'
+        if: env.TESTS == 'true' && steps.proof.outputs.found != 'true' && steps.coverage.outputs.found != 'true'
         uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
         with:
           pattern: coverage-part-*
           merge-multiple: true
           path: .vitest-reports
       - name: Decide from the ten parts
-        # Ten blobs (every pull request): merge. A merge-queue entry whose shards mixed proven and unproven parts (two Node.js
-        # releases on the runners) passes on the proof instead of failing on a blob count (#666, ci-07).
+        # Ten blobs: merge. Shards that mixed proven and unproven parts (two Node.js releases on the runners) pass on the
+        # proof instead of failing on a blob count (#666, ci-07).
         id: parts
-        if: env.TESTS == 'true' && steps.proof.outputs.found != 'true'
+        if: env.TESTS == 'true' && steps.proof.outputs.found != 'true' && steps.coverage.outputs.found != 'true'
         run: |
           node .github/coverage-parts.mjs .vitest-reports 10
           grep -qxE 'action=(merge|proven)' "$GITHUB_OUTPUT"
       - name: Merge the ten parts (coverage gate, thresholds enforced)
-        if: env.TESTS == 'true' && steps.proof.outputs.found != 'true' && steps.parts.outputs.action == 'merge'
+        if: env.TESTS == 'true' && steps.proof.outputs.found != 'true' && steps.coverage.outputs.found != 'true' && steps.parts.outputs.action == 'merge'
         run: npx vitest --merge-reports .vitest-reports --coverage
+      - name: Smoke check on the proven inputs (hash-lock tests)
+        # The coverage proof came from an earlier run: these tests run on this commit anyway (owner decision 2026-12-11).
+        if: env.TESTS == 'true' && steps.proof.outputs.found != 'true' && steps.coverage.outputs.found == 'true'
+        run: >-
+          npx vitest run
+          test/native-environment-bit-identity.test.ts
+          test/stabilization-evaluation-identity.test.ts
+          test/canonical-json-identity.test.ts
+          test/jpeg-reference-byte-parity.test.ts
+          test/poc-projection-reuse.test.ts
       - name: Build
         if: steps.proof.outputs.found != 'true'
         run: npm run build
@@ -385,16 +418,31 @@ jobs:
       - name: Package dry run
         if: steps.proof.outputs.found != 'true'
         run: npm run pack:check
-      - name: Name the proof
-        # Only after a merge: a decision made on markers ran no coverage on this runner's Node.js release (#666).
-        id: proof-name
-        if: env.TESTS == 'true' && steps.proof.outputs.found != 'true' && steps.parts.outputs.action == 'merge'
+      - name: Name the coverage proof
+        # Only after a merge here: a decision made on markers ran no coverage on this runner's Node.js release (#666).
+        id: coverage-name
+        if: env.TESTS == 'true' && steps.proof.outputs.found != 'true' && steps.coverage.outputs.found != 'true' && steps.parts.outputs.action == 'merge'
         run: |
-          node .github/ci-proof.mjs name coverage
+          node .github/ci-proof.mjs name coverage --key
           echo "$GITHUB_RUN_ID" > "$RUNNER_TEMP/ci-proof.txt"
-      - name: Keep the proof
+      - name: Keep the coverage proof
         # A failed upload (a network error) must not fail a job whose work passed: the proof only lets a later run skip
         # that work, and without it the work runs again (ci-20 in #703).
+        continue-on-error: true
+        if: steps.coverage-name.outcome == 'success'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ${{ steps.coverage-name.outputs.name }}
+          path: ${{ runner.temp }}/ci-proof.txt
+          retention-days: 7
+      - name: Name the proof of this tree
+        # Every gate passed here, and the coverage was merged here or proven by this runner's own lookup.
+        id: proof-name
+        if: env.TESTS == 'true' && steps.proof.outputs.found != 'true' && (steps.parts.outputs.action == 'merge' || steps.coverage.outputs.found == 'true')
+        run: |
+          node .github/ci-proof.mjs name verify-primary
+          echo "$GITHUB_RUN_ID" > "$RUNNER_TEMP/ci-proof.txt"
+      - name: Keep the proof of this tree
         continue-on-error: true
         if: steps.proof-name.outcome == 'success'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -428,7 +476,6 @@ jobs:
           node .github/node-lts-policy.mjs
       - name: Proof of this tree
         id: proof
-        if: github.event_name == 'merge_group'
         env:
           GITHUB_TOKEN: ${{ github.token }}
         run: node .github/ci-proof.mjs find licence-scan
@@ -486,8 +533,8 @@ jobs:
     # decision 2026-11-21, ci-21 in #703: until 2.28.0 this comment called it informational
     # and the job set continue-on-error, which does not change a failed job's check result).
     # A failure is a portability finding to investigate before merging. GitHub-hosted macOS
-    # minutes are free for this public repository. It also reports on merge-queue entries;
-    # there it skips on a proof of the same tree.
+    # minutes are free for this public repository. It skips on a proof of the same test inputs
+    # (.github/ci-proof.mjs --key).
     name: hash locks (macos-latest)
     if: github.event_name != 'push'
     runs-on: macos-latest
@@ -505,12 +552,11 @@ jobs:
         run: |
           node --test .github/test-node-lts-policy.mjs
           node .github/node-lts-policy.mjs
-      - name: Proof of this tree
+      - name: Proof of these inputs
         id: proof
-        if: github.event_name == 'merge_group'
         env:
           GITHUB_TOKEN: ${{ github.token }}
-        run: node .github/ci-proof.mjs find hash-locks-macos
+        run: node .github/ci-proof.mjs find hash-locks-macos --key
       - name: Install
         if: steps.proof.outputs.found != 'true'
         run: npm ci --ignore-scripts
@@ -539,7 +585,7 @@ jobs:
         id: proof-name
         if: steps.proof.outputs.found != 'true'
         run: |
-          node .github/ci-proof.mjs name hash-locks-macos
+          node .github/ci-proof.mjs name hash-locks-macos --key
           echo "$GITHUB_RUN_ID" > "$RUNNER_TEMP/ci-proof.txt"
       - name: Keep the proof
         # A failed upload (a network error) must not fail a job whose work passed: the proof only lets a later run skip
@@ -554,9 +600,9 @@ jobs:
 
   main-smoke:
     # A push to main re-runs nothing already proved on the same tree. Its tree has the
-    # merge queue's `coverage` proof when the queue tested this commit (the whole suite under
-    # coverage, the build and the packed-consumer acceptance on lts/*), and then it does
-    # nothing more. Otherwise it builds the merged commit and runs a quick subset: the
+    # `verify-primary` proof when a pull request or merge-queue run passed `verify (lts/*)` on it
+    # (the gates, the build and the packed-consumer acceptance on Node 24, with the coverage run
+    # merged there or proven for the same test inputs), and then it does nothing more. Otherwise it builds the merged commit and runs a quick subset: the
     # bit-identity hash-lock tests and the packed-consumer acceptance.
     name: main smoke
     if: github.event_name == 'push'
@@ -568,7 +614,7 @@ jobs:
         with:
           persist-credentials: false
       - name: Use Node.js
-        # The coverage proof it looks up is named by the Node.js release of `verify (lts/*)`, which runs on "24".
+        # The proof it looks up is named by the Node.js release of `verify (lts/*)`, which runs on "24".
         uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7
         with:
           node-version: "24"
@@ -580,7 +626,7 @@ jobs:
         id: proof
         env:
           GITHUB_TOKEN: ${{ github.token }}
-        run: node .github/ci-proof.mjs find coverage
+        run: node .github/ci-proof.mjs find verify-primary
       - name: Install
         if: steps.proof.outputs.found != 'true'
         run: npm ci --ignore-scripts

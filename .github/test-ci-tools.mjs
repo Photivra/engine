@@ -7,7 +7,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import process from "node:process";
 import { fileURLToPath, URL } from "node:url";
-import { acceptedRun, proofName } from "./ci-proof.mjs";
+import { acceptedRun, listingKey, proofName } from "./ci-proof.mjs";
+import { inputKey, leftOut, mayLeaveOut } from "./test-input-key.mjs";
 import { docsOnlyReason } from "./ci-scope.mjs";
 import { coverageDecision } from "./coverage-parts.mjs";
 
@@ -155,4 +156,94 @@ test("the coverage-parts command decides from a path with a space and through a 
   const missing = spawnSync(process.execPath, [link, parts, "10"], { encoding: "utf8", env: { ...process.env, GITHUB_OUTPUT: output } });
   assert.equal(missing.status, 1);
   assert.match(missing.stdout, /::error title=Coverage::Coverage part 7 of 10 missing/);
+});
+
+// Test once per input (owner decision 2026-12-11): the content key of the Vitest suite's inputs.
+const blob = (path, sha = "a".repeat(40), mode = "100644") => ({ mode, sha, path });
+test("the key leaves out only Markdown outside the code folders and the documentation site", () => {
+  for (const path of ["README.md", "docs/WEBGPU.md", "site/build.mjs", "site/styles/site.css", "docs/design/screens/home.png"]) assert.equal(mayLeaveOut(path), true, path);
+  for (const path of ["src/index.ts", "test/fixtures/a/README.md", "scripts/notes.md", ".github/pull_request_template.md", "docs/validation/report.json", "package.json", ".github/workflows/ci.yml"])
+    assert.equal(mayLeaveOut(path), false, path);
+});
+test("a document a test reaches, through the graph or by name, stays an input", () => {
+  const files = ["test/a.test.ts", "test/b.test.ts", "docs/A.md", "docs/B.md", "docs/C.md", "site/x.md", "README.md"];
+  const texts = new Map([["test/a.test.ts", 'import { readFileSync } from "node:fs"; readFileSync(new URL("../docs/A.md", import.meta.url));'],
+    ["test/b.test.ts", 'it("as docs/B.md says", () => {}); // docs/C.md']]);
+  assert.deepEqual([...leftOut(files, texts)].sort(), ["README.md", "docs/C.md", "site/x.md"]);
+});
+test("the key is the sorted inputs: order does not matter, any input byte or mode does, a left-out file does not", () => {
+  const entries = [blob("src/a.ts"), blob("README.md", "b".repeat(40)), blob("test/a.test.ts", "c".repeat(40))];
+  const { key } = inputKey(entries, new Set(["README.md"]));
+  assert.match(key, /^[0-9a-f]{64}$/);
+  assert.equal(inputKey([...entries].reverse(), new Set(["README.md"])).key, key);
+  assert.equal(inputKey([entries[0], blob("README.md", "d".repeat(40)), entries[2]], new Set(["README.md"])).key, key);
+  assert.notEqual(inputKey([blob("src/a.ts", "e".repeat(40)), entries[1], entries[2]], new Set(["README.md"])).key, key);
+  assert.notEqual(inputKey([blob("src/a.ts", "a".repeat(40), "100755"), entries[1], entries[2]], new Set(["README.md"])).key, key);
+  assert.notEqual(inputKey(entries, new Set()).key, key);
+  assert.notEqual(inputKey(entries.slice(0, 2), new Set(["README.md"])).key, key);
+  assert.throws(() => inputKey([blob("src/a.ts", "main")], new Set()), /malformed/);
+  assert.throws(() => inputKey([blob("README.md")], new Set(["README.md"])), /no inputs/);
+});
+test("another commit's key comes from its full file list; a truncated or malformed list proves nothing", () => {
+  const entries = [blob("src/a.ts"), blob("README.md", "b".repeat(40))];
+  const excluded = new Set(["README.md"]);
+  const tree = entries.map((entry) => ({ ...entry, type: "blob", size: 1, url: "x" }));
+  assert.equal(listingKey({ truncated: false, tree: [...tree, { path: "src", mode: "040000", type: "tree", sha: "f".repeat(40) }] }, excluded), inputKey(entries, excluded).key);
+  assert.equal(listingKey({ truncated: true, tree }, excluded), undefined);
+  assert.equal(listingKey({ tree }, excluded), undefined);
+  assert.equal(listingKey({ truncated: false, tree: [{ ...tree[0], sha: "bad" }] }, excluded), undefined);
+  assert.equal(listingKey(undefined, excluded), undefined);
+});
+test("a keyed proof name is the key, the job and the runtime, apart from tree names", () => {
+  const key = "0123456789abcdef".repeat(4);
+  assert.equal(proofName(key, "coverage", "v24.11.0"), `ci-proof-k${key}-coverage-v24.11.0`);
+  assert.throws(() => proofName(key.slice(1), "coverage", "v24.11.0"));
+});
+test("a keyed proof counts only from a run whose head commit has that key; no parent rule", () => {
+  const key = "0123456789abcdef".repeat(4);
+  assert.equal(acceptedRun([artifact(7)], new Map([run(7)]), repo, ci, key, new Map([[head, key]])), 7);
+  assert.equal(acceptedRun([artifact(7)], new Map([run(7)]), repo, ci, key, new Map([[head, "f".repeat(64)]])), undefined);
+  assert.equal(acceptedRun([artifact(7)], new Map([run(7)]), repo, ci, key, new Map([[head, undefined]])), undefined);
+  assert.equal(acceptedRun([artifact(7)], new Map([run(7, { conclusion: "failure" })]), repo, ci, key, new Map([[head, key]])), undefined);
+  assert.equal(acceptedRun([artifact(7)], new Map([run(7, { head_repository: { id: 2002 } })]), repo, ci, key, new Map([[head, key]])), undefined);
+});
+
+// The workflows use the proofs as decided: these guard the wiring, not GitHub.
+const workflow = (name) => readFileSync(fileURLToPath(new URL(`./workflows/${name}`, import.meta.url)), "utf8");
+const job = (text, name) => {
+  const start = text.indexOf(`\n  ${name}:\n`);
+  assert.notEqual(start, -1, `no job ${name}`);
+  const rest = text.slice(start + 1);
+  const next = rest.slice(1).search(/\n {2}[A-Za-z0-9_-]+:\n/u);
+  return next === -1 ? rest : rest.slice(0, next + 1);
+};
+test("ci.yml: the Vitest jobs look up keyed proofs on every event, the package part and the scan the tree", () => {
+  const ciText = workflow("ci.yml");
+  const testJob = job(ciText, "test");
+  assert.match(testJob, /KEYED: \$\{\{ matrix\.part != 'package' && '--key' \|\| '' \}\}/u);
+  assert.match(testJob, /find "test-\$\{\{ matrix\.part \}\}" \$KEYED/u);
+  assert.match(testJob, /name "test-\$\{\{ matrix\.part \}\}" \$KEYED/u);
+  for (const name of ["test", "coverage-shard", "verify-primary", "hash-locks-macos", "licence-scan"])
+    assert.doesNotMatch(job(ciText, name), /event_name == 'merge_group'/u, `${name} still looks up proofs on merge-queue entries only`);
+  assert.match(job(ciText, "coverage-shard"), /find coverage --key/u);
+  assert.match(job(ciText, "hash-locks-macos"), /find hash-locks-macos --key[\s\S]*name hash-locks-macos --key/u);
+  assert.match(job(ciText, "licence-scan"), /find licence-scan\n/u);
+  assert.doesNotMatch(job(ciText, "licence-scan"), /--key/u);
+});
+test("ci.yml: verify (lts/*) keeps the gates on the tree and the coverage on the key, with a smoke check on a proof", () => {
+  const verify = job(workflow("ci.yml"), "verify-primary");
+  assert.match(verify, /find verify-primary\n/u);
+  assert.match(verify, /id: coverage\n[\s\S]*find coverage --key/u);
+  assert.match(verify, /Smoke check on the proven inputs[\s\S]*steps\.coverage\.outputs\.found == 'true'[\s\S]*native-environment-bit-identity/u);
+  assert.match(verify, /name coverage --key/u);
+  assert.match(verify, /Name the coverage proof[\s\S]*steps\.parts\.outputs\.action == 'merge'/u);
+  // The gates run whenever the tree has no proof, a coverage proof or not.
+  for (const step of ["Verify static and policy gates", "Build", "Generated documentation and navigation", "Packed consumer acceptance", "Package dry run"]) {
+    const at = verify.indexOf(`- name: ${step}\n`);
+    assert.notEqual(at, -1, step);
+    assert.match(verify.slice(at, verify.indexOf("\n      - name:", at + 1)), /if: steps\.proof\.outputs\.found != 'true'\n/u, step);
+  }
+  assert.match(job(workflow("ci.yml"), "main-smoke"), /find verify-primary\n/u);
+  assert.match(job(workflow("ci.yml"), "scope"), /node scripts\/affected-tests\.mjs check/u);
+  assert.match(workflow("publish.yml"), /find coverage \.github\/workflows\/ci\.yml --key/u);
 });
