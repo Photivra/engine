@@ -3,7 +3,7 @@
  "issue": 843,
  "recordedDateUtc": "2026-12-12",
  "measurementPolicy": "informational-only-no-ci-threshold",
- "summary": "The CPU estimate of a display-view region of a layered chart scene (estimateDisplayViewRender's cpuSeconds) against the region's render, on #807's frame: the layered preset focused at 0.6333 m, 6000 x 4000 sites of 6 um, an ideal 50 mm lens, a 384 x 256 view with 2 x 2 box samples, fast. Regions: the sixteen 96 x 64 tiles, 1 x 256 and 6 x 256 columns at x = 0 and 120, a 6 x 256 column at 150 and a 384 x 6 row at y = 110, at f/8; at f/2 the regions the run reached. Renders ran on one shared Linux machine (4 CPUs, Node 24) with other work running (load 6 to 11), through a copy of the build with LAYERED_VIEW_CPU_SECONDS_BOUND raised so that refused regions render. The estimate is fitted to an Apple M5 Pro; this machine took 602 CPU s for the sixteen f/8 tiles where the M5 Pro took 218 s for the whole f/8 frame (#807), so measured times are divided by 2.76 before they are compared. Measured over the 2.31.0 estimate: 0.27 to 1.52. The estimate is high on regions with no blurred card edge (the per-site term) and low on tiles holding the far cards' and the back plane's edges. estimate2300CpuS is 2.30.0's share-of-the-frame estimate.",
+ "summary": "The CPU estimate of a display-view region of a layered chart scene (estimateDisplayViewRender's cpuSeconds) against the region's render, on #807's frame: the layered preset focused at 0.6333 m, 6000 x 4000 sites of 6 um, an ideal 50 mm lens, a 384 x 256 view with 2 x 2 box samples, fast. Regions: the sixteen 96 x 64 tiles, 1 x 256 and 6 x 256 columns at x = 0, 120 and 180, a 6 x 256 column at 150 and a 384 x 6 row at y = 110, at f/8; at f/2 the 1 x 256 column at x = 0 and the 1 x 256 and 6 x 256 columns at x = 180 (the full f/2 set was stopped: its renders total an estimated 27,600 CPU s on this machine). Renders ran on one shared Linux machine (4 CPUs, Node 24) with other work running (load 6 to 11), through a copy of the build with LAYERED_VIEW_CPU_SECONDS_BOUND raised so that refused regions render. The estimate is fitted to an Apple M5 Pro; this machine took 602 CPU s for the sixteen f/8 tiles where the M5 Pro took 218 s for the whole f/8 frame (#807), so measured times are divided by 2.76 before they are compared. Measured over the 2.31.0 estimate: 0.18 to 1.52. The estimate is high on regions with no blurred card edge (the per-site term) and low on tiles holding the far cards' and the back plane's edges. estimate2300CpuS is 2.30.0's share-of-the-frame estimate.",
  "driver": {
   "path": "scripts/benchmark-layered-scenes.mjs",
   "command": "DIST=<build with the bound raised> node scripts/benchmark-layered-scenes.mjs regions --out <file.jsonl> --apertures 8,2"
@@ -721,6 +721,130 @@
     7.25,
     7.9,
     7.27
+   ]
+  },
+  {
+   "fNumber": 2,
+   "region": {
+    "id": "column-1-at-180",
+    "x": 180,
+    "y": 0,
+    "width": 1,
+    "height": 256
+   },
+   "renderCpuS": 10.956,
+   "renderS": 120.069,
+   "estimate2300CpuS": 483.845,
+   "estimate2310CpuS": 10.127,
+   "measuredOverEstimate2310AtM5Scale": 0.392,
+   "largestKernelRadiusSites": 136,
+   "counts": {
+    "sampleCount": 28336,
+    "siteEvaluations": 198500,
+    "sceneLookups": 11755372
+   },
+   "loadStart": [
+    9.24,
+    10.32,
+    10.5
+   ],
+   "loadEnd": [
+    12.86,
+    11.23,
+    10.8
+   ]
+  },
+  {
+   "fNumber": 2,
+   "region": {
+    "id": "column-6-at-180",
+    "x": 180,
+    "y": 0,
+    "width": 6,
+    "height": 256
+   },
+   "renderCpuS": 9.745,
+   "renderS": 82.86,
+   "estimate2300CpuS": 613.091,
+   "estimate2310CpuS": 13.614,
+   "measuredOverEstimate2310AtM5Scale": 0.259,
+   "largestKernelRadiusSites": 136,
+   "counts": {
+    "sampleCount": 176976,
+    "siteEvaluations": 1240004,
+    "sceneLookups": 16390444
+   },
+   "loadStart": [
+    12.86,
+    11.23,
+    10.8
+   ],
+   "loadEnd": [
+    11.43,
+    11.3,
+    10.87
+   ]
+  },
+  {
+   "fNumber": 8,
+   "region": {
+    "id": "column-1-at-180",
+    "x": 180,
+    "y": 0,
+    "width": 1,
+    "height": 256
+   },
+   "renderCpuS": 2.795,
+   "renderS": 3.852,
+   "estimate2300CpuS": 3.303,
+   "estimate2310CpuS": 0.927,
+   "measuredOverEstimate2310AtM5Scale": 1.092,
+   "largestKernelRadiusSites": 34,
+   "counts": {
+    "sampleCount": 17776,
+    "siteEvaluations": 124228,
+    "sceneLookups": 4193016
+   },
+   "loadStart": [
+    11.59,
+    11.33,
+    10.89
+   ],
+   "loadEnd": [
+    11.22,
+    11.26,
+    10.87
+   ]
+  },
+  {
+   "fNumber": 8,
+   "region": {
+    "id": "column-6-at-180",
+    "x": 180,
+    "y": 0,
+    "width": 6,
+    "height": 256
+   },
+   "renderCpuS": 0.908,
+   "renderS": 1.139,
+   "estimate2300CpuS": 6.231,
+   "estimate2310CpuS": 1.791,
+   "measuredOverEstimate2310AtM5Scale": 0.184,
+   "largestKernelRadiusSites": 34,
+   "counts": {
+    "sampleCount": 117936,
+    "siteEvaluations": 825396,
+    "sceneLookups": 709180
+   },
+   "loadStart": [
+    11.22,
+    11.26,
+    10.87
+   ],
+   "loadEnd": [
+    11.12,
+    11.24,
+    10.87
    ]
   }
  ]

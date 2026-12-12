@@ -42,7 +42,8 @@ const texts: [string, SimulateCaptureOptions, string][] = [
   ["a lens map with mixed illumination", { ...base, lens: { ...(base.lens as object), distortion } as never, illumination: illumination as never },
     HEAD + cards("a back plane") + FAST + MAP + " #745: each surface point is lit by the illumination's blend and point sources at its own frame point, one light field " +
     "over the frame's angles (an approximation: no shadows between surfaces, no falloff with depth)." + SUM + TAIL],
-  ["a catalogue lens with focus breathing, a moving camera and a rolling shutter", { ...base, subjectDistanceM: 0.5,
+  ["a catalogue lens with focus breathing, a moving camera and a rolling shutter", { ...base, subjectDistanceM: 0.5, sensor: { pixelPitchMicrometers: 750, spectralStepNanometers: 80 },
+    output: { width: 48, height: 32 },
     scene: { ...scene, cards: [{ ...scene.cards[0]!, distanceM: 0.4 }, { ...scene.cards[1]!, distanceM: 0.5 }], backPlane: { distanceM: 1 } },
     lens: { catalogue: { kind: "pv-50-1.8", breathing: true }, fNumber: 4, focusDistanceM: 0.5 } as never, motion: { angularVelocityRadPerSec: { yaw: 0.2 }, shutter: "rolling" } as never },
   HEAD + cards("a back plane") + FAST + MAP + " #741: with a catalogue lens each surface's kernel is the lens's bokeh at its signed blur less the PSF's balancing defocus; the " +
