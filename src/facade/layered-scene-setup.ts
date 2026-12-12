@@ -48,6 +48,7 @@
  */
 
 import { fail } from "./layered-input.js";
+import { resolveChartScene } from "./chart-scenes.js";
 import { siteKernelRuns } from "../optics/site-kernel-runs.js";
 import { createDefocusDiscSiteKernel, defocusDiscKernelRadius, defocusDiscLimitMessage } from "../optics/defocus-disc-kernel.js";
 import { defocusBokehKernelRadius, type DefocusBokehSiteKernel, type ResolvedDefocusBokehOptions } from "../optics/defocus-bokeh-kernel.js";
@@ -275,8 +276,19 @@ export function resolveLayeredRequest(input: { top: Record<string, unknown>; len
     return 0;
   };
   const materials = surfaces.flatMap((s) => s.materials);
+  // #833 (2.31.0): the digest's form is the resolved scene, the values that reach the render, in a fixed order, not the caller's object:
+  // per card [distanceM, centerU, centerV, width, height, its chart's preset and resolved parameters, depthLabel, border], and the back
+  // plane's [distanceM, its lights' [seed, columns, rows, jitter, luminousIntensityCandela, spectrum]] (CIE A however written). Fields the
+  // scene ignores (the preset's derived depthLabelText, starCenter and uncappedLuminousIntensityCandela) and defaults written out do not
+  // change it. The materials (the back plane's reflectance among them) enter the digest as data beside it (simulate-capture.ts).
+  const plane = scene.backPlane, lights = plane?.pointLights, spectrum = lights?.spectrum;
+  const digestForm = { kind: "layered-chart", cards: scene.cards.map((k) => {
+    const chart = resolveChartScene({ scene: k.scene, aspect: k.height / k.width });
+    return [k.distanceM, k.centerU, k.centerV, k.width, k.height, chart.preset, chart.parameters, k.depthLabel === true, k.border === true];
+  }), backPlane: plane && [plane.distanceM, lights && [lights.seed, lights.columns, lights.rows, lights.jitter ?? 0.5, lights.luminousIntensityCandela,
+    typeof spectrum === "object" && spectrum.kind !== "cie-a" ? spectrum : "cie-a"]] };
   const callerScene = Object.freeze({ kind: "material-function" as const, sceneId: "layered-chart", materialAt, materials: Object.freeze(materials),
-    materialInputs: Object.freeze(materials.map(() => ({}))), digestForm: { kind: "layered-chart", scene } }) as unknown as ResolvedCallerMaterialScene;
+    materialInputs: Object.freeze(materials.map(() => ({}))), digestForm }) as unknown as ResolvedCallerMaterialScene;
   let kernels: SurfaceKernel[] | undefined, depths: LayeredChartDepth[] | undefined;
   const request: LayeredRequest = {
     multi: !resolved.singlePlane, resolved,
