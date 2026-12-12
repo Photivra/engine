@@ -6,7 +6,8 @@
  * that calls the preset carries this module; a capture worker that calls `prepareLayeredChartScenes()` loads it beside the
  * layered sum, as its own on-demand chunk, and records it with `setLayeredCardPrint` (`image-plane-support.ts`), where the
  * scene module (`layered-chart-scene.ts`) reads it when a card's print is first sampled. It imports nothing of the scene module
- * at run time.
+ * at run time. 2.31.0 (#844): that loader keeps only `layeredCardOverlay`, so the worker's chunk carries the card prints and not the
+ * preset's own functions.
  */
 
 import { InvalidConfigurationError } from "../core/configuration-error.js";
@@ -114,7 +115,7 @@ export interface LayeredCardPrint {
 
 /** Preset scales: the first depth step from the focus plane. */
 export const LAYERED_CHART_PRESET_SCALES = /* @__PURE__ */ Object.freeze({ macro: 0.001, tabletop: 0.01, large: 0.25 });
-/** Growth of successive depth steps away from the focus plane (owner decision 5 of the 2.27.0 plan). */
+/** Growth of successive depth steps away from the focus plane (decision 5 of the 2.27.0 plan). */
 export const LAYERED_CHART_PRESET_STEP_RATIO = 1.5;
 
 /** From 2.30.0 (#812): the preset's depth spacing, `resolveLayeredChartPreset`'s `spacing`. */

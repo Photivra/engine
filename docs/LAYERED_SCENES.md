@@ -133,7 +133,9 @@ focus plane, −1 in front of it). Because frame units are angles, the chief ray
 depth, and the pupil's image turns over between the two sides of the focus plane. The irradiance at p is the mean over the
 pupil of the radiance of the first surface each ray meets:
 
-  E(p, λ) ∝ ∫ P(a) · L_first(p, a, λ) da / ∫ P(a) da.
+```formula
+E(p, λ) ∝ ∫ P(a) · L_first(p, a, λ) da / ∫ P(a) da
+```
 
 This is the thin-lens camera of distributed ray tracing (Cook, Porter and Carpenter, "Distributed ray tracing", SIGGRAPH
 1984; Pharr, Jakob and Humphreys, *Physically Based Rendering*, 4th ed., §5.2.3, free online; survey: Barsky and Kosloff,
@@ -147,7 +149,9 @@ cell areas of `createDefocusDiscSiteKernel`), or the shaped kernel of the blades
 for the pupil region P ∈ cell(t)/ρ_k (the whole pupil for a kernel of radius 0). The spectral radiance reaching lattice
 point p is
 
-  S(p)[n] = Σ_k Σ_t D_k(t) · V_k(p, t) · L_k(p − t)[n],
+```formula
+S(p)[n] = Σ_k Σ_t D_k(t) · V_k(p, t) · L_k(p − t)[n]
+```
 
 with V_k(p, t) the share of tap t's pupil region whose rays hit surface k (inside its rectangle) and pass every nearer
 card. Cards are axis-aligned rectangles, so each card edge is a line of constant Px or Py in the pupil:
@@ -351,7 +355,9 @@ refused view can render (the cost itself is concentrated at card edges with larg
 load)); temporal midpoints multiply the cost. A render on the GPU reads the signal's lattice, opens no CPU window and is not
 bounded. The estimate is per frame
 
-t = 1.76·10⁻⁸·G·E·R + 1.39·R + 15.1 s (the last two terms per site of a 6000 × 4000 frame),
+```formula
+t = 1.76·10⁻⁸·G·E·R + 1.39·R + 15.1 s (the last two terms per site of a 6000 × 4000 frame)
+```
 
 for the largest kernel radius R, G lattice groups (query offsets) and E point rows in the card edges' bands, fitted by least
 squares in relative error to seven whole-frame fast views at 384 px (tabletop 1x and 4x f/2, macro 1x f/2 and 2x f/4, large 4x

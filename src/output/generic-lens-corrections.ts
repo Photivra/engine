@@ -12,7 +12,9 @@ import { approximationResult, type CalculationResult } from "../core/calculation
 import { InvalidScientificInputError } from "../core/validation.js";
 import { requireInputKeys, requireInputObject } from "../core/record-validation.js";
 import { parseOpticalProfileState, type OpticalProfileState } from "../optics/profile-contract.js";
-import { GENERIC_LENS_EVIDENCE, resolveGenericLens } from "../equipment/generic-lens-catalogue.js";
+// #867: the id-only resolution, so this module does not bundle the lens record check (it takes no record).
+import { resolveCatalogueLens } from "../equipment/generic-lens-catalogue-record.js";
+import { GENERIC_LENS_EVIDENCE } from "../equipment/generic-lens-record.js";
 import { parseGenericLensCorrectionProfile, type GenericLensCorrectionProfile, type LensCorrectionChannel } from "./lens-corrections.js";
 import type { AffineGeometricTransform } from "./geometric-transforms.js";
 import { channelEffectiveDispersion, genericLensChannelScale, type ChannelDispersion } from "./developed-lens-corrections.js";
@@ -94,7 +96,7 @@ export function createGenericLensCorrectionProfile(input: CreateGenericLensCorre
     channels = input.channelDispersion;
   }
   const state = parseOpticalProfileState(input.state);
-  const lens = resolveGenericLens({ lensId: input.lensId, activeImagingArea: input.activeImagingArea, fNumber: state.aperture });
+  const lens = resolveCatalogueLens(input.lensId, input.activeImagingArea, state.aperture);
   if (state.lensId !== lens.lensId) throw new InvalidScientificInputError("state.lensId must be the catalogue id " + lens.lensId + ".");
   if (Math.abs(state.focalLengthMm - lens.focalLengthMm) > 1e-9 * lens.focalLengthMm)
     throw new InvalidScientificInputError("state.focalLengthMm must be the " + lens.name + "'s focal length on this sensor, " + lens.focalLengthMm + " mm.");

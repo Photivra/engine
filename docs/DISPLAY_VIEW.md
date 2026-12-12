@@ -43,7 +43,9 @@ samples (rounded to the view's bit depth) decoded with the sRGB EOTF. Display pi
 rectangle F_P = [P_x·s_x, (P_x + 1)·s_x) × [P_y·s_y, (P_y + 1)·s_y) of real output pixels, with
 s = frame size ÷ view size per axis, and
 
-  D_P = Σ_j (w_j / A) · L_j,
+```formula
+D_P = Σ_j (w_j / A) · L_j
+```
 
 where w_j is the area of pixel j inside F_P and A = s_x·s_y. D_P is then sRGB-encoded and rounded.
 This is area (box) resampling, the standard reduction filter that averages exactly the source area
@@ -90,7 +92,9 @@ the environment chain's radiance-to-irradiance factor is the same at every site 
 no cos⁴ term). The expected photo-electrons of site (i, j) with CFA channel c are therefore a linear
 functional of the scene radiance,
 
-  μ_c(i, j) = Σ_o w_o Σ_λ A_c(λ) Σ_t K_λ(t) · L(p_o(i, j) − t, λ),
+```formula
+μ_c(i, j) = Σ_o w_o Σ_λ A_c(λ) Σ_t K_λ(t) · L(p_o(i, j) − t, λ)
+```
 
 with A_c(λ) the electrons per unit spectral radiance at spectral node λ (the facade's own environment
 chain evaluated once on the axis, as in the ideal reference: one run per channel with unit radiance at every node, each
@@ -159,7 +163,9 @@ disc inside its cell over the disc's area ([Quick start, Optics](QUICK_START.md#
 convolution of the radiance with D, the same at every wavelength. So the disc enters the expected signal as a site
 kernel, and every query stays on the lattice:
 
-  μ_c(i, j) = Σ_o w_o Σ_λ A_c(λ) Σ_t (K_λ ∗ D)(t) · L(p_o(i, j) − t, λ),
+```formula
+μ_c(i, j) = Σ_o w_o Σ_λ A_c(λ) Σ_t (K_λ ∗ D)(t) · L(p_o(i, j) − t, λ)
+```
 
 with K_λ the diffraction kernel (a unit tap without `lens.diffraction`).
 
@@ -335,7 +341,10 @@ From #563 the view accepts `lens.projection`, `lens.distortion`, `lens.vignettin
 the distortion's area factor) gives each point its own radiance-to-irradiance factor, so the tables above no longer
 describe the capture. The view then forms the sum the capture's environment chain forms:
 
-  μ_c(i, j) = Σ_o w_o · (1/T) Σ_t Σ_λ A_c(λ) Σ_k K_λ(k) · F(s) · L(D_t(s), λ),   s = q_o(i, j) − k·p,
+```formula
+μ_c(i, j) = Σ_o w_o · (1/T) Σ_t Σ_λ A_c(λ) Σ_k K_λ(k) · F(s) · L(D_t(s), λ)
+s = q_o(i, j) − k·p
+```
 
 with q_o the query point of offset o, K_λ the site kernel (diffraction, the defocus disc or both; one unit tap
 without them), D_t the scene ray of sensor point s at temporal midpoint t (the inverse distortion, the declared
@@ -525,7 +534,7 @@ projection; `rotation` yaw 0.05 and pitch 0.03 rad/s at 1/125 s, the default eig
 - *Newton inverse of radial distortion.* The view's lattice points invert a radial distortion by Newton steps from the start point
   r₀ = d / s(d), which depends on that point alone (so regions stay equal to the whole view), then the bisection's own final bracket test, falling back to the bisection when a step leaves the bracket
   (`src/optics/radial-distortion-newton.ts`; the geometry's `undistort` hook). Within 4 ULP of the bisection over 10⁶ radii of each
-  of the 30 catalogue profiles, so no flag; the capture keeps the bisection.
+  of the 33 catalogue profiles, so no flag; the capture keeps the bisection.
 - Cost: [2.27.0 cost cases](#2270-cost-cases).
 
 ### Front-of-lens filter (#624)
@@ -626,7 +635,7 @@ edge (20°) on a 192 × 128 frame at 187.5 µm, 8-bit codes of each component's 
 
 ### Catalogue lenses (#569)
 
-From #569 the view accepts `lens.catalogue` (the 30 generic lenses of [the lens catalogue](LENS_CATALOGUE.md)), at every
+From #569 the view accepts `lens.catalogue` (the 33 generic lenses of [the lens catalogue](LENS_CATALOGUE.md); the three phone lenses with a phone `sensor.profile`), at every
 f-number of each lens's range and down to its close focus, with `lens.defocus` and `lens.focusScatter`, the combinations
 `simulateCapture` renders. The lens's distortion, vignetting and (for the fisheyes) projection go through the
 [lens signal](#lens-projection-distortion-vignetting-and-rotation) as above; its PSF is the new part. With
@@ -713,7 +722,7 @@ capture's own site record, its catalogue PSF quadrature, evaluated with the capt
 | 60 × 40 sites of 1.5 µm, dead leaves or a radiance scene: PV 50 1.2 Pro, PV 8 and PV 15 fisheyes, PV 50 1.8 (kernel radius 3–10) | 1 site | ≤ 2e-15 (test: 1e-12) | |
 | The same frame, PV 24 1.4 Pro at f/2 with the 2 × 2 box, four-spot filter, AHD, `lens.defocus` and `lens.focusScatter` | 1 site | 2.5e-3 (test: 5e-3) | |
 | Whole 6 µm full frame (6000 × 4000), 300 sites, dead leaves: PV 24 1.8 and PV 16 2.8 wide open, PV 100 Macro at 1:1 f/22, PV 8 fisheye | 94 sites | 0.66 % (test: 1 %) | ≤ 1.2e-4 (test: 3e-4) |
-| All 30 lenses at their widest and narrowest f-number at their close focus, 12 µm full frame, 12 sites each | 47 sites | below 1 % (test) | |
+| The 30 lenses other than the phone lenses, at their widest and narrowest f-number at their close focus, 12 µm full frame, 12 sites each | 47 sites | below 1 % (test) | |
 
 - *Ties on chart boundaries.* Lattice source points that fall exactly on a chart boundary (a Siemens star's spokes through the
   frame centre) round as the lattice does in the view and, since 2.21.0, in the capture's quadrature too, which reads each tap at
@@ -793,7 +802,10 @@ second rounding when a digital gain applies; EMVA 1288 Release 4.0, §2; Bennett
 clipped at the white level 1, exactly as the development clips sites; for Y ~ N(m, s²) and
 z = (1 − m)/s:
 
-  E[min(Y, 1)] = m − s·(φ(z) − z·(1 − Φ(z))),   E[min(Y, 1)²] = m²Φ − 2msφ + s²(Φ − zφ) + (1 − Φ),
+```formula
+E[min(Y, 1)] = m − s·(φ(z) − z·(1 − Φ(z)))
+E[min(Y, 1)²] = m²Φ − 2msφ + s²(Φ − zφ) + (1 − Φ)
+```
 
 with Φ from Abramowitz & Stegun 26.2.17 (error below 7.5e-8).
 
@@ -883,7 +895,11 @@ is exact, κ₃ = Σ_k a_k³·k_c³·e_k (Poisson electrons have κ₃ = e; read
 the mean of the clip carries the first-order Edgeworth term: with γ = κ₃/s³,
 E[(Y − t)₊] gains s·γ·z·φ(z)/6 at z = (t − m)/s, so
 
-  E[clip(Y, 0, 1)] = (normal value) + (s·γ/6)·(a·φ(a) − b·φ(b)),   a = −m/s, b = (1 − m)/s,
+```formula
+E[clip(Y, 0, 1)] = (normal value) + (s·γ/6)·(a·φ(a) − b·φ(b))
+a = −m/s
+b = (1 − m)/s
+```
 
 with |γ| limited to 1. On a 1.4 µm sensor at ISO 6400 (about six electrons per site on an 18 % grey)
 this took the red mean error of the bilinear view from +0.8 to +0.0 codes.
@@ -893,12 +909,18 @@ this took the red mean error of the bilinear view from +0.8 to +0.0 codes.
 Linearize the non-linear steps around each sample with their **expected** slopes Γ (Stein's lemma: for
 normal X, Cov(g(X), X) = E[g′(X)]·Var(X), so E[g′] is the best linear predictor's slope; Stein 1981). Then
 
-  D_P − E[D_P] ≈ Σ_k (J·M·Γ)_c(k) · β_k · ε_k,
+```formula
+D_P − E[D_P] ≈ Σ_k (J·M·Γ)_c(k) · β_k · ε_k
+```
 
 a weighted sum of the independent site noises ε_k, with β_k = Σ_j (w_j/A)·W_jk the total weight of
 site k in the display pixel after demosaicing and averaging. Its covariance is
 
-  Cov(D_P) = Σ_c B_c·σ_c²·a_c·a_cᵀ,   a_c = J·M·Γ·e_c,   B_c = Σ_{k ∈ c} β_k²,
+```formula
+Cov(D_P) = Σ_c B_c·σ_c²·a_c·a_cᵀ
+a_c = J·M·Γ·e_c
+B_c = Σ_{k ∈ c} β_k²
+```
 
 with σ_c² the site variance of channel c (variance of the mean of correlated pixels: NIST/SEMATECH
 e-Handbook, §2.5.5, propagation of error). B_c holds the demosaic correlation exactly. For the bilinear
@@ -1047,7 +1069,11 @@ reads is clipped (flagged saturated, or at the white level). That count depends 
 
 **The view reports its expected value.** The view renders no RAW, so it reports the count's expected value over the noise:
 
-  saturatedPixelCount = Σ_j w_j·P_j,  P_j = 1 − Π_k (1 − p_k),  p_k = P(value_k ≥ 1)
+```formula
+saturatedPixelCount = Σ_j w_j·P_j
+P_j = 1 − Π_k (1 − p_k)
+p_k = P(value_k ≥ 1)
+```
 
 - j runs over the real output pixels of the region, and w_j is the part of pixel j inside it: 1 inside, a fraction
   where a region edge cuts a real pixel.

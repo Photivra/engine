@@ -46,7 +46,7 @@ The combined status is one of:
 
 A later step cannot upgrade an approximation to calibrated just because its own maths is exact. For example:
 
-```text
+```formula
 calibrated radiance
   × calibrated transmission
   × approximate paraxial bridge

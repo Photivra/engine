@@ -48,7 +48,9 @@ A nonzero displacement is a position within the **on-axis PSF**. It is not an of
 
 **Method.** In dimensionless pupil coordinates `u`, the boundary integral comes from the divergence theorem:
 
-`F(q) = i/|q|² Σ_edges (qx Δy − qy Δx) exp(−i q·midpoint) sinc(q·edge/2)`.
+```formula
+F(q) = i/|q|² Σ_edges (qx Δy − qy Δx) exp(−i q·midpoint) sinc(q·edge/2)
+```
 
 The phase coordinate is `q = 2π R x/(λ L)`. At the centre, the exact area limit is used. Near the origin, three steps keep the evaluation numerically stable:
 

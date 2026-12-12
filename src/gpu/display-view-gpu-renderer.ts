@@ -126,7 +126,7 @@ export function createDisplayViewGpuRenderer(runtime: WebGpuRuntime, options: { 
       if (speed === true) return true;
       return displayViewQualityGpuSupports(request);
     },
-    // #594 (owner, 2026-11-10): the Speed case runs before the device's first render; the Quality cases run before the first
+    // #594 (2026-11-10): the Speed case runs before the device's first render; the Quality cases run before the first
     // render that takes the Quality passes, after their code has loaded.
     conformanceCases: [DISPLAY_VIEW_SPEED_CONFORMANCE_CASE],
     onDemandConformanceCases(setup: DisplayViewSetup): Promise<readonly DisplayViewGpuConformanceCase[]> | null {

@@ -56,7 +56,9 @@ This bounds the stray paths only. To claim whole-system energy conservation, the
 
 **Units.** The normalised template density is exp(−distance²/(2 sigma²))/(2π sigma²), in 1/mm². Multiply by 10⁶ to get 1/m². Then:
 
-source power × admitted fraction × response fraction × density = W/m²/nm.
+```formula
+source power × admitted fraction × response fraction × density = W/m²/nm
+```
 
 A finite frame never renormalises it. The model does not trace lens surfaces, and does not infer any brand's ghost signature.
 

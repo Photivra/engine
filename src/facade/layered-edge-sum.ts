@@ -48,7 +48,7 @@
  *   the wave-4 wiring builds them in `layered-scene-setup.ts`. The order of the sum per node does not depend on the grouping.
  */
 
-import { InvalidConfigurationError } from "../core/configuration-error.js";
+import { fail } from "./layered-input.js";
 import type { SiteKernelFieldZones } from "./diffraction-provider.js";
 import { LAYERED_CHART_LIMITS } from "./layered-chart-scene.js";
 import { layeredBoxRelation, type LayeredLatticeGeometry } from "./layered-lattice-geometry.js";
@@ -116,7 +116,6 @@ export interface LayeredEdgeSum {
   readonly edgePoints: number;
 }
 
-const fail = (message: string): never => { throw new InvalidConfigurationError(message); };
 
 /** A surface's kernel as the layer list gives it: (2R + 1)² row-major weights, and whether it is shaped. */
 export interface LayeredLayerKernel { radius: number; weights: Float64Array; shaped?: boolean | undefined }

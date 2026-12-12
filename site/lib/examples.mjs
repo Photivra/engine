@@ -39,7 +39,7 @@ export function readManifest(root) {
     if (!Number.isInteger(example.block)) throw new Error(`Example ${example.name}: block must be an integer`);
     if (!/^[a-z0-9-]+$/u.test(example.name) || names.has(example.name)) throw new Error(`Example name ${example.name} is not a unique slug`);
     names.add(example.name);
-    for (const fact of example.facts ?? []) if (!["exposure.settings", "scene.layers", "assumptions"].includes(fact)) throw new Error(`Example ${example.name}: unknown fact ${fact}`);
+    for (const fact of example.facts ?? []) if (!["exposure.settings", "scene.layers", "scene.patches", "assumptions"].includes(fact)) throw new Error(`Example ${example.name}: unknown fact ${fact}`);
   }
   if (examples.filter((example) => example.home).length > 1) throw new Error("At most one example is on the home page");
   return examples;
@@ -110,7 +110,7 @@ export async function runExamples(root, cacheDir, version, log = () => {}) {
       encodedBy,
       label: typeof result.label === "string" ? result.label : undefined,
       kind: result.kind,
-      facts: factsOf(example.facts ?? [], result)
+      facts: factsOf(example.facts ?? [], result, engine)
     });
   }
   if (totalSeconds > EXAMPLE_LIMITS.allSeconds) throw new Error(`The examples took ${totalSeconds.toFixed(1)} s, over the ${EXAMPLE_LIMITS.allSeconds} s budget`);
@@ -119,7 +119,41 @@ export async function runExamples(root, cacheDir, version, log = () => {}) {
   return results;
 }
 
-function factsOf(names, result) {
+/** "#D3D4D3": the 8-bit sRGB pixel at (x, y) of an image's samples. */
+function pixelHex(image, x, y) {
+  const index = (y * image.width + x) * 3;
+  return `#${[0, 1, 2].map((channel) => image.samples[index + channel].toString(16).padStart(2, "0").toUpperCase()).join("")}`;
+}
+
+/**
+ * The patches of a `color-patches` result (#851): codes and names from the engine's own patch set, the order, columns,
+ * rows and gap from the result's scene parameters, the published sRGB value, and the pixel at the center of each patch
+ * read from the result's own samples. `labeled` is true only when the scene is the preset filling the frame, the only
+ * case in which a patch's cell is the picture's grid cell.
+ */
+export function patchesOf(result, patchSet) {
+  const scene = result.scene;
+  const parameters = scene?.parameters;
+  if (scene?.preset !== "color-patches" || !Array.isArray(parameters?.patchIds)) throw new Error("scene.patches needs a result of the color-patches preset");
+  const image = result.image;
+  if (image.format !== "srgb-8" || image.samples?.length !== image.width * image.height * 3) throw new Error("scene.patches needs the result's 8-bit sRGB samples");
+  const { columns, rows, gapFraction, patchIds } = parameters;
+  const byId = new Map(patchSet.patches.map((patch) => [patch.patchId, patch]));
+  const aspect = columns / rows;
+  const labeled = Math.abs(image.width / image.height - aspect) < 1e-9 && Math.abs(scene.framedWidthM / scene.framedHeightM - aspect) < 1e-9;
+  const patches = patchIds.map((id, index) => {
+    const patch = byId.get(id);
+    if (!patch) throw new Error(`scene.patches: the patch set has no patch ${id}`);
+    const row = Math.floor(index / columns) + 1;
+    const column = (index % columns) + 1;
+    const x = Math.floor(((column - 0.5) * image.width) / columns);
+    const y = Math.floor(((row - 0.5) * image.height) / rows);
+    return { code: patch.code, name: patch.name, row, column, published: patch.reference.srgbHex, picture: pixelHex(image, x, y) };
+  });
+  return { columns, rows, gapFraction, labeled, patches };
+}
+
+function factsOf(names, result, engine) {
   const facts = {};
   for (const name of names) {
     if (name === "assumptions") {
@@ -129,6 +163,8 @@ function factsOf(names, result) {
       const settings = result.exposure?.settings;
       if (!settings) throw new Error("The result has no exposure.settings");
       facts.exposure = { fNumber: settings.fNumber, shutterSeconds: settings.shutterSeconds, iso: settings.iso };
+    } else if (name === "scene.patches") {
+      facts.patches = patchesOf(result, engine.getColorPatchSet());
     } else if (name === "scene.layers") {
       if (!Array.isArray(result.scene?.layers)) throw new Error("The result has no scene.layers");
       facts.layers = result.scene.layers.map((layer) => ({ kind: layer.kind, index: layer.index, distanceM: layer.distanceM, defocusDiameterSites: layer.defocusDiameterSites, withinDepthOfField: layer.withinDepthOfField }));

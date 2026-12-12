@@ -16,12 +16,11 @@
  * no pixel or display resolution, and it does not depend on `fast` or on the route (CPU or GPU).
  */
 
-import { InvalidConfigurationError } from "../core/configuration-error.js";
+import { allow, fail } from "./layered-input.js";
 import { calculateDefocusCircle } from "../optics/depth-of-field.js";
 import { resolveLayeredChartScene, type LayeredChartScene, type ResolvedLayeredChartScene } from "./layered-chart-scene.js";
 import { focusMaskScore, FOCUS_MASK_LABEL, type DisplayViewFocusMask } from "./focus-mask.js";
 
-const fail = (message: string): never => { throw new InvalidConfigurationError(message); };
 
 /** The surface a frame point sees (#747). */
 export interface LayeredChartSurfaceAt {
@@ -53,8 +52,7 @@ export function layeredSurfaceIndexAt(scene: ResolvedLayeredChartScene, u: numbe
  * The scene is validated as a request's is (`InvalidConfigurationError`); u and v must be finite.
  */
 export function calculateLayeredChartSurfaceAt(input: { scene: LayeredChartScene; aspect: number; u: number; v: number }): LayeredChartSurfaceAt {
-  if (typeof input !== "object" || input === null || Array.isArray(input)) fail("calculateLayeredChartSurfaceAt input must be an object.");
-  for (const key of Object.keys(input)) if (!["scene", "aspect", "u", "v"].includes(key)) fail("calculateLayeredChartSurfaceAt input has unknown field \"" + key + "\".");
+  allow(input, "calculateLayeredChartSurfaceAt input", ["scene", "aspect", "u", "v"]);
   const { u, v } = input;
   if (typeof u !== "number" || !Number.isFinite(u) || typeof v !== "number" || !Number.isFinite(v)) fail("u and v must be finite numbers.");
   const resolved = resolveLayeredChartScene({ scene: input.scene, aspect: input.aspect }), surface = resolved.surfaces[layeredSurfaceIndexAt(resolved, u, v)]!;

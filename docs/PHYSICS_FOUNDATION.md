@@ -10,7 +10,9 @@ This page describes the geometry and optics models in Photivra. Each one is an a
 
 A rectilinear (straight-line-preserving) lens gives this field of view (FOV):
 
-`FOV = 2 atan(d / (2v))`
+```formula
+FOV = 2 atan(d / (2v))
+```
 
 - `d` is the relevant sensor dimension.
 - `v` is the projection distance (the lens-to-image-plane distance).
@@ -22,7 +24,9 @@ Which `v` is used depends on whether you supply a focus distance:
 
 The symmetric formula above is enough for a sensor area centred on the optical axis. For an off-centre area, Photivra uses signed sensor-plane bounds measured from the optical axis:
 
-`FOV = atan(x_max / v) - atan(x_min / v)`
+```formula
+FOV = atan(x_max / v) - atan(x_min / v)
+```
 
 This keeps the true left/right (or top/bottom) angular limits. It does not pretend that every active crop is centred.
 
@@ -65,8 +69,10 @@ Photivra keeps the physical geometry of image formation separate from digital sa
 
 Sample pitch is computed separately on each axis:
 
-- `pitchX = imagingWidth / nativePixelWidth`;
-- `pitchY = imagingHeight / nativePixelHeight`.
+```formula
+pitchX = imagingWidth / nativePixelWidth
+pitchY = imagingHeight / nativePixelHeight
+```
 
 These pitches are only the geometric spacing between samples. They are not the fill factor, the effective collection area or the photon-collection area.
 
@@ -102,11 +108,15 @@ output raster
 
 Crop factor is measured on the diagonal, relative to a 36 × 24 mm reference frame:
 
-`cropFactor = diagonal_35mm / activeCaptureDiagonal`
+```formula
+cropFactor = diagonal_35mm / activeCaptureDiagonal
+```
 
 The usual 35 mm-equivalent focal length is:
 
-`equivalentFocalLength = actualFocalLength × cropFactor`
+```formula
+equivalentFocalLength = actualFocalLength × cropFactor
+```
 
 The actual focal length stays the optical focal length. The equivalent focal length is only a framing convention. It never replaces the physical focal length in projection or depth-of-field calculations.
 
@@ -194,7 +204,7 @@ One point cannot describe an extended object moving along the optical axis. With
 
 So the extended-object model projects every supplied point independently over time. For a rigid object and a translating camera:
 
-```text
+```formula
 relative velocity = object translation - camera translation
 position_i(t) = position_i(0) + relative velocity * t
 projected_i(t) = v * (x_i(t)/z_i(t), y_i(t)/z_i(t))
@@ -260,7 +270,7 @@ Flash duration and shutter duration are independent. A longer shutter collects m
 
 The engine provides a generic, rotationally symmetric model of **relative linear illumination** across the field:
 
-```text
+```formula
 T(rho) = 1 + r2*rho² + r4*rho⁴ + r6*rho⁶
 ```
 
@@ -303,7 +313,7 @@ Lateral chromatic aberration (CA) is the colour fringing caused by different col
 
 A shared base radial-distortion profile defines the lens's common geometric mapping. Red and blue offsets are added to the base coefficients before each channel is mapped:
 
-```text
+```formula
 green coefficients = base
 red coefficients   = base + red offset
 blue coefficients  = base + blue offset
@@ -324,7 +334,7 @@ The red, green and blue labels are just representative renderer channels. The mo
 
 The engine includes a standalone, rotationally symmetric approximation of radial distortion:
 
-```text
+```formula
 p_distorted = p_ideal × (1 + k1 r² + k2 r⁴ + k3 r⁶)
 ```
 
@@ -340,7 +350,7 @@ Tests cover the validator's degenerate double-root branch. A former `q === 0` br
 
 `calculateBrownConradyDistortionMapping()` adds decentering terms `p1, p2` to the radial polynomial. It works on normalised coordinates `(x, y)` with `r² = x² + y²`:
 
-```text
+```formula
 x_d = x (1 + k1 r² + k2 r⁴ + k3 r⁶) + 2 p1 x y + p2 (r² + 2x²)
 y_d = y (1 + k1 r² + k2 r⁴ + k3 r⁶) + p1 (r² + 2y²) + 2 p2 x y
 ```
@@ -361,9 +371,8 @@ A smooth, locally invertible map of a closed disk that is one-to-one on its boun
 
 Focus breathing is the change in framing as a lens focuses. The root engine offers a generic approximation of it. For one focus state:
 
-```text
-effective projection distance
-  = ideal thin-lens image distance × caller-declared breathing projection scale
+```formula
+effective projection distance = ideal thin-lens image distance × caller-declared breathing projection scale
 ```
 
 A scale of `1` reproduces the thin-lens projection exactly.
@@ -404,8 +413,12 @@ The domain rules require an explicit contract review before a distortion or proj
 
 The depth-of-field (DOF) model uses the exact thin-lens near and far limits, with an acceptable circle of confusion `c` supplied by the caller. With focal length `f`, f-number `N`, focus distance `s`, and hyperfocal distance `H = f²/(Nc) + f`:
 
-- near limit `= s(H − f)/(H + s − 2f)`;
-- far limit `= s(H − f)/(H − s)`. It is infinite (`null`) when `s ≥ H`.
+```formula
+near limit = s(H − f)/(H + s − 2f)
+far limit  = s(H − f)/(H − s)
+```
+
+The far limit is infinite (`null`) when `s ≥ H`.
 
 These limits solve `f²|s − d|/(N d (s − f)) = c`. That expression is the thin-lens defocus-circle diameter used by `calculateDefocusCircle()`, so the defocus circle at either limit equals `c` exactly (thin-lens depth-of-field limits from the image-plane blur criterion: Greivenkamp, [OPTI-502 course notes, sec. 12](https://wp.optics.arizona.edu/jgreivenkamp/wp-content/uploads/sites/11/2019/08/502-12-Objectives.pdf), free. Also see: Ray, *Applied Photographic Optics*). Model `thin-lens-depth-of-field` 1.1.0 replaced the earlier approximation `Hs/(H ± (s − f))`. The old formula slightly misplaced both limits, and returned a finite far limit when focused at `H`.
 
@@ -459,7 +472,7 @@ Front-of-lens filter schema `0.2.0` adds `kind: "linear-polarizer"`. It has a pr
 
 Light is described by linear Stokes parameters. Filters combine in light-path order through linear-diattenuator Mueller matrices (Gil, [arXiv:2002.04105](https://arxiv.org/abs/2002.04105), eqs. 134–135; Malus's law: [OpenStax *University Physics* Vol. 3, sec. 1.7](https://openstax.org/books/university-physics-volume-3/pages/1-7-polarization); both free. Also see: Chipman, *Handbook of Optics* vol. I ch. 22, 3rd ed.; Goldstein, *Polarized Light*, 3rd ed.; Born & Wolf sec. 1.4.2):
 
-```text
+```formula
 T = (k1 + k2)/2 + (k1 − k2)/2 · P · cos 2(ψ − θ)
 ```
 
@@ -477,8 +490,11 @@ Here `P` is the incident degree of linear polarization, `ψ` its angle and `θ` 
 
 Focal-plane exposure is the time integral of image-plane irradiance, `H = E·t` (EMVA Standard 1288 Release 4.0 Linear, §2, free), or `H = 0.65·L·t/N²` for a scene of luminance `L` ([CIPA DC-004-2020](https://www.cipa.jp/e/std/std-sec.html) §5.5 (4), free). A filter of intensity transmittance `T` in front of the lens scales `E` by `T`, so the same `H` needs:
 
-```text
-t_filtered = t / T = t · 2^stops,   stops = −log2 T = OD / log10 2
+```formula
+t_filtered = t / T
+  = t · 2^stops
+stops = −log2 T
+  = OD / log10 2
 ```
 
 | Quantity | Exact or approximated |
@@ -495,8 +511,9 @@ Filters are resolved at 550 nm unless the caller gives a wavelength; neutral fil
 
 `calculateAtmosphericHaze()` changes scene radiance along one uniform line of sight using Koschmieder's model (Koschmieder 1924; Middleton, *Vision Through the Atmosphere*, 1952; McCartney, *Optics of the Atmosphere*, 1976):
 
-```text
-L = L0 · t + L_air · (1 − t),   t = exp(−β(λ) d)
+```formula
+L = L0 · t + L_air · (1 − t)
+t = exp(−β(λ) d)
 β(λ) = β_R,ref (λ/λ_ref)^−4 + β_A,ref (λ/λ_ref)^−α
 ```
 
@@ -519,7 +536,9 @@ Field curvature and longitudinal chromatic focus are represented as best-focus i
 
 **Complex pupil.** A complex pupil stores relative amplitude plus optical path difference (OPD). The reference evaluator uses scalar Fraunhofer propagation:
 
-`PSF ∝ |FT{ A(x,y) exp(i 2π OPD(x,y)/λ) }|²`
+```formula
+PSF ∝ |FT{ A(x,y) exp(i 2π OPD(x,y)/λ) }|²
+```
 
 The sampled intensity is then normalised to unit energy. Diffraction and aberration are therefore evaluated together in this path, instead of being applied as two unrelated blur kernels.
 
@@ -551,7 +570,9 @@ Illumination vignetting is not in the PSF contribution list, because it is curre
 
 For an ideal circular aperture, the diameter of the Airy disk to its first dark ring is:
 
-`d = 2.44 λ N`
+```formula
+d = 2.44 λ N
+```
 
 where `λ` is the wavelength and `N` is the f-number. The factor is 2·j₁,₁/π, where j₁,₁ = 3.8317 is the first zero of J₁ (Wyant & Creath, *Applied Optics and Optical Engineering* XI, ch. 1, 1992, §II, [free author copy](https://wp.optics.arizona.edu/jcwyant/wp-content/uploads/sites/13/2016/08/03-BasicAberrations_and_Optical_Testing.pdf); Born & Wolf, *Principles of Optics*, 7th ed., 1999, §8.5.2).
 
@@ -565,9 +586,11 @@ It is kept apart from the regular-polygon aperture geometry used for bokeh and s
 
 **Optics.** The incoherent optical transfer function of a uniformly lit circular pupil carrying the wavefront `W` (waves) is the normalized autocorrelation of the pupil function `P = exp(i·2π·W)`:
 
-```text
+```formula
 OTF(s) = (1/π) ∬ P(ρ + s·e) · P*(ρ − s·e) d²ρ   over the overlap of the two unit discs
-s = ν/ν_c,   ν_c = 1/(λ·N_w),   MTF = |OTF|
+s = ν/ν_c
+ν_c = 1/(λ·N_w)
+MTF = |OTF|
 ```
 
 With `W = 0` this is the diffraction-limited `(2/π)(acos s − s√(1 − s²))`, whose MTF50 is `0.40397·ν_c` ([MIT OpenCourseWare 2.71, lectures 21–22](https://ocw.mit.edu/courses/2-71-optics-spring-2009/resources/mit2_71s09_lec22/), free; also see Goodman, *Introduction to Fourier Optics*, 4th ed., §7.3–7.4). `N_w = v/D` is the working f-number (thin-lens image distance `v` of the focus distance, pupil diameter `D = f/N`). The integral is evaluated by Gauss–Legendre quadrature on a parametrization of the overlap that removes its square-root edge, with node counts that grow with the phase variation (doubling them changes the MTF by under 1e-9; an independent 500 × 500 brute-force grid agrees within 3e-3, its own edge error). The wavefront:
@@ -605,8 +628,10 @@ This is a geometry and orientation model only. It does not compute diffraction i
 
 Yaw and pitch angular velocities are integrated over the shutter duration. The angular displacement is projected onto the image plane using the selected projection distance d:
 
-- Δx = +d·tan(yaw·t)
-- Δy = −d·tan(pitch·t)
+```formula
+Δx = +d·tan(yaw·t)
+Δy = −d·tan(pitch·t)
+```
 
 Signs follow the right-hand rule about camera +Y and +X: positive yaw turns the camera left, and positive pitch tilts it up. This is the same convention as `calculateCameraRotationImageMapping()`.
 

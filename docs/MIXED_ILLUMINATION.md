@@ -30,7 +30,11 @@ Source i is the illuminant's spectral shape S_i(λ) scaled exactly as a single i
 683 lm/W · ∫ k_i·S_i(λ)·ȳ(λ) dλ = E_i, its `illuminanceLux` (CIE photometric definition, the engine's analytic CIE 1931 ȳ fit,
 1 nm trapezoid rule over 380–780 nm). The plane's spectral irradiance at a point p is the blend
 
-E(p, λ) = Σ_i w_i(p)·k_i·S_i(λ), with w_i(p) ≥ 0 and Σ_i w_i(p) = 1,
+```formula
+E(p, λ) = Σ_i w_i(p)·k_i·S_i(λ)
+w_i(p) ≥ 0
+Σ_i w_i(p) = 1
+```
 
 so the illuminance at p is Σ_i w_i(p)·E_i, and a Lambertian surface of reflectance ρ(λ) has radiance ρ(λ)·E(p, λ)/π, as under
 one illuminant. Where one weight is 1 the light is exactly that source's (its spectrum, so its chromaticity, and its
@@ -47,16 +51,21 @@ illuminance it gives at normal incidence at that distance (I = E·r², up to 1e9
 below 1 mm or above 1e9 cd by either form is refused. Its spectral intensity c·S(λ) has 683 lm/W · ∫ c·S(λ)·ȳ(λ) dλ = I. A plane point
 at distance d from it, at angle θ from the plane's normal, receives
 
-E(p, λ) = c·S(λ)·cos θ / d², with cos θ = heightM / d:
+```formula
+E(p, λ) = c·S(λ)·cos θ / d²
+cos θ = heightM / d
+```
 
-the inverse-square law with Lambert's cosine law. Both follow from the definitions of luminous intensity (flux per solid angle)
+This is the inverse-square law with Lambert's cosine law. Both follow from the definitions of luminous intensity (flux per solid angle)
 and illuminance (flux per area) and the solid angle dΩ = dA·cos θ/d² that a plane element dA subtends at the source (CIE S
 017:2020, *ILV: International Lighting Vocabulary*, 2nd edition, entries "luminous intensity" and "illuminance", free at
 [e-ilv.cie.co.at](https://e-ilv.cie.co.at/); BIPM, *The International System of Units*, 9th edition, 2019, Table 4, the
 steradian). It is exact for an ideal isotropic point source; the source has no size, nothing occludes it (the camera casts no
 shadow), and the light it reflects onto itself is not modelled. Points add to the blend:
 
-E(p, λ) = Σ_i w_i(p)·k_i·S_i(λ) + Σ_j c_j·S_j(λ)·cos θ_j / d_j².
+```formula
+E(p, λ) = Σ_i w_i(p)·k_i·S_i(λ) + Σ_j c_j·S_j(λ)·cos θ_j / d_j²
+```
 
 Positions are physical, in metres on the plane, whatever `chartSize` says; the blend's coordinates stay the chart's.
 
@@ -101,7 +110,10 @@ in [Guide number](SCENE_SENSOR_TEMPORAL_EXPOSURE.md#guide-number) (CIPA DC-004-2
 free at <https://www.cipa.jp/e/std/std-sec.html>; the inverse-square law, NIST SP 250-37) and the facade's 18 % grey card as the
 subject (the card behind `exposure.greyCardDeviationStops`), 0.65·0.18·Q/(π·d²·N²) = 10/100, so
 
-Q = 10π·G² / (0.65 · 0.18 · 100) ≈ 2.685·G² cd·s.
+```formula
+Q = 10π·G² / (0.65 · 0.18 · 100)
+≈ 2.685·G² cd·s
+```
 
 So a flash of guide number G gives `greyCardDeviationStops` 0 at d·N = G at ISO 100, at any shutter time, and G·√(S/100) at ISO S. A
 maker's quoted guide number rests on its own measurement conventions (reflectance, beam, calibration), which may differ from this one.

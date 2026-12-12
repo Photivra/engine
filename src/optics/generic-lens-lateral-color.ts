@@ -20,7 +20,8 @@
 import { approximationResult, type CalculationResult } from "../core/calculation-result.js";
 import { InvalidScientificInputError } from "../core/validation.js";
 import { requireInputKeys, requireInputObject } from "../core/record-validation.js";
-import { resolveGenericLens } from "../equipment/generic-lens-catalogue.js";
+// #867: the id-only resolution, so this function does not bundle the lens record check (it takes no record).
+import { resolveCatalogueLens } from "../equipment/generic-lens-catalogue-record.js";
 import { genericLensDispersion } from "../equipment/generic-lens-dispersion.js";
 import { GENERIC_LENS_CORRECTION_CHANNEL_WAVELENGTHS_NM, type ChannelDispersion } from "../output/developed-lens-corrections.js";
 
@@ -90,7 +91,7 @@ function fieldCoordinate(value: unknown, name: string): number {
 export function calculateLateralColorFringe(input: CalculateLateralColorFringeInput): CalculationResult<LateralColorFringe> {
   requireInputObject(input, "calculateLateralColorFringe input");
   requireInputKeys(input, "calculateLateralColorFringe", ["lensId", "activeImagingArea", "pixelPitchMicrometers", "fieldPosition", "channelDispersion"]);
-  const lens = resolveGenericLens({ lensId: input.lensId, activeImagingArea: input.activeImagingArea });
+  const lens = resolveCatalogueLens(input.lensId, input.activeImagingArea);
   const pitch = positiveFinite(input.pixelPitchMicrometers, "pixelPitchMicrometers");
   // optics-26: the image circle's radius, mm (null: the image covers the frame).
   const circle = lens.imageCircleRadiusMm;

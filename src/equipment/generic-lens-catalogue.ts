@@ -40,7 +40,7 @@
 
 import { InvalidConfigurationError } from "../core/configuration-error.js";
 import { requireInputKeys, requireInputObject } from "../core/record-validation.js";
-import { catalogueRecord, resolveGenericLensRecord } from "./generic-lens-catalogue-record.js";
+import { catalogueRecord, resolveCatalogueLens, resolveGenericLensRecord } from "./generic-lens-catalogue-record.js";
 import { mergeGenericLensValues, type GenericLensValues } from "./generic-lens-record-check.js";
 import { callerLensRecord, callerLensValues, genericLensFocusErrorFor, parseGenericLensRecord, positiveFinite, resolveGenericLensRecordFor, type GenericLensFocusError,
   type GenericLensRecord, type ResolvedGenericLens } from "./generic-lens-record.js";
@@ -55,6 +55,9 @@ export type { GenericLensCharacter, GenericLensCharacterValues, GenericLensFocus
 export type { GenericLensValues } from "./generic-lens-record-check.js";
 export { GENERIC_LENS_EVIDENCE, GENERIC_LENS_RECORD_RANGES, GENERIC_LENS_RESOLVED_PROFILE_REACH, genericLensDistortionProfile, genericLensVignettingProfile, parseGenericLensRecord,
   resolveGenericLensFromRecord } from "./generic-lens-record.js";
+
+// #854: a catalogue lens resolved by id without the record check; its own module, so a bundle that calls only it carries no record parser.
+export { resolveGenericLensById, type ResolveGenericLensByIdInput } from "./generic-lens-by-id.js";
 
 // #765 (2.29.0): the dispersion is generic-lens-dispersion.ts, so a module that needs only it does not import the catalogue.
 export { genericLensDispersion } from "./generic-lens-dispersion.js";
@@ -98,7 +101,8 @@ export function genericLensResolver(id: unknown, record: unknown, recordPath: st
  * range, close focus and projection, and its character (aberrations, colour, distortion, vignetting, flare, breathing and focus scatter)
  * at the given f-number and focus distance. Every value is a labelled approximation of a generic lens, not a measured product. A
  * catalogue id is resolved through its record (`resolveGenericLensRecord`), so an id and its record give the same lens; a caller's
- * record differs only in `evidence` and the first `limitations` line, which say the values are the caller's.
+ * record differs only in `evidence` and the first `limitations` line, which say the values are the caller's. A bundle that calls this
+ * carries the record check even when it passes ids only; `resolveGenericLensById` (#854) resolves an id without it.
  */
 export function resolveGenericLens(input: ResolveGenericLensInput): ResolvedGenericLens {
   requireInputObject(input, "resolveGenericLens input");
@@ -109,6 +113,8 @@ export function resolveGenericLens(input: ResolveGenericLensInput): ResolvedGene
     const merged = mergeGenericLensValues(resolveGenericLensRecord(input.lensId), input.values, input.bokeh, "resolveGenericLens", false);
     return callerLensValues(resolveGenericLensRecordFor(merged.record, input.activeImagingArea, input.fNumber, input.focusDistanceM), merged.given);
   }
+  // #854: an id alone takes the id-only resolution (`resolveGenericLensById`'s), so the two give the same lens value for value.
+  if (input.record === undefined && input.lensId !== undefined) return resolveCatalogueLens(input.lensId, input.activeImagingArea, input.fNumber, input.focusDistanceM);
   return genericLensResolver(input.lensId, input.record, "record")(input.activeImagingArea, input.fNumber, input.focusDistanceM);
 }
 

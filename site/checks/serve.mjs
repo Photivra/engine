@@ -22,10 +22,18 @@ export function serve(directory, port = 0) {
   const base = resolve(directory);
   const requests = [];
   const cache = new Map();
-  const server = createServer((request, response) => {
-    const url = new URL(request.url ?? "/", "http://127.0.0.1");
+  const answer = (request, response) => {
+    // A request address or path that does not parse is answered 400, as one outside the folder is.
+    let url;
+    let path;
+    try {
+      url = new URL(request.url ?? "/", "http://127.0.0.1");
+      path = normalize(join(base, decodeURIComponent(url.pathname)));
+    } catch {
+      response.writeHead(400).end();
+      return;
+    }
     requests.push(url.pathname);
-    let path = normalize(join(base, decodeURIComponent(url.pathname)));
     if (path !== base && !path.startsWith(base + sep)) {
       response.writeHead(400).end();
       return;
@@ -41,6 +49,11 @@ export function serve(directory, port = 0) {
     if (!existsSync(path)) {
       status = 404;
       path = join(base, "404.html");
+      if (!existsSync(path)) {
+        const text = Buffer.from("Not found\n");
+        response.writeHead(404, { "content-type": TYPES[".txt"], "content-length": text.length }).end(request.method === "HEAD" ? undefined : text);
+        return;
+      }
     }
     const extension = extname(path);
     const headers = { "content-type": TYPES[extension] ?? "application/octet-stream", "cache-control": "max-age=600" };
@@ -54,14 +67,35 @@ export function serve(directory, port = 0) {
     }
     headers["content-length"] = body.length;
     response.writeHead(status, headers).end(request.method === "HEAD" ? undefined : body);
+  };
+  // Any other error while answering (a file that cannot be read) is answered 500; the server keeps running.
+  const server = createServer((request, response) => {
+    try {
+      answer(request, response);
+    } catch {
+      if (response.headersSent) response.destroy();
+      else response.writeHead(500).end();
+    }
   });
-  return new Promise((resolveServer) => server.listen(port, "127.0.0.1", () => {
-    const address = server.address();
-    resolveServer({ origin: `http://127.0.0.1:${address.port}`, requests, close: () => new Promise((done) => server.close(done)) });
-  }));
+  return new Promise((resolveServer, reject) => {
+    // A port that cannot be listened on rejects with one plain line, and keeps the original error as its cause.
+    server.once("error", (error) => {
+      const message = error.code === "EADDRINUSE" ? `Port ${port} is in use.` : `The server could not listen on 127.0.0.1:${port} (${error.code}).`;
+      reject(Object.assign(new Error(message, { cause: error }), { code: error.code }));
+    });
+    server.listen(port, "127.0.0.1", () => {
+      const address = server.address();
+      resolveServer({ origin: `http://127.0.0.1:${address.port}`, requests, close: () => new Promise((done) => server.close(done)) });
+    });
+  });
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  const site = await serve(process.argv[2] ?? "_site", Number(process.argv[3] ?? 4173));
-  process.stdout.write(`Serving on ${site.origin}\n`);
+  try {
+    const site = await serve(process.argv[2] ?? "_site", Number(process.argv[3] ?? 4173));
+    process.stdout.write(`Serving on ${site.origin}\n`);
+  } catch (error) {
+    process.stderr.write(`${error.code === "EADDRINUSE" ? `${error.message} Stop the program that uses it, or pass another port: node site/checks/serve.mjs [_site] [port].` : error.message}\n`);
+    process.exit(1);
+  }
 }

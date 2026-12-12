@@ -100,9 +100,11 @@ The merge requires pre-aligned (registered) frames and does no alignment itself.
 
 `createHdrBracketMergeTask({ sampleCount, frames, iterations? })` merges registered linear RAW exposures. Each frame supplies `codes`, `exposureTimeSeconds` (1 ns to 10⁶ s), `blackLevelCode`, `whiteLevelCode`, optional `saturationFlags`, `conversionGainElectronsPerCode` (K) and `readNoiseElectrons`. Samples at or above white, or flagged, are excluded. For the remaining frames:
 
-- e_k = (code_k − black_k)·K_k
-- Φ̂_k = e_k / t_k (photo-electrons per second)
-- Var[e_k] = max(Φ, 0)·t_k + σ_read,k² + K_k²/12
+```formula
+e_k = (code_k − black_k)·K_k
+Φ̂_k = e_k / t_k (photo-electrons per second)
+Var[e_k] = max(Φ, 0)·t_k + σ_read,k² + K_k²/12
+```
 
 The variance combines Poisson shot noise and read noise, as in `calculateSignalToNoise`, with the EMVA 1288 uniform quantization term. The estimates are combined with the noise-optimal inverse-variance weights w_k = t_k² / Var[e_k], Φ̂ = Σw_kΦ̂_k / Σw_k and Var[Φ̂] = 1/Σw_k (Granados et al., CVPR 2010; Hasinoff, Durand & Freeman, CVPR 2010). Because Φ enters the variance, the estimate starts from the shot-noise maximum-likelihood estimate Σe_k/Σt_k. It is then refined by `iterations` reweightings (default 2).
 

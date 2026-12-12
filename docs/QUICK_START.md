@@ -199,8 +199,9 @@ same lens for any sensor size. `lens.focalLengthMm` keeps working as before and 
 
 ### Generic lens catalogue (#549)
 
-`lens.catalogue` picks one of the engine's 30 generic lenses by id: two sets of primes, Professional ("PV 50 1.2 Pro",
-`pv-50-1.2-pro`) and Consumer ("PV 50 1.8", `pv-50-1.8`), from the 8 mm circular fisheye to 1200 mm, listed in
+`lens.catalogue` picks one of the engine's 33 generic lenses by id: 30 primes in two sets, Professional ("PV 50 1.2 Pro",
+`pv-50-1.2-pro`) and Consumer ("PV 50 1.8", `pv-50-1.8`), from the 8 mm circular fisheye to 1200 mm, and (#554) three phone
+lenses that go only with a phone `sensor.profile`, listed in
 `GENERIC_LENS_CATALOGUE` and [docs/LENS_CATALOGUE.md](https://github.com/Photivra/engine/blob/main/docs/LENS_CATALOGUE.md). They are Photivra's own designs, not real products,
 and every number is a labelled approximation.
 
@@ -656,9 +657,12 @@ The facade meters the scene like a reflected-light meter:
 DC-004 ties the reference level to an 18 % grey (Explanation 1 and 2.2). The default illuminance
 puts an 18 % Lambertian grey card, whose luminance is L = 0.18·E/π, exactly at that luminance:
 
-```text
-E = π·L/0.18 = π·10·N²/(0.65·t·S·0.18)
-  = π·10·64·125/(0.65·100·0.18) = π·80 000/11.7 ≈ 21 480.98 lux
+```formula
+E = π·L/0.18
+= π·10·N²/(0.65·t·S·0.18)
+= π·10·64·125/(0.65·100·0.18)
+= π·80 000/11.7
+≈ 21 480.98 lux
 ```
 
 Before 2.0.0 was released, the default was π·K·N²/(t·S·0.18) ≈ 17 453.29 lux, with the
@@ -2336,7 +2340,9 @@ Both are developed as the display view develops a noise-free value: each site no
 white-balance gains, the highlight clip, the camera → linear sRGB matrix, the tone curve and the clip to [0, 1]. Per output
 pixel the measure is the chroma and hue part of the CIE 1976 color difference in CIELAB (linear sRGB → XYZ, D65 white):
 
-d = √((a\*₁ − a\*₂)² + (b\*₁ − b\*₂)²)
+```formula
+d = √((a*₁ − a*₂)² + (b*₁ − b*₂)²)
+```
 
 since ΔE\*ab² = ΔL\*² + d². Lightness errors (resolution loss, zipper) are not false color; `colorDifference.meanDeltaE76`
 reports the full ΔE\*ab for context. This is the usual way demosaicing methods are compared: a full-color image is sampled

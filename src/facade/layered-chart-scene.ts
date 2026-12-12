@@ -27,7 +27,7 @@
  * than one site on both axes).
  */
 
-import { InvalidConfigurationError } from "../core/configuration-error.js";
+import { allow, fail, finite } from "./layered-input.js";
 import { calculateDepthOfField } from "../optics/depth-of-field.js";
 import { DEFOCUS_DISC_KERNEL_MAXIMUM_RADIUS_SITES, resolveDefocusDisc } from "../optics/defocus-disc-kernel.js";
 import { defocusBokehKernelRadius, resolveDefocusBokehOptions, type DefocusBokehOptions } from "../optics/defocus-bokeh-kernel.js";
@@ -155,18 +155,6 @@ export interface ResolvedLayeredChartScene {
   singlePlane: boolean;
   /** Frame aspect (height / width) the scene was resolved for. */
   aspect: number;
-}
-
-const fail = (message: string): never => { throw new InvalidConfigurationError(message); };
-function finite(value: unknown, name: string, low: number, high: number, openLow = false): number {
-  if (typeof value !== "number" || !Number.isFinite(value) || value < low || value > high || (openLow && value === low))
-    fail(name + " must be a finite number " + (openLow ? "above " : "from ") + low + " to " + high + ".");
-  return value as number;
-}
-function allow(record: unknown, name: string, keys: readonly string[]): Record<string, unknown> {
-  if (typeof record !== "object" || record === null || Array.isArray(record)) fail(name + " must be an object.");
-  for (const key of Object.keys(record as object)) if (!keys.includes(key)) fail(name + " has unknown field \"" + key + "\".");
-  return record as Record<string, unknown>;
 }
 
 /** Label plate and ink reflectances. */

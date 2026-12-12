@@ -29,7 +29,7 @@ for this fixed native raster, geometry, or workload.
 Compute whole-event support using **exact integer arithmetic** before
 building full site arrays or running scene/optics/sensor operations:
 
-```
+```formula
 native sites          = native width × native height
 unique geometry       = sites × spatial × temporal × pupil
 spectral/source logic = unique geometry × spectral

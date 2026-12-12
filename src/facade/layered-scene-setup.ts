@@ -21,7 +21,7 @@
  *     lens geometry (`createLayeredLensMap`), the same one for the capture and the view; the capture's environment declares the same
  *     lens field mapping and vignetting. A surface's single-plane input (`signalInput`) is omitted under a lens map, so every site
  *     takes the layered sum. The view's pilot and the focus mask map their planar points through `rasterFramePoint`. A fisheye is
- *     refused when the request reads a point 75° or more off the axis (`checkLayeredFisheyeFieldAngle`, owner decision). The
+ *     refused when the request reads a point 75° or more off the axis (`checkLayeredFisheyeFieldAngle`). The
  *     ideal reference keeps the planar lattice (no camera effects).
  *   - #745: with `illumination`, each surface is the lit radiance scene of `layeredLitSurfaceScene`: the blend at its own frame
  *     point, as one light field over the frame's angles (an approximation: no shadows between surfaces, no falloff with depth).
@@ -34,12 +34,12 @@
  *   - #741: with `lens.catalogue` each surface's kernel is the lens's bokeh at its signed blur less the PSF's balancing defocus
  *     (`createLayeredCatalogueKernels`; the cat's eye on the full method only), and the lens's PSF without a defocus kernel follows
  *     the sum per field zone (`createDisplayViewLensPsf`: 64 zones along the long side on the fast method, zones of one site on the
- *     full one), for the capture and the view alike. Axial colour stays in the PSF (owner decision 4's go/no-go did not pass).
+ *     full one), for the capture and the view alike. Axial colour stays in the PSF (the go/no-go of the 2.29.0 plan's decision 4 did not pass).
  *   - #748: `lens.focusScatter` moves the focus every surface's blur and kernel are computed from (the facade resolves the lens
  *     there); `lens.catalogue.breathing` gives the geometry's frame scale 1 / (1 + Δ).
  *   - #746: camera rotation and hand shake: the lens map turns each look direction per instant (`createLayeredLensMap`'s
  *     `motion`); a site's value is the mean over the environment's temporal midpoints (8 fast, 16 full, as on flat scenes). A
- *     rolling shutter that scans by rows reads every row at its own instants (no row bands, owner decision); one that scans by
+ *     rolling shutter that scans by rows reads every row at its own instants (no row bands); one that scans by
  *     columns is refused. Work above {@link LAYERED_MOTION_WORK_LIMIT} layered sums is refused before any lattice is built.
  *   - #750: a view on the planar map (still, rectilinear, distortion-free, one illuminant, no cat's eye) hands the layered GPU
  *     passes its layers and loader (`gpu/display-view-layered-gpu.ts`, its own chunk, loaded only from here).
@@ -47,7 +47,7 @@
  *     takes the tabulated native RAW path, checked per CFA phase against the chain.
  */
 
-import { InvalidConfigurationError } from "../core/configuration-error.js";
+import { fail } from "./layered-input.js";
 import { siteKernelRuns } from "../optics/site-kernel-runs.js";
 import { createDefocusDiscSiteKernel, defocusDiscKernelRadius, defocusDiscLimitMessage } from "../optics/defocus-disc-kernel.js";
 import { defocusBokehKernelRadius, type DefocusBokehSiteKernel, type ResolvedDefocusBokehOptions } from "../optics/defocus-bokeh-kernel.js";
@@ -75,7 +75,6 @@ import type { DisplayViewScene } from "./expected-signal.js";
 import type { ResolvedMixedIllumination } from "./mixed-illumination.js";
 import type { PreparedDefocusImageSpaceGeometry } from "./defocus-image-space-provider.js";
 
-const fail = (message: string): never => { throw new InvalidConfigurationError(message); };
 const UNIT = /* @__PURE__ */ Float64Array.of(1);
 /** The PSF that follows the sum: each node's kernel, and (#741) the lens PSF's field zones. */
 type LayeredDiffraction = { radius: number; perNode: readonly Float64Array[]; zones?: LayeredDiffractionZones | undefined };
@@ -232,7 +231,7 @@ interface LayeredRefusal {
 }
 const part = (value: unknown): RequestPart => (typeof value === "object" && value !== null ? value as RequestPart : {});
 const LAYERED_REFUSALS: readonly LayeredRefusal[] = [
-  // 2.29.0 (#746): camera motion renders; a moving subject stays refused (owner decision 9).
+  // 2.29.0 (#746): camera motion renders; a moving subject stays refused (decision 9 of the 2.29.0 plan).
   { option: "motion.subject", present: (top) => part(top.motion).subject !== undefined, reason: "which surface moves is not defined by the request" },
   // 2.29.0 (#741): the catalogue lens renders; its flare does not (the veil is formed from a single-plane chart's materials).
   { option: "lens.catalogue.flare", present: (_, lens) => part(lens.catalogue).flare === true, reason: "the veiling glare is formed from a single-plane scene's materials" },

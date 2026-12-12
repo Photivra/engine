@@ -14,7 +14,7 @@
  * **On the device.** The host computes every pixel's S_j,c in float64 and rounds it once to float32 (3 values per pixel). When
  * they fit one storage binding they are uploaded once per scene and kept on the device while the renderer lives; otherwise each
  * band of a render builds and uploads only its rows. Either way they are built and written 4 MiB of rows at a time, so the host
- * never holds more than that of S (owner decision 2026-11-09; the bytes are those of the whole array). The module recovers the exact lattice point from the
+ * never holds more than that of S (2026-11-09; the bytes are those of the whole array). The module recovers the exact lattice point from the
  * kernel's float32 point as the composite module does (`LATTICE_POINT_WGSL`, about 2⁻⁴⁶ relative), forms cu, cv, X and Y
  * in double-float32 and decides the print's edge in the composite kernel's bound arithmetic (a point within its bound of the
  * edge is flagged: the display pixel is recomputed on the host). Per axis it splits s = X − ½ into its integer part n and

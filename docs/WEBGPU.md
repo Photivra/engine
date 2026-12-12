@@ -117,7 +117,9 @@ Two more stages were added for #277 in 2.0, scene radiance of the engine's chart
 
 **Convolution** (source-indexed, energy-conserving scatter written as a gather):
 
-`out(x, y) = Σ_{v=-r..r} Σ_{u=-r..r} in(x − u, y − v) · K_{p(x − u, y − v)}(u, v)`
+```formula
+out(x, y) = Σ_{v=-r..r} Σ_{u=-r..r} in(x − u, y − v) · K_{p(x − u, y − v)}(u, v)
+```
 
 Here `p(s)` is the isoplanatic patch containing the *source* site, and `K_p(u, v)` is the fraction of that site's linear, additive quantity that lands at displacement (+u right, +v down).
 
@@ -158,7 +160,9 @@ A saturated site normalizes to exactly 1, while every unsaturated value is ≤ 1
 
 **Temporal exposure sum** (`calculateTemporalExposureSum`, schema 0.1.0):
 
-`out(x, y) = Σ_k w_k(y) · E₀(x − dx_k, y − dy_k)`
+```formula
+out(x, y) = Σ_k w_k(y) · E₀(x − dx_k, y − dy_k)
+```
 
 - A site's exposure is the time integral of its rate over its own exposure window, H = ∫ E dt ([EMVA Standard 1288 Release 4.0 Linear](https://www.emva.org/wp-content/uploads/EMVA1288Linear_4.0Release.pdf), §2, free; [CIPA DC-004](https://www.cipa.jp/e/std/std-sec.html), §5.5, free).
 - If the image translates rigidly by d(t), then E(x, t) = E₀(x − d(t)). A quadrature with nodes t_k and weights w_k gives the sum above. Motion blur is this superposition of displaced images (Szeliski, *Computer Vision: Algorithms and Applications*, 2nd ed., 2022, [free from the author](https://szeliski.org/Book/)).
@@ -713,7 +717,10 @@ The hardware numbers are **TBD-TIMING (#475; [hardware record](WEBGPU_DEVICES.md
 
 A display view through a catalogue lens (`lens.catalogue`) reads a field-dependent PSF: the CPU lens signal (`src/facade/display-view-lens-signal.ts`, "Field-dependent PSF") cuts the native raster into square field zones and gives every site its zone's PSF at each spectral node. With a still camera, a rectilinear catalogue lens and the field zones (the fast method), the GPU renders it on its own passes 1 and 2 (`src/gpu/display-view-lens-gpu.ts`, `src/gpu/wgsl-display-view-lens-kernel.ts`), followed by the Quality path's pass 3, finishing and recomputation (above). The reference is the CPU lens signal's own sum:
 
-site(x) = Σ_n A_c(λ_n) · Σ_t K_{z,n}(t) · B(x − t)[n], with B(p)[n] = Σ_o w_o · F(p + o) · L_{m(p + o)}(λ_n),
+```formula
+site(x) = Σ_n A_c(λ_n) · Σ_t K_{z,n}(t) · B(x − t)[n]
+B(p)[n] = Σ_o w_o · F(p + o) · L_{m(p + o)}(λ_n)
+```
 
 where K_{z,n} is zone z's PSF at node n (its (2R + 1)² taps), o runs over the query offsets of the lattice groups, F is the field factor (vignetting throughput times the distortion area factor) and L_m the spectral radiance of the material at the lattice point. No cache holds a channel response summed over the spectrum: the zone kernels are the PSF alone, B is spectral radiance, and A_c enters per node when the site is read.
 
@@ -735,7 +742,10 @@ Before the first use on a request the host checks its model of the mapping again
 
 From 2.29.0 a layered chart scene's display view (docs/LAYERED_SCENES.md) renders on `webgpu-f32` under `gpu: "auto"` or `"require"` when it is on the planar map. The GPU takes passes 1 and 2 of the Quality path (`src/gpu/display-view-layered-gpu.ts`, `src/gpu/wgsl-display-view-layered-kernel.ts`); pass 3, the float64 finishing and the recomputation of flagged display pixels are the Quality host's, the recomputation with the view's own layered signal. The float64 reference is the layered sum of `src/facade/layered-scene-signal.ts` through `renderDisplayView`:
 
-S(p)[n] = Σ_k Σ_t D_k(t) · V_k(p, t) · L_k(p − t)[n] (each lattice point p of each lattice group), and site_c(x) = Σ_g Σ_d Σ_n C_{n,c}(d) · S_g(x + d)[n] + dark_c (each native site x of channel c),
+```formula
+S(p)[n] = Σ_k Σ_t D_k(t) · V_k(p, t) · L_k(p − t)[n]   (each lattice point p of each lattice group)
+site_c(x) = Σ_g Σ_d Σ_n C_{n,c}(d) · S_g(x + d)[n] + dark_c   (each native site x of channel c)
+```
 
 where D_k is surface k's defocus kernel, V_k the share of tap t's pupil region whose rays reach surface k (the visibility's `share`), L_k the surface's spectral radiance at the nodes and C_{n,c}(d) the reference's combined kernel per node and channel. No value holds a channel response summed over the spectrum: S and L are spectral radiance at the nodes, and A_c enters per node when a site is read.
 

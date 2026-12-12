@@ -15,7 +15,7 @@ import { resolveLensFilter } from "./lens-filter.js";
 import { catalogueOpticsAssumptions } from "./catalogue-lens-optics.js";
 import { renderDisplayViewDetail } from "./display-view-detail.js";
 import { handShakeAssumption, handShakeQuadruples, resolveHandShake } from "../motion/hand-shake.js";
-import { mergeGenericLensValues, parseGenericLensRecord } from "../equipment/generic-lens-record-check.js";
+import { mergeGenericLensValues, checkGenericLensRecord } from "../equipment/generic-lens-record-check.js";
 
 /**
  * #658: the kit is one exported tuple, read by position (the `OK_*` constants of src/facade/on-demand-kits.ts, which a bundler
@@ -39,6 +39,6 @@ export const OPT_IN_KIT = [
   handShakeAssumption,
   handShakeQuadruples,
   resolveHandShake,
-  parseGenericLensRecord,
+  checkGenericLensRecord,
   mergeGenericLensValues
 ] as const;

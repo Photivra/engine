@@ -266,7 +266,7 @@ async function prepareView(context: DisplayViewRunContext): Promise<PreparedView
     radianceAt: viewProvider.radianceAt, imageSignalScene: viewProvider.imageSignalScene,
     imagingArea, focalLengthMm, focusDistanceM, subjectDistanceM, metresPerFrameUnit, caller: "simulateDisplayView" };
   // #643: a chart site whose kernel taps read several materials sums its taps in order (each integrated from its material's spectrum
-  // per node), instead of forming per-material sums first; the same sum regrouped. #670 win 1 (2.28.0, owner decision 2026-11-21):
+  // per node), instead of forming per-material sums first; the same sum regrouped. #670 win 1 (2.28.0, 2026-11-21):
   // on every CPU render (fast and full quality), no longer a fast method.
   const built = buildExpectedSignalInput(setupInput), offsets = built.offsets;
   // #652: a layered scene's expected signal (the layered sum, a new one per render) and the reach of its largest surface kernel.
@@ -275,7 +275,7 @@ async function prepareView(context: DisplayViewRunContext): Promise<PreparedView
   const perTapSum = built.signalInput.kernels !== undefined && built.signalInput.scene.kind === "materials" && !context.lensPsf && !layeredView;
   const signalInput: typeof built.signalInput = perTapSum ? { ...built.signalInput, perTapSum: true } : built.signalInput;
   const kernels = signalInput.kernels, largeDefocus = signalInput.largeKernel;
-  // #612 (2.25.0 a fast method; #670 win 1, 2.28.0: on every CPU render, fast and full quality, owner decision 2026-11-21): on the CPU, a
+  // #612 (2.25.0 a fast method; #670 win 1, 2.28.0: on every CPU render, fast and full quality, 2026-11-21): on the CPU, a
   // geometric disc much wider than the diffraction kernel is applied after each channel's in-focus signal, by runs (#564's path above
   // 64 sites), instead of as each node's diffraction kernel convolved with it. Defocus of a plane is space-invariant and the same at
   // every node, so this is the same sum regrouped; only the rounding differs. The regrouped path computes the in-focus signal of
