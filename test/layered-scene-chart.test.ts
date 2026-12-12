@@ -288,9 +288,51 @@ describe("layered chart preset: every scene it returns is one the scene validati
     expect(calculateLayeredChartKernelRadii({ scene: preset, focalLengthMm: 50, aperture: 8, focusDistanceM, pixelPitchMicrometers: 4 })).toHaveLength(cards + 1);
   };
   it.each([...corners("low"), ...corners(20_000)])("is accepted at $scale, $cards cards, focus $focusDistanceM m, aspect $frame", accepted);
-  // Found while building #830 and reported (rule 15): without spacing the preset accepts focusDistanceM up to 1e6 m but places cards and the
-  // back plane beyond 1e6 m, which the scene refuses. These cases are expected to fail until that is fixed, then become plain cases.
-  it.fails.each(corners(1e6))("is accepted at the largest focus distance it takes: $scale, $cards cards, aspect $frame", accepted);
+
+  // #876: the largest focus distance the preset takes, found by bisecting on its acceptance between 999,990 m (accepted) and 1e6 m
+  // (refused) until the two bounds are neighboring doubles. Beyond it the back plane would be beyond 1e6 m, which the scene refuses.
+  const takes = (scale: "macro" | "tabletop" | "large", cards: number, focusDistanceM: number): boolean => {
+    try { resolveLayeredChartPreset({ scale, cards, lens, focusDistanceM }); return true; } catch { return false; }
+  };
+  const largest = (scale: "macro" | "tabletop" | "large", cards: number): { accepted: number; refused: number } => {
+    let accepted = 999_990, refused = 1e6;
+    for (let mid = accepted + (refused - accepted) / 2; mid > accepted && mid < refused; mid = accepted + (refused - accepted) / 2)
+      if (takes(scale, cards, mid)) accepted = mid; else refused = mid;
+    return { accepted, refused };
+  };
+  const far = (["macro", "tabletop", "large"] as const).flatMap((scale) => [1, 9].flatMap((cards) => {
+    const bounds = largest(scale, cards);
+    return [0.1, 10].map((frame) => ({ scale, cards, frame, focusDistanceM: bounds.accepted, refused: bounds.refused }));
+  }));
+  it.each(far)("is accepted at the largest focus distance it takes, $focusDistanceM m, and refuses the next: $scale, $cards cards, aspect $frame (#876)",
+    ({ scale, cards, frame, focusDistanceM, refused }) => {
+      expect(takes(scale, cards, 999_990)).toBe(true);
+      expect(refused).toBe(focusDistanceM + 2 ** (Math.floor(Math.log2(focusDistanceM)) - 52));
+      accepted({ scale, cards, frame, focusDistanceM });
+      const preset = resolveLayeredChartPreset({ scale, cards, lens, focusDistanceM, aspect: frame });
+      expect(preset.backPlane!.distanceM).toBeLessThanOrEqual(1e6);
+      expect(preset.backPlane!.pointLights!.luminousIntensityCandela).toBe(LAYERED_CHART_LIMITS.maximumCandela);
+      let error: { message: string; details?: { option: string; valueM: number; limitM: number } } | undefined;
+      try { resolveLayeredChartPreset({ scale, cards, lens, focusDistanceM: refused, aspect: frame }); } catch (thrown) { error = thrown as typeof error; }
+      expect(error!.message).toMatch(/^focusDistanceM puts the preset's back plane beyond 1000000 m \(1000000 m\); focus closer or use a smaller scale\.$/);
+      expect(error).toBeInstanceOf(InvalidConfigurationError);
+      expect(error!.details).toMatchObject({ option: "backPlaneDistanceM", limitM: 1e6 });
+      expect(error!.details!.valueM).toBeGreaterThan(1e6);
+      // The largest distance is 1e6 m less the back plane's distance behind the focus plane (2.5 mm for macro with 1 card, 5.1953125 m for large with 9).
+      const behind = resolveLayeredChartPreset({ scale, cards, lens, focusDistanceM: 1 }).backPlane!.distanceM - 1;
+      expect(Math.abs(focusDistanceM - (1e6 - behind))).toBeLessThanOrEqual(1e-9);
+      if (scale === "macro" && cards === 1) expect(behind).toBeCloseTo(0.0025, 12);
+      if (scale === "large" && cards === 9) expect(behind).toBe(5.1953125);
+    });
+
+  it("refuses focusDistanceM 1e6 m without spacing at every scale, naming focusDistanceM, and the focus limit reports it (#876)", () => {
+    for (const scale of ["macro", "tabletop", "large"] as const) for (const cards of [1, 2, 9])
+      expect(() => resolveLayeredChartPreset({ scale, cards, lens, focusDistanceM: 1e6 })).toThrow(/^focusDistanceM puts the preset's back plane beyond 1000000 m \(\d+ m\); focus closer or use a smaller scale\.$/);
+    const large = calculateLayeredChartPresetFocusLimit({ scale: "large", cards: 9, lens, nearestCardDistanceM: 0.3, focusDistanceM: 1e6 });
+    expect(large.depthRange).toBeNull();
+    expect(large.refusal).toEqual({ message: "focusDistanceM puts the preset's back plane beyond 1000000 m (1000005 m); focus closer or use a smaller scale.",
+      details: { option: "backPlaneDistanceM", valueM: 1000005.1953125, limitM: 1e6 } });
+  });
 
   it("renders a tall frame's cards where the preset places them, beyond the former ±4 bound", async () => {
     await prepareLayeredChartScenes();

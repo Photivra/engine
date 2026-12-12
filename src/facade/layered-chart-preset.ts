@@ -178,8 +178,9 @@ function presetArithmetic(s: number, input: PresetDepths): { distances: number[]
 /**
  * The preset's distances at focus distance s: the cards nearest first and the back plane. Behind the focus plane
  * d_i = s + first·(1 + r + … + r^(i−1)); in front, the card matching d_i is at s·d_i/(2·d_i − s). Refuses (naming `spacing` when one
- * was given) a nearest card within 1.01 focal lengths, cards that rounding leaves at one distance, and a back plane beyond 1e6 m; from
- * 2.31.0 (#832), with `spacing`, cards under 1 m whose depth labels repeat at hundredths of a millimeter.
+ * was given) a nearest card within 1.01 focal lengths, with `spacing` cards that rounding leaves at one distance, and a back plane beyond
+ * 1e6 m (from 2.31.0, #876, also without `spacing`, naming `focusDistanceM`); from 2.31.0 (#832), with `spacing`, cards under 1 m whose
+ * depth labels repeat at hundredths of a millimeter.
  */
 function presetDistances(s: number, input: PresetDepths): { distances: number[]; backPlaneDistanceM: number } {
   const { f, spaced } = input, { distances, backPlaneDistanceM } = presetArithmetic(s, input);
@@ -190,8 +191,12 @@ function presetDistances(s: number, input: PresetDepths): { distances: number[];
     for (let k = 1; k < all.length; k++) if (!(all[k]! > all[k - 1]!))
       fail("spacing.firstStepM is too small for the focus distance: two of the preset's surfaces fall at one distance (" + formatDistance(all[k]!) + ").",
         { option: "spacing.firstStepM", valueM: all[k]! });
-    if (!(backPlaneDistanceM <= 1e6)) fail("spacing puts the preset's back plane beyond 1000000 m (" + formatDistance(backPlaneDistanceM) +
-      "); use a smaller spacing.firstStepM or spacing.stepRatio.", { option: "backPlaneDistanceM", valueM: backPlaneDistanceM, limitM: 1e6 });
+  }
+  // #876: with or without spacing; the scene takes no surface beyond 1e6 m.
+  if (!(backPlaneDistanceM <= 1e6)) fail((spaced ? "spacing" : "focusDistanceM") + " puts the preset's back plane beyond 1000000 m (" + formatDistance(backPlaneDistanceM) + "); " +
+    (spaced ? "use a smaller spacing.firstStepM or spacing.stepRatio." : "focus closer or use a smaller scale."),
+    { option: "backPlaneDistanceM", valueM: backPlaneDistanceM, limitM: 1e6 });
+  if (spaced) {
     // #832: the depth labels under 1 m tell the cards apart to hundredths of a millimeter at most.
     const texts = layeredDepthLabelTexts(distances), k = texts.findIndex((t, i) => t.endsWith(" mm") && texts.indexOf(t) < i);
     if (k >= 0) fail("spacing.firstStepM is too small for the depth labels: two cards near " + formatDistance(distances[k]!) +
@@ -227,8 +232,10 @@ export interface LayeredChartPresetScene extends LayeredChartScene {
  * square of the kernel radius, and a scene whose largest kernel radius is beyond `LAYERED_CHART_LIMITS.maximumEdgeKernelRadiusSites`
  * is refused. `calculateLayeredChartKernelRadii` gives each surface's radius for a lens, aperture and pixel pitch before rendering.
  * Refused, naming the option: a first step that is not above 0, a ratio under 1, a nearest card within 1.01 focal lengths, steps so
- * small that two surfaces fall at one distance, a back plane beyond 1e6 m and, from 2.31.0 (#832), steps so small that two cards under
- * 1 m print the same depth label at hundredths of a millimeter (`spacing.firstStepM`).
+ * small that two surfaces fall at one distance, a back plane beyond 1e6 m (from 2.31.0, #876, also without `spacing`: a focus distance
+ * within the back plane's distance behind it of 1e6 m, 2.5 mm for `macro` with 1 card to 5.2 m for `large` with 9, naming
+ * `focusDistanceM`) and, from 2.31.0 (#832), steps so small that two cards under 1 m print the same depth label at hundredths of a
+ * millimeter (`spacing.firstStepM`).
  *
  * Each card shows a Siemens star and its depth label (from 2.30.0 with its unit, #813) and, from 2.30.0 (#816), a dark border along
  * its edges that shows where it overlaps the next, unless `border: false`. From 2.30.0 (#819) each card also reports
@@ -295,8 +302,8 @@ export interface LayeredChartPresetDepthRange {
  * nearest card within 1.01 focal lengths). Inputs are validated as the preset's, with the same messages; `nearestCardDistanceM`
  * must be above 0, and an answer beyond 1e6 m is refused.
  *
- * From 2.31.0 (#834): a `focusDistanceM` the preset refuses (a nearest card within 1.01 focal lengths, or with `spacing`, two surfaces
- * at one distance or a back plane beyond 1e6 m) still returns `minimumFocusDistanceM`, with `depthRange: null` and `refusal`: the
+ * From 2.31.0 (#834): a `focusDistanceM` the preset refuses (a nearest card within 1.01 focal lengths, a back plane beyond 1e6 m (#876),
+ * or with `spacing`, two surfaces at one distance) still returns `minimumFocusDistanceM`, with `depthRange: null` and `refusal`: the
  * preset's message and its `details` (#820). Without such a distance `refusal` is absent.
  */
 export function calculateLayeredChartPresetFocusLimit(input: PresetDepthInput & { nearestCardDistanceM: number; focusDistanceM?: number }):

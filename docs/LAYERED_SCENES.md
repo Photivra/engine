@@ -327,7 +327,9 @@ series would give a card two places farther back).
   radius for a lens, aperture and pixel pitch before rendering; [Render cost of whole views](#render-cost-of-whole-views-2300)
   gives the measured cost against aperture and spacing and the practical range. Refused, naming the option: a first step that is not above
   0, a ratio under 1, a nearest card within 1 % of the focal length, steps so small that two surfaces fall at one
-  distance, a back plane beyond 1e6 m, and (2.31.0, #832) steps so small that two cards under 1 m print the same depth
+  distance, a back plane beyond 1e6 m (from 2.31.0, #876, also without `spacing`: a focus distance within the back plane's
+  distance behind it of 1e6 m, from 2.5 mm for `macro` with 1 card to 5.2 m for `large` with 9, naming `focusDistanceM`),
+  and (2.31.0, #832) steps so small that two cards under 1 m print the same depth
   label at hundredths of a millimeter.
 - **What each card shows** (2.30.0, #819): every preset card also carries `depthLabelText`, the characters its label
   prints ("976 mm", "1.01 m"), and `starCenter`, the center of its Siemens star in frame units, where a distortion-free
@@ -343,7 +345,7 @@ series would give a card two places farther back).
   `depthRange` (the nearest and farthest card and the back plane) at `focusDistanceM`, or at the returned distance without
   it. The nearest card stands at s(s + S)/(s + 2S), S the sum of the first ⌊(cards − 1)/2⌋ steps, so the answer is a closed
   form; it is never a focus distance the preset refuses. From 2.31.0 (#834), a `focusDistanceM` the preset refuses (a
-  nearest card within 1 % of the focal length, or with `spacing`, two surfaces at one distance or a back plane beyond 1e6 m)
+  nearest card within 1 % of the focal length, a back plane beyond 1e6 m (#876), or with `spacing`, two surfaces at one distance)
   still returns `minimumFocusDistanceM`, with `depthRange: null` and `refusal: { message, details }`, the preset's message
   and the distance it states as data (#820). Without such a distance there is no `refusal`. For the tabletop preset with
   a 50 mm lens, `nearestCardDistanceM: 0.3` and `focusDistanceM: 0.05` (a nearest card at 38 mm), the call returns
