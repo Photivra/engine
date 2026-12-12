@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 
 /**
- * #838 (2.31.0): a request's `lens.catalogue`, read in one place for every function that takes it, so that they accept and refuse the
- * same inputs with the same texts: an id, or `{ kind, record, values, bokeh, fast, flare, breathing }` (the
+ * #838 (2.31.0): a request's `lens.catalogue`, read in one place for `simulateCapture` and the layered pixel query, so that the two
+ * accept and refuse the same inputs with the same texts: an id, or `{ kind, record, values, bokeh, fast, flare, breathing }` (the
  * `SimulateCaptureLensCatalogueRecord` of `simulateCapture`). `calculateLayeredChartSurfaceAtPixelWithCatalogueLens` reads it here;
  * `simulateCapture` reads the same keys and values (`simulate-capture.ts`, the `lens.catalogue` record).
  *
@@ -60,7 +60,7 @@ export function parseCatalogueLensOption(value: unknown): CatalogueLensOption {
  * (`checkGenericLensRecord`; refusals name `lens.catalogue.record.<field>`); or the id's record (`recordOf`, `resolveGenericLensRecord`)
  * with the request's `values` and `bokeh` merged over it and checked by `merge` (`mergeGenericLensValues` as a render takes them: a
  * `values.ghostFraction` other than the lens's own is refused; refusals name `lens.catalogue.values.<field>` and `.bokeh.<field>`); or,
- * for an id alone, neither. The record and the paths go to the resolution (`genericLensResolver` of `generic-lens-capture.ts`).
+ * for an id alone, neither. The record goes to the resolution, and in the capture the paths too.
  */
 export function catalogueLensRecord(option: CatalogueLensOption, check: typeof checkGenericLensRecord, merge: typeof mergeGenericLensValues,
   recordOf: (id: string) => GenericLensRecord): readonly [record: GenericLensRecord | undefined, given: readonly string[] | undefined] {

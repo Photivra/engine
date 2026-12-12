@@ -181,7 +181,8 @@ describe("calculateLayeredChartSurfaceAtPixelWithCatalogueLens (#811)", () => {
       distortion: { kind: "radial", profile: lens.character.distortion.profile } } }))
       .toEqual(calculateLayeredChartSurfaceAtPixel({ ...input, sensor: { pixelPitchMicrometers: 375 }, lens: { catalogue: "pv-24-1.8" } }));
     // A minified, tree-shaken consumer of each form (rolldown, as the bundle tests): only the catalogue form has the catalogue's modules.
-    const modulesOf = async (name: string, from: string): Promise<string[]> => {
+    // `name` may list several exports; with `eager`, only the modules of the chunks loaded at start (the entry and what it imports statically).
+    const modulesOf = async (name: string, from: string, eager = false): Promise<string[]> => {
       const dir = mkdtempSync(join(tmpdir(), "photivra-pixel-query-"));
       try {
         const entry = join(dir, "entry.mjs");
@@ -189,7 +190,12 @@ describe("calculateLayeredChartSurfaceAtPixelWithCatalogueLens (#811)", () => {
         const build = await rolldown({ input: entry, logLevel: "silent", resolve: { extensionAlias: { ".js": [".ts", ".js"] } } });
         const { output } = await build.generate({ format: "esm", minify: true });
         await build.close();
-        return output.flatMap((c) => c.type === "chunk" ? Object.keys(c.modules).map((id) => id.replace(/\\/g, "/").replace(/^.*\/src\//, "")) : []);
+        const chunks = output.flatMap((c) => c.type === "chunk" ? [c] : []), start = new Set(chunks.filter((c) => c.isEntry).map((c) => c.fileName));
+        for (let grew = true; grew;) {
+          grew = false;
+          for (const c of chunks) if (start.has(c.fileName)) for (const i of c.imports) if (!start.has(i)) { start.add(i); grew = true; }
+        }
+        return chunks.filter((c) => !eager || start.has(c.fileName)).flatMap((c) => Object.keys(c.modules).map((id) => id.replace(/\\/g, "/").replace(/^.*\/src\//, "")));
       } finally { rmSync(dir, { recursive: true, force: true }); }
     };
     const catalogueModules = (modules: string[]): string[] => modules.filter((m) => m.startsWith("equipment/"));
@@ -197,6 +203,12 @@ describe("calculateLayeredChartSurfaceAtPixelWithCatalogueLens (#811)", () => {
     expect(catalogueModules(await modulesOf("calculateLayeredChartSurfaceAtPixelWithCatalogueLens", "facade/layered-chart-pixel.ts")))
       .toEqual(expect.arrayContaining(["equipment/generic-lens-catalogue-record.ts", "equipment/generic-lens-catalogue-data.ts", "equipment/generic-lens-record-check.ts",
         "equipment/sensor-profile-frame.ts"]));
+    // #838: the query resolves the lens without the capture's on-demand catalogue chunk (facade/generic-lens-capture.ts: the PSF builder,
+    // the catalogue signal, the developed-image corrections, the DNG opcodes), so a bundle of both loads that chunk only on demand.
+    expect(await modulesOf("calculateLayeredChartSurfaceAtPixelWithCatalogueLens", "facade/layered-chart-pixel.ts")).not.toContain("facade/generic-lens-capture.ts");
+    const atStart = await modulesOf("simulateCapture, calculateLayeredChartSurfaceAtPixelWithCatalogueLens", "index.ts", true);
+    expect(atStart).toContain("facade/simulate-capture.ts");
+    for (const id of ["facade/generic-lens-capture.ts", "optics/generic-lens-psf.ts"]) expect(atStart).not.toContain(id);
   }, scaledTimeout(120_000));
 });
 
