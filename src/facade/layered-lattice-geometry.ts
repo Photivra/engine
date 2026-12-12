@@ -336,6 +336,10 @@ export const LAYERED_FISHEYE_MAXIMUM_FIELD_ANGLE_DEGREES = 75;
  * camera rotation and hand shake) and suggests less camera motion or a shorter exposure first; otherwise it is the text of 2.30.0.
  * The caller names the lens: "a fisheye lens", or with `nonRectilinear` "a non-rectilinear lens" (a lens whose projection is not
  * rectilinear and that is not a fisheye by name).
+ *
+ * #889 (2.31.0): with `catalogue` (a `lens.catalogue` lens) the remedy is "a lens with a longer focal length or less defocus": a
+ * catalogue lens has no focal length option, and a smaller frame does not help (the catalogue's fisheye reads past 100° on frames
+ * from 9.6 to 36 mm wide).
  */
 export function checkLayeredFisheyeFieldAngle(input: {
   geometry: { lookOf(xMm: number, yMm: number, timeSeconds: number): { x: number; y: number; z: number } };
@@ -343,6 +347,8 @@ export function checkLayeredFisheyeFieldAngle(input: {
   instants?: readonly number[] | undefined; instantsOfRow?: ((y: number) => readonly number[]) | undefined;
   /** #841: the lens is not a fisheye by name (the message says "a non-rectilinear lens"). */
   nonRectilinear?: boolean | undefined;
+  /** #889: the lens is `lens.catalogue`'s, whose focal length is fixed and whose field angle no frame size brings within the limit. */
+  catalogue?: boolean | undefined;
 }): number {
   const mm = input.pitchMicrometers / 1000, H = input.nativeHeight, hx = (input.nativeWidth / 2 - 0.5 + input.reachSites) * mm, hy = (H / 2 - 0.5 + input.reachSites) * mm;
   // #841: the largest angle at t = 0 (the start of the exposure, the unturned frame), and over t = 0 and every instant read.
@@ -365,7 +371,8 @@ export function checkLayeredFisheyeFieldAngle(input: {
   if (!(largest < limit))
     fail("Layered chart scenes with a " + (input.nonRectilinear ? "non-rectilinear" : "fisheye") + " lens render only within " + limit + "° of the axis (15° inside the horizon); " +
       "this request reads points " + (first < limit ? first.toFixed(1) + "° off the axis at the start of the exposure and " + at + " as the camera moves during it. Use less camera " +
-      "motion or a shorter exposure, or a" : at + (largest < 180 ? " off the axis" : "") + ". Use a") + " longer focal length, a smaller frame or less defocus.");
+      "motion or a shorter exposure, or a" : at + (largest < 180 ? " off the axis" : "") + ". Use a") + (input.catalogue ? " lens with a longer focal length or less defocus." :
+      " longer focal length, a smaller frame or less defocus."));
   return largest;
 }
 

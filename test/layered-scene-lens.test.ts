@@ -492,6 +492,9 @@ describe("#841: the fisheye refusal names its cause", () => {
       "Use less camera motion or a shorter exposure, or a longer focal length, a smaller frame or less defocus.");
     expect(message(widthAt(75.5), { nonRectilinear: true })).toMatch(/^Layered chart scenes with a non-rectilinear lens render only within 75° of the axis /u);
     expect(message(widthAt(74.5), { nonRectilinear: false })).toBe("accepted");
+    // #889: a catalogue lens's remedy, in both forms.
+    expect(message(widthAt(75.5), { catalogue: true })).toMatch(/^Layered chart scenes with a fisheye lens .* off the axis\. Use a lens with a longer focal length or less defocus\.$/u);
+    expect(message(widthAt(74.5), { catalogue: true, instants: [0, late / 2, late] })).toMatch(/ as the camera moves during it\. Use less camera motion or a shorter exposure, or a lens with a longer focal length or less defocus\.$/u);
   });
 
   describe("through the facade", () => {
@@ -528,10 +531,13 @@ describe("#841: the fisheye refusal names its cause", () => {
         "only within 75° of the axis (15° inside the horizon); this request reads points 75.1° off the axis. Use a longer focal length, a smaller frame or less defocus.");
     }, scaledTimeout(60_000));
 
-    it("says \"a fisheye lens\" for a catalogue fisheye, whose projection comes from the lens", async () => {
+    it("says \"a fisheye lens\" for a catalogue fisheye, whose projection comes from the lens, and suggests another lens (#889)", async () => {
       const options = request({});
+      // #889: a catalogue lens has no focal length option and a smaller frame does not bring it within 75°.
       expect(await refusal({ ...options, lens: { catalogue: "pv-15-2.8-fisheye-pro", fNumber: 4, focusDistanceM: 2 } as never })).toBe(head + "102.6° off the axis. " +
-        "Use a longer focal length, a smaller frame or less defocus.");
+        "Use a lens with a longer focal length or less defocus.");
+      // A lens.projection fisheye keeps the 2.30.0 remedy.
+      expect(await refusal(request({ ideal: { focalLengthMm: 15, widestFNumber: 1.2 } }))).toMatch(/ off the axis\. Use a longer focal length, a smaller frame or less defocus\.$/u);
     }, scaledTimeout(60_000));
   });
 });

@@ -518,8 +518,9 @@ export function resolveLayeredRequest(input: { top: Record<string, unknown>; len
     // #797: a catalogue fisheye too (its projection comes from the lens, not from lens.projection).
     // #841: the message says "a non-rectilinear lens" for lens.projection "equirectangular" and "a fisheye lens" otherwise: the other
     // projections are "fisheye-…" (lens-projection.ts), and a catalogue lens or record that is not rectilinear is of kind "fisheye".
+    // #889: a catalogue lens's message suggests another lens, since its focal length is fixed and a smaller frame does not help.
     if (map && (fisheye || cat !== undefined && cat.lens.projection !== "rectilinear")) checkLayeredFisheyeFieldAngle({ geometry: { lookOf: (x, y, t) => { try { return geometry.lookOf(x, y, t); } catch { return backward; } } }, pitchMicrometers: context.pitch, nativeWidth: context.nativeWidth, nativeHeight: context.nativeHeight,
-      reachSites: createLayeredLatticeGeometry(input).lensReachSites, nonRectilinear: lens.projection === "equirectangular", ...instantsOf() });
+      reachSites: createLayeredLatticeGeometry(input).lensReachSites, nonRectilinear: lens.projection === "equirectangular", catalogue: cat !== undefined, ...instantsOf() });
     return input;
   }
   function lattice(context: LayeredRequestContext, wavelengths: readonly number[], white: Float64Array, diffraction: LayeredDiffraction | undefined,
