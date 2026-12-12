@@ -22,7 +22,7 @@ vi.mock("../src/facade/layered-scene-signal.js", async (importOriginal): Promise
     return lattice;
   } };
 });
-const { createLayeredSceneLattice } = await import("../src/facade/layered-scene-signal.js");
+const { createLayeredSceneLattice, createLayeredSceneSignal } = await import("../src/facade/layered-scene-signal.js");
 
 const scene: LayeredChartScene = { kind: "layered-chart", cards: [
   { distanceM: 1.6, centerU: -0.45, centerV: -0.05, width: 1.0, height: 0.5, scene: { preset: "slanted-edge" }, border: true },
@@ -92,8 +92,9 @@ describe("layered sum tiles per reader (#848)", () => {
     // size 2.30.0's tiles of 8 fill fewer tiles (10). Refills are what cost the issue's request its time (113,012 surface tiles filled
     // with S in the surface tiles' side against 351,544 with tiles of 8 at its 96 × 72 region). Here the capture's own lattice input is
     // given a capacity of 1 MiB, so the store drops tiles over this small region as it does over the issue's, and the region's rows are
-    // read as the first test reads them: S in the surface tiles' side fills 467 surface tiles, fewer than tiles of 8 fill. 464 before
-    // #888 (2.31.0): the sum now reads each surface band by band, so the same tiles are read in another order and the store drops others.
+    // read as the first test reads them: S in the surface tiles' side fills 465 surface tiles, fewer than tiles of 8 fill. 464 before
+    // #888 (2.31.0), 467 with every block read in bands of 32 lattice rows: the sum now reads a block point by point where every point's
+    // kernel fits the store, as before #888, and band by band elsewhere, and the order of the reads decides which tiles the store drops.
     made.length = 0;
     await simulateCapture(options);
     expect(made.length).toBe(1);
@@ -107,7 +108,7 @@ describe("layered sum tiles per reader (#848)", () => {
       return lattice.tiles.surfaces.tilesComputed;
     };
     const rows = fills(true), clusters = fills(false);
-    expect(rows).toBe(467);
+    expect(rows).toBe(465);
     expect(rows).toBeLessThan(clusters);
   }, scaledTimeout(60_000));
 
@@ -164,5 +165,82 @@ describe("layered sum tiles per reader (#848)", () => {
     }
     expect(points).toBe(1197);
     expect(edge).toBeGreaterThan(500);
+  }, scaledTimeout(60_000));
+
+  /** Four consecutive rows of 32 lattice points through sumRows (radii 40, 0 and 53 sites): the surface tiles filled after each row, and the values. */
+  const fourRows = (input: LatticeInput, capacityBytes: number): { tiles: number[]; nodes: number; N: number; out: Float64Array[] } => {
+    const lattice = createLayeredSceneLattice({ ...input, capacityBytes }), tiles: number[] = [], out: Float64Array[] = [];
+    for (let j = 0; j < 4; j++) {
+      const o = new Float64Array(32 * lattice.nodes);
+      lattice.parts.edgeSum.sumRows(lattice.groupOf(0, 0), 0, 64 + j, 32, 1, o);
+      tiles.push(lattice.tiles.surfaces.tilesComputed);
+      out.push(o);
+    }
+    return { tiles, nodes: lattice.tiles.surfaces.nodes, N: lattice.nodes, out };
+  };
+  const sameValues = (a: Float64Array[], b: Float64Array[]): void => {
+    for (let j = 0; j < a.length; j++) for (let i = 0; i < a[j]!.length; i++) if (!Object.is(a[j]![i], b[j]![i])) throw new Error(`row ${j} value ${i} differs`);
+  };
+
+  it("at a fine spectral step the surface tiles hold the nodes in chunks, and each chunk fills the band's tiles once (#888)", async () => {
+    // 5 nm: 80 nodes. A 64 MiB lattice keeps every tile of the rows (23 filled in all). A 4 MiB or 2 MiB store cannot keep a band of
+    // 80-node tiles, so its tiles hold 44 or 22 nodes and each row fills the band's 23 tiles once per chunk (46 and 92). With all 80 nodes
+    // in each tile, the store dropped tiles within a point's kernel: 9,065 and 17,503 tiles for the first row.
+    made.length = 0;
+    await simulateCapture({ ...options, sensor: { pixelPitchMicrometers: 1, spectralStepNanometers: 5 } });
+    const { input } = made[0]!, roomy = fourRows(input, 64 << 20);
+    expect(roomy.N).toBe(80);
+    expect(roomy.nodes).toBe(80);
+    expect(roomy.tiles).toEqual([23, 23, 23, 23]);
+    for (const [capacityBytes, nodes] of [[4 << 20, 44], [2 << 20, 22]] as const) {
+      const r = fourRows(input, capacityBytes), chunks = Math.ceil(r.N / nodes);
+      expect(r.nodes).toBe(nodes);
+      expect(r.tiles).toEqual([1, 2, 3, 4].map((j) => j * chunks * 23));
+      sameValues(r.out, roomy.out);
+    }
+  }, scaledTimeout(60_000));
+
+  it("a block in which every point's kernel fits the store is summed point by point (#888)", async () => {
+    // 40 nm: 10 nodes. A 4 MiB lattice keeps every tile a point's kernel reads; summed point by point the next rows refill 3 tiles
+    // (23, 26, 26, 26 after each row). Summed in bands of 32 rows they refilled 6 (23, 29, 29, 29).
+    made.length = 0;
+    await simulateCapture({ ...options, sensor: { pixelPitchMicrometers: 1, spectralStepNanometers: 40 } });
+    const { input } = made[0]!, roomy = fourRows(input, 64 << 20), r = fourRows(input, 4 << 20);
+    expect(r.N).toBe(10);
+    expect(r.tiles).toEqual([23, 26, 26, 26]);
+    sameValues(r.out, roomy.out);
+  }, scaledTimeout(60_000));
+
+  it("a capture's signal fills ahead only the rows of S its sites read, with the same values (#888)", async () => {
+    // A 40 × 64 window in two bands of 32 rows, every site at a card edge. Each site fills the rows of S that the sites below it in its
+    // band read, so the surface tiles are read once for those rows: 70 surface tiles with a 1 MiB store, against 653 for the same sites
+    // read one at a time. The rows of S filled are the same 128 either way: no row is filled that no site reads.
+    made.length = 0;
+    await simulateCapture(options);
+    const { input } = made[0]!, N = input.wavelengthsNm.length, Rd = input.diffraction ? input.diffraction.radius : 0;
+    const ones = Float64Array.from({ length: N }, (_, n) => 1 + n / N);
+    const a = createLayeredSceneLattice({ ...input, capacityBytes: 1 << 20 }), b = createLayeredSceneLattice({ ...input, capacityBytes: 1 << 20 });
+    const signal = createLayeredSceneSignal({ ...input, offsets: [{ x: 0, y: 0, weight: 1 }], electronsPerRadiance: [ones, ones, ones], channelAt: () => 0 } as never, a);
+    const group = b.groupOf(0, 0), out = new Float64Array(N);
+    let sites = 0, edge = 0;
+    for (let y0 = 3; y0 < 67; y0 += 32) {
+      signal.window(22, y0, 62, Math.min(67, y0 + 32));
+      for (let y = y0; y < Math.min(67, y0 + 32); y++) for (let x = 22; x < 62; x++) {
+        const value = signal.site(x, y), k = b.siteSurface(group, x, y, 1 + Rd);
+        sites++;
+        if (k >= 0 && input.layers[k]!.signalInput) continue;
+        edge++;
+        b.spectrumAt(group, x, y, out);
+        let v = 0;
+        for (let n = 0; n < N; n++) v += ones[n]! * out[n]!;
+        if (!Object.is(value, v)) throw new Error(`site ${x}, ${y} differs`);
+      }
+    }
+    expect(sites).toBe(2560);
+    expect(edge).toBe(2560);
+    expect(a.tiles.sum.rowsComputed).toBe(128);
+    expect(b.tiles.sum.rowsComputed).toBe(128);
+    expect(a.tiles.surfaces.tilesComputed).toBe(70);
+    expect(b.tiles.surfaces.tilesComputed).toBe(653);
   }, scaledTimeout(60_000));
 });
