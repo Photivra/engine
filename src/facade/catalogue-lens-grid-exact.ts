@@ -16,14 +16,22 @@
  * kink errs in the first order of the cell size, so each kink becomes a grid line. A spectral node on a profile wavelength has its
  * kinks on the field nodes, which are lines already. A kink within 1e-3 of the axis's length of a line is left out; no line is removed.
  *
- * The kernel check. At the center of each grid cell that the segment from the axis to the frame's top-right corner crosses, the kernel
- * resolved there is compared with the blend of the cell's four grid kernels (at the center, their mean): per spectral node, the L1
- * difference over the taps as a share of the resolved kernel's sum (the kernels have unit sum). The largest is `kernelDifference`. It reads no scene,
- * so a frame and every region of it get the same figure (#733). A site's difference from the exact method is at most the kernel
- * difference at its point times the brightest tap's signal (the method's a-priori bound). The figure is reported, not checked against a
- * tolerance: on small pixels with strong lateral color it is first order in the centroid step (PV 50 1.8 at f/1.8 with
- * lateralColorFraction 0.001 on 6000 × 4000: 1.54e-2, 7.23e-3 and 4.15e-3 at 0.05, 0.025 and 0.0125 site) while the sites' difference
- * stays at 1.37e-4 of the peak, so no tolerance on it separates the 4-cell grids from the 20-cell ones (December 12, 2026).
+ * The edge check. At the center of each grid cell that the segment from the axis to the frame's top-right corner crosses, the kernel
+ * resolved there is compared with the blend of the cell's four grid kernels (at the center, their mean). With D = blend − resolved, per
+ * channel c and spectral node n: E(c, n) is the largest |sum of D over a rectangle of taps that starts at the kernel's first tap| (a
+ * full-height rectangle is a vertical edge, a full-width one a horizontal edge, any other a corner), and S(c, n) the resolved kernel's sum.
+ * For each spectrum L of the scene (the illuminant's, which every neutral material has to a factor, and each other material's) the figure
+ * is Σ_n L_n·E(c, n) / Σ_n L_n·S(c, n); `edgeDifference` is the largest over the cells, the channels and the spectra. It bounds, by the
+ * triangle inequality over the nodes, the difference that a straight edge or a corner of one of the scene's materials beside black would
+ * show at a checked point, as a share of the material's uniform signal. It reads the scene's spectra but no scene geometry, so a frame
+ * and every region of it get the same figure (#733). Above CATALOGUE_EXACT_GRID_TOLERANCE (1e-3, the exact requests' bound of the peak)
+ * the request takes the exact chain.
+ *
+ * The check is a guard for what the grid rule does not foresee, not a proof; it samples the walk's cell centers. Measured (December 12,
+ * 2026): on whole 768 × 512 frames of 107 configurations the figure is 1.11 to 1.92 times the largest difference over every site, and no
+ * case of the recorded measurement is over the tolerance (largest 5.30e-4). With the light kept at the 405 nm node it misses three
+ * grids the engine does not build (10 cells without the kink lines: sites 1.03e-3 to 1.37e-3 against figures 6.18e-4 to 9.54e-4), whose
+ * largest difference lies on a kink line away from the walk. docs/LENS_CATALOGUE.md records the measurement.
  */
 
 import type { LensPsfKernel } from "../optics/lens-psf-profile.js";
@@ -80,13 +88,19 @@ export function catalogueKinkLines(psf: CatalogueLensSignalInput["psf"], wavelen
   return { x: lines(fx, fy, true, regular.x), y: lines(fy, fx, false, regular.y) };
 }
 
+/** #855: the largest edge difference an exact request's grid may report; above it the request takes the exact chain. It is the bound itself: 1e-3 of the peak. */
+export const CATALOGUE_EXACT_GRID_TOLERANCE = 1e-3;
+
 /**
- * The kernel check (see the module comment) on axes gx, gy for a frame of nativeWidth × nativeHeight sites at `pitch` µm; `fold` resolves
+ * The edge check (see the module comment) on axes gx, gy for a frame of nativeWidth × nativeHeight sites at `pitch` µm; `fold` resolves
  * the channel-weighted kernels of a field point (the signal's tables).
  */
-export function catalogueKernelDifference(input: Pick<CatalogueLensSignalInput, "nativeWidth" | "nativeHeight" | "pitch" | "wavelengthsNm">, gx: readonly number[], gy: readonly number[],
+export function catalogueEdgeDifference(input: Pick<CatalogueLensSignalInput, "nativeWidth" | "nativeHeight" | "pitch" | "wavelengthsNm" | "psf" | "scene">, gx: readonly number[], gy: readonly number[],
   fold: (fieldXmm: number, fieldYmm: number) => Float64Array): number {
   const nodes = input.wavelengthsNm.length, halfX = input.nativeWidth * input.pitch / 2000, halfY = input.nativeHeight * input.pitch / 2000, steps = 4 * (gx.length + gy.length);
+  const kw = input.psf.profile.nodes[0]!.kernel.widthSamples, column = new Float64Array(kw), edge = new Float64Array(nodes), own = new Float64Array(nodes);
+  // The scene's spectra: the illuminant's (every neutral material's, to a factor) and each other material's.
+  const spectra = [input.scene.whiteRadiance, ...input.scene.materials.flatMap((m) => ("radiance" in m ? [m.radiance] : []))];
   const corners = new Map<number, Float64Array>(), seen = new Set<number>();
   const corner = (i: number, j: number): Float64Array => {
     const key = j * gx.length + i;
@@ -101,11 +115,25 @@ export function catalogueKernelDifference(input: Pick<CatalogueLensSignalInput, 
     seen.add(key);
     const e = fold((gx[i]! + gx[i + 1]!) / 2, (gy[j]! + gy[j + 1]!) / 2), a = corner(i, j), b = corner(i + 1, j), c4 = corner(i, j + 1), d = corner(i + 1, j + 1);
     const taps = e.length / (3 * nodes);
-    // The tables hold A_c(λ_n)·K_n(k) at ((c·taps + k)·nodes + n): per channel and node the weight cancels, leaving the unit-sum kernels' L1 difference.
-    for (let c = 0; c < 3; c++) for (let n = 0; n < nodes; n++) {
-      let difference = 0, sum = 0;
-      for (let tap = 0; tap < taps; tap++) { const t = (c * taps + tap) * nodes + n; difference += Math.abs((a[t]! + b[t]! + c4[t]! + d[t]!) / 4 - e[t]!); sum += e[t]!; }
-      if (sum > 0) worst = Math.max(worst, difference / sum);
+    // The tables hold A_c(λ_n)·K_n(k) at ((c·taps + k)·nodes + n). Per channel and node: the largest sum of (blend − resolved) over a rectangle of
+    // taps from the kernel's first tap (a straight edge or a corner of a material beside black), and the resolved kernel's sum.
+    for (let c = 0; c < 3; c++) {
+      for (let n = 0; n < nodes; n++) {
+        let run = 0, largest = 0, sum = 0;
+        column.fill(0);
+        for (let tap = 0; tap < taps; tap++) {
+          const t = (c * taps + tap) * nodes + n, x = tap % kw;
+          if (x === 0) run = 0;
+          run += (a[t]! + b[t]! + c4[t]! + d[t]!) / 4 - e[t]!; sum += e[t]!;
+          largest = Math.max(largest, Math.abs(column[x]! += run));
+        }
+        edge[n] = largest; own[n] = sum;
+      }
+      for (const spectrum of spectra) {
+        let difference = 0, signal = 0;
+        for (let n = 0; n < nodes; n++) { difference += spectrum[n]! * edge[n]!; signal += spectrum[n]! * own[n]!; }
+        if (signal > 0) worst = Math.max(worst, difference / signal);
+      }
     }
   }
   return worst;
@@ -115,19 +143,21 @@ export function catalogueKernelDifference(input: Pick<CatalogueLensSignalInput, 
 let last: { key: string; kernels: readonly (readonly number[])[]; difference: number } | undefined;
 
 /**
- * #855: an exact request's grid: the regular axes with the kink lines, and the kernel check's figure. The signal passes its regular axes and
+ * #855: an exact request's grid: the regular axes with the kink lines, and the edge check's figure. The signal passes its regular axes and
  * its kernel resolver (`CatalogueLensSignalInput.exactGrid`).
  */
 export const catalogueExactGrid: CatalogueExactGrid = (regular, input, fold) => {
   const { x, y } = catalogueKinkLines(input.psf, input.wavelengthsNm, regular), kinkLines = x.length + y.length - regular.x.length - regular.y.length;
   const { profile, ...state } = input.psf, kernels = profile.nodes.map((node) => node.kernel.normalizedIntensity);
   const key = JSON.stringify([input.nativeWidth, input.nativeHeight, input.pitch, input.wavelengthsNm, input.electronsPerRadiance.map((a) => Array.from(a)), state, profile.axes,
-    profile.nodes.map((node) => [node.coordinate, node.kernel.widthSamples, node.kernel.heightSamples, node.kernel.centerSampleX, node.kernel.centerSampleY]), x, y]);
+    profile.nodes.map((node) => [node.coordinate, node.kernel.widthSamples, node.kernel.heightSamples, node.kernel.centerSampleX, node.kernel.centerSampleY]), x, y,
+    Array.from(input.scene.whiteRadiance), input.scene.materials.map((m) => ("radiance" in m ? Array.from(m.radiance) : 0))]);
   const same = last !== undefined && last.key === key && last.kernels.every((k, n) => { const m = kernels[n]!; return k === m || (k.length === m.length && k.every((v, t) => v === m[t])); });
-  const kernelDifference = same ? last!.difference : catalogueKernelDifference(input, x, y, fold);
-  if (!same) last = { key, kernels, difference: kernelDifference };
-  return { x, y, exact: { value: { kinkLines, kernelDifference },
+  const edgeDifference = same ? last!.difference : catalogueEdgeDifference(input, x, y, fold);
+  if (!same) last = { key, kernels, difference: edgeDifference };
+  return { x, y, exact: { value: { kinkLines, edgeDifference, tolerance: CATALOGUE_EXACT_GRID_TOLERANCE }, over: edgeDifference > CATALOGUE_EXACT_GRID_TOLERANCE,
     text: " On an exact request (#855) the grid also has a line at each field position where a spectral node's interpolation between the profile's wavelengths changes slope " +
-      "(kinkLines), and its kernels are checked at the centers of the cells on the segment from the axis to the frame's corner: the largest L1 difference between the kernel " +
-      "resolved there and the cell's blend, as a share of the kernel's sum, is kernelDifference. A site's difference is at most that share times the brightest tap's signal." } };
+      "(kinkLines), and it is checked at the centers of the cells on the segment from the axis to the frame's corner: edgeDifference is the largest difference that a straight " +
+      "edge or a corner of one of the scene's materials beside black would show there between the cell's blend and the kernel resolved at the point, as a share of the material's " +
+      "uniform signal. Above the tolerance the request takes the exact chain." } };
 };

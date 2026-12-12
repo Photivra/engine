@@ -10,8 +10,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { GENERIC_LENS_CATALOGUE, resolveGenericLensRecord, resolveSensorProfile, type SimulateCaptureOptions } from "../src/index.js";
 import { CATALOGUE_FAST_GRID_EXACT_SUBDIVISIONS, catalogueFastGridAxes, createCatalogueLensSignal, loadCatalogueExactGrid, setCatalogueLensSignalTestHook,
   type CatalogueLensSignalInput } from "../src/facade/catalogue-lens-signal.js";
-import { catalogueExactGrid, catalogueKinkLines } from "../src/facade/catalogue-lens-grid-exact.js";
-import { resolveLensSampledPsfKernel } from "../src/optics/lens-psf-profile.js";
+import { CATALOGUE_EXACT_GRID_TOLERANCE, catalogueEdgeDifference, catalogueExactGrid, catalogueKinkLines } from "../src/facade/catalogue-lens-grid-exact.js";
 import { scaledTimeout } from "./helpers/test-timeout.js";
 import { catalogueSignalInput, describeDifference, exactValues, exactValuesTogether, gridDifference, partSites, type SitePart } from "./helpers/catalogue-grid-bound.js";
 
@@ -56,6 +55,10 @@ async function bound(name: string, options: SimulateCaptureOptions, parts: SiteP
     expect(d.ofPeak, name + grid).toBeLessThanOrEqual(1e-3);
     expect(d.relative, name + grid).toBeLessThanOrEqual(0.005);
   }
+  // C0.3: no case of the bound is over the edge check's tolerance.
+  const check = createCatalogueLensSignal({ ...input, exactGrid: catalogueExactGrid }).grid.exact!;
+  expect(check.over, name).toBe(false);
+  expect(check.value.edgeDifference, name).toBeLessThanOrEqual(CATALOGUE_EXACT_GRID_TOLERANCE);
 }
 
 describe("#855: the exact requests' field grid holds 1e-3 of the peak at every site of the stated parts", () => {
@@ -101,25 +104,80 @@ describe("#855: grid lines at the kinks (catalogue-lens-grid-exact.ts)", () => {
   }, scaledTimeout(120_000));
 });
 
-describe("#855 C0.3: the kernel check's figure (reported)", () => {
+describe("#855 C0.3: the edge check", () => {
   const report = (input: CatalogueLensSignalInput): NonNullable<ReturnType<typeof createCatalogueLensSignal>["grid"]["exact"]> => createCatalogueLensSignal({ ...input, exactGrid: catalogueExactGrid }).grid.exact!;
-  it("reports a larger figure for a 4-cell grid than for the 20-cell grid with kink lines (PV 50 1.8 wide open, 768 × 512)", async () => {
-    const input = await catalogueSignalInput(exactRequest("pv-50-1.8", 1.8, 768, SCENES.fine));
-    const own = report(input), coarse = report({ ...input, gridSubdivisions: 4 });
-    // Measured December 12, 2026: 2.83e-4 and 3.85e-3.
-    expect(own.value.kernelDifference).toBeLessThan(5e-4);
-    expect(coarse.value.kernelDifference).toBeGreaterThan(2e-3);
-    expect(coarse.text).toContain("kernelDifference");
-  }, scaledTimeout(120_000));
+  /** The scene with its white radiance kept at spectral node n only (n < 0: unchanged). */
+  const lightAt = (input: CatalogueLensSignalInput, n: number): CatalogueLensSignalInput =>
+    ({ ...input, scene: { ...input.scene, whiteRadiance: Float64Array.from(input.scene.whiteRadiance, (w, m) => (n < 0 || m === n ? w : 0)) } });
 
-  it("gives a region the whole frame's figure (it reads no scene)", async () => {
+  it("takes the largest rectangle sum from the kernel's first tap per channel and node, weighted by each of the scene's spectra", () => {
+    // One cell, 3 × 3 taps, two spectral nodes; the cell's four corners share one kernel, so the blend at the center is that kernel. In
+    // channel 0 at node 0 the blend exceeds the resolved kernel by 0.1 at the first tap and falls short by 0.1 at the last: every rectangle
+    // from the first tap that leaves out the last tap sums to 0.1, the whole kernel to 0 (its L1 difference is 0.2). All else is equal.
+    const taps = 9, nodes = 2, resolved = new Float64Array(3 * taps * nodes), blend = new Float64Array(3 * taps * nodes);
+    for (let c = 0; c < 3; c++) for (let tap = 0; tap < taps; tap++) for (let n = 0; n < nodes; n++) resolved[(c * taps + tap) * nodes + n] = blend[(c * taps + tap) * nodes + n] = 1 / taps;
+    blend[0] = 1 / taps + 0.1; blend[(taps - 1) * nodes] = 1 / taps - 0.1;
+    const fold = (x: number): Float64Array => (x === 0 ? resolved : blend);
+    const input = (white: number[], materials: CatalogueLensSignalInput["scene"]["materials"] = [{ neutral: 0.5 }]): Parameters<typeof catalogueEdgeDifference>[0] =>
+      ({ nativeWidth: 20, nativeHeight: 20, pitch: 100, wavelengthsNm: [450, 550], psf: { profile: { nodes: [{ kernel: { widthSamples: 3 } }] } } as never,
+        scene: { kind: "materials", materialAt: () => 0, materials, whiteRadiance: Float64Array.from(white) } });
+    const figure = (white: number[], materials?: CatalogueLensSignalInput["scene"]["materials"]): number => catalogueEdgeDifference(input(white, materials), [-1, 1], [-1, 1], fold);
+    // Broadband light: 0.1 of node 0's signal over both nodes' signal. Light at node 0 alone gives that node's figure; at node 1 alone, 0.
+    expect(figure([1, 1])).toBeCloseTo(0.05, 12);
+    expect(figure([1, 0])).toBeCloseTo(0.1, 12);
+    expect(figure([0, 1])).toBe(0);
+    // A material with its own spectrum counts as well as the illuminant; a neutral one is the illuminant's to a factor.
+    expect(figure([0, 1], [{ neutral: 0.2 }, { radiance: Float64Array.from([3, 0]) }])).toBeCloseTo(0.1, 12);
+    expect(figure([0, 1], [{ neutral: 0.2 }, { neutral: 0.9 }])).toBe(0);
+  });
+
+  it("is over the tolerance on coarse grids whose sites are over the bound, and follows the bound, not the cell count (768 × 512)", async () => {
+    // Forced to 4 cells, with the kink lines (measured December 12, 2026; their sites read over 1e-3 of the peak where marked).
+    const figure = async (lensId: string, fNumber: number, values: Record<string, number> | undefined, distance: number): Promise<ReturnType<typeof report>> =>
+      report({ ...await catalogueSignalInput(exactRequest(lensId, fNumber, 768, SCENES.fine, values, distance)), gridSubdivisions: 4 });
+    for (const [lensId, fNumber, values, distance, measured] of [["pv-50-1.8", 1.8, { lateralColorFraction: 0.001 }, 3, 1.38e-3], ["pv-50-1.8", 4, { lateralColorFraction: 0.001 }, 3, 1.32e-3],
+      ["pv-800-9", 9, undefined, 20, 2.63e-3 /* sites 1.72e-3 */]] as const) {
+      const r = await figure(lensId, fNumber, values, distance), name = `${lensId} f/${fNumber}`;
+      console.log(`edge check, ${name}, 4 cells: ${r.value.edgeDifference.toExponential(3)}`);
+      expect(r.over, name).toBe(true);
+      expect(r.value.edgeDifference, name).toBeGreaterThan(CATALOGUE_EXACT_GRID_TOLERANCE);
+      expect(r.value.edgeDifference / measured, name).toBeCloseTo(1, 1);
+      expect(r.value.tolerance).toBe(CATALOGUE_EXACT_GRID_TOLERANCE);
+      expect(r.text).toContain("edgeDifference");
+    }
+    // PV 50 1.8 at its own values on 4 cells: not over (measured 7.71e-4), and its sites are inside the bound (3.65e-4 over the whole
+    // frame; here the parts of the suite's bound).
+    const input = { ...await catalogueSignalInput(exactRequest("pv-50-1.8", 1.8, 768, SCENES.fine)), gridSubdivisions: 4 }, r = report(input);
+    console.log(`edge check, pv-50-1.8 f/1.8 own, 4 cells: ${r.value.edgeDifference.toExponential(3)}`);
+    expect(r.over).toBe(false);
+    expect(r.value.edgeDifference).toBeGreaterThan(5e-4);
+    const sites = partSites(PARTS_768, input.nativeWidth, input.nativeHeight), d = gridDifference(input, sites, exactValues(input, sites), 0.2, { exactGrid: catalogueExactGrid });
+    console.log(describeDifference("pv-50-1.8 f/1.8 own, 4 cells with kink lines", d));
+    expect(d.ofPeak).toBeLessThanOrEqual(1e-3);
+    expect(d.ofPeak).toBeLessThan(r.value.edgeDifference);
+  }, scaledTimeout(300_000));
+
+  it("gives a region, the whole frame and the same materials in another layout one figure (it reads no scene geometry)", async () => {
     const region = exactRequest("pv-24-1.8", 1.8, 384, SCENES.check64), whole = { ...region, output: { ...region.output, region: { x: 0, y: 0, width: 384, height: 256 } } };
-    const moved = { ...region, scene: SCENES.fine, output: { ...region.output, region: { x: 200, y: 120, width: 16, height: 16 } } } as SimulateCaptureOptions;
+    const moved = { ...region, scene: { ...SCENES.check64, squaresAcross: 24 }, output: { ...region.output, region: { x: 200, y: 120, width: 16, height: 16 } } } as SimulateCaptureOptions;
     const figures = [];
     for (const options of [region, whole, moved]) figures.push(report(await catalogueSignalInput(options)).value);
     expect(figures[1]).toEqual(figures[0]);
     expect(figures[2]).toEqual(figures[0]);
   }, scaledTimeout(120_000));
+
+  it("reads the light: PV 50 1.8 at lateralColorFraction 0.001 on 6000 × 4000 is inside under the request's light and over with it at 405 nm only", async () => {
+    const input = await catalogueSignalInput(exactRequest("pv-50-1.8", 1.8, 6000, SCENES.fine, { lateralColorFraction: 0.001 }));
+    expect(input.wavelengthsNm[0]).toBe(405);
+    const broadband = report(input), narrow = report(lightAt(input, 0));
+    // Measured December 12, 2026: 5.30e-4 and 1.81e-3 (the sites of a 300 × 300 block: 1.88e-4 and 1.12e-3 of the peak).
+    console.log(`edge check, 6000 × 4000: ${broadband.value.edgeDifference.toExponential(3)}, at 405 nm only ${narrow.value.edgeDifference.toExponential(3)}`);
+    expect(broadband.over).toBe(false);
+    expect(narrow.over).toBe(true);
+    expect(narrow.value.edgeDifference / 1.81e-3).toBeCloseTo(1, 1);
+    // The memo keeps one figure per light: the request's light again reads its own figure.
+    expect(report(input).value).toEqual(broadband.value);
+  }, scaledTimeout(300_000));
 });
 
 describe("#855: the exact-grid chunk loads on demand", () => {
@@ -131,50 +189,40 @@ describe("#855: the exact-grid chunk loads on demand", () => {
 /**
  * #855 C0.2b/C0.3: the recorded measurement (opt-in: PHOTIVRA_EXACT_GRID_MEASURE=1; it does not run in the suite). Every site of whole
  * 768-wide frames (and of 300 × 300 blocks of 6000 × 4000 frames), "fine" and check64, the exact requests' grid with the kink lines
- * against each site's exact kernels; one line per case, then the largest figures. PHOTIVRA_EXACT_GRID_MEASURE names the groups to run
- * ("1" or "all": every group; else a comma list of lenses, values, step20, blocks6000).
+ * against each site's exact kernels, with the edge check's figure beside it; one line per case, then the largest figures. PHOTIVRA_EXACT_GRID_MEASURE
+ * names the groups to run ("1" or "all": every group; else a comma list of coarse, lenses, values, step20, blocks6000).
  */
-/**
- * C0.3's reference: at every site of the frame, per spectral node, the L1 difference between the bilinear blend of the four grid kernels
- * around the site and the kernel resolved at the site, as a share of the latter's sum; the largest.
- */
-function siteKernelDifference(input: CatalogueLensSignalInput, axes: { x: readonly number[]; y: readonly number[] }): number {
-  const W = input.nativeWidth, H = input.nativeHeight, mm = input.pitch / 1000, wl = input.wavelengthsNm, GX = axes.x.length, cache = new Map<number, (readonly number[])[]>();
-  const resolve = (x: number, y: number): (readonly number[])[] => wl.map((nm) => resolveLensSampledPsfKernel({ ...input.psf, wavelengthNm: nm, fieldPointMm: { x, y } }).normalizedIntensity);
-  const at = (i: number, j: number): (readonly number[])[] => { let t = cache.get(j * GX + i); if (!t) { t = resolve(axes.x[i]!, axes.y[j]!); cache.set(j * GX + i, t); } return t; };
-  const cell = (axis: readonly number[], v: number): [number, number] => {
-    let lo = 0, hi = axis.length - 2;
-    while (lo < hi) { const mid = (lo + hi + 1) >> 1; if (axis[mid]! <= v) lo = mid; else hi = mid - 1; }
-    return [lo, Math.min(1, Math.max(0, (v - axis[lo]!) / (axis[lo + 1]! - axis[lo]!)))];
-  };
-  let worst = 0;
-  for (let y = 0; y < H; y++) {
-    const fy = -(y + 0.5 - H / 2) * mm, [j, v] = cell(axes.y, fy);
-    for (let x = 0; x < W; x++) {
-      const fx = (x + 0.5 - W / 2) * mm, [i, u] = cell(axes.x, fx), e = resolve(fx, fy), a = at(i, j), b = at(i + 1, j), c = at(i, j + 1), d = at(i + 1, j + 1);
-      for (let n = 0; n < wl.length; n++) {
-        const E = e[n]!, A = a[n]!, B = b[n]!, C = c[n]!, D = d[n]!;
-        let difference = 0, sum = 0;
-        for (let k = 0; k < E.length; k++) { difference += Math.abs((1 - v) * ((1 - u) * A[k]! + u * B[k]!) + v * ((1 - u) * C[k]! + u * D[k]!) - E[k]!); sum += E[k]!; }
-        worst = Math.max(worst, difference / sum);
-      }
-    }
-  }
-  return worst;
-}
-
 describe.runIf(MEASURE)("#855: the recorded measurement of the exact requests' grid", () => {
   it("every site, whole frames", async () => {
-    const groups = MEASURE === "1" || MEASURE === "all" ? ["kernels", "lenses", "values", "step20", "blocks6000"] : MEASURE!.split(",");
-    // C0.3: the reported kernel difference against the largest over every site of the frame, on the exact requests' grid with the kink
-    // lines and on the same request's grid forced to 4 cells.
-    if (groups.includes("kernels")) for (const [lensId, N, values, distance] of [["pv-50-1.8", 1.8, undefined, 3], ["pv-50-1.8", 1.8, { lateralColorFraction: 0.001 }, 3],
-      ["pv-15-2.8-fisheye-pro", 2.8, undefined, 3], ["pv-800-9", 9, undefined, 20]] as const) for (const cells of [CATALOGUE_FAST_GRID_EXACT_SUBDIVISIONS, 4]) {
-      const t0 = performance.now(), input = { ...await catalogueSignalInput(exactRequest(lensId, N, 768, SCENES.fine, values, distance)), gridSubdivisions: cells };
-      const axes = catalogueKinkLines(input.psf, input.wavelengthsNm, catalogueFastGridAxes(input.psf, cells));
-      const reported = createCatalogueLensSignal({ ...input, exactGrid: catalogueExactGrid }).grid.exact!.value.kernelDifference, everySite = siteKernelDifference(input, axes);
-      console.log(`MEASURE kernels ${lensId} f/${N} ${values ? "lateralColorFraction 0.001" : "own"}, ${cells} cells with kink lines (${axes.x.length} × ${axes.y.length}): reported ${reported.toExponential(3)}, ` +
-        `every site ${everySite.toExponential(3)}, ratio ${(everySite / reported).toFixed(2)} (${((performance.now() - t0) / 1000).toFixed(1)} s, load ${loadavg()[0]!.toFixed(1)})`);
+    const groups = MEASURE === "1" || MEASURE === "all" ? ["coarse", "lenses", "values", "step20", "blocks6000"] : MEASURE!.split(",");
+    // C0.3: the edge check against every site on coarse grids: 20, 10 and 4 cells with the kink lines, and 10 and 4 without them (the 2.30.0
+    // exact grid and the fast grid); "fine", check64, and "fine" with the light kept at the first, a middle and the last spectral node.
+    // Whole 768 × 512 frames; for 6000 × 4000, the block that holds the largest difference of the 20-cell grid.
+    if (groups.includes("coarse")) for (const [lensId, N, values, W, distance, parts] of [["pv-50-1.8", 1.8, undefined, 768, 3, undefined],
+      ["pv-50-1.8", 4, { lateralColorFraction: 0.001 }, 768, 3, undefined], ["pv-15-2.8-fisheye-pro", 2.8, undefined, 768, 3, undefined], ["pv-800-9", 9, undefined, 768, 20, undefined],
+      ["pv-20-2", 2, undefined, 768, 3, undefined], ["pv-50-1.8", 1.8, { lateralColorFraction: 0.001 }, 6000, 3, [{ x0: 5670, y0: 0, x1: 5970, y1: 270 }]],
+      ["pv-50-1.8", 1.8, undefined, 6000, 3, [{ x0: 4400, y0: 817, x1: 4700, y1: 1117 }]]] as const) {
+      const t0 = performance.now(), name = `${lensId} f/${N} ${values ? "lateralColorFraction 0.001" : "own"} ${W}`, inputs: CatalogueLensSignalInput[] = [];
+      for (const scene of Object.values(SCENES)) inputs.push(await catalogueSignalInput(exactRequest(lensId, N, W, scene, values, distance)));
+      const base = inputs[0]!, last = base.wavelengthsNm.length - 1, names = ["fine", "check64"];
+      for (const n of [0, Math.floor(last / 2), last]) {
+        inputs.push({ ...base, scene: { ...base.scene, whiteRadiance: Float64Array.from(base.scene.whiteRadiance, (w, m) => (m === n ? w : 0)) } });
+        names.push(`fine at ${base.wavelengthsNm[n]} nm`);
+      }
+      const sites = partSites(parts ?? [{ x0: 0, y0: 0, x1: 1 << 20, y1: 1 << 20 }], base.nativeWidth, base.nativeHeight), exact = exactValuesTogether(inputs, sites);
+      for (const [grid, cells, kinks] of [["20 k", 20, true], ["10 k", 10, true], ["4 k", 4, true], ["10", 10, false], ["4", 4, false]] as const) {
+        // The variant's axes; the figure is the chunk's catalogueEdgeDifference on them, under each light.
+        const variant: CatalogueLensSignalInput["exactGrid"] = (regular, input, fold) => {
+          const axes = kinks ? catalogueKinkLines(input.psf, input.wavelengthsNm, regular) : regular;
+          return { ...axes, exact: { value: { kinkLines: 0, edgeDifference: catalogueEdgeDifference(input, axes.x, axes.y, fold), tolerance: CATALOGUE_EXACT_GRID_TOLERANCE }, over: false, text: "" } };
+        };
+        const line = inputs.map((input, k) => {
+          const d = gridDifference(input, sites, exact[k]!, 0.2, { gridSubdivisions: cells, exactGrid: variant }), figure = createCatalogueLensSignal({ ...input, gridSubdivisions: cells, exactGrid: variant }).grid.exact!.value.edgeDifference;
+          return `${names[k]} ${figure.toExponential(2)} / ${d.ofPeak.toExponential(2)}${figure > CATALOGUE_EXACT_GRID_TOLERANCE ? " over" : ""}${d.ofPeak > 1e-3 ? " sites-over" : ""}`;
+        });
+        console.log(`MEASURE coarse ${name} | ${grid} | edgeDifference / sites of peak: ${line.join(", ")}`);
+      }
+      console.log(`MEASURE time coarse ${name}: ${((performance.now() - t0) / 1000).toFixed(1)} s, load ${loadavg()[0]!.toFixed(1)}`);
     }
     const phone = resolveSensorProfile("phone-50mp-stacked");
     type Case = { name: string; options: (scene: SimulateCaptureOptions["scene"]) => SimulateCaptureOptions; parts?: SitePart[] };
@@ -201,7 +249,7 @@ describe.runIf(MEASURE)("#855: the recorded measurement of the exact requests' g
       for (const [cx, cy] of [[4550, 967], [3000, 2000], [3900, 1400], [5820, 120]] as const)
         cases.push({ name: `${lensId} f/${N} ${values ? "lateralColorFraction 0.001" : "own"}, 6000 × 4000, 300 × 300 block at (${cx}, ${cy})`,
           options: (scene) => exactRequest(lensId, N, 6000, scene, values, lensId === "pv-800-9" ? 20 : 3), parts: [{ x0: cx - 150, y0: cy - 150, x1: cx + 150, y1: cy + 150 }] });
-    let worst = { ofPeak: 0, relative: 0, kernel: 0, name: "" };
+    let worst = { ofPeak: 0, relative: 0, edge: 0, name: "" };
     for (const c of cases) {
       const t0 = performance.now(), inputs: CatalogueLensSignalInput[] = [];
       for (const scene of Object.values(SCENES)) inputs.push(await catalogueSignalInput(c.options(scene)));
@@ -210,12 +258,13 @@ describe.runIf(MEASURE)("#855: the recorded measurement of the exact requests' g
       const exact = exactValuesTogether(inputs, sites);
       Object.keys(SCENES).forEach((scene, k) => {
         const d = gridDifference(inputs[k]!, sites, exact[k]!, 0.2, { exactGrid: catalogueExactGrid }), report = createCatalogueLensSignal({ ...inputs[k]!, exactGrid: catalogueExactGrid }).grid.exact!.value;
-        console.log(`MEASURE ${describeDifference(c.name + " " + scene, d)}; kink lines ${report.kinkLines}, kernel difference ${report.kernelDifference.toExponential(3)}`);
+        console.log(`MEASURE ${describeDifference(c.name + " " + scene, d)}; kink lines ${report.kinkLines}, edgeDifference ${report.edgeDifference.toExponential(3)}, ` +
+          `${(report.edgeDifference / d.ofPeak).toFixed(2)} times the sites`);
         if (d.ofPeak > worst.ofPeak) worst = { ...worst, ofPeak: d.ofPeak, name: c.name + " " + scene };
-        worst.relative = Math.max(worst.relative, d.relative); worst.kernel = Math.max(worst.kernel, report.kernelDifference);
+        worst.relative = Math.max(worst.relative, d.relative); worst.edge = Math.max(worst.edge, report.edgeDifference);
       });
       console.log(`MEASURE time ${c.name}: ${((performance.now() - t0) / 1000).toFixed(1)} s, load ${loadavg()[0]!.toFixed(1)}`);
     }
-    console.log(`MEASURE largest: of peak ${worst.ofPeak.toExponential(2)} (${worst.name}), own value from the floor ${(worst.relative * 100).toFixed(3)} %, kernel difference ${worst.kernel.toExponential(3)}`);
+    console.log(`MEASURE largest: of peak ${worst.ofPeak.toExponential(2)} (${worst.name}), own value from the floor ${(worst.relative * 100).toFixed(3)} %, edgeDifference ${worst.edge.toExponential(3)}`);
   }, 86_400_000);
 });

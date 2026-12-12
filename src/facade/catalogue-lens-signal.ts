@@ -139,15 +139,15 @@ export interface CatalogueLensSignalInput {
   veil?: { fraction: number; step: number; key?: string | undefined };
   /**
    * #855: on an exact request, the exact-grid chunk's `catalogueExactGrid` (src/facade/catalogue-lens-grid-exact.ts, loaded with
-   * `loadCatalogueExactGrid`): it adds the kink lines to the regular axes and reports the kernel check's figure. Absent on a fast request.
+   * `loadCatalogueExactGrid`): it adds the kink lines to the regular axes and reports the edge check's figure. Absent on a fast request.
    */
   exactGrid?: CatalogueExactGrid;
 }
 
 /** #855: loads the exact-grid chunk (src/facade/catalogue-lens-grid-exact.ts), which only an exact request with the field grid needs. */
 export const loadCatalogueExactGrid = (): Promise<typeof import("./catalogue-lens-grid-exact.js")> => import("./catalogue-lens-grid-exact.js");
-/** #855: the exact-grid chunk's report: kink lines added and the kernel check's figure (reported; no tolerance yet). */
-export interface CatalogueExactGridReport { value: { kinkLines: number; kernelDifference: number }; text: string }
+/** #855: the exact-grid chunk's report: kink lines added, the edge check's figure and tolerance, and whether the figure is over it (the request then takes the exact chain). */
+export interface CatalogueExactGridReport { value: { kinkLines: number; edgeDifference: number; tolerance: number }; over: boolean; text: string }
 /** #855: the regular axes and the signal's kernel resolver (channel-weighted tables of a field point) in; the exact requests' axes and report out. */
 export type CatalogueExactGrid = (regular: { x: number[]; y: number[] }, input: CatalogueLensSignalInput, fold: (fieldXmm: number, fieldYmm: number) => Float64Array) =>
   { x: number[]; y: number[]; exact: CatalogueExactGridReport };
@@ -254,7 +254,7 @@ export function createCatalogueLensSignal(given: CatalogueLensSignalInput): Cata
     return table;
   };
   // The field grid, resolved lazily (a region render resolves only the grid points around it).
-  // #855: an exact request's grid adds the kink lines and reports the kernel check (the exact-grid chunk).
+  // #855: an exact request's grid adds the kink lines and reports the edge check (the exact-grid chunk).
   const regular = catalogueFastGridAxes(psf, input.gridSubdivisions), axes: { x: number[]; y: number[]; exact?: CatalogueExactGridReport } = input.exactGrid?.(regular, input, foldKernels) ?? regular,
     gx = axes.x, gy = axes.y, GX = gx.length;
   const tables: (Float64Array | undefined)[] = new Array(GX * gy.length);

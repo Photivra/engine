@@ -12,7 +12,7 @@ import { callerLensRecord, callerLensValues, GENERIC_LENS_EVIDENCE, genericLensD
   type ResolvedGenericLens } from "../equipment/generic-lens-record.js";
 import { fisheyeChartImageMm, genericLensBreathingScale, genericLensVeilStep } from "../equipment/generic-lens-framing.js";
 import { createGenericLensPsfProfile, genericLensBokehKernel, genericLensPsfKernelRadius, GENERIC_LENS_PSF_MAXIMUM_COMBINED_RADIUS_SITES, pupilGeometry } from "../optics/generic-lens-psf.js";
-import { catalogueFastGridSubdivisions, CATALOGUE_FAST_VERIFICATION_TOLERANCE, catalogueFastAssumptions, createCatalogueLensSignal } from "./catalogue-lens-signal.js";
+import { catalogueFastGridSubdivisions, CATALOGUE_FAST_VERIFICATION_TOLERANCE, catalogueFastAssumptions, createCatalogueLensSignal, loadCatalogueExactGrid } from "./catalogue-lens-signal.js";
 import { applyDevelopedLensCorrection, channelEffectiveDispersion, createDisplayViewLensCorrection, developedLensCorrectionSourceRect, prepareDevelopedLensCorrection } from "../output/developed-lens-corrections.js";
 import { createDngLensCorrectionOpcodes } from "../capture/dng-lens-correction-opcodes.js";
 
@@ -59,5 +59,6 @@ export const LENS_KIT = [
   createDngLensCorrectionOpcodes,
   genericLensFocusErrorFor,
   genericLensResolver,
-  genericLensEntry
+  genericLensEntry,
+  loadCatalogueExactGrid
 ] as const;
