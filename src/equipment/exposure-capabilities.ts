@@ -178,34 +178,30 @@ export interface ResolveGenericEquipmentExposureCapabilitiesInput {
   selectedFocalLengthMm: number;
 }
 
+/**
+ * Parses a range record `{ minimum, maximum }`: the record's keys, each bound with the caller's check (at `<path>.minimum`,
+ * then `<path>.maximum`), then `minimum <= maximum`. Shared with the front-of-lens filter's
+ * ranges (#844), which pass their own check, so each keeps its texts.
+ */
+export function parseConfigRange(
+  value: unknown,
+  path: string,
+  check: (value: unknown, path: string) => number
+): { minimum: number; maximum: number } {
+  const record = requireRecord(value, path, ["minimum", "maximum"]);
+  const minimum = check(record.minimum, path + ".minimum");
+  const maximum = check(record.maximum, path + ".maximum");
+  if (minimum > maximum) {
+    throw new InvalidConfigurationError(path + ".minimum must be less than or equal to maximum.");
+  }
+  return { minimum, maximum };
+}
+
 export function parseRange(
   value: unknown,
   path: string
 ): NumericCapabilityRange {
-  const record = requireRecord(
-    value,
-    path, ["minimum", "maximum"]
-  );
-  const minimum =
-    requirePositiveFinite(
-      record.minimum,
-      path + ".minimum"
-    );
-  const maximum =
-    requirePositiveFinite(
-      record.maximum,
-      path + ".maximum"
-    );
-  if (minimum > maximum) {
-    throw new InvalidConfigurationError(
-      path +
-        ".minimum must be less than or equal to maximum."
-    );
-  }
-  return {
-    minimum,
-    maximum
-  };
+  return parseConfigRange(value, path, requirePositiveFinite);
 }
 
 function parseSourcedRange(

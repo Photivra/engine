@@ -123,7 +123,7 @@ export function invertMatrix3x3(m: ColorMatrix3x3, path = "matrix"): ColorMatrix
   const [[a, b, c], [d, e, f], [g, h, i]] = m;
   const det = determinant3x3(m);
   const scale = Math.max(...m.flat().map(Math.abs));
-  if (!Number.isFinite(det) || scale === 0 || Math.abs(det) <= 1e-12 * scale ** 3) {
+  if (!Number.isFinite(det) || scale === 0 || Math.abs(det) <= 1e-12 * (scale * scale * scale)) {
     throw new InvalidScientificInputError(path + " is singular or numerically ill-conditioned.");
   }
   const inv: ColorMatrix3x3 = [

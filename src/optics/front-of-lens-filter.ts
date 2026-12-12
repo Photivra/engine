@@ -25,6 +25,7 @@
  */
 
 import { InvalidConfigurationError } from "../core/configuration-error.js";
+import { parseConfigRange } from "../equipment/exposure-capabilities.js";
 import {
   parseEvidenceList,
   type EvidenceBackedFact,
@@ -259,30 +260,7 @@ export function parseRange(
   minimum: number;
   maximum: number;
 } {
-  const record = requireRecord(
-    value,
-    path, ["minimum", "maximum"]
-  );
-  const minimum =
-    requirePositiveFinite(
-      record.minimum,
-      path + ".minimum"
-    );
-  const maximum =
-    requirePositiveFinite(
-      record.maximum,
-      path + ".maximum"
-    );
-  if (minimum > maximum) {
-    throw new InvalidConfigurationError(
-      path +
-        ".minimum must be less than or equal to maximum."
-    );
-  }
-  return {
-    minimum,
-    maximum
-  };
+  return parseConfigRange(value, path, requirePositiveFinite);
 }
 
 export function parseResolvedBasis(
