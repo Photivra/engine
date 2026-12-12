@@ -137,9 +137,6 @@ const RECORDED = [
   "src/sensor/sensor-characteristics.ts: 2 ** adc.bitDepth",
   "src/sensor/sensor-characteristics.ts: 2 ** bits",
   "src/stabilization/camera-shake.ts: 2 ** -input.stabilizationStopsEquivalent",
-  // #861: integer exponents other than 0, 1 and 2 that the check passed before 2.31.0.
-  "src/equipment/generic-lens-record.ts: a ** 3",
-  "src/equipment/generic-lens-record.ts: a ** 4",
 ];
 
 const root = fileURLToPath(new URL("..", import.meta.url));

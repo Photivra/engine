@@ -233,7 +233,7 @@ export function resolveGenericLensRecordFor(lens: GenericLensRecord, area: { wid
       formatDistance(minimumFocusDistanceM) + "."), { details: { option: "focusDistanceM", valueM: focusDistanceM, limitM: minimumFocusDistanceM } });
   const values = lens.values, blades = lens.bokeh.blades, maximumMagnification = f / (minimumFocusDistanceM - f);
   const magnification = focusDistanceM === null ? 0 : f / (focusDistanceM - f), closeness = Math.min(1, magnification / maximumMagnification);
-  const closeFocusGain = 1 + values.closeFocusFactor * closeness, a = lens.widestFNumber / fNumber, spherical = values.sphericalWaves * a ** 4 * closeFocusGain;
+  const closeFocusGain = 1 + values.closeFocusFactor * closeness, a = lens.widestFNumber / fNumber, spherical = values.sphericalWaves * (a * a * a * a) * closeFocusGain;
   const cornerStops = values.naturalVignettingStops + values.opticalVignettingStops * Math.min(1, Math.max(0, 1 - Math.log2(fNumber / lens.widestFNumber) / 2));
   // #567: the cat's eye, resolved on this sensor (see generic-lens-catalogue.ts's module comment).
   const pupilMm = focalLengthMm / lens.widestFNumber / 2;
@@ -243,7 +243,7 @@ export function resolveGenericLensRecordFor(lens: GenericLensRecord, area: { wid
       shiftPerTanFieldMm: catsEyeShift(2 ** -values.opticalVignettingStops) * pupilMm * focalLengthMm / halfDiagonalMm }] } } : {}) };
   const character: GenericLensCharacter = { fNumber, focusDistanceM, magnification, closeFocusGain, pupilScale: a,
     aberrations: { sphericalWaves: spherical, balancingDefocusWaves: -spherical,
-      comaWaves: values.comaWaves * a ** 3 * closeFocusGain, astigmatismWaves: values.astigmatismWaves * a * a * closeFocusGain,
+      comaWaves: values.comaWaves * (a * a * a) * closeFocusGain, astigmatismWaves: values.astigmatismWaves * a * a * closeFocusGain,
       fieldCurvatureWaves: values.fieldCurvatureWaves * a * a * closeFocusGain, axialColorWaves: values.axialColorWaves * a * a * closeFocusGain },
     lateralColor: { fraction: values.lateralColorFraction, cornerMicrometers: values.lateralColorFraction * halfDiagonalMm * 1000 },
     distortion: { profile: genericLensDistortionProfile(values.distortionMagnitude, halfDiagonalMm, resolvedDistortionReach(values.distortionMagnitude)), corner: values.distortionMagnitude },

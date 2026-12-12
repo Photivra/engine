@@ -55,8 +55,11 @@ const PINNED: Record<string, Record<string, string>> = {
   // #681 (2.28.0): exposure re-pinned, samples, codes and assumptions unchanged. Its ideal ISO is 99.99999999999997 (residual
   // -4.8e-16 stops), which reported clamped "minimum", "iso-minimum" and quantized; now clamped false, "none", not quantized.
   // The settings are unchanged (f/10.46, 1/125 s, ISO 100).
+  // #861 (2.31.0): assumptions re-pinned: the lens's a⁴ and a³ are products (a = 1.8 / 10.46), so lens.catalogue.character prints a spherical
+  // coefficient 1 ulp and a coma coefficient 2 ulp from before (and the spherical term's W040 and the PSF's phase step); samples, codes and
+  // exposure unchanged (the same on Node 22 and Node 24).
   catalogue50: { samples: "9445f3892b824c8b7aa7bf0f628a72fdc9addc9f1a0402b05f4731c8a05112ce", codes: "91f6a851bb85d0d89d22b1d1eed711f1c8e07ff71b85021bcec7c446581677a6",
-    exposure: "90155d028eb540cd029ddc97732b06f646ce867d220f428fd75d7dee773fd9bb", assumptions: "0298691c8b22482e266cac7294ba42b2a9d13266d06febee80dcf2d535ef329c" },
+    exposure: "90155d028eb540cd029ddc97732b06f646ce867d220f428fd75d7dee773fd9bb", assumptions: "e103d3948f69d07f3c6b287ad89e0a77cf0a849ce8b0251dc1b83f69c0c8d63e" },
   idealAboveF8Manual: { samples: "5e929bb9533f1c4c0007f96a44bb58016f959311184609bf38fe4c99ba44eab3", codes: "a7c8a08b2e99486fcc001e4197343bb5ff6c24ed5251e8d0209857a47c739874",
     exposure: "006914fc3987a766d02070f5bb328685533ac903998205648c496168de997191", assumptions: "49f0fafb48448904a3b4ca40184b0ead1944826334df702b4d7b582468e4d2c9" },
   idealBelowF8Aperture: { samples: "e93c1106936f4744f0e16b5718eb7c88f2d33844652e4e56dc168ecc3b1e91f8", codes: "c6d4a30f45b20872c38650cc5c0ce9e13595033744c365f4aa388879737d2d81",

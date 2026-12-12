@@ -308,6 +308,18 @@ describe("lens records (#809)", () => {
     }
   });
 
+  it("scale the spherical and coma coefficients by a⁴ and a³ as products, the same bits on every Node line (#861)", () => {
+    const bits = (x: number): string => { const view = new DataView(new ArrayBuffer(8)); view.setFloat64(0, x); return view.getBigUint64(0).toString(16).padStart(16, "0"); };
+    const aberrations = (lensId: string, fNumber: number, focusDistanceM?: number): string[] => {
+      const a = resolveGenericLens({ lensId, activeImagingArea: FULL_FRAME, fNumber, ...(focusDistanceM === undefined ? {} : { focusDistanceM }) }).character.aberrations;
+      return [bits(a.sphericalWaves), bits(a.comaWaves)];
+    };
+    // a = 0.45. Before (a ** 4): spherical 3f8d64adff822bc0 on Node 22, 3f8d64adff822bbe on Node 24; coma the same on both.
+    expect(aberrations("pv-50-1.8", 4)).toEqual(["3f8d64adff822bc0", "3fb05460aa64c2f9"]);
+    // The figure locks' lens (a = 1.2 / 1.4, focused at 2 m). Before: spherical 3fc707c88e728326 on both lines; coma unchanged.
+    expect(aberrations("pv-50-1.2-pro", 1.4, 2)).toEqual(["3fc707c88e728327", "3fccef85d3caf38b"]);
+  });
+
   it("keep a cat's eye open over the frame at every f-number up to its 1.35-stop limit, and the caller's evidence frozen", () => {
     // The frame corner's open-area ratio of the pupil, stopped down to the narrowest f-number (the smallest centered stop).
     const cornerOpen = (record: GenericLensRecord): number => {

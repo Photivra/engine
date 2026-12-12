@@ -38,6 +38,10 @@
  * cards a border); its sceneLookups are now 139,908 on both architectures, so ARM64_WORK is empty. #791, the work of detail-noise,
  * detail-star-f8, detail-star-f22 and detail-perceptual-png (eight tabulated verification sites instead of four; samples and
  * internals hold).
+ *
+ * Re-recorded for #861 (2.31.0, x64, the same on Node 22.23.5 and Node 24.22.3): the internals of catalogue-768 and catalogue-corrected,
+ * both flags. Cause: the catalogue lens's a⁴ and a³ (a = 1.2 / 1.4) are products, so its spherical coefficient (and the W040 of its
+ * bokeh) is 1 ulp from before; samples and work hold. No arm64 value was keyed by the four earlier digests.
  */
 import { createHash } from "node:crypto";
 import { describe, expect, it } from "vitest";
@@ -104,12 +108,12 @@ const LOCKS = {
     default: ["9934c6898507a19de6458ebed70a66dc99f3f69a35b6b849622f443697c425bc", "8b3197fd2a1954ea1eec9630dfd1db1309b7fc5766ffd208e4b305c13a0505cf"]
   },
   "catalogue-768": {
-    exact: ["de4a03b4e6c178590e234b5052c143c8636158043d26f285d70765707827b47d", "63e31c64fc30d3f78a2b0c07c4dd885ad0f65651145f138ea1abddf509562e34"],
-    default: ["d675d22f872060db8bbf6925e5123b612fcc60e596e541644f88040c0f96715c", "e82ae48c852ae0c8c1cc0761e2acaf9a660f0d0bc153895ea228006b226fe18d"]
+    exact: ["de4a03b4e6c178590e234b5052c143c8636158043d26f285d70765707827b47d", "204ebcce107bb74b9bdd486d924d241faa8798a7bc8eb6e8e6ed0c14ed66f024"],
+    default: ["d675d22f872060db8bbf6925e5123b612fcc60e596e541644f88040c0f96715c", "44ed665684d4f6421397ee13dce1c7c4d95c1b11cb1b6d9a6a50ec9772553a3e"]
   },
   "catalogue-corrected": {
-    exact: ["ba0c34caf04ad6ab3af89ff4cfd927dc83ae81de05c48720e74a46e2b99a5ddd", "42078a39f30255d74081e9b25804a8a71ba8089e765318c763f53b8d911cca10"],
-    default: ["ba0c34caf04ad6ab3af89ff4cfd927dc83ae81de05c48720e74a46e2b99a5ddd", "21c68d895352640a9013a36b3da8886c23c9089353a120732835a470866d87a5"] // #808 (2.30.0)
+    exact: ["ba0c34caf04ad6ab3af89ff4cfd927dc83ae81de05c48720e74a46e2b99a5ddd", "a6eca110870a56176afc1c9c84e535916789ac57bb873899301d563c511f958c"],
+    default: ["ba0c34caf04ad6ab3af89ff4cfd927dc83ae81de05c48720e74a46e2b99a5ddd", "76801de4d5897ae1daf96c9912ed1f18de3ea0f815946d307bcd3984ae84ec60"] // #808 (2.30.0)
   },
   "detail-star-f8": {
     exact: ["14abc6c28dbd908ed920ef3ebd98935060da35f54a96b9b1247f132af1794fb2", "719823d483c64ebaf14d1ab0ee1257bff140be64d917fd6c0708fa28b961b9b0"],
