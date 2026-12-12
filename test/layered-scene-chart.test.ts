@@ -863,32 +863,56 @@ describe("layered chart scenes: kernel radius bound (#764)", () => {
     expect(() => calculateLayeredChartKernelRadii({ scene: one, ...lens, pixelPitchMicrometers: 0 })).toThrow(InvalidScientificInputError);
   });
 
-  it("matches the renderer: a radius within the bound renders, one outside is refused with the same number", async () => {
-    await prepareLayeredChartScenes();
+  // One case per render or refusal. The spectral step is 100 nm, the coarsest a request takes (4 nodes), because of the layered sum's
+  // tile store (32 MiB for the surfaces' radiance): at 4 nodes it holds 884 tiles and this disc at radius 512 fills 1.3 million points;
+  // at 80 nm (5 nodes) it holds 707, fewer than one lattice point reads, and fills them again for each point (278 million points,
+  // 36 to 46 s against about 3 s).
+  describe("matches the renderer: a radius within the bound renders, one outside is refused with the same number", () => {
     // A card in focus over part of the frame and a far back plane behind it whose blur sets the radius (the pitch is chosen for it).
     const scene: LayeredChartScene = { kind: "layered-chart", cards: [{ ...card(1), centerU: -0.3, width: 0.6, height: 0.3 }], backPlane: { distanceM: 100 } };
     const lens = { focalLengthMm: 50, fNumber: 4, focusDistanceM: 1 };
     const micrometres = calculateDefocusCircle({ focalLengthMm: 50, aperture: 4, focusDistanceM: 1, subjectDistanceM: 100 }).value.diameterMm * 1000;
     const request = (pitch: number, defocus?: SimulateCaptureOptions["lens"] extends infer L ? L extends { defocus?: infer D } ? D : never : never): SimulateCaptureOptions =>
-      ({ scene, subjectDistanceM: 1, lens: { ...lens, ...(defocus ? { defocus } : {}) }, sensor: { pixelPitchMicrometers: pitch, spectralStepNanometers: 80 }, output: { width: 12, height: 8 },
+      ({ scene, subjectDistanceM: 1, lens: { ...lens, ...(defocus ? { defocus } : {}) }, sensor: { pixelPitchMicrometers: pitch, spectralStepNanometers: 100 }, output: { width: 12, height: 8 },
         exposure: { mode: "manual", shutterSeconds: 1 / 125, iso: 100 } });
     const radii = (pitch: number, defocus?: { model: "geometric-disc" } & DefocusBokehOptions): number[] =>
       calculateLayeredChartKernelRadii({ scene, focalLengthMm: 50, aperture: 4, focusDistanceM: 1, pixelPitchMicrometers: pitch, ...(defocus ? { defocus } : {}) }).map((r) => r.kernelRadiusSites);
+    // A shaped kernel (seven blades): the largest blur on a half-site grid whose radius is within the shaped bound, and the first past it.
+    const blades = { model: "geometric-disc" as const, blades: { count: 7 } };
+    const shapedSizes = (): { at: number; past: number } => {
+      const sizes = Array.from({ length: 81 }, (_, i) => 200 + i / 2);
+      return { at: sizes.filter((c) => radii(micrometres / c, blades)[1]! <= 128).pop()!, past: sizes.find((c) => radii(micrometres / c, blades)[1]! > 128)! };
+    };
+
     // Discs: c / pitch = 1024.5 sites (radius 512, the bound) renders; 1026 (radius 513) is refused by the disc's own limit.
-    expect(radii(micrometres / 1024.5)).toEqual([0, 512]);
-    const within = await simulateCapture(request(micrometres / 1024.5));
-    expect(within.scene.layers!.map((l) => l.defocusDiameterSites > 0)).toEqual([false, true]);
-    expect(within.assumptions.find((a) => a.id === "scene.layers")!.value).toMatchObject({ kernelRadiusSites: [0, 512] });
-    expect(calculateLayeredChartKernelRadii({ scene, focalLengthMm: 50, aperture: 4, focusDistanceM: 1, pixelPitchMicrometers: micrometres / 1026 })[1]).toEqual(
-      { kind: "back-plane", index: -1, kernelRadiusSites: 513, withinBound: false });
-    await expect(simulateCapture(request(micrometres / 1026))).rejects.toThrow("The blur circle is 1,026 sites across; the engine renders at most 1,025 sites");
-    // A shaped kernel (seven blades) at the shaped bound renders; just past it, refused with the function's radius.
-    const blades = { model: "geometric-disc" as const, blades: { count: 7 } }, sizes = Array.from({ length: 81 }, (_, i) => 200 + i / 2);
-    const at = sizes.filter((c) => radii(micrometres / c, blades)[1]! <= 128).pop()!, past = sizes.find((c) => radii(micrometres / c, blades)[1]! > 128)!;
-    const [, inside] = radii(micrometres / at, blades), [, shaped] = radii(micrometres / past, blades);
-    expect(inside).toBeGreaterThan(120);
-    expect((await simulateCapture(request(micrometres / at, blades))).assumptions.find((a) => a.id === "scene.layers")!.value).toMatchObject({ kernelRadiusSites: [0, inside] });
-    expect(shaped).toBeGreaterThan(128);
-    await expect(simulateCapture(request(micrometres / past, blades))).rejects.toThrow(new RegExp("needs a kernel radius of " + shaped + " sites; at card edges the layered sum takes at most 128 for a shaped kernel"));
-  }, scaledTimeout(120_000));
+    it("renders a disc within the bound", async () => {
+      await prepareLayeredChartScenes();
+      expect(radii(micrometres / 1024.5)).toEqual([0, 512]);
+      const within = await simulateCapture(request(micrometres / 1024.5));
+      expect(within.scene.layers!.map((l) => l.defocusDiameterSites > 0)).toEqual([false, true]);
+      expect(within.assumptions.find((a) => a.id === "scene.layers")!.value).toMatchObject({ kernelRadiusSites: [0, 512] });
+    }, scaledTimeout(120_000));
+
+    it("refuses a disc past the bound", async () => {
+      await prepareLayeredChartScenes();
+      expect(calculateLayeredChartKernelRadii({ scene, focalLengthMm: 50, aperture: 4, focusDistanceM: 1, pixelPitchMicrometers: micrometres / 1026 })[1]).toEqual(
+        { kind: "back-plane", index: -1, kernelRadiusSites: 513, withinBound: false });
+      await expect(simulateCapture(request(micrometres / 1026))).rejects.toThrow("The blur circle is 1,026 sites across; the engine renders at most 1,025 sites");
+    }, scaledTimeout(120_000));
+
+    // A shaped kernel at the shaped bound renders; just past it, refused with the function's radius.
+    it("renders a shaped kernel within the bound", async () => {
+      await prepareLayeredChartScenes();
+      const { at } = shapedSizes(), [, inside] = radii(micrometres / at, blades);
+      expect(inside).toBeGreaterThan(120);
+      expect((await simulateCapture(request(micrometres / at, blades))).assumptions.find((a) => a.id === "scene.layers")!.value).toMatchObject({ kernelRadiusSites: [0, inside] });
+    }, scaledTimeout(120_000));
+
+    it("refuses a shaped kernel past the bound", async () => {
+      await prepareLayeredChartScenes();
+      const { past } = shapedSizes(), [, shaped] = radii(micrometres / past, blades);
+      expect(shaped).toBeGreaterThan(128);
+      await expect(simulateCapture(request(micrometres / past, blades))).rejects.toThrow(new RegExp("needs a kernel radius of " + shaped + " sites; at card edges the layered sum takes at most 128 for a shaped kernel"));
+    }, scaledTimeout(120_000));
+  });
 });
