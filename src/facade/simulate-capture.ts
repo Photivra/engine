@@ -125,7 +125,7 @@ import { sumFixedPatternSites } from "../sensor/fixed-pattern-noise.js";
 import { sensorProfileFrame } from "../equipment/sensor-profile-frame.js";
 import type { SimulateCaptureSubjectMotion, SubjectMotion } from "../motion/subject-motion.js";
 import type { HandShakeOptions } from "../motion/hand-shake.js";
-import { exportKit, kitLoader, loadedKit, OK_CATALOGUE_OPTICS_ASSUMPTIONS, OK_CREATE_SUBJECT_MOTION_PROVIDER, OK_FLASH_ALONE_SHUTTER, OK_HAND_SHAKE_ASSUMPTION, OK_HAND_SHAKE_QUADRUPLES, OK_MERGE_LENS_VALUES, OK_METER_FLASH, OK_PARSE_LENS_RECORD, OK_PARSE_SENSOR_PROFILE, OK_REBIND_FLASH_ASSUMPTIONS, OK_REQUIRE_FLASH_ROWS, OK_RESOLVE_HAND_SHAKE, OK_RESOLVE_LENS_FILTER, OK_RESOLVE_MIXED_ILLUMINATION, OK_SENSOR_PROFILE_BODY, OK_SENSOR_PROFILE_SATURATION_ISO, OK_SOLVE_FLASH_SHUTTER, OK_SUBJECT_TRAVEL_M, optInKit, QK_CALCULATE_DEFOCUS_FIELD_VARIATION, QK_CREATE_AHD_DEMOSAIC_TASK, QK_CREATE_DEFOCUS_BOKEH_SITE_KERNEL, QK_CREATE_DEFOCUS_IMAGE_SPACE_PROVIDER, QK_CREATE_DIFFRACTION_LIMITED_PSF_PROFILE, QK_CREATE_OFFSET_EXPANSION, QK_NEIGHBOR_HIGHLIGHT_RING, QK_NEIGHBOR_HIGHLIGHT_THRESHOLD, QK_PLAN_DEFOCUS_BOKEH_ZONES, QK_PREPARE_DEFOCUS_IMAGE_SPACE_GEOMETRY, QK_RECONSTRUCT_HIGHLIGHTS_FROM_NEIGHBORS, QK_REGISTER_DIFFRACTION_PSF_KEY, QK_RESOLVE_DEFOCUS_BOKEH_OPTIONS, QK_RESOLVE_LENS_PSF_KERNELS_AT, QK_SITE_DIFFRACTION_KERNEL, qualityKit } from "./on-demand-kits.js";
+import { exportKit, kitLoader, loadedKit, OK_CATALOGUE_OPTICS_ASSUMPTIONS, OK_CREATE_SUBJECT_MOTION_PROVIDER, OK_FLASH_ALONE_SHUTTER, OK_HAND_SHAKE_ASSUMPTION, OK_HAND_SHAKE_QUADRUPLES, OK_MERGE_LENS_VALUES, OK_METER_FLASH, OK_PARSE_LENS_RECORD, OK_PARSE_SENSOR_PROFILE, OK_REBIND_FLASH_ASSUMPTIONS, OK_REQUIRE_FLASH_ROWS, OK_RESOLVE_HAND_SHAKE, OK_RESOLVE_LENS_FILTER, OK_RESOLVE_MIXED_ILLUMINATION, OK_SENSOR_PROFILE_BODY, OK_SENSOR_PROFILE_SATURATION_ISO, OK_SOLVE_FLASH_SHUTTER, OK_SUBJECT_TRAVEL_M, optInKit, QK_CALCULATE_DEFOCUS_FIELD_VARIATION, QK_CREATE_AHD_DEMOSAIC_TASK, QK_CREATE_DEFOCUS_BOKEH_SITE_KERNEL, QK_CREATE_DEFOCUS_IMAGE_SPACE_PROVIDER, QK_CREATE_DIFFRACTION_LIMITED_PSF_PROFILE, QK_CREATE_OFFSET_EXPANSION, QK_NEIGHBOR_HIGHLIGHT_RING, QK_NEIGHBOR_HIGHLIGHT_THRESHOLD, QK_PLAN_DEFOCUS_BOKEH_ZONES, QK_PREPARE_DEFOCUS_IMAGE_SPACE_GEOMETRY, QK_RECONSTRUCT_HIGHLIGHTS_FROM_NEIGHBORS, QK_REGISTER_DIFFRACTION_PSF_KEY, QK_RESOLVE_DEFOCUS_BOKEH_OPTIONS, QK_RESOLVE_LENS_PSF_KERNELS_AT, QK_SITE_DIFFRACTION_KERNEL, qualityKit, LK_APPLY_DEVELOPED_LENS_CORRECTION, LK_CATALOGUE_FAST_ASSUMPTIONS, LK_CATALOGUE_FAST_GRID_SUBDIVISIONS, LK_CATALOGUE_FAST_VERIFICATION_TOLERANCE, LK_CHANNEL_EFFECTIVE_DISPERSION, LK_CREATE_CATALOGUE_LENS_SIGNAL, LK_CREATE_DISPLAY_VIEW_LENS_CORRECTION, LK_CREATE_DNG_LENS_CORRECTION_OPCODES, LK_CREATE_GENERIC_LENS_PSF_PROFILE, LK_DEVELOPED_LENS_CORRECTION_SOURCE_RECT, LK_FISHEYE_CHART_IMAGE_MM, LK_GENERIC_LENS_BOKEH_KERNEL, LK_GENERIC_LENS_BREATHING_SCALE, LK_GENERIC_LENS_DISTORTION_PROFILE, LK_GENERIC_LENS_EVIDENCE, LK_GENERIC_LENS_FOCUS_ERROR_FOR, LK_GENERIC_LENS_PSF_KERNEL_RADIUS, LK_GENERIC_LENS_PSF_MAXIMUM_COMBINED_RADIUS_SITES, LK_GENERIC_LENS_RESOLVER, LK_GENERIC_LENS_VEIL_STEP, LK_GENERIC_LENS_VIGNETTING_PROFILE, LK_PREPARE_DEVELOPED_LENS_CORRECTION, LK_PUPIL_GEOMETRY, LK_RESOLVE_GENERIC_LENS_RECORD, type LensKit } from "./on-demand-kits.js";
 import { characterizeReadout, parseSensorCharacteristics, sensorReport, SENSOR_CHARACTERISTIC_KEYS, type SimulateCaptureSensorCharacteristics, type SimulateCaptureSensorReport } from "../sensor/sensor-characteristics.js";
 import { resolveChartScene, chartMaterialInputs, CHART_SCENE_PRESETS, type ChartScene, type ResolvedChartScene } from "./chart-scenes.js";
 import { resolveChartMaterialLayers, type ChartMaterialLayerScene, type ResolvedChartMaterialLayers } from "./chart-material-layers.js";
@@ -2147,7 +2147,7 @@ export async function runCapture(options: SimulateCaptureOptions, run: CaptureRu
   }
   // Generic lens catalogue (#549): resolved on the simulated frame like the prime; its character is built once the f-number is known.
   let catalogue: ResolvedGenericLens | undefined, catalogueFrame: { widthMm: number; heightMm: number } | undefined;
-  let lensKit: typeof import("./generic-lens-capture.js") | undefined, resolveCatalogue: ReturnType<typeof import("./generic-lens-capture.js")["genericLensResolver"]> | undefined;
+  let lensKit: LensKit | undefined, resolveCatalogue: ReturnType<LensKit[typeof LK_GENERIC_LENS_RESOLVER]> | undefined;
   // #568: the shorthand id or the record { kind: <id>, fast }; #809: or { record: <lens record> }, copied here (before any await, so a
   // caller's later change cannot reach it) and checked once by the opt-in kit's parser; #810: or { kind, values, bokeh }, copied likewise,
   // merged over the id's record and checked once by the kit.
@@ -2171,10 +2171,10 @@ export async function runCapture(options: SimulateCaptureOptions, run: CaptureRu
     catalogueFrame = profileSensor ?? frameMm();
     if (catalogueRecord !== undefined) catalogueRecord = (await optInKit.load())[OK_PARSE_LENS_RECORD](catalogueRecord, "lens.catalogue.record");
     // #730 facade-18: through the kit loader, so a failed load is ImageKernelExecutionError "quality-code-unavailable" as documented.
-    lensKit = await kitLoader("catalogue lens", () => import("./generic-lens-capture.js")).load();
+    lensKit = await kitLoader("catalogue lens", () => import("./generic-lens-capture.js").then((kit) => kit.LENS_KIT)).load();
     if (catalogueOver)
-      ({ record: catalogueRecord, given: catalogueGiven } = (await optInKit.load())[OK_MERGE_LENS_VALUES](lensKit.resolveGenericLensRecord(catalogueId as string), ...catalogueOver, "lens.catalogue", true));
-    resolveCatalogue = lensKit.genericLensResolver(catalogueId, catalogueRecord as GenericLensRecord | undefined, catalogueGiven);
+      ({ record: catalogueRecord, given: catalogueGiven } = (await optInKit.load())[OK_MERGE_LENS_VALUES](lensKit[LK_RESOLVE_GENERIC_LENS_RECORD](catalogueId as string), ...catalogueOver, "lens.catalogue", true));
+    resolveCatalogue = lensKit[LK_GENERIC_LENS_RESOLVER](catalogueId, catalogueRecord as GenericLensRecord | undefined, catalogueGiven);
     catalogue = resolveCatalogue(catalogueFrame);
     // #554: the phone lenses are fixed to a phone sensor profile, and it takes only them.
     if ((catalogue.set === "phone") !== (profile?.fixedLenses === "phone")) fail("lens.catalogue: the phone lenses go only with a phone sensor.profile (fixedLenses \"phone\"), which takes only them.");
@@ -2209,7 +2209,7 @@ export async function runCapture(options: SimulateCaptureOptions, run: CaptureRu
   // (1 + Δ)·tan θ would, so the frame spans 1 + Δ times the plane (scene coordinates and every other use of the subject distance unchanged).
   // #632: the opt-in kit holds the opt-in optics' reports.
   if (catalogueFlare || catalogueBreathing) await optInKit.load();
-  const breathing = catalogueBreathing && !idealReference, breathingScale = breathing ? lensKit!.genericLensBreathingScale(catalogue!, focusDistanceM) : 1;
+  const breathing = catalogueBreathing && !idealReference, breathingScale = breathing ? lensKit![LK_GENERIC_LENS_BREATHING_SCALE](catalogue!, focusDistanceM) : 1;
   const planeDistanceM = breathing ? subjectDistanceM * breathingScale : subjectDistanceM;
   if (catalogue) closeFocus(catalogue.name, catalogue.minimumFocusDistanceM, catalogue.maximumMagnification);
   let pupil: { radialSamples: number; angularSamples: number } | undefined;
@@ -2233,7 +2233,7 @@ export async function runCapture(options: SimulateCaptureOptions, run: CaptureRu
   }
   // #549: a catalogue lens's distortion (and the fisheyes' projection) is set once its field reach is known (below); the mapping
   // stands in for it in the combination checks until then.
-  if (catalogue) distortion = { kind: "radial", profile: lensKit!.genericLensDistortionProfile(catalogue.character.distortion.corner, catalogue.halfDiagonalMm) };
+  if (catalogue) distortion = { kind: "radial", profile: lensKit![LK_GENERIC_LENS_DISTORTION_PROFILE](catalogue.character.distortion.corner, catalogue.halfDiagonalMm) };
   let lensFieldMapping: EnvironmentLensFieldMapping | undefined = projection === undefined && distortion === undefined ? undefined :
     { projectionModel: projection ?? "rectilinear", distortion: distortion ?? { kind: "none" }, radiometricAreaCorrection: "inverse-distortion-jacobian" };
   if (lensFieldMapping) {
@@ -2577,13 +2577,13 @@ export async function runCapture(options: SimulateCaptureOptions, run: CaptureRu
   // Geometry: the demosaic border (if any) on each side; output crop is the active area.
   const nativeWidth = width + 2 * margin, nativeHeight = height + 2 * margin;
   // Lens corrections (#570): the catalogue lens's corrections on the developed linear colour; all off is no option at all.
-  let lensCorrection: ReturnType<NonNullable<typeof lensKit>["prepareDevelopedLensCorrection"]> | undefined;
+  let lensCorrection: ReturnType<LensKit[typeof LK_PREPARE_DEVELOPED_LENS_CORRECTION]> | undefined;
   const lensCorrectionSelection = correctionSelection(outputOptions.lensCorrections, "output.lensCorrections");
   if (lensCorrectionSelection) {
     if (idealReference) fail("simulateIdealReference does not take output.lensCorrections: a reference has no camera development.");
     // #589: the channel scales follow the capture's own channels, known only once the sensor is built (below); until then they
     // span every channel's possible dispersion, so the developed rectangle a region reads holds the sources of any of them.
-    lensCorrection = lensKit!.prepareDevelopedLensCorrection(catalogue!, lensCorrectionSelection, width, height, pitch / 1000);
+    lensCorrection = lensKit![LK_PREPARE_DEVELOPED_LENS_CORRECTION](catalogue!, lensCorrectionSelection, width, height, pitch / 1000);
   }
   // Region (2.3): a rectangle of the whole frame. Its native sites are the region plus the demosaic reach on each side
   // (clipped to the raster, where mirror borders apply exactly as in the whole render), with the origin rounded down to
@@ -2594,7 +2594,7 @@ export async function runCapture(options: SimulateCaptureOptions, run: CaptureRu
     const x = integerIn(r.x, "output.region.x", 0, width - 1), y = integerIn(r.y, "output.region.y", 0, height - 1);
     region = { x, y, width: integerIn(r.width, "output.region.width", 1, width - x), height: integerIn(r.height, "output.region.height", 1, height - y) };
     // #570: a corrected region develops the frame pixels its corrected pixels read.
-    if (lensCorrection) { imageRegion = region; region = lensKit!.developedLensCorrectionSourceRect(lensCorrection, region); }
+    if (lensCorrection) { imageRegion = region; region = lensKit![LK_DEVELOPED_LENS_CORRECTION_SOURCE_RECT](lensCorrection, region); }
     const reach = margin > 0 ? margin : ahd ? AHD_MARGIN : builtInDemosaic ? builtInDemosaic.kernelReachSites : MARGIN;
     let x0 = Math.max(0, region.x + margin - reach), y0 = Math.max(0, region.y + margin - reach);
     x0 -= x0 % 2; y0 -= y0 % 2;
@@ -2676,7 +2676,7 @@ export async function runCapture(options: SimulateCaptureOptions, run: CaptureRu
       imageWidthPixels: chartSize.widthM * 1e6 * magnification / pitch, imageHeightPixels: chartSize.heightM * 1e6 * magnification / pitch };
     // #631: a fisheye's chart image through its equisolid projection and distortion, along the frame's axes (calculateChartFraming's).
     if (catalogue?.kind === "fisheye") {
-      const { width: w, height: h } = lensKit!.fisheyeChartImageMm(catalogue, imageDistanceMm, subjectDistanceM, breathingScale, chartSize.widthM, chartSize.heightM);
+      const { width: w, height: h } = lensKit![LK_FISHEYE_CHART_IMAGE_MM](catalogue, imageDistanceMm, subjectDistanceM, breathingScale, chartSize.widthM, chartSize.heightM);
       Object.assign(chartReport, { frameWidthFraction: w / (width * pitch / 1000), frameHeightFraction: h / (height * pitch / 1000), imageWidthMm: w, imageHeightMm: h,
         imageWidthPixels: w * 1000 / pitch, imageHeightPixels: h * 1000 / pitch });
     }
@@ -3070,12 +3070,14 @@ export async function runCapture(options: SimulateCaptureOptions, run: CaptureRu
   // its distortion and vignetting profiles over the field the PSF and the queries reach, and its PSF profile.
   let catalogueTaps: number | undefined, catalogueDefocusApplied = false, catalogueKernelRadius = 0, catalogueCornerStops = 0, catalogueWorkingFNumber: number | undefined;
   if (catalogue && lensKit) {
-    const { GENERIC_LENS_EVIDENCE, genericLensDistortionProfile, genericLensVignettingProfile, createGenericLensPsfProfile,
-      genericLensPsfKernelRadius, GENERIC_LENS_PSF_MAXIMUM_COMBINED_RADIUS_SITES, genericLensBokehKernel } = lensKit;
+    const GENERIC_LENS_EVIDENCE = lensKit[LK_GENERIC_LENS_EVIDENCE], genericLensDistortionProfile = lensKit[LK_GENERIC_LENS_DISTORTION_PROFILE],
+      genericLensVignettingProfile = lensKit[LK_GENERIC_LENS_VIGNETTING_PROFILE], createGenericLensPsfProfile = lensKit[LK_CREATE_GENERIC_LENS_PSF_PROFILE],
+      genericLensPsfKernelRadius = lensKit[LK_GENERIC_LENS_PSF_KERNEL_RADIUS], GENERIC_LENS_PSF_MAXIMUM_COMBINED_RADIUS_SITES = lensKit[LK_GENERIC_LENS_PSF_MAXIMUM_COMBINED_RADIUS_SITES],
+      genericLensBokehKernel = lensKit[LK_GENERIC_LENS_BOKEH_KERNEL];
     checkFNumber();
     if (lensOptions.focusScatter !== undefined) {
       const scatterOptions = allowKeys(lensOptions.focusScatter, "lens.focusScatter", ["seed", "shotIndex"]);
-      const sample = lensKit.genericLensFocusErrorFor(resolveCatalogue!(catalogueFrame!, fNumber, focusDistanceM), scatterOptions.seed, scatterOptions.shotIndex, undefined);
+      const sample = lensKit[LK_GENERIC_LENS_FOCUS_ERROR_FOR](resolveCatalogue!(catalogueFrame!, fNumber, focusDistanceM), scatterOptions.seed, scatterOptions.shotIndex, undefined);
       assume("lens.focusScatter", "model", { ...sample },
         "Seeded autofocus error (an approximation of focus consistency): image-side error z·σ·2Nc with z a standard normal draw from the seed and shot index, σ = " + sample.depthOfFocusFraction +
         " of the depth of focus 2·N·c (c = the frame diagonal / 1500), read back through the thin lens. The focus distance " + formatDistance(sample.intendedFocusDistanceM) + " becomes " + formatDistance(sample.focusDistanceM) +
@@ -3084,7 +3086,7 @@ export async function runCapture(options: SimulateCaptureOptions, run: CaptureRu
     }
     const character = resolveCatalogue!(catalogueFrame!, fNumber, focusDistanceM);
     // #630: the working f-number z/D of the lens's own uniform circular pupil (D = f/N), the one its PSF diffracts through.
-    catalogueWorkingFNumber = lensKit.pupilGeometry(character, focusDistanceM).workingF;
+    catalogueWorkingFNumber = lensKit[LK_PUPIL_GEOMETRY](character, focusDistanceM).workingF;
     // The vignetting depends on the f-number only (output.lensCorrections reads it).
     catalogueCornerStops = character.character.vignetting.cornerStops;
     let extraKernel: ReturnType<typeof genericLensBokehKernel> | undefined;
@@ -3841,7 +3843,7 @@ export async function runCapture(options: SimulateCaptureOptions, run: CaptureRu
   // #632: lens.catalogue's veiling glare (flare; not in the ideal reference) and breathing, opt-in; the ghosts are reported, not rendered.
   if (catalogueBreathing && subject) fail("lens.catalogue.breathing cannot be combined with motion.subject.");
   const veil = catalogueFlare && catalogueTaps !== undefined ? { fraction: catalogue!.character.strayLight.veilingGlareFraction,
-    step: lensKit!.genericLensVeilStep(nativeWidth, nativeHeight, catalogueFastRequested) } : undefined;
+    step: lensKit![LK_GENERIC_LENS_VEIL_STEP](nativeWidth, nativeHeight, catalogueFastRequested) } : undefined;
   if (veil && (rotating || subject || boxSamples !== 1 || antiAliasing || mixed || provider.chartMaterialAt === undefined || provider.materialRadiance === undefined))
     fail("lens.catalogue.flare needs a still camera and a chart or material scene under uniform light, without sensor.antiAliasing or sensor.pixelAperture.");
   if (catalogueFlare || breathing) loadedKit(optInKit)[OK_CATALOGUE_OPTICS_ASSUMPTIONS](assume, catalogue!, breathing ? { scale: breathingScale, planeDistanceM } : undefined, catalogueFlare, veil);
@@ -3888,16 +3890,16 @@ export async function runCapture(options: SimulateCaptureOptions, run: CaptureRu
       readoutSeconds: characteristics?.readoutSeconds ?? (body as { rollingReadoutTiming?: { profile: { spatialSamplingSkewSeconds?: { value: number } } } }).rollingReadoutTiming?.profile.spatialSamplingSkewSeconds?.value ?? null }, sitePattern);
   // #589: each channel's effective dispersion (its own response × the illuminant at the capture's spectral nodes) for the catalogue
   // lens's lateral-colour corrections: the developed ones, in a DNG the opcodes (#587), and (#628) the display view's, so all use the same channel scales.
-  let channelDispersion: ReturnType<NonNullable<typeof lensKit>["channelEffectiveDispersion"]> | undefined;
+  let channelDispersion: ReturnType<LensKit[typeof LK_CHANNEL_EFFECTIVE_DISPERSION]> | undefined;
   const captureChannelDispersion = (): NonNullable<typeof channelDispersion> => {
     if (channelDispersion) return channelDispersion;
     const { electronsPerRadiance, wavelengths } = axisChannelResponse("simulateCapture");
-    return channelDispersion = lensKit!.channelEffectiveDispersion(wavelengths, CHANNELS.map((c) => wavelengths.map((nm) => electronsPerRadiance[c].get(nm) ?? 0)), wavelengths.map((nm) => illuminant.shape.evaluate(nm)));
+    return channelDispersion = lensKit![LK_CHANNEL_EFFECTIVE_DISPERSION](wavelengths, CHANNELS.map((c) => wavelengths.map((nm) => electronsPerRadiance[c].get(nm) ?? 0)), wavelengths.map((nm) => illuminant.shape.evaluate(nm)));
   };
   // #628: the display view's lens corrections and sharpening (display-view-detail.ts), with the capture's own correction and mask.
   const viewDetail = displayView && (lensCorrectionSelection || sharpening) ? { fast: fastTop, ...(sharpening ? { sharpening } : {}),
-    ...(lensCorrectionSelection ? { lens: { correction: lensKit!.prepareDevelopedLensCorrection(catalogue!, lensCorrectionSelection, width, height, pitch / 1000, captureChannelDispersion()),
-      cornerStops: lensCorrectionSelection.vignetting ? catalogueCornerStops : null, selection: lensCorrectionSelection, create: lensKit!.createDisplayViewLensCorrection } } : {}) } : undefined;
+    ...(lensCorrectionSelection ? { lens: { correction: lensKit![LK_PREPARE_DEVELOPED_LENS_CORRECTION](catalogue!, lensCorrectionSelection, width, height, pitch / 1000, captureChannelDispersion()),
+      cornerStops: lensCorrectionSelection.vignetting ? catalogueCornerStops : null, selection: lensCorrectionSelection, create: lensKit![LK_CREATE_DISPLAY_VIEW_LENS_CORRECTION] } } : {}) } : undefined;
   // #595: the native photosite's figures (their own module, so a bundler can split them off the default path).
   sensor.native = nativeSensorReport(sensor, regimeByChannel.green.regimeId, greyElectrons, DARK_CURRENT_ELECTRONS_PER_SECOND * shutterSeconds, nativeSensor, fixedPattern);
   const context: DisplayViewRunContext = { sensor, viewFast: { uniformSampling: fastTop, rendering: fastTop, layers: fastTop }, layered, lensGeometry, defocusBokeh, queryOffsetsSites, irradianceScale, viewDetail, gamutHandling, lens: lensSignal, lensPsf: displayViewLensPsf, lensUniformWindows: uniformWindows, lensGpu: viewLensRaw && { lens: viewLensSetup!, geometry: viewLensRaw }, movingScene, ahd, fastReport, antiAliasing, aspect, assume, assumptions, axisChannelResponse, boxSamples, buildProvider, callerScene, chart, materialLayers, chartReport, chartSize, diffraction, defocus: displayViewDefocus, diffractionPsf, fNumber, focalLengthMm, focusDistanceM, height, highlightMode, exposureGain, illuminanceLux, illuminant, illuminantOption, imagingArea, intentOf, metresPerFrameUnit, framedWidthM, noiseSeed, outputOptions, parsedView, pitch, preset, provider, regimeByChannel, resolvedIso, isoReport, standardExposureDeviationStops: exposureDeviationStops, standardExposureIlluminanceLux: exposureIlluminanceLux, greyCardDeviationStops: exposureGreyCardDeviationStops, metering, sceneOption, scenePreset, shutterSeconds, started, subjectDistanceM, toneCurve, whiteBalanceOption, whiteBalanceState, width, checkAbort, margin, mode, nativeHeight, nativeWidth, sourceSha256, yieldControl, kelvinWhiteBalanceInput,
@@ -4057,7 +4059,7 @@ export async function runCapture(options: SimulateCaptureOptions, run: CaptureRu
     const radial = (distortion as Extract<SimulateCaptureLensDistortion, { kind: "radial" }>).profile;
     // #603: the grid follows the request's quality: 2.20.0's faster grid on a fast request (but for the measured lenses that keep the
     // full one), the full one on an exact one.
-    const gridSubdivisions = lensKit!.catalogueFastGridSubdivisions(catalogue!.lensId, fastTop);
+    const gridSubdivisions = lensKit![LK_CATALOGUE_FAST_GRID_SUBDIVISIONS](catalogue!.lensId, fastTop);
     // #733: the check reads the whole frame's top-left and centre 2 × 2 blocks (a region's own provider covers only the region, so
     // there each block is read through a provider windowed to it; the window never changes a value), so every region takes the frame's method.
     // #632: with flare, an exact request takes each site's exact kernels (the exact method's sum), and a fast one whose check fails does too.
@@ -4068,7 +4070,7 @@ export async function runCapture(options: SimulateCaptureOptions, run: CaptureRu
       catch { return undefined; }
     };
     const render = async (exactKernels: boolean): Promise<typeof tabulated> => {
-      const signal = lensKit!.createCatalogueLensSignal({ nativeWidth, nativeHeight, pitch, psf: lensPsf!.configuration.psf, wavelengthsNm: wavelengths, electronsPerRadiance: perNode, gridSubdivisions,
+      const signal = lensKit![LK_CREATE_CATALOGUE_LENS_SIGNAL]({ nativeWidth, nativeHeight, pitch, psf: lensPsf!.configuration.psf, wavelengthsNm: wavelengths, electronsPerRadiance: perNode, gridSubdivisions,
         scene: signalInput.scene as Extract<typeof signalInput.scene, { kind: "materials" }>, channelAt: signalInput.channelAt,
         distortion: { normalizationRadiusMm: radial.normalizationRadiusMm, coefficients: { k1: radial.coefficients.k1, k2: radial.coefficients.k2 ?? 0, k3: radial.coefficients.k3 ?? 0 } },
         ...(vignetting ? { vignetting } : {}), projection: projection === "fisheye-equisolid-angle" ? projection : "rectilinear", outsideImageCircleSeesNothing: catalogue!.kind === "fisheye",
@@ -4076,7 +4078,7 @@ export async function runCapture(options: SimulateCaptureOptions, run: CaptureRu
         // #629: the box pixel aperture's N × N nodes (midpoint rule, equal weights), folded into each lattice point's scene value.
         ...(boxSamples > 1 ? { queryOffsets: apertureNodeOffsets(boxSamples).map((o) => ({ ...o, weight: 1 / (boxSamples * boxSamples) })) } : {}) });
       const out = await renderTabulatedNativeRaw({ input: environmentRaw, region: regionNative, siteInput, evaluateRadiance: rawProvider().evaluateRadiance,
-        electrons: signal, relativeTolerance: lensKit!.CATALOGUE_FAST_VERIFICATION_TOLERANCE, frameChecks, onTile: rawTick, tileWidth, yieldControl: () => yieldControl(), checkAbort,
+        electrons: signal, relativeTolerance: lensKit![LK_CATALOGUE_FAST_VERIFICATION_TOLERANCE], frameChecks, onTile: rawTick, tileWidth, yieldControl: () => yieldControl(), checkAbort,
         ...(signal.veiled ? { adjust: signal.veiled } : {}) });
       if (out && !exactKernels) catalogueFastRun = { ...signal.grid, verificationRelativeDifference: out.verificationRelativeDifference, subdivisions: gridSubdivisions, boxSamples };
       return out;
@@ -4126,13 +4128,13 @@ export async function runCapture(options: SimulateCaptureOptions, run: CaptureRu
   }
   else if (tabulated && veil && !catalogueFastRun) {
     rawOutput = { raw: tabulated.raw, providerEvaluationCount: tabulated.providerEvaluationCount };
-    assume("raw.expectedSignal", "model", { method: "per-site-integrated-electrons-catalogue-psf-exact-kernels", verificationSites: 8, tolerance: lensKit!.CATALOGUE_FAST_VERIFICATION_TOLERANCE },
+    assume("raw.expectedSignal", "model", { method: "per-site-integrated-electrons-catalogue-psf-exact-kernels", verificationSites: 8, tolerance: lensKit![LK_CATALOGUE_FAST_VERIFICATION_TOLERANCE] },
       "#632: the exact method's sum per site (each site's own PSF), checked against the exact chain at the frame's top-left and centre 2 × 2 blocks.");
   }
   else if (tabulated && catalogueFastRun) {
     rawOutput = { raw: tabulated.raw, providerEvaluationCount: tabulated.providerEvaluationCount };
     markFast("lens.catalogue");
-    for (const a of lensKit!.catalogueFastAssumptions(catalogueFastRun)) assume(a.id, "model", a.value, a.explanation);
+    for (const a of lensKit![LK_CATALOGUE_FAST_ASSUMPTIONS](catalogueFastRun)) assume(a.id, "model", a.value, a.explanation);
   }
   else if (tabulated) {
     rawOutput = { raw: tabulated.raw, providerEvaluationCount: tabulated.providerEvaluationCount };
@@ -4213,7 +4215,7 @@ export async function runCapture(options: SimulateCaptureOptions, run: CaptureRu
       return [channel, { conversionGainElectronsPerCode: resolved.regime.systemConversionGainElectronsPerCode.value / (resolved.regime.adc.digitalGain ?? 1),
         readNoiseRmsElectrons: resolved.combinedReadNoiseRmsElectrons }];
     }));
-    const dngStarted = clockMs(), opcodes = dngOpcodeSelection && lensKit!.createDngLensCorrectionOpcodes(resolveCatalogue!(catalogueFrame!, fNumber),
+    const dngStarted = clockMs(), opcodes = dngOpcodeSelection && lensKit![LK_CREATE_DNG_LENS_CORRECTION_OPCODES](resolveCatalogue!(catalogueFrame!, fNumber),
       dngOpcodeSelection, width, height, pitch / 1000, captureChannelDispersion());
     dng = await serializeNativeRawDng({ raw: rawOutput.raw, colorProfile, noise, ...(dngCapturedAtUtc === undefined ? {} : { capturedAtUtc: dngCapturedAtUtc }),
       ...(textMetadata ? { textMetadata } : {}), ...(opcodes ? { opcodeList3: opcodes.opcodeList3 } : {}) });
@@ -4265,7 +4267,7 @@ export async function runCapture(options: SimulateCaptureOptions, run: CaptureRu
   let cornerStops: number | null = null;
   if (lensCorrection) {
     const channelDispersion = captureChannelDispersion();
-    lensCorrection = lensKit!.prepareDevelopedLensCorrection(catalogue!, lensCorrectionSelection!, width, height, pitch / 1000, channelDispersion);
+    lensCorrection = lensKit![LK_PREPARE_DEVELOPED_LENS_CORRECTION](catalogue!, lensCorrectionSelection!, width, height, pitch / 1000, channelDispersion);
     const s = lensCorrectionSelection!, c = lensCorrection, k = (channel: number): number => c.scales[channel]!;
     if (s.vignetting) cornerStops = catalogueCornerStops;
     assume("output.lensCorrections", "model", { profileId: "photivra-" + catalogue!.lensId + ":corrections", ...s, k1: c.k1, channelDispersion, channelScales: { red: k(0), green: k(1), blue: k(2) },
@@ -4297,7 +4299,7 @@ export async function runCapture(options: SimulateCaptureOptions, run: CaptureRu
     }
     if (lensCorrection) {
       const into = imageRegion ?? { x: 0, y: 0, width, height };
-      rgb = lensKit!.applyDevelopedLensCorrection(lensCorrection, rgb, region ?? into, into, cornerStops);
+      rgb = lensKit![LK_APPLY_DEVELOPED_LENS_CORRECTION](lensCorrection, rgb, region ?? into, into, cornerStops);
       outputWidth = into.width; outputHeight = into.height;
     }
     return rgb;
