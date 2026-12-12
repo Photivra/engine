@@ -458,6 +458,56 @@ describe("layered chart preset: labels with units, borders, label text and star 
     }
   });
 
+  it("keeps the star clear of the border and the label at every frame aspect, sized to the card's shorter side where it would reach them (#831)", () => {
+    const starElement = (card: { scene: unknown }): { width: number; height: number; centerU: number; centerV: number } =>
+      (card.scene as { elements: readonly { width: number; height: number; centerU: number; centerV: number }[] }).elements[0]!;
+    // Points of the star's disc (radius 0.45 of its element's width) that show the border or the label (plate or ink): none.
+    const printsOnStar = (preset: ReturnType<typeof resolveLayeredChartPreset>, frame: number): number => {
+      const scene = resolveLayeredChartScene({ scene: preset, aspect: frame });
+      let hits = 0;
+      preset.cards.forEach((card, k) => {
+        const element = starElement(card), r = 0.45 * element.width;
+        const surface = scene.surfaces[k]!, prints = surface.materials.length - 2, half = card.width / 2;
+        for (let i = 0; i < 360; i++) for (const f of [0.3, 0.7, 0.95, 0.999]) {
+          const u = element.centerU + f * r * Math.cos(2 * Math.PI * i / 360), v = element.centerV + f * r * Math.sin(2 * Math.PI * i / 360);
+          if (surface.materialAt(card.centerU + u * half, card.centerV + v * half) >= prints) hits++;
+        }
+      });
+      return hits;
+    };
+    const size = (card: { scene: unknown }): number => starElement(card).width;
+    // The lowest aspect the preset takes, 1 and 9 cards: the star is half the card's shorter side wide, and clear of both prints.
+    for (const cards of [1, 9]) for (const scale of ["macro", "tabletop", "large"] as const) {
+      const preset = resolveLayeredChartPreset({ scale, cards, focusDistanceM: { macro: 0.1, tabletop: 1, large: 5 }[scale], lens, aspect: 0.1 });
+      for (const card of preset.cards) {
+        const a = card.height / card.width, element = starElement(card);
+        expect([element.width, element.height]).toEqual([a, a]);
+        // Its extent against the border's band (2 % of the shorter side, 0.04·a in the card's frame) on every side.
+        const r = 0.45 * a, band = 0.04 * a;
+        expect(element.centerV + r).toBeLessThan(a - band);
+        expect(element.centerV - r).toBeGreaterThan(band - a);
+        expect(element.centerU + r).toBeLessThan(1 - band);
+      }
+      expect(printsOnStar(preset, 0.1)).toBe(0);
+    }
+    // Over frame aspects and card counts: the star never meets a print; it keeps its element of 1.1 wherever that one is clear of them
+    // (every card count from 2 at the default aspect, 2/3), which the thresholds of the border (#831's table) and of the label bound.
+    for (let cards = 1; cards <= 9; cards++) for (const frame of [0.1, 0.13, 0.2, 0.3, 0.45, 2 / 3, 1, 3]) {
+      const preset = resolveLayeredChartPreset({ scale: "tabletop", cards, focusDistanceM: 1, lens, aspect: frame });
+      expect(printsOnStar(preset, frame)).toBe(0);
+      const kept = preset.cards.every((card) => size(card) === 1.1);
+      if (frame === 2 / 3 && cards >= 2) expect(kept).toBe(true);
+      if (frame >= 1) expect(kept).toBe(true);
+      // With the star of 1.1 restored, a card the preset sized shows a print on its star.
+      if (!kept) {
+        const today = { ...preset, cards: preset.cards.map((card) => ({ ...card, scene: { ...(card.scene as object), elements: [{ ...starElement(card), width: 1.1, height: 1.1 }] } })) };
+        expect(printsOnStar(today as unknown as typeof preset, frame)).toBeGreaterThan(0);
+      }
+    }
+    // One card at the default aspect: the 1.1 star reaches the label's plate, so it is sized.
+    expect(size(resolveLayeredChartPreset({ scale: "tabletop", cards: 1, focusDistanceM: 1, lens }).cards[0]!)).toBeCloseTo(0.889, 3);
+  });
+
   it("keeps the plate inside the card and its border at 9 cards with the longest labels, over frame aspects (#813, #816)", () => {
     for (const frameAspect of [0.1, 2 / 3, 1, 3]) for (const focusDistanceM of [0.3, 999_000]) {
       const preset = resolveLayeredChartPreset({ scale: "large", cards: 9, focusDistanceM, lens, aspect: frameAspect, spacing: { firstStepM: 0.0001, stepRatio: 1 }, pointLights: false });

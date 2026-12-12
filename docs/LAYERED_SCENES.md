@@ -329,6 +329,11 @@ series would give a card two places farther back).
 - **What each card shows** (2.30.0, #819): every preset card also carries `depthLabelText`, the characters its label
   prints ("976 mm", "1.01 m"), and `starCenter`, the center of its Siemens star in frame units, where a distortion-free
   rectilinear capture renders it. Both are derived from the code that draws them; a scene ignores them as input.
+- **The star's size** (2.31.0, #831): the star is 0.495 of the card's half-width in radius, unless at that size it would
+  reach the border's band or the label's plate, as it does on the short cards of a wide frame (for the tabletop preset at
+  1 m, below a frame aspect of 0.68 with 1 card to 0.21 with 9; the border alone below 0.43 to 0.13). There it is sized to
+  the card's shorter side (its element half that side wide) and clears both; the one-card preset at the default aspect is
+  such a case.
 - **The closest focus distance** (2.30.0, #818): `calculateLayeredChartPresetFocusLimit({ scale, cards?, lens, spacing?,
   nearestCardDistanceM, focusDistanceM? })` returns `minimumFocusDistanceM`, the smallest focus distance at which the preset
   with the same inputs puts its nearest card at or beyond `nearestCardDistanceM` (a lens's minimum focus distance, say), and

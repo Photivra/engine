@@ -55,26 +55,36 @@ export function layeredDepthLabelTexts(distancesM: readonly number[]): string[] 
  * digits, a period, a space and a lower-case "m" of three stems under a bar at the height of the middle segment.
  */
 const GLYPH_GAP = NUMERAL_ADVANCE - NUMERAL_WIDTH;
-function glyph(c: string): { width: number; rects: readonly (readonly [number, number, number, number])[] } {
+const glyphWidth = (c: string): number => c >= "0" && c <= "9" ? NUMERAL_WIDTH : c === "." ? 0.16 : c === "m" ? 0.92 : 0.18;
+function glyphRects(c: string): readonly (readonly [number, number, number, number])[] {
   const code = c.charCodeAt(0) - 48;
-  if (code >= 0 && code <= 9) return { width: NUMERAL_WIDTH, rects: [...DIGIT_SEGMENTS[code]!].map((k) => SEGMENTS[k]!) };
-  if (c === ".") return { width: 0.16, rects: [[0, 0, 0.16, 0.16]] };
-  if (c === "m") return { width: 0.92, rects: [[0, 0.42, 0.92, 0.58], [0, 0, 0.16, 0.58], [0.38, 0, 0.54, 0.58], [0.76, 0, 0.92, 0.58]] };
-  return { width: 0.18, rects: [] };
+  if (code >= 0 && code <= 9) return [...DIGIT_SEGMENTS[code]!].map((k) => SEGMENTS[k]!);
+  if (c === ".") return [[0, 0, 0.16, 0.16]];
+  if (c === "m") return [[0, 0.42, 0.92, 0.58], [0, 0, 0.16, 0.58], [0.38, 0, 0.54, 0.58], [0.76, 0, 0.92, 0.58]];
+  return [];
 }
 
 /**
- * Depth label geometry in the card's frame: glyphs of height 0.12 × the card's height (smaller if the text would not fit the
- * card's width), 4 % inset from the top-right corner, on a plate 0.15 × the glyph height wider on every side.
+ * Depth label geometry in the card's frame, for a text `units` glyph heights wide: glyphs of height 0.12 × the card's height (smaller if
+ * the text would not fit the card's width), 4 % inset from the top-right corner, on a plate 0.15 × the glyph height wider on every side.
  */
+function labelBox(units: number, cardAspect: number): { u0: number; v0: number; height: number; plate: LayeredFrameRectangle } {
+  const inset = 0.04 * 2 * cardAspect, height = Math.min(0.24 * cardAspect, (2 - 2 * inset) / units);
+  const width = units * height, u1 = 1 - inset, v1 = cardAspect - inset, pad = 0.15 * height;
+  return { u0: u1 - width, v0: v1 - height, height, plate: { u0: u1 - width - pad, v0: v1 - height - pad, u1: u1 + pad, v1: v1 + pad } };
+}
+/** The label's plate alone (#831: the preset keeps its star off it), without the glyphs' shapes. */
+function labelPlate(text: string, cardAspect: number): LayeredFrameRectangle {
+  let units = -GLYPH_GAP;
+  for (const c of text) units += glyphWidth(c) + GLYPH_GAP;
+  return labelBox(units, cardAspect).plate;
+}
 function depthLabel(text: string, cardAspect: number): { glyphs: { x: number; rects: readonly (readonly [number, number, number, number])[] }[]; u0: number; v0: number; height: number;
   plate: LayeredFrameRectangle } {
   const glyphs: { x: number; rects: readonly (readonly [number, number, number, number])[] }[] = [];
   let units = -GLYPH_GAP;
-  for (const c of text) { const g = glyph(c); glyphs.push({ x: units + GLYPH_GAP, rects: g.rects }); units += g.width + GLYPH_GAP; }
-  const inset = 0.04 * 2 * cardAspect, height = Math.min(0.24 * cardAspect, (2 - 2 * inset) / units);
-  const width = units * height, u1 = 1 - inset, v1 = cardAspect - inset, pad = 0.15 * height;
-  return { glyphs, u0: u1 - width, v0: v1 - height, height, plate: { u0: u1 - width - pad, v0: v1 - height - pad, u1: u1 + pad, v1: v1 + pad } };
+  for (const c of text) { glyphs.push({ x: units + GLYPH_GAP, rects: glyphRects(c) }); units += glyphWidth(c) + GLYPH_GAP; }
+  return { glyphs, ...labelBox(units, cardAspect) };
 }
 function labelInk(label: ReturnType<typeof depthLabel>, u: number, v: number): boolean {
   const x = (u - label.u0) / label.height, y = (v - label.v0) / label.height;
@@ -231,11 +241,18 @@ export function resolveLayeredChartPreset(input: PresetDepthInput & { focusDista
   const spanU = 2 - width - 2 * margin, spanV = 2 * aspect - height - 2 * margin;
   // #819: the labels' texts from the function the scene draws them with (every card is labeled), the star's center from its placement.
   const texts = layeredDepthLabelTexts(distances), cardAspect = height / width, starU = 0.35, starV = 0.1 * cardAspect;
+  // #831: the star (radius 0.45 of its element's width, 0.495 at the element's 1.1) keeps its size unless it would reach the border's band
+  // or the label's plate; there the element is half the card's shorter side wide (under a card aspect of 0.91), which clears both for every label.
+  const band = BORDER_SHARE * 2 * Math.min(1, cardAspect), r = 0.495;
+  const starSize = (text: string): number => {
+    const plate = labelPlate(text, cardAspect), du = Math.max(plate.u0 - starU, 0, starU - plate.u1), dv = Math.max(plate.v0 - starV, 0, starV - plate.v1);
+    return starU + r >= 1 - band || starV + r >= cardAspect - band || starV - r <= band - cardAspect || du * du + dv * dv <= r * r ? Math.min(1, cardAspect) : 1.1;
+  };
   const cards: LayeredChartPresetCard[] = distances.map((distanceM, k) => {
-    const t = n === 1 ? 0.5 : k / (n - 1), centerU = -1 + margin + width / 2 + t * spanU, centerV = -aspect + margin + height / 2 + t * spanV;
+    const t = n === 1 ? 0.5 : k / (n - 1), centerU = -1 + margin + width / 2 + t * spanU, centerV = -aspect + margin + height / 2 + t * spanV, size = starSize(texts[k]!);
     return { distanceM, centerU, centerV, width, height, depthLabel: true,
       ...(record.border === false ? {} : { border: true }), scene: { preset: "composite", background: { preset: "uniform", reflectance: 0.6 },
-        elements: [{ scene: { preset: "siemens-star" }, centerU: starU, centerV: starV, width: 1.1, height: 1.1, mask: "ellipse" }] },
+        elements: [{ scene: { preset: "siemens-star" }, centerU: starU, centerV: starV, width: size, height: size, mask: "ellipse" }] },
       depthLabelText: texts[k]!, starCenter: { u: centerU + starU * width / 2, v: centerV + starV * width / 2 } };
   });
   const candela = 0.05 * backPlaneDistance * backPlaneDistance;
