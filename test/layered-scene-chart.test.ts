@@ -286,6 +286,8 @@ describe("layered chart preset: every scene it returns is one the scene validati
     expect(resolveLayeredChartScene({ scene: preset, aspect: frame }).surfaces).toHaveLength(cards + 1);
     expect(depths(preset, focusDistanceM)).toHaveLength(cards + 1);
     expect(calculateLayeredChartKernelRadii({ scene: preset, focalLengthMm: 50, aperture: 8, focusDistanceM, pixelPitchMicrometers: 4 })).toHaveLength(cards + 1);
+    // #878: no two cards print one depth label.
+    expect(new Set(preset.cards.map((c) => c.depthLabelText)).size).toBe(cards);
   };
   it.each([...corners("low"), ...corners(20_000)])("is accepted at $scale, $cards cards, focus $focusDistanceM m, aspect $frame", accepted);
 
@@ -395,11 +397,12 @@ describe("layered chart preset: the closest focus distance for a nearest card (#
     expect(issue.depthRange).toBeNull();
     expect(issue.refusal!.message).toMatch(/^The nearest card \(38 mm\) is within the lens's focal length; focus farther or use a smaller scale\.$/);
     expect(issue.refusal).toEqual(thrown(() => resolveLayeredChartPreset({ scale: "tabletop", lens, focusDistanceM: 0.05 })));
-    // Every scale, at a refused and an accepted focus distance; and a spacing the preset refuses at the given distance only.
-    // (That spacing's limit is asked from 2 m: under 1 m its cards' labels repeat (#832), so the preset refuses its answer there too.)
+    // Every scale, at a refused and an accepted focus distance; and a spacing the preset refuses at the given distance only: its answer,
+    // 0.30005 m, prints "300.00 mm" to "300.10 mm", and at 999,999.9999 m its back plane is beyond 1e6 m. (2.31.0 replaced 1e-13 m from
+    // 2 m: from #878 the preset refuses that answer's labels in meters.)
     const cases: { scale: "macro" | "tabletop" | "large"; at: number; spacing?: { firstStepM: number }; near?: number }[] = [
       ...(["macro", "tabletop", "large"] as const).flatMap((scale) => [{ scale, at: 0.05 }, { scale, at: { macro: 0.1, tabletop: 1, large: 5 }[scale] }]),
-      { scale: "tabletop" as const, at: 1e5, spacing: { firstStepM: 1e-13 }, near: 2 }];
+      { scale: "tabletop" as const, at: 999_999.9999, spacing: { firstStepM: 0.00002 }, near: 0.3 }];
     for (const { scale, at, spacing, near = 0.3 } of cases) {
       const shared = { scale, lens, ...(spacing ? { spacing } : {}) }, without = calculateLayeredChartPresetFocusLimit({ ...shared, nearestCardDistanceM: near });
       const result = calculateLayeredChartPresetFocusLimit({ ...shared, nearestCardDistanceM: near, focusDistanceM: at });
@@ -414,9 +417,12 @@ describe("layered chart preset: the closest focus distance for a nearest card (#
       } else {
         expect(result.depthRange).toBeNull();
         expect(result.refusal).toEqual(thrown(() => resolveLayeredChartPreset({ ...shared, focusDistanceM: at })));
-        expect(result.refusal!.details).toMatchObject({ option: spacing ? "spacing.firstStepM" : "nearestCardDistanceM" });
+        expect(result.refusal!.details).toMatchObject({ option: spacing ? "backPlaneDistanceM" : "nearestCardDistanceM" });
       }
     }
+    const fine = { scale: "tabletop" as const, lens, spacing: { firstStepM: 0.00002 } }, answer = calculateLayeredChartPresetFocusLimit({ ...fine, nearestCardDistanceM: 0.3 }).minimumFocusDistanceM;
+    expect(answer).toBeCloseTo(0.30005, 7);
+    expect(resolveLayeredChartPreset({ ...fine, focusDistanceM: answer }).cards.map((c) => c.depthLabelText)).toEqual(["300.00 mm", "300.03 mm", "300.05 mm", "300.07 mm", "300.10 mm"]);
     expect(cases.filter(({ scale, at, spacing, near = 0.3 }) => calculateLayeredChartPresetFocusLimit({ scale, lens, nearestCardDistanceM: near, focusDistanceM: at, ...(spacing ? { spacing } : {}) }).refusal).length).toBe(4);
     // Without a focus distance, an answer the preset refuses is thrown, as before: here, the labels of that spacing under 1 m (#832).
     expect(() => calculateLayeredChartPresetFocusLimit({ scale: "tabletop", lens, spacing: { firstStepM: 1e-13 }, nearestCardDistanceM: 0.3 })).toThrow(/too small for the depth labels/);
@@ -458,7 +464,9 @@ describe("layered chart preset: labels with units, borders, label text and star 
     // Neighbors that three significant figures print alike take the fewest extra decimals that tell them apart.
     expect(layeredDepthLabelTexts([1.0212, 1.0248])).toEqual(["1.021 m", "1.025 m"]);
     expect(layeredDepthLabelTexts([150.2, 150.6, 151.4])).toEqual(["150.2 m", "150.6 m", "151.4 m"]);
-    expect(layeredDepthLabelTexts([1000.0001, 1000.0002])).toEqual(["1000.000 m", "1000.000 m"]);
+    // From 2.31.0 (#878) up to five decimals (three before, which printed "1000.000 m" twice here); past five a caller's scene still repeats.
+    expect(layeredDepthLabelTexts([1000.0001, 1000.0002])).toEqual(["1000.0001 m", "1000.0002 m"]);
+    expect(layeredDepthLabelTexts([2, 2.0000001])).toEqual(["2.00000 m", "2.00000 m"]);
     // The tabletop preset at 1 m.
     expect(resolveLayeredChartPreset({ scale: "tabletop", focusDistanceM: 1, lens }).cards.map((c) => c.depthLabelText)).toEqual(["976 mm", "990 mm", "1.00 m", "1.01 m", "1.02 m"]);
   });
@@ -487,7 +495,8 @@ describe("layered chart preset: labels with units, borders, label text and star 
     for (const c of cases) {
       const preset = resolveLayeredChartPreset({ cards: 5, ...c, lens, border: false });
       const scene = resolveLayeredChartScene({ scene: preset, aspect });
-      if (c.spacing) expect(preset.cards.every((k) => /^1(49|50)\.\d{3} m$/u.test(k.depthLabelText))).toBe(true);
+      // #878: four decimals (three printed "150.000 m" for the three middle cards).
+      if (c.spacing) expect(preset.cards.map((k) => k.depthLabelText)).toEqual(["149.9990 m", "149.9996 m", "150.0000 m", "150.0004 m", "150.0010 m"]);
       preset.cards.forEach((card, k) => {
         const a = card.height / card.width, half = card.width / 2, surface = scene.surfaces[k]!, base = surface.materials.length - 2;
         const expected = expectedLabel(card.depthLabelText, a);
@@ -572,12 +581,40 @@ describe("layered chart preset: labels with units, borders, label text and star 
     try { resolveLayeredChartPreset(tiny); } catch (error) { details = (error as { details?: unknown }).details; }
     expect(details).toMatchObject({ option: "spacing.firstStepM" });
     expect((details as { valueM: number }).valueM).toBeCloseTo(0.3, 5);
-    // The focus limit reports it at that focus distance (#834), and the same step from 1 m (labels in meters) is not refused here.
+    // The focus limit reports it at that focus distance (#834); from 2.31.0 (#878) the same step from 1 m (labels in meters) is refused too.
     expect(calculateLayeredChartPresetFocusLimit({ ...tiny, nearestCardDistanceM: 0.29 }).refusal).toMatchObject({ details: { option: "spacing.firstStepM" } });
-    expect(resolveLayeredChartPreset({ ...tiny, focusDistanceM: 2 }).cards).toHaveLength(5);
+    let meters: { message: string; details?: { option: string; valueM: number } } | undefined;
+    try { resolveLayeredChartPreset({ ...tiny, focusDistanceM: 2 }); } catch (error) { meters = error as typeof meters; }
+    expect(meters!.message).toMatch(/^spacing\.firstStepM is too small for the depth labels: two cards near 2\.00 m print the same label at hundredths of a millimeter\.$/);
+    expect(meters!.details!.option).toBe("spacing.firstStepM");
+    expect(meters!.details!.valueM).toBeCloseTo(2, 5);
   });
 
-  it("keeps today's labels for every default spacing (#832)", () => {
+  it("tells labels from 1 m apart with up to five decimals, and refuses labels that still repeat, with or without spacing (#878)", () => {
+    const texts = (input: Parameters<typeof resolveLayeredChartPreset>[0]): string[] => resolveLayeredChartPreset(input).cards.map((c) => c.depthLabelText);
+    // 0.1 mm and 0.03 mm steps at 999,000 m printed "999000.000 m" nine times; now nine different labels.
+    expect(texts({ scale: "large", cards: 9, focusDistanceM: 999_000, lens, spacing: { firstStepM: 0.0001, stepRatio: 1 } })).toEqual(
+      ["998999.9996 m", "998999.9997 m", "998999.9998 m", "998999.9999 m", "999000.0000 m", "999000.0001 m", "999000.0002 m", "999000.0003 m", "999000.0004 m"]);
+    expect(texts({ scale: "large", cards: 9, focusDistanceM: 999_000, lens, spacing: { firstStepM: 0.00003, stepRatio: 1 } })).toEqual(
+      ["998999.99988 m", "998999.99991 m", "998999.99994 m", "998999.99997 m", "999000.00000 m", "999000.00003 m", "999000.00006 m", "999000.00009 m", "999000.00012 m"]);
+    // In ordinary reach: a 0.2 mm first step at 2 m printed "2.000 m" four times.
+    expect(texts({ scale: "tabletop", focusDistanceM: 2, lens, spacing: { firstStepM: 0.0002 } })).toEqual(["1.9995 m", "1.9998 m", "2.0000 m", "2.0002 m", "2.0005 m"]);
+    // Across 1 m: a distance whose millimeters round to 1000 is a meter label, and with four decimals it reads 0.9996 m.
+    expect(texts({ scale: "large", cards: 9, focusDistanceM: 1.0005, lens, spacing: { firstStepM: 0.0003, stepRatio: 1 } })).toEqual(
+      ["999 mm", "0.9996 m", "0.9999 m", "1.0002 m", "1.0005 m", "1.0008 m", "1.0011 m", "1.0014 m", "1.0017 m"]);
+    // Without spacing: a focus distance far smaller than the scale's first step crowds the front cards toward half of it ("2.51 mm" twice).
+    // The preset refuses it, naming focusDistanceM; with spacing the text is #832's (above, in both units).
+    let error: { message: string; details?: { option: string; valueM: number } } | undefined;
+    try { resolveLayeredChartPreset({ scale: "large", cards: 9, focusDistanceM: 0.005, lens: { focalLengthMm: 2 } }); } catch (thrown) { error = thrown as typeof error; }
+    expect(error).toBeInstanceOf(InvalidConfigurationError);
+    expect(error!.message).toMatch(/^focusDistanceM is too close for the depth labels: two cards near 2\.5 mm print the same label at hundredths of a millimeter; focus farther or use a smaller scale\.$/);
+    expect(error!.details).toEqual({ option: "focusDistanceM", valueM: error!.details!.valueM });
+    expect(formatDistance(error!.details!.valueM)).toBe("2.5 mm");
+    // At the extreme four cards fell at exactly one distance, which the scene refused; the preset refuses it, naming focusDistanceM.
+    expect(() => resolveLayeredChartPreset({ scale: "macro", cards: 9, focusDistanceM: 1e-300, lens: { focalLengthMm: 1e-305 } })).toThrow(/^focusDistanceM is too close for the depth labels/);
+  });
+
+  it("keeps the 2.30.0 labels wherever they did not repeat (#832, #878)", () => {
     // The 2.30.0 function: extra decimals for labels from 1 m only.
     const before = (distancesM: readonly number[]): string[] => {
       const meters = (d: number): boolean => Math.round(d * 1000) >= 1000, figures = (d: number): number => +d.toFixed(2) < 10 ? 2 : +d.toFixed(1) < 100 ? 1 : 0;
@@ -596,18 +633,25 @@ describe("layered chart preset: labels with units, borders, label text and star 
         let preset: ReturnType<typeof resolveLayeredChartPreset>;
         try { preset = resolveLayeredChartPreset({ scale, cards, focusDistanceM, lens }); } catch { continue; }
         const distances = preset.cards.map((c) => c.distanceM);
+        // Every compared preset printed no label twice in 2.30.0; where one did, the labels change (below).
+        expect(new Set(before(distances)).size).toBe(cards);
         expect(layeredDepthLabelTexts(distances)).toEqual(before(distances));
         expect(preset.cards.map((c) => c.depthLabelText)).toEqual(before(distances));
         checked++;
       }
     expect(checked).toBeGreaterThan(350);
+    // With the default spacing too labels change where 2.30.0 repeated them: macro, 3 cards, focus 51.49 mm printed "51 mm|51 mm|52 mm".
+    const macro = resolveLayeredChartPreset({ scale: "macro", cards: 3, focusDistanceM: 0.05149, lens }), distances = macro.cards.map((c) => c.distanceM);
+    expect(before(distances)).toEqual(["51 mm", "51 mm", "52 mm"]);
+    expect(macro.cards.map((c) => c.depthLabelText)).toEqual(["50.5 mm", "51.5 mm", "52.5 mm"]);
   });
 
   it("keeps the plate inside the card and its border at 9 cards with the longest labels, over frame aspects (#813, #816)", () => {
     // #832: 0.03 mm steps at 0.3 m print hundredths of a millimeter ("299.88 mm"), the longest labels under 1 m.
-    for (const frameAspect of [0.1, 2 / 3, 1, 3]) for (const [focusDistanceM, firstStepM] of [[0.3, 0.0001], [0.3, 0.00003], [999_000, 0.0001]] as const) {
+    // #878: 0.03 mm steps at 999,000 m print five decimals ("998999.99988 m"), the longest labels there are.
+    for (const frameAspect of [0.1, 2 / 3, 1, 3]) for (const [focusDistanceM, firstStepM] of [[0.3, 0.0001], [0.3, 0.00003], [999_000, 0.0001], [999_000, 0.00003]] as const) {
       const preset = resolveLayeredChartPreset({ scale: "large", cards: 9, focusDistanceM, lens, aspect: frameAspect, spacing: { firstStepM, stepRatio: 1 }, pointLights: false });
-      if (firstStepM === 0.00003) expect(preset.cards.every((c) => /^\d{3}\.\d{2} mm$/u.test(c.depthLabelText))).toBe(true);
+      if (firstStepM === 0.00003) expect(preset.cards.every((c) => (focusDistanceM < 1 ? /^\d{3}\.\d{2} mm$/u : /^\d{6}\.\d{5} m$/u).test(c.depthLabelText))).toBe(true);
       const scene = resolveLayeredChartScene({ scene: preset, aspect: frameAspect });
       preset.cards.forEach((card, k) => {
         const a = card.height / card.width, half = card.width / 2, surface = scene.surfaces[k]!, plate = surface.materials.length - 2, b = 0.04 * Math.min(1, a);
