@@ -37,8 +37,9 @@
  * - `capacityBytes` ({@link LayeredEdgeSumInput}): the bytes the edge sum's own stores may hold. It keeps none: the row sums are in
  *   the surface tiles (the lattice's surface share of the budget).
  * - {@link LayeredEdgeSum.sumAt}`(group, p, q, out, at)` adds S at lattice point (p, q) of a group into `out[at … at + N)`
- *   (zero on entry); {@link LayeredEdgeSum.sumRows} a block of points with the same bits, one surface at a time. Each value
- *   depends only on the point, so tiles keep their bits whatever was read before.
+ *   (zero on entry); {@link LayeredEdgeSum.sumRows} a block of points with the same bits, one surface at a time, and within a surface
+ *   one band of 32 lattice rows at a time (2.31.0, #888), so the tiles a block reads at once are one band's. Each value depends only
+ *   on the point, so tiles keep their bits whatever was read before.
  * - Where the visibility's `rowsHold(group, p, q)` is false (#744: a curved card edge across the point's reach), the point's taps
  *   take `share` one by one (the direct sum), whatever the kernel; points that see one surface still sum by runs.
  * - The visibility is read only through `rowIntervals`, `rowBreaks`, `rowsHold` and `share` (buffers sized from the published
@@ -109,7 +110,8 @@ export interface LayeredEdgeSum {
   /**
    * S at lattice points [x0, x0 + width) × [y0, y0 + height) of a group, row-major, point by point, node by node, into `out` (zero
    * on entry): each point's value has the bits of `sumAt`'s (the same additions in the same order), with the reads of one surface
-   * kept together (2.29.0: the surface tiles a block reads at once are one surface's).
+   * kept together (2.29.0: the surface tiles a block reads at once are one surface's), and within a surface one band of 32 lattice
+   * rows at a time (2.31.0, #888), so the tiles a block reads at once are one band's.
    */
   sumRows(group: number, x0: number, y0: number, width: number, height: number, out: Float64Array): void;
   /** Lattice points whose S was computed as an edge point (diagnostics). */
@@ -169,6 +171,8 @@ export function layeredKernelGroups(layers: readonly { readonly kernel: LayeredL
 
 /** Shortest run of equal weights summed by prefix differences; shorter runs are read tap by tap (as `site-kernel-runs.ts`). */
 const MINIMUM_RUN = 3;
+/** #888: lattice rows per band of `sumRows` (the surface tiles' side of a still lattice). */
+const BAND = 32;
 /** Where a segment between two row breaks is read, as a share of its height from each end (inside every occlusion row of it). */
 const SEGMENT_INSET = 2 ** -12;
 
@@ -380,16 +384,19 @@ export function createLayeredEdgeSum(input: LayeredEdgeSumInput): LayeredEdgeSum
    * Surface k's part of S at lattice point (p, q) (`single`: the point's one surface, or −1 at an edge point), added into out;
    * true when every ray of the point reaches surface k or a nearer one (farther surfaces add nothing).
    */
-  function surfaceAt(group: number, p: number, q: number, k: number, single: number, out: Float64Array, at: number): boolean {
+  function surfaceAt(group: number, p: number, q: number, k: number, single: number, out: Float64Array, at: number, lo = -Infinity, hi = Infinity): boolean {
     const rect = geometry.edges(group, p, q)[k]!, h = reachOf[k]!, relation = single < 0 && rect !== null ? layeredBoxRelation(rect, p - h, q - h, p + h, q + h) : -1;
     if (relation === 0) return false;
     for (const kernelGroup of kernelGroups[k]!) {
       const { nodes: { from, to }, kernel } = kernelGroup, s = rho[k]!;
       const weights = kernel.weightsAt(p, q), R = weights ? kernel.radius : 0;
-      if (!weights || direct || (single < 0 && (s === 0 || !rowsHold(group, p, q)))) { directSum(group, k, p, q, s, single, weights, R, from, to, out, at); continue; }
+      // The kernel rows of this call: all of them, or those of one band of `sumRows`. A sum taken tap by tap goes with the band of the first row.
+      const v0 = Math.max(-R, lo), v1 = Math.min(R, hi);
+      if (v0 > v1) continue;
+      if (!weights || direct || (single < 0 && (s === 0 || !rowsHold(group, p, q)))) { if (v0 === -R) directSum(group, k, p, q, s, single, weights, R, from, to, out, at); continue; }
       const rows = rowsOf(weights, R);
       if (single < 0) bands(group, k, p, q, Math.min((-R - 0.5) / s, (R + 0.5) / s), Math.max((-R - 0.5) / s, (R + 0.5) / s));
-      for (let tv = -R; tv <= R; tv++) {
+      for (let tv = v0; tv <= v1; tv++) {
         const row = tv + R, yy = q - tv;
         if (single >= 0) {
           for (let g = rows.segStart[row]!; g < rows.segStart[row + 1]!; g++) addOpen(group, k, p, yy, rows.u0[g]!, rows.u1[g]!, rows.w[g]!, from, to, out, at);
@@ -433,10 +440,15 @@ export function createLayeredEdgeSum(input: LayeredEdgeSumInput): LayeredEdgeSum
     if (state.length < count) state = new Int32Array(count);
     // state: the point's one surface (≥ 0), −1 at an edge point, −2 once its sum is complete.
     for (let j = 0, i = 0; j < height; j++) for (let c = 0; c < width; c++, i++) { state[i] = geometry.surfaceOf(group, x0 + c, y0 + j); if (state[i]! < 0) edgePoints++; }
-    for (let k = 0; k < K; k++) for (let j = 0, i = 0; j < height; j++) for (let c = 0; c < width; c++, i++) {
-      const single = state[i]!;
-      if (single === -2 || (single >= 0 && single !== k)) continue;
-      if (surfaceAt(group, x0 + c, y0 + j, k, single, out, i * N) || single >= 0) state[i] = -2;
+    // #888: kernel rows in blocks of BAND lattice rows (highest first: each point's kernel rows stay in their order), every point of the
+    // block within a band before the next band, so the surface tiles a band reads are filled once for the block, not once for each point.
+    for (let k = 0; k < K; k++) {
+      const h = reachOf[k]!, end = Math.floor((y0 - h) / BAND);
+      for (let b = Math.floor((y0 + height - 1 + h) / BAND); b >= end; b--) for (let j = 0, i = 0; j < height; j++) for (let c = 0; c < width; c++, i++) {
+        const single = state[i]!, y = y0 + j;
+        if (single === -2 || (single >= 0 && single !== k)) continue;
+        if ((surfaceAt(group, x0 + c, y, k, single, out, i * N, y - b * BAND - BAND + 1, y - b * BAND) || single >= 0) && b === end) state[i] = -2;
+      }
     }
   }
   /** Taps u0 … u1 of a kernel row (weight w) whose whole pupil regions reach surface k: one run, or tap by tap when short. */
