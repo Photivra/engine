@@ -18,7 +18,10 @@
 //   and each "In this picture" value equal to the PNG's pixel at the patch's center (read through a canvas);
 // - text weight (#853): on a guide page, body text with grayscale antialiasing and `.prose strong` at 700;
 // - the search page with its script: a query gives the expected first result, count and status text, and the address
-//   carries the query.
+//   carries the query; an empty query after it restores the index; with the CPU slowed 4 times, no layout shift at 375 and
+//   1280 px with no query (#875); a fresh load at #letter-s or #r-modules puts that heading at the top of the viewport; and
+//   printing it, and a fresh load of /search/?q=lens at 375 and 1280 px, give as many pages and the same height (within
+//   1 px) as with the lists' content-visibility rule turned off (#847). Each with a failing fixture.
 //
 //   node site/checks/browser.mjs [_site] [--all]
 import { readFileSync } from "node:fs";
@@ -490,7 +493,7 @@ export async function checkBrowser(directory, { all = false, log = (line) => pro
       visible: [...document.querySelectorAll('section[data-list="export"] li')].filter((li) => li.offsetParent !== null).length })`);
     if (!/^\d+ matches for “depth”: 1 task, \d+ exports, 1 module and \d+ guide sections\.$/u.test(search.status)) findings.fail(`/search/?q=depth: status "${search.status}"`);
     if (search.first !== "DepthOfField") findings.fail(`/search/?q=depth: the first export is ${search.first}, not DepthOfField`);
-    if (search.notice) findings.fail("/search/: the no-script notice is still shown with the script");
+    if (search.notice) findings.fail("/search/: the no-script notice is in the document with the script (it belongs inside <noscript>)");
     if (search.address !== "?q=depth") findings.fail(`/search/: the address carries ${search.address}`);
     const typed = await session.evaluate(`(() => { const field = document.getElementById("sq"); field.value = "calculateDepthOfField"; field.dispatchEvent(new Event("input"));
       return ${frames(3)}.then(() => ({ status: document.getElementById("search-status").textContent, address: location.search,
@@ -504,6 +507,89 @@ export async function checkBrowser(directory, { all = false, log = (line) => pro
     const cleared = await session.evaluate(`(() => { const field = document.getElementById("sq"); field.value = ""; field.dispatchEvent(new Event("input"));
       return ${frames(3)}.then(() => ({ rows: [...document.querySelectorAll('section[data-list="export"] li')].filter((li) => li.offsetParent !== null && li.querySelector(".what")).length, address: location.search })); })()`);
     if (cleared.address !== "" || cleared.rows < 2000) findings.fail(`/search/: clearing the query does not restore the index (${JSON.stringify(cleared)})`);
+
+    // Layout shift (#875): /search/ with no query, the CPU slowed 4 times, at 375 and 1280 px: no shift at all.
+    current = "/search/ (layout shift)";
+    const observer = await session.send("Page.addScriptToEvaluateOnNewDocument", { source: `globalThis.__shifts = [];
+      new PerformanceObserver((list) => { for (const entry of list.getEntries()) globalThis.__shifts.push(entry.value.toFixed(4) + " " + entry.sources
+        .map((source) => (source.node?.nodeName ?? "?") + (source.node?.id ? "#" + source.node.id : "") + " y" + Math.round(source.previousRect.y) + "->" + Math.round(source.currentRect.y)).join(", ")); })
+        .observe({ type: "layout-shift", buffered: true });` });
+    const shifts = `${frames(3)}.then(() => new Promise((resolve) => setTimeout(resolve, 500))).then(() => globalThis.__shifts)`;
+    await session.send("Emulation.setCPUThrottlingRate", { rate: 4 });
+    try {
+      for (const width of [375, 1280]) {
+        await metrics(width);
+        await session.navigate(`${server.origin}/search/`);
+        const seen = await session.evaluate(shifts);
+        if (!Array.isArray(seen) || seen.length) findings.fail(`/search/ at ${width} px, CPU slowed 4 times: layout shift ${JSON.stringify(seen)}`);
+      }
+      // Its failing fixture: a paragraph inserted above the lists after the page has painted.
+      await session.evaluate(`(() => { document.querySelector(".searchpage h1").after(Object.assign(document.createElement("p"), { textContent: "A line above the lists." })); return true; })()`);
+      if (!(await session.evaluate(shifts))?.length) findings.fail("/search/: the layout-shift probe misses a paragraph inserted above the lists");
+    } finally {
+      await session.send("Emulation.setCPUThrottlingRate", { rate: 1 });
+      await session.send("Page.removeScriptToEvaluateOnNewDocument", { identifier: observer.identifier });
+    }
+
+    // Anchors (#847): a fresh load at a list's heading puts it at the top of the viewport, with the lists above it not laid out.
+    current = "/search/ (anchors)";
+    const headingTop = (id) => session.evaluate(`${frames(3)}.then(() => document.getElementById(${JSON.stringify(id)}).getBoundingClientRect().top)`);
+    for (const width of [375, 1280]) {
+      for (const id of ["letter-s", "r-modules"]) {
+        await metrics(width);
+        await session.navigate("about:blank");
+        await session.navigate(`${server.origin}/search/#${id}`);
+        const top = await headingTop(id);
+        if (typeof top !== "number" || Math.abs(top) > 1) findings.fail(`/search/#${id} at ${width} px: the heading is ${top} px from the top of the viewport`);
+      }
+    }
+    // Its failing fixture: the same heading scrolled 120 px off the top.
+    await session.evaluate("(() => { scrollBy(0, 120); return true; })()");
+    if (Math.abs(await headingTop("r-modules")) <= 1) findings.fail("/search/: the anchor probe misses a heading 120 px off the top of the viewport");
+
+    const addRule = (rule) => session.evaluate(`(() => { const sheet = document.styleSheets[document.styleSheets.length - 1]; sheet.insertRule(${JSON.stringify(rule)}, sheet.cssRules.length); return true; })()`);
+    const ruleOff = ".searchpage ul.results { content-visibility: visible !important; contain-intrinsic-size: none !important; }";
+
+    // Filtered height (#847): only the index lists skip their layout, so a fresh load with a query is as tall as with the
+    // lists' content-visibility rule turned off, within 1 px.
+    current = "/search/?q=lens (height)";
+    const filteredHeight = async (width, fixture) => {
+      await metrics(width);
+      await session.navigate("about:blank");
+      await session.navigate(`${server.origin}/search/?q=lens`);
+      if (fixture) await addRule(fixture);
+      const ruled = await session.evaluate(`${frames(3)}.then(() => document.documentElement.scrollHeight)`);
+      await addRule(ruleOff);
+      const unruled = await session.evaluate(`${frames(3)}.then(() => document.documentElement.scrollHeight)`);
+      return { ruled, unruled, equal: typeof ruled === "number" && typeof unruled === "number" && Math.abs(ruled - unruled) <= 1 };
+    };
+    for (const width of [375, 1280]) {
+      const height = await filteredHeight(width);
+      if (!height.equal) findings.fail(`/search/?q=lens at ${width} px: ${height.ruled} px tall, ${height.unruled} px with the lists' content-visibility rule turned off`);
+      else findings.note(`/search/?q=lens at ${width} px: ${height.ruled} px tall both ways`);
+    }
+    // Its failing fixture: the shown lists given the index lists' rule.
+    if ((await filteredHeight(375, ".searchpage ul.results:not([hidden]) { content-visibility: auto; contain-intrinsic-size: auto 8000px; }")).equal) {
+      findings.fail("/search/: the filtered-height probe misses shown lists that are not laid out");
+    }
+
+    // Print (#847): as many pages with the lists' content-visibility rule as with it turned off.
+    current = "/search/ (print)";
+    await metrics(1280);
+    await session.navigate(`${server.origin}/search/`);
+    const pdfPages = async () => {
+      const { data } = await session.send("Page.printToPDF", {});
+      return Buffer.from(data, "base64").toString("latin1").match(/\/Type\s*\/Page(?![A-Za-z])/gu)?.length ?? 0;
+    };
+    const printed = await pdfPages();
+    await addRule(ruleOff);
+    const unruled = await pdfPages();
+    if (printed !== unruled || printed < 2) findings.fail(`/search/: ${printed} pages printed, ${unruled} with the lists' content-visibility rule turned off`);
+    // Its failing fixture: lists that skip their content in print.
+    await addRule(".searchpage ul.results { content-visibility: hidden !important; contain-intrinsic-size: auto 10px !important; }");
+    const skipped = await pdfPages();
+    if (skipped === unruled) findings.fail(`/search/: the print page count misses lists that skip their content (${skipped} pages both ways)`);
+    findings.note(`/search/ printed on ${printed} pages (${skipped} with the lists' content skipped)`);
     findings.note(`${pages.length} pages loaded; axe on ${sample.size} pages at two widths, one color scheme (${axeRuns} runs); ${Math.round((Date.now() - started) / 1000)} s`);
   } finally {
     session.close();

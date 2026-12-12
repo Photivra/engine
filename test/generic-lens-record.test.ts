@@ -308,6 +308,40 @@ describe("lens records (#809)", () => {
     }
   });
 
+  // #882: the parser read a schema field through the prototype, so a record whose fields are inherited or not enumerable was accepted
+  // here and refused by the capture, whose copy of lens.catalogue.record takes the own enumerable fields only. Both now read only those;
+  // the texts are the capture's (test/lens-catalogue-record-capture.test.ts) after the path.
+  it("read only a record's own enumerable fields, as a capture does (#882)", () => {
+    const base = resolveGenericLensRecord("pv-24-1.8"), hidden = { ...base };
+    Object.defineProperty(hidden, "lensId", { enumerable: false, value: base.lensId });
+    const refused: [object, string][] = [
+      [Object.create(base) as object, "lensId is required."],
+      [{ ...base, values: Object.create(base.values) as object }, "values.sphericalWaves is required."],
+      [{ ...base, bokeh: Object.create(base.bokeh) as object }, "bokeh.blades is required."],
+      [{ ...base, bokeh: { ...base.bokeh, blades: Object.create(base.bokeh.blades) as object } }, "bokeh.blades.count is required."],
+      [hidden, "lensId is required."]
+    ];
+    const parsers: [string, (record: GenericLensRecord) => unknown][] = [
+      ["parseGenericLensRecord", (record): unknown => parseGenericLensRecord(record)],
+      ["resolveGenericLens", (record): unknown => resolveGenericLens({ record, activeImagingArea: FULL_FRAME })],
+      ["resolveGenericLensFromRecord", (record): unknown => resolveGenericLensFromRecord({ record, activeImagingArea: FULL_FRAME })],
+      ["simulateGenericLensFocusError", (record): unknown => simulateGenericLensFocusError({ record, activeImagingArea: FULL_FRAME, fNumber: 4, focusDistanceM: 3, seed: 1 })]
+    ];
+    for (const [name, parse] of parsers) {
+      for (const [record, text] of refused) expect(() => parse(record as GenericLensRecord), name + ": " + text).toThrow(new InvalidConfigurationError("record." + text));
+    }
+    // Own fields are read wherever they come from: a class instance whose fields are its own, and an own enumerable getter (read once, #842).
+    class OwnFields { constructor(record: GenericLensRecord) { Object.assign(this, record); } }
+    let reads = 0;
+    const getter = { ...base };
+    Object.defineProperty(getter, "lensId", { enumerable: true, get: () => (++reads, base.lensId) });
+    for (const record of [new OwnFields(base) as GenericLensRecord, getter]) {
+      expect(parseGenericLensRecord(record)).toStrictEqual(base);
+      for (const [name, parse] of parsers.slice(1)) expect(parse(record), name).toStrictEqual(parse(base));
+    }
+    expect(reads).toBe(4);
+  });
+
   it("scale the spherical and coma coefficients by a⁴ and a³ as products, the same bits on every Node line (#861)", () => {
     const bits = (x: number): string => { const view = new DataView(new ArrayBuffer(8)); view.setFloat64(0, x); return view.getBigUint64(0).toString(16).padStart(16, "0"); };
     const aberrations = (lensId: string, fNumber: number, focusDistanceM?: number): string[] => {

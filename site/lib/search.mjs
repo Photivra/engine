@@ -29,7 +29,7 @@ ${exportsByLetter.get(letter).map((item) => row(item.href, item.name, `${item.ki
 <h1>${escapeHtml(text.heading)}</h1>
 <form class="bigsearch" role="search" aria-label="Filter this index" action="/search/" method="get"><label class="sr-only" for="sq">Search the API and guides</label><input type="search" id="sq" name="q" autocomplete="off" spellcheck="false" aria-describedby="shint"><button type="submit">Search</button></form>
 <p id="shint" class="small muted">${escapeHtml(text.hint)}</p>
-<p id="noscript-note" class="note">${escapeHtml(text.noScript)}</p>
+<noscript><p id="noscript-note" class="note">${escapeHtml(text.noScript)}</p></noscript>
 <p id="search-status" role="status" class="small"></p>
 <nav aria-label="Lists on this page"><ul class="jumps">
 <li><a href="#r-tasks">Tasks (${index.tasks.length})</a></li><li><a href="#r-exports">Exports (${index.exports.length.toLocaleString("en-US")})</a></li><li><a href="#r-modules">Modules (${index.modules.length})</a></li><li><a href="#r-sections">Guide sections (${index.sections.length})</a></li>

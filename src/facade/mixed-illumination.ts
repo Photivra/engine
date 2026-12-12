@@ -12,7 +12,7 @@
  * model of how light falls off from a lamp or a window (no inverse-square law, no cosine falloff, no shadows); it is exact for
  * what it declares.
  *
- * Point sources (owner decision 2026-11-10, a step toward flash): source j is a point at height h_j in front of the plane above
+ * Point sources (2026-11-10, a step toward flash): source j is a point at height h_j in front of the plane above
  * plane point (x_j, y_j) m, with luminous intensity I_j cd (the same in every direction toward the plane) and spectral shape S_j(λ),
  * scaled so that 683 ∫ c_j S_j ȳ dλ = I_j. A point p of the plane at distance d from it receives E_j(p, λ) = c_j·S_j(λ)·cos θ/d²,
  * with cos θ = h_j/d: the inverse-square law with Lambert's cosine law, which follows from the definitions of luminous intensity
@@ -49,7 +49,7 @@ export const MIXED_ILLUMINATION_MAX_REGIONS = 64;
 /** One light source of a mixed illumination: an illuminant (as `simulateCapture` `illuminant` takes it) at an illuminance. */
 export interface MixedIlluminationSource {
   illuminant: CaptureIlluminant;
-  /** Illuminance this source alone gives where its weight is 1, lux, (0, 1e7]. */
+  /** Illuminance this source alone gives where its weight is 1, lux, [1e-80, 1e7] (#880). */
   illuminanceLux: number;
 }
 /**
@@ -130,22 +130,34 @@ export interface ResolvedMixedIllumination {
 }
 
 type Fields = Record<string, unknown>;
-const fail = (message: string): never => { throw new InvalidConfigurationError(message); };
+/** Refuses with `"illumination" + message`. */
+const fail = (message: string): never => { throw new InvalidConfigurationError("illumination" + message); };
 /** A record with no other fields than these (`name` relative to `illumination`). */
 const fields = (value: unknown, name: string, keys: string[]): Fields => {
   requireInputObject(value, "illumination" + name);
-  for (const key of Object.keys(value as object)) if (!keys.includes(key)) fail("Unknown illumination" + name + " field: " + key + ".");
+  for (const key of Object.keys(value as object)) if (!keys.includes(key)) throw new InvalidConfigurationError("Unknown illumination" + name + " field: " + key + ".");
   return value as Fields;
 };
-const finite = (x: unknown, name: string): number => (typeof x === "number" && Number.isFinite(x) && Math.abs(x) <= 1e6 ? x : fail("illumination" + name + " must be a finite number."));
-const positive = (x: unknown, name: string, maximum: number): number => (typeof x === "number" && x > 0 && x <= maximum ? x : fail("illumination" + name + " must be positive, up to " + maximum + "."));
+const finite = (x: unknown, name: string): number => (typeof x === "number" && Number.isFinite(x) && Math.abs(x) <= 1e6 ? x : fail(name + " must be a finite number."));
+/**
+ * In [1e-80, maximum]. #828, #880: the least value of a point source's candela, illuminanceLux, distanceM and E·r², the flash's
+ * guideNumberM, candelaSeconds, luxSeconds, distanceM, H·r² and powerFraction, and each blend source's illuminanceLux (not of
+ * blend.radius, positions or heightM, which have their own checks). Chosen from a sweep of renders on an 18 % scene
+ * (docs/MIXED_ILLUMINATION.md, "Bounds"): the least light the options then allow, a flash of guide number 1e-80 m at power
+ * fraction 1e-80 (2.7e-240 cd·s), seen from the weakest geometry (heightM 1 mm at xM = yM = 1e6 m), is 40 decades above the
+ * least that rendered (1e-280 cd·s or cd); below that the meter's scale to its target left the float range, late and under
+ * another name. The threshold rises as the scene's reflectance falls (1e-280 cd at reflectance 0.001), and that flash fails
+ * late on reflectance 1e-45 (#885).
+ */
+const positive = (x: unknown, name: string, maximum: number): number => (typeof x === "number" && x >= 1e-80 && x <= maximum ? x : fail(name + " must be positive, up to " + maximum + ", and at least 1e-80."));
 const list = (value: unknown, name: string, what: string): unknown[] => (value === undefined ? [] : Array.isArray(value) && value.length >= 1 && value.length <= MIXED_ILLUMINATION_MAX_SOURCES ? value :
-  fail("illumination." + name + " must list 1 to " + MIXED_ILLUMINATION_MAX_SOURCES + " " + what + "."));
+  fail("." + name + " must list 1 to " + MIXED_ILLUMINATION_MAX_SOURCES + " " + what + "."));
 const place = (value: unknown, at: string): { xM: number; yM: number; heightM: number } => {
   const q = fields(value, at, ["xM", "yM", "heightM"]);
   // #790: at least 1 mm. A height near 0 (1e-300 m) passed and failed late, when the metered luminance (∝ h/d³) left the float range.
+  // #828: one refusal for both ends, so that above 10 km it states no other floor than 1 mm.
   return { xM: finite(q.xM, at + ".xM"), yM: finite(q.yM, at + ".yM"),
-    heightM: (q.heightM as number) >= 1e-3 ? positive(q.heightM, at + ".heightM", 1e4) : fail("illumination" + at + ".heightM must be at least 1 mm.") };
+    heightM: typeof q.heightM === "number" && q.heightM >= 1e-3 && q.heightM <= 1e4 ? q.heightM : fail(at + ".heightM must be at least 1 mm, up to 10 km.") };
 };
 const point = (value: unknown, name: string): MixedIlluminationPoint => {
   const r = fields(value, ".blend." + name, ["u", "v"]);
@@ -160,38 +172,45 @@ const point = (value: unknown, name: string): MixedIlluminationPoint => {
 export function resolveMixedIllumination(value: unknown, resolveIlluminant: (value: CaptureIlluminant) => ResolvedCaptureIlluminant, windowSeconds = 1, cameraDistanceM = 1,
   moving = false): ResolvedMixedIllumination {
   const record = fields(value, "", ["sources", "blend", "points", "flash"]), given = list(record.sources, "sources", "sources"), pointList = list(record.points, "points", "point sources");
-  if (pointList.length === 0 && given.length < 2 && !record.flash) fail("illumination needs two or more sources, a point source or a flash; one source alone is illuminant and illuminanceLux.");
+  if (pointList.length === 0 && given.length < 2 && !record.flash) fail(" needs two or more sources, a point source or a flash; one source alone is illuminant and illuminanceLux.");
   const sources = given.map((entry, i) => {
-    const s = fields(entry, ".sources[" + i + "]", ["illuminant", "illuminanceLux"]), option = s.illuminant as CaptureIlluminant, illuminant = resolveIlluminant(option);
-    return Object.freeze({ illuminant, option, illuminanceLux: s.illuminanceLux as number, irradianceScale: calculateIlluminantIrradianceScale(illuminant.shape, s.illuminanceLux as number),
-      report: Object.freeze({ illuminant: illuminant.id, illuminanceLux: s.illuminanceLux }) });
+    const at = ".sources[" + i + "]", s = fields(entry, at, ["illuminant", "illuminanceLux"]), option = s.illuminant as CaptureIlluminant, illuminant = resolveIlluminant(option);
+    // #880: checked by name, after the illuminant (1e-320 lux failed after validation).
+    const illuminanceLux = positive(s.illuminanceLux, at + ".illuminanceLux", 1e7);
+    return Object.freeze({ illuminant, option, illuminanceLux, irradianceScale: calculateIlluminantIrradianceScale(illuminant.shape, illuminanceLux),
+      report: Object.freeze({ illuminant: illuminant.id, illuminanceLux }) });
   });
   // Point sources: c_j with 683 ∫ c_j S_j ȳ dλ = I_j (the irradiance scale of 1 lux, times I_j), and E_j = c_j S_j(λ)·h/d³.
+  // `lamp` is one point source or the flash, its intensity resolved.
+  const lamp = (illuminant: ResolvedCaptureIlluminant, option: CaptureIlluminant, position: { xM: number; yM: number; heightM: number }, candela: number,
+    flash?: Readonly<Record<string, number>>): { illuminant: ResolvedCaptureIlluminant; option: CaptureIlluminant; position: { xM: number; yM: number; heightM: number };
+      candela: number; scale: number; shape: ReturnType<typeof tabulatedSpectrum>; flash: Readonly<Record<string, number>> | undefined } => ({ illuminant, option, position, candela, scale: calculateIlluminantIrradianceScale(illuminant.shape, 1) * candela,
+    shape: tabulatedSpectrum(illuminant.shape), flash });
   const points = pointList.map((entry, j) => {
     const at = ".points[" + j + "]", p = fields(entry, at, ["illuminant", "position", "intensity"]), option = p.illuminant as CaptureIlluminant, illuminant = resolveIlluminant(option);
     const i = fields(p.intensity, at + ".intensity", ["candela", "illuminanceLux", "distanceM"]);
     const candela = i.candela !== undefined ? (i.illuminanceLux === undefined && i.distanceM === undefined ? positive(i.candela, at + ".intensity.candela", 1e9) :
-      fail("illumination" + at + ".intensity takes candela or illuminanceLux and distanceM, not both.")) :
+      fail(at + ".intensity takes candela or illuminanceLux and distanceM, not both.")) :
       // #790: the converted intensity E·r² is held to the candela form's limit.
       positive(positive(i.illuminanceLux, at + ".intensity.illuminanceLux", 1e7) * positive(i.distanceM, at + ".intensity.distanceM", 1e4) ** 2,
         at + ".intensity (illuminanceLux × distanceM²)", 1e9);
-    return { illuminant, option, position: place(p.position, at + ".position"), candela, scale: calculateIlluminantIrradianceScale(illuminant.shape, 1) * candela,
-      shape: tabulatedSpectrum(illuminant.shape), flash: undefined as Readonly<Record<string, number>> | undefined };
+    return lamp(illuminant, option, place(p.position, at + ".position"), candela);
   });
   // #639: the flash, the last point: Q = p·Q_full cd·s, the intensity Q/T over the window T.
   if (record.flash !== undefined) {
-    if (moving) fail("illumination.flash does not support motion (the temporal quadrature does not place the pulse).");
+    if (moving) fail(".flash does not support motion (the temporal quadrature does not place the pulse).");
     const f = fields(record.flash, ".flash", ["illuminant", "position", "output", "powerFraction"]), o = fields(f.output, ".flash.output", ["guideNumberM", "candelaSeconds", "luxSeconds", "distanceM"]);
     const option = (f.illuminant ?? { kind: "planckian", temperatureKelvin: 5500 }) as CaptureIlluminant, illuminant = resolveIlluminant(option);
     const power = f.powerFraction === undefined ? 1 : positive(f.powerFraction, ".flash.powerFraction", 1), forms = Object.keys(o).sort().join();
     const full = forms === "guideNumberM" ? positive(o.guideNumberM, ".flash.output.guideNumberM", 1e4) ** 2 * FLASH_CANDELA_SECONDS_PER_SQUARE_GUIDE_METER :
       forms === "candelaSeconds" ? positive(o.candelaSeconds, ".flash.output.candelaSeconds", 1e9) :
-        forms === "distanceM,luxSeconds" ? positive(o.luxSeconds, ".flash.output.luxSeconds", 1e7) * positive(o.distanceM, ".flash.output.distanceM", 1e4) ** 2 :
-          fail("illumination.flash.output takes guideNumberM, candelaSeconds, or luxSeconds and distanceM.");
-    const q = full * power, candela = q / windowSeconds;
-    points.push({ illuminant, option, position: f.position === undefined ? { xM: 0, yM: 0, heightM: cameraDistanceM } : place(f.position, ".flash.position"), candela,
-      scale: calculateIlluminantIrradianceScale(illuminant.shape, 1) * candela, shape: tabulatedSpectrum(illuminant.shape),
-      flash: Object.freeze({ candelaSeconds: q, powerFraction: power, guideNumberM: Math.sqrt(q / FLASH_CANDELA_SECONDS_PER_SQUARE_GUIDE_METER), exposureWindowSeconds: windowSeconds }) });
+        // #828: H·r² is held to the candelaSeconds limit, as a point's E·r² is to the candela one.
+        forms === "distanceM,luxSeconds" ? positive(positive(o.luxSeconds, ".flash.output.luxSeconds", 1e7) * positive(o.distanceM, ".flash.output.distanceM", 1e4) ** 2,
+          ".flash.output (luxSeconds × distanceM²)", 1e9) :
+          fail(".flash.output takes guideNumberM, candelaSeconds, or luxSeconds and distanceM.");
+    const q = full * power;
+    points.push(lamp(illuminant, option, f.position === undefined ? { xM: 0, yM: 0, heightM: cameraDistanceM } : place(f.position, ".flash.position"), q / windowSeconds,
+      Object.freeze({ candelaSeconds: q, powerFraction: power, guideNumberM: Math.sqrt(q / FLASH_CANDELA_SECONDS_PER_SQUARE_GUIDE_METER), exposureWindowSeconds: windowSeconds })));
   }
   /** cos θ/d² of point source j at plane point (x, y) m. */
   const falloff = (p: typeof points[number], x: number, y: number): number => {
@@ -199,21 +218,21 @@ export function resolveMixedIllumination(value: unknown, resolveIlluminant: (val
     return h / (d2 * Math.sqrt(d2));
   };
   const n = sources.length, shapes = sources.map((s) => tabulatedSpectrum(s.illuminant.shape));
-  if (n < 2 && record.blend !== undefined) fail("illumination.blend needs two or more sources.");
+  if (n < 2 && record.blend !== undefined) fail(".blend needs two or more sources.");
   const b = n < 2 ? { kind: "none" } : fields(record.blend, ".blend", ["kind", "from", "to", "center", "radius", "stops", "regions", "outsideSource"]);
-  const index = (x: unknown, name: string): number => (Number.isInteger(x) && (x as number) >= 0 && (x as number) < n ? x as number : fail("illumination.blend." + name + " must be a source index from 0 to " + (n - 1) + "."));
-  const unused = (keys: string[]): void => { for (const key of keys) if (b[key] !== undefined) fail("illumination.blend." + key + " does not apply to a " + String(b.kind) + " blend."); };
+  const index = (x: unknown, name: string): number => (Number.isInteger(x) && (x as number) >= 0 && (x as number) < n ? x as number : fail(".blend." + name + " must be a source index from 0 to " + (n - 1) + "."));
+  const unused = (keys: string[]): void => { for (const key of keys) if (b[key] !== undefined) fail(".blend." + key + " does not apply to a " + String(b.kind) + " blend."); };
   // A point's position t on a gradient or radial blend, or its source on a regions blend.
   let position: (u: number, v: number) => number, blend: Fields | null = null, stops: number[] | undefined;
   if (b.kind === "none") position = (): number => 0;
   else if (b.kind === "regions") {
     unused(["from", "to", "center", "radius", "stops"]);
     const rects = b.regions as unknown[];
-    if (!Array.isArray(rects) || rects.length < 1 || rects.length > MIXED_ILLUMINATION_MAX_REGIONS) fail("illumination.blend.regions must list 1 to " + MIXED_ILLUMINATION_MAX_REGIONS + " rectangles.");
+    if (!Array.isArray(rects) || rects.length < 1 || rects.length > MIXED_ILLUMINATION_MAX_REGIONS) fail(".blend.regions must list 1 to " + MIXED_ILLUMINATION_MAX_REGIONS + " rectangles.");
     const regions = rects.map((entry, i) => {
       const at = ".blend.regions[" + i + "]", r = fields(entry, at, ["source", "uMin", "uMax", "vMin", "vMax"]);
       const region = { source: index(r.source, "regions[" + i + "].source"), uMin: finite(r.uMin, at + ".uMin"), uMax: finite(r.uMax, at + ".uMax"), vMin: finite(r.vMin, at + ".vMin"), vMax: finite(r.vMax, at + ".vMax") };
-      if (!(region.uMin <= region.uMax && region.vMin <= region.vMax)) fail("illumination" + at + " uMin and vMin must not exceed uMax and vMax.");
+      if (!(region.uMin <= region.uMax && region.vMin <= region.vMax)) fail(at + " uMin and vMin must not exceed uMax and vMax.");
       return region;
     });
     const outside = index(b.outsideSource, "outsideSource");
@@ -223,21 +242,21 @@ export function resolveMixedIllumination(value: unknown, resolveIlluminant: (val
     if (b.kind === "linear-gradient") {
       unused(["center", "radius", "regions", "outsideSource"]);
       const from = point(b.from, "from"), to = point(b.to, "to"), du = to.u - from.u, dv = to.v - from.v, length2 = du * du + dv * dv;
-      if (!(length2 > 0)) fail("illumination.blend from and to must differ.");
+      if (!(length2 > 0)) fail(".blend from and to must differ.");
       position = (u: number, v: number): number => Math.min(1, Math.max(0, ((u - from.u) * du + (v - from.v) * dv) / length2));
       blend = { kind: b.kind, from, to };
     } else if (b.kind === "radial") {
       unused(["from", "to", "regions", "outsideSource"]);
       const center = b.center === undefined ? { u: 0, v: 0 } : point(b.center, "center"), radius = finite(b.radius, ".blend.radius");
-      if (!(radius > 0)) fail("illumination.blend.radius must be positive.");
+      if (!(radius > 0)) fail(".blend.radius must be positive.");
       position = (u: number, v: number): number => Math.min(1, Math.hypot(u - center.u, v - center.v) / radius);
       blend = { kind: b.kind, center, radius };
-    } else return fail('illumination.blend.kind must be "linear-gradient", "radial" or "regions".');
+    } else return fail('.blend.kind must be "linear-gradient", "radial" or "regions".');
     const declared = b.stops as unknown[] | undefined;
-    if (declared !== undefined && (!Array.isArray(declared) || declared.length !== n)) fail("illumination.blend.stops must list one stop per source.");
+    if (declared !== undefined && (!Array.isArray(declared) || declared.length !== n)) fail(".blend.stops must list one stop per source.");
     blend!.stops = stops = declared ? declared.map((x, i) => {
       const stop = finite(x, ".blend.stops[" + i + "]");
-      return stop >= 0 && stop <= 1 && (i === 0 || stop >= (declared[i - 1] as number)) ? stop : fail("illumination.blend.stops must be non-decreasing in [0, 1].");
+      return stop >= 0 && stop <= 1 && (i === 0 || stop >= (declared[i - 1] as number)) ? stop : fail(".blend.stops must be non-decreasing in [0, 1].");
     }) : sources.map((_, i) => i / (n - 1));
   }
   /**
@@ -314,7 +333,7 @@ export function meterFlash(samples: { relativeLinearSignal: number }[], total: r
 }
 
 /**
- * Internal (#639, owner decision 2026-11-16): the shutter of an automatic mode when the flash alone lights the scene (the meter's
+ * Internal (#639, 2026-11-16): the shutter of an automatic mode when the flash alone lights the scene (the meter's
  * ambient reading is zero in every zone, or on the grey card), so that every shutter gives the same exposure: 1/125 s, held within the
  * body's shutter range. Records the assumption `exposure.flashShutter`.
  */
