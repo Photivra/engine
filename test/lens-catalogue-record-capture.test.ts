@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import { describe, expect, it } from "vitest";
-import { InvalidConfigurationError, prepareDisplayView, prepareLayeredChartScenes, resolveGenericLensRecord, simulateCapture, simulateDisplayView, type GenericLensRecord,
+import { InvalidConfigurationError, prepareDisplayView, prepareLayeredChartScenes, resolveGenericLensRecord, simulateCapture, simulateDisplayView, simulateIdealReference, type GenericLensRecord,
   type LayeredChartScene, type SimulateCaptureOptions } from "../src/index.js";
 import { createFakeGpu } from "./helpers/fake-webgpu.js";
 import { SMALL_FRAME, SMALL_VIEW } from "./helpers/display-view-gpu-fixture.js";
@@ -100,5 +100,22 @@ describe("lens.catalogue.record (#809)", () => {
       [{ kind: "pv-50-1.8", bokeh: { blades: withProto({}, { count: 5 }) } }, "lens.catalogue.bokeh.blades has unknown field \"__proto__\"."]
     ];
     for (const [catalogue, text] of refused) await expect(simulateCapture(small({ catalogue })), text).rejects.toThrow(new InvalidConfigurationError(text));
+  });
+
+  // #882: the capture's copy takes the record's own enumerable fields only, so an inherited or non-enumerable field counts as missing;
+  // parseGenericLensRecord gives the same texts under its own path (test/generic-lens-record.test.ts).
+  it("refuses a record whose fields are inherited or not enumerable as missing them (#882)", async () => {
+    const base = resolveGenericLensRecord("pv-24-1.8"), hidden = { ...base };
+    Object.defineProperty(hidden, "lensId", { enumerable: false, value: base.lensId });
+    const refused: [object, string][] = [
+      [Object.create(base) as object, "lensId is required."],
+      [{ ...base, values: Object.create(base.values) as object }, "values.sphericalWaves is required."],
+      [{ ...base, bokeh: Object.create(base.bokeh) as object }, "bokeh.blades is required."],
+      [{ ...base, bokeh: { ...base.bokeh, blades: Object.create(base.bokeh.blades) as object } }, "bokeh.blades.count is required."],
+      [hidden, "lensId is required."]
+    ];
+    for (const [record, text] of refused) {
+      await expect(simulateIdealReference(small({ catalogue: { record } })), text).rejects.toThrow(new InvalidConfigurationError("lens.catalogue.record." + text));
+    }
   });
 });
