@@ -268,6 +268,44 @@ describe("layered chart preset: the closest focus distance for a nearest card (#
       { focusDistanceM: 1.5, nearestCardDistanceM: preset.cards[0]!.distanceM, farthestCardDistanceM: preset.cards[6]!.distanceM, backPlaneDistanceM: preset.backPlane!.distanceM });
   });
 
+  it("returns the limit with depthRange null and the preset's refusal at a focus distance the preset refuses (#834)", () => {
+    const thrown = (run: () => unknown): { message: string; details: unknown } => {
+      try { run(); } catch (error) { return { message: (error as Error).message, details: (error as { details?: unknown }).details }; }
+      throw new Error("not refused");
+    };
+    // The issue's call: a 50 mm lens on the tabletop preset focused at 5 cm puts the nearest card at 38 mm.
+    const issue = calculateLayeredChartPresetFocusLimit({ scale: "tabletop", lens, nearestCardDistanceM: 0.3, focusDistanceM: 0.05 });
+    expect(issue.minimumFocusDistanceM).toBeCloseTo(0.3216, 4);
+    expect(issue.minimumFocusDistanceM).toBe(calculateLayeredChartPresetFocusLimit({ scale: "tabletop", lens, nearestCardDistanceM: 0.3 }).minimumFocusDistanceM);
+    expect(issue.depthRange).toBeNull();
+    expect(issue.refusal!.message).toMatch(/^The nearest card \(38 mm\) is within the lens's focal length; focus farther or use a smaller scale\.$/);
+    expect(issue.refusal).toEqual(thrown(() => resolveLayeredChartPreset({ scale: "tabletop", lens, focusDistanceM: 0.05 })));
+    // Every scale, at a refused and an accepted focus distance; and a spacing the preset refuses at the given distance only.
+    const cases: { scale: "macro" | "tabletop" | "large"; at: number; spacing?: { firstStepM: number } }[] = [
+      ...(["macro", "tabletop", "large"] as const).flatMap((scale) => [{ scale, at: 0.05 }, { scale, at: { macro: 0.1, tabletop: 1, large: 5 }[scale] }]),
+      { scale: "tabletop" as const, at: 1e5, spacing: { firstStepM: 1e-13 } }];
+    for (const { scale, at, spacing } of cases) {
+      const shared = { scale, lens, ...(spacing ? { spacing } : {}) }, without = calculateLayeredChartPresetFocusLimit({ ...shared, nearestCardDistanceM: 0.3 });
+      const result = calculateLayeredChartPresetFocusLimit({ ...shared, nearestCardDistanceM: 0.3, focusDistanceM: at });
+      expect(result.minimumFocusDistanceM).toBe(without.minimumFocusDistanceM);
+      expect(without).not.toHaveProperty("refusal");
+      let preset: ReturnType<typeof resolveLayeredChartPreset> | undefined;
+      try { preset = resolveLayeredChartPreset({ ...shared, focusDistanceM: at }); } catch { preset = undefined; }
+      if (preset) {
+        expect(result).not.toHaveProperty("refusal");
+        expect(result.depthRange).toEqual({ focusDistanceM: at, nearestCardDistanceM: preset.cards[0]!.distanceM, farthestCardDistanceM: preset.cards[4]!.distanceM,
+          backPlaneDistanceM: preset.backPlane!.distanceM });
+      } else {
+        expect(result.depthRange).toBeNull();
+        expect(result.refusal).toEqual(thrown(() => resolveLayeredChartPreset({ ...shared, focusDistanceM: at })));
+        expect(result.refusal!.details).toMatchObject({ option: spacing ? "spacing.firstStepM" : "nearestCardDistanceM" });
+      }
+    }
+    expect(cases.filter(({ scale, at, spacing }) => calculateLayeredChartPresetFocusLimit({ scale, lens, nearestCardDistanceM: 0.3, focusDistanceM: at, ...(spacing ? { spacing } : {}) }).refusal).length).toBe(4);
+    // Input that is not valid is still refused by throwing, as before.
+    expect(() => calculateLayeredChartPresetFocusLimit({ scale: "tabletop", lens, nearestCardDistanceM: 0.3, focusDistanceM: 0 })).toThrow(/focusDistanceM must be a finite number above 0/);
+  });
+
   it("never answers a focus distance the preset refuses, and validates its input as the preset does", () => {
     // A limit below the focal-length refusal: the answer is the smallest focus distance the preset accepts.
     for (const cards of [1, 5, 9]) {

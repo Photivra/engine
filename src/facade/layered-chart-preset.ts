@@ -256,9 +256,13 @@ export interface LayeredChartPresetDepthRange {
  * until the preset's own arithmetic puts the nearest card at or beyond D, and it is never a focus distance the preset refuses (a
  * nearest card within 1.01 focal lengths). Inputs are validated as the preset's, with the same messages; `nearestCardDistanceM`
  * must be above 0, and an answer beyond 1e6 m is refused.
+ *
+ * From 2.31.0 (#834): a `focusDistanceM` the preset refuses (a nearest card within 1.01 focal lengths, or with `spacing`, two surfaces
+ * at one distance or a back plane beyond 1e6 m) still returns `minimumFocusDistanceM`, with `depthRange: null` and `refusal`: the
+ * preset's message and its `details` (#820). Without such a distance `refusal` is absent.
  */
 export function calculateLayeredChartPresetFocusLimit(input: PresetDepthInput & { nearestCardDistanceM: number; focusDistanceM?: number }):
-  { minimumFocusDistanceM: number; depthRange: LayeredChartPresetDepthRange } {
+  { minimumFocusDistanceM: number; depthRange: LayeredChartPresetDepthRange | null; refusal?: { message: string; details: DistanceErrorDetails } } {
   const record = allow(input, "calculateLayeredChartPresetFocusLimit input", ["scale", "cards", "lens", "spacing", "nearestCardDistanceM", "focusDistanceM"]);
   const depths = presetDepthInput(record);
   const D = finite(record.nearestCardDistanceM, "nearestCardDistanceM", 0, 1e6, true);
@@ -280,5 +284,10 @@ export function calculateLayeredChartPresetFocusLimit(input: PresetDepthInput & 
     const { distances, backPlaneDistanceM } = presetDistances(focus, depths);
     return { focusDistanceM: focus, nearestCardDistanceM: distances[0]!, farthestCardDistanceM: distances[distances.length - 1]!, backPlaneDistanceM };
   };
-  return { minimumFocusDistanceM: s, depthRange: range(at ?? s) };
+  try {
+    return { minimumFocusDistanceM: s, depthRange: range(at ?? s) };
+  } catch (error) {
+    if (at === undefined || !(error instanceof InvalidConfigurationError)) throw error;
+    return { minimumFocusDistanceM: s, depthRange: null, refusal: { message: error.message, details: error.details! } };
+  }
 }
