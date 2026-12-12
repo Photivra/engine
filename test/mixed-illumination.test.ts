@@ -59,8 +59,9 @@ describe("mixed illumination (#550)", () => {
     // 1e7 lux at 10 m is 1e9 cd, the candela form's limit; 1e7 lux at 1e4 m (1e15 cd) rendered before.
     expect(() => resolve({ intensity: { illuminanceLux: 1e7, distanceM: 10 } })).not.toThrow();
     expect(() => resolve({ intensity: { illuminanceLux: 1e7, distanceM: 1e4 } }))
-      .toThrow(new InvalidConfigurationError("illumination.points[0].intensity (illuminanceLux × distanceM²) must be positive, up to 1000000000."));
-    expect(() => resolve({ intensity: { candela: 1e9 + 1 } })).toThrow(new InvalidConfigurationError("illumination.points[0].intensity.candela must be positive, up to 1000000000."));
+      .toThrow(new InvalidConfigurationError("illumination.points[0].intensity (illuminanceLux × distanceM²) must be positive, up to 1000000000, and at least 1e-80."));
+    expect(() => resolve({ intensity: { candela: 1e9 + 1 } }))
+      .toThrow(new InvalidConfigurationError("illumination.points[0].intensity.candela must be positive, up to 1000000000, and at least 1e-80."));
     // 1e-300 m passed and failed late with a non-finite exposure; 1 mm is the smallest height.
     for (const heightM of [1e-300, 0.000999, -1, Number.NaN]) {
       expect(() => resolve({ position: { xM: 0, yM: 0, heightM } })).toThrow(new InvalidConfigurationError("illumination.points[0].position.heightM must be at least 1 mm."));
@@ -69,6 +70,48 @@ describe("mixed illumination (#550)", () => {
     expect(() => resolveMixedIllumination({ flash: { output: { candelaSeconds: 10 }, position: { xM: 0, yM: 0, heightM: 1e-300 } } }, resolveCaptureIlluminant))
       .toThrow(new InvalidConfigurationError("illumination.flash.position.heightM must be at least 1 mm."));
   });
+
+  it("holds the flash's luxSeconds × distanceM² to 1e9 cd·s and every intensity and output to at least 1e-80, at validation (#828)", () => {
+    const resolve = (illumination: object): unknown => resolveMixedIllumination(illumination, resolveCaptureIlluminant);
+    const refused = (illumination: object, message: string): void => { expect(() => resolve(illumination)).toThrow(new InvalidConfigurationError(message)); };
+    const at = (intensity: object): object => ({ points: [{ ...FLASH, intensity }] }), flash = (output: object, powerFraction?: number): object => ({ flash: { output, powerFraction } });
+    const tail = " must be positive, up to 1000000000, and at least 1e-80.", below = 9.99e-81;
+    // The flash's H·r², as the point's E·r²: 1e7 lx·s at 10 m is 1e9 cd·s, the candelaSeconds limit; 1e7 lx·s at 1e4 m (1e15 cd·s) failed late.
+    expect(() => resolve(flash({ luxSeconds: 1e7, distanceM: 10 }))).not.toThrow();
+    expect(() => resolve(flash({ luxSeconds: 1e5, distanceM: 100 }))).not.toThrow();
+    refused(flash({ luxSeconds: 1e7, distanceM: 1e4 }), "illumination.flash.output (luxSeconds × distanceM²)" + tail);
+    refused(flash({ luxSeconds: 1e5 + 1, distanceM: 100 }), "illumination.flash.output (luxSeconds × distanceM²)" + tail);
+    // A point source's least intensity, in both forms: 1e-320 cd failed late with a non-finite exposure, and 1e-300 cd rendered.
+    expect(() => resolve(at({ candela: 1e-80 }))).not.toThrow();
+    expect(() => resolve(at({ illuminanceLux: 1e-80, distanceM: 1 }))).not.toThrow();
+    for (const candela of [below, 1e-300, 1e-320, 0]) refused(at({ candela }), "illumination.points[0].intensity.candela" + tail);
+    refused(at({ illuminanceLux: 1e-79, distanceM: 0.3 }), "illumination.points[0].intensity (illuminanceLux × distanceM²)" + tail);
+    refused(at({ illuminanceLux: below, distanceM: 1 }), "illumination.points[0].intensity.illuminanceLux must be positive, up to 10000000, and at least 1e-80.");
+    refused(at({ illuminanceLux: 1, distanceM: below }), "illumination.points[0].intensity.distanceM must be positive, up to 10000, and at least 1e-80.");
+    // The flash's output in every form and its power fraction.
+    for (const output of [{ guideNumberM: 1e-80 }, { candelaSeconds: 1e-80 }, { luxSeconds: 1e-80, distanceM: 1 }]) expect(() => resolve(flash(output, 1e-80))).not.toThrow();
+    refused(flash({ guideNumberM: below }), "illumination.flash.output.guideNumberM must be positive, up to 10000, and at least 1e-80.");
+    refused(flash({ candelaSeconds: below }), "illumination.flash.output.candelaSeconds" + tail);
+    refused(flash({ luxSeconds: 1e-79, distanceM: 0.3 }), "illumination.flash.output (luxSeconds × distanceM²)" + tail);
+    refused(flash({ guideNumberM: 16 }, below), "illumination.flash.powerFraction must be positive, up to 1, and at least 1e-80.");
+  });
+
+  it("renders the least light the bounds accept from the weakest geometry, and refuses the issue's two requests by option (#828)", async () => {
+    // heightM 1 mm at xM = yM = 1e6 m: cos θ/d² ≈ 3.5e-22 at the frame center. Least: 1e-80 cd, and the flash 1e-80 m × 1e-80 (2.7e-240 cd·s).
+    const far = { xM: 1e6, yM: 1e6, heightM: 1e-3 };
+    for (const illumination of [{ points: [{ ...FLASH, position: far, intensity: { candela: 1e-80 } }] }, { flash: { output: { guideNumberM: 1e-80 }, powerFraction: 1e-80, position: far } }]) {
+      const exposures: NonNullable<SimulateCaptureOptions["exposure"]>[] = [{}, { mode: "manual", shutterSeconds: 1 / 8000 }, { mode: "aperture-priority", metering: "grey-card" }];
+      for (const exposure of exposures) {
+        const result = await simulateCapture({ ...GREY, subjectDistanceM: 2, lens: { fNumber: 16 }, exposure, illumination: illumination as MixedIllumination });
+        expect(Number.isFinite(result.exposure.greyCardDeviationStops)).toBe(true);
+      }
+    }
+    const capture = (illumination: object): Promise<unknown> => simulateCapture({ ...GREY, subjectDistanceM: 2, illumination: illumination as MixedIllumination });
+    await expect(capture({ flash: { output: { luxSeconds: 1e7, distanceM: 1e4 } } }))
+      .rejects.toThrow(new InvalidConfigurationError("illumination.flash.output (luxSeconds × distanceM²) must be positive, up to 1000000000, and at least 1e-80."));
+    await expect(capture({ points: [{ ...FLASH, intensity: { candela: 1e-320 } }] }))
+      .rejects.toThrow(new InvalidConfigurationError("illumination.points[0].intensity.candela must be positive, up to 1000000000, and at least 1e-80."));
+  }, testTimeout(60_000));
 
   it("a uniform blend equals the single illuminant", async () => {
     const single = await simulateCapture({ ...GREY, scene: { preset: "siemens-star", cycles: 8 }, illuminant: LAMP, illuminanceLux: 3000 });
