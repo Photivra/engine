@@ -61,6 +61,24 @@ describe("#833: the layered digest is the resolved scene's", () => {
     expect(await digestOf(spectrum as unknown as LayeredChartScene)).toBe(base);
   }, scaledTimeout(60_000));
 
+  it("takes the lights' illuminant as resolved: null for CIE A, key order and a label do not change it, its data does", async () => {
+    const withSpectrum = (spectrum: unknown): LayeredChartScene => {
+      const scene = clone(bare) as unknown as { backPlane: { pointLights: Record<string, unknown> } };
+      scene.backPlane.pointLights.spectrum = spectrum;
+      return scene as unknown as LayeredChartScene;
+    };
+    // null is accepted as CIE A, as an omitted spectrum is.
+    expect(await digestOf(withSpectrum(null))).toBe(await digestOf(bare));
+    expect(await digestOf(withSpectrum({ temperatureKelvin: 3200, kind: "planckian" }))).toBe(await digestOf(withSpectrum({ kind: "planckian", temperatureKelvin: 3200 })));
+    const tabulated = (top: number, label?: string): unknown => ({ kind: "spectrum", ...(label === undefined ? {} : { label }),
+      spectrum: { kind: "tabulated", samples: [{ wavelengthNanometers: 380, value: 1 }, { wavelengthNanometers: 780, value: top }] } });
+    const plain = await digestOf(withSpectrum(tabulated(2)));
+    expect(await digestOf(withSpectrum(tabulated(2, "x")))).toBe(plain);
+    expect(await digestOf(withSpectrum(tabulated(2, "y")))).toBe(plain);
+    expect(await digestOf(withSpectrum(tabulated(3)))).not.toBe(plain);
+    expect(plain).not.toBe(await digestOf(bare));
+  }, scaledTimeout(60_000));
+
   it("tells a back plane from a last card at its distance, and lights from none", async () => {
     const card = bare.cards[0]!, plane = await digestOf({ kind: "layered-chart", cards: [card], backPlane: { distanceM: 3 } });
     const last = await digestOf({ kind: "layered-chart", cards: [card, { distanceM: 3, centerU: 0, centerV: 0, width: 8, height: 8, scene: { preset: "uniform" } }] });

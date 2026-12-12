@@ -35,7 +35,7 @@ import { DEFOCUS_DIRECT_KERNEL_MAXIMUM_RADIUS_SITES } from "../optics/site-kerne
 import { createDeterministicUniformStream } from "../sensor/stochastic-seed.js";
 import { resolveChartMaterial, resolveChartScene, type ChartReflectance, type ChartScene,
   type ResolvedChartScene } from "./chart-scenes.js";
-import { calculateIlluminantIrradianceScale, resolveCaptureIlluminant, type CaptureIlluminant } from "./scene-radiance.js";
+import { FACADE_SPECTRAL_RANGE_NANOMETERS, calculateIlluminantIrradianceScale, resolveCaptureIlluminant, type CaptureIlluminant } from "./scene-radiance.js";
 import type { DisplayViewScene } from "./expected-signal.js";
 import { layeredCardPrint } from "./image-plane-support.js";
 
@@ -249,8 +249,12 @@ function resolvePointLights(value: unknown, aspect: number, form: unknown[]): No
     u[k] = -1 + (i + 0.5 + jitter * (random.next() - 0.5)) * pitchU;
     v[k] = aspect - (j + 0.5 + jitter * (random.next() - 0.5)) * pitchV;
   }
-  const spectrum = record.spectrum as { kind?: unknown } | undefined;
-  form.push([seed, columns, rows, jitter, candela, typeof spectrum === "object" && spectrum.kind !== "cie-a" ? spectrum : "cie-a"]);
+  // #833: the resolved illuminant, not the caller's object (key order, `label` and `null` for CIE A do not change it). Its id names
+  // Planck's law and CIE A fully; daylight (the caller's basis) and a caller spectrum add the shape at the 1 nm nodes over 380–780 nm,
+  // as simulate-capture's spectrumDigestForm does for a function spectrum.
+  const id = illuminant.id, values: number[] = [];
+  if (!/^(cie-a|planckian-)/u.test(id)) for (let nm = FACADE_SPECTRAL_RANGE_NANOMETERS.minimum; nm <= FACADE_SPECTRAL_RANGE_NANOMETERS.maximum; nm++) values.push(illuminant.shape.evaluate(nm));
+  form.push([seed, columns, rows, jitter, candela, values.length ? [id, values] : id]);
   return { u, v, pitchU, pitchV, columns, rows, intensityAt: (nm) => scale * illuminant.shape.evaluate(nm) };
 }
 

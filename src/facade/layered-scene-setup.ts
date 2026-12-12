@@ -281,7 +281,8 @@ export function resolveLayeredRequest(input: { top: Record<string, unknown>; len
   // #833 (2.31.0): the digest's form is the resolved scene, the values that reach the render, in a fixed order, not the caller's object,
   // as the resolver collects it: one entry per surface, a card's [distanceM, centerU, centerV, width, height, its chart's preset and
   // resolved parameters, depthLabel, border], then the back plane's [distanceM] or [distanceM, its lights' [seed, columns, rows, jitter,
-  // luminousIntensityCandela, spectrum]] (CIE A however written). Fields the scene ignores (the preset's derived depthLabelText, starCenter
+  // luminousIntensityCandela, illuminant]], the illuminant as resolved: its id ("cie-a" however written, null or omitted included;
+  // "planckian-…K"), or for daylight and a caller spectrum [id, its values at 1 nm over 380–780 nm]. Fields the scene ignores (the preset's derived depthLabelText, starCenter
   // and uncappedLuminousIntensityCandela) and defaults written out do not change it. The materials (the back plane's reflectance among
   // them) enter the digest as data beside it (simulate-capture.ts).
   const digestForm = { kind: "layered-chart", surfaces: surfaceForms };
