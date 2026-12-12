@@ -177,9 +177,9 @@ export function createDisplayViewImageModules(runtime: WebGpuRuntime, probe: (si
   // The latest band's rows stay on the device until the next band: the rows the two share are copied there on the device, and
   // only the others are built on the host (the same bytes; the host still holds one chunk at most).
   let lastBand: { image: object; j0: number; j1: number; scope: GpuResourceScope; buffer: GPUBuffer } | null = null;
-  // #887: rows are never copied from a band buffer the device could not allocate.
+  // #887: rows are copied only from a band buffer whose allocation the device has answered as successful (none failed, none pending).
   const bandBuffer = (image: ImagePlaneSignalScene["image"], j0: number, j1: number): GPUBuffer => {
-    const rowBytes = image.scene.width * 12, scope = new GpuResourceScope(runtime), last = lastBand?.image === image && !lastBand.scope.failed ? lastBand : null;
+    const rowBytes = image.scene.width * 12, scope = new GpuResourceScope(runtime), last = lastBand?.image === image && !lastBand.scope.failed && !lastBand.scope.pending ? lastBand : null;
     try {
       const buffer = scope.buffer("photivra-display-view-image-signal-band", (j1 - j0) * rowBytes, BUFFER_USAGE.STORAGE | BUFFER_USAGE.COPY_DST | BUFFER_USAGE.COPY_SRC);
       const o0 = last ? Math.max(j0, last.j0) : j0, o1 = last ? Math.min(j1, last.j1) : j0;

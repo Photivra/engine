@@ -8,7 +8,9 @@
 import { describe, expect, it } from "vitest";
 import { createImageKernelAccelerator, ImageKernelExecutionError, prepareImagePlaneScenes, type SimulateCaptureOptions } from "../src/index.js";
 import { createFakeGpu, type FakeGpuOptions } from "./helpers/fake-webgpu.js";
-import { SMALL_FRAME, SMALL_VIEW, displayViewGpuFixture, materialModulesOf, renderOnGpu, renderOnGpuQuality, runtimeOf } from "./helpers/display-view-gpu-fixture.js";
+import { SMALL_FRAME, SMALL_VIEW, displayViewGpuFixture, materialModuleOf, materialModulesOf, renderOnGpu, renderOnGpuQuality, runtimeOf } from "./helpers/display-view-gpu-fixture.js";
+import { renderDisplayViewSpeedOnGpu } from "../src/gpu/display-view-speed-gpu.js";
+import { createComputePipeline } from "../src/gpu/webgpu-runtime.js";
 import { displayViewLensGpuFixture, renderLensOnGpu } from "./helpers/display-view-lens-gpu-fixture.js";
 import { LAYERED_GPU_CASES, renderLayeredCase } from "./helpers/display-view-layered-gpu-fixture.js";
 import { compositeBatchInput, FIXTURE_ASPECT, layeredScene, singleElementComposite, VIEW_SIZES, viewPoints } from "./helpers/chart-composite-fixtures.js";
@@ -244,5 +246,43 @@ describe("a cached upload the device could not allocate is uploaded again (#887)
     } finally { materialModulesOf(runtime).release(); }
     expect(results).toEqual(["out-of-memory", "resolved", "resolved"]);
     expect(controls.liveBytes).toBe(0);
+  }, scaledTimeout(120_000));
+
+  it("a photo in bands: a render aborted before the device reports a failed band allocation leaves no later render with wrong samples", async () => {
+    await prepareImagePlaneScenes();
+    const fixture = await displayViewGpuFixture({ ...IMAGE_PLANE_GPU_CASES[0]![1], scene: photo(syntheticPhoto(2400, 1600)) }, { ...SMALL_VIEW, region: { x: 80, y: 60, width: 16, height: 4 } });
+    const options = { maxStorageBufferBindingSize: 16 * 1024 * 1024 };
+    const clean = createFakeGpu(options), cleanRuntime = await runtimeOf(clean.gpu);
+    let reference: number[];
+    try { reference = Array.from((await renderOnGpu(cleanRuntime, fixture, 64 * 1024)).samples); } finally { materialModulesOf(cleanRuntime).release(); }
+    const { gpu, controls } = createFakeGpu(options), runtime = await runtimeOf(gpu);
+    // A device answers popErrorScope after a round trip, in a later task; the fake answers in a microtask. One timer later here.
+    const device = runtime.device as unknown as { popErrorScope(): Promise<unknown> }, pop = device.popErrorScope.bind(device);
+    device.popErrorScope = (): Promise<unknown> => { const answer = pop(); return new Promise((resolve, reject) => setTimeout(() => answer.then(resolve, reject), 0)); };
+    const render = async (abort: AbortController): Promise<string> => {
+      const material = await materialModuleOf(runtime, fixture.input.setup);
+      return reason(async () => {
+        const out = await renderDisplayViewSpeedOnGpu(runtime, 64 * 1024, { ...fixture.input, material, recomputeFlagged: true }, abort, undefined,
+          (label, code) => createComputePipeline(runtime, label, code, undefined));
+        if (Array.from(out.samples).some((v, j) => v !== reference[j])) throw new Error("samples differ from a clean render");
+      });
+    };
+    const results: string[] = [];
+    // The first band allocation is the module's self-check's; the second is the render's first band. The render is aborted in the
+    // microtask after it, before the device has answered.
+    let count = 0;
+    try {
+      const first = new AbortController();
+      controls.failAllocation = (label): boolean => {
+        const fail = label === "photivra-display-view-image-signal-band" && ++count === 2;
+        if (fail) queueMicrotask(() => first.abort());
+        return fail;
+      };
+      results.push(await render(first));
+      controls.failAllocation = undefined;
+      for (let i = 0; i < 3; i++) results.push(await render(new AbortController()));
+    } finally { materialModulesOf(runtime).release(); }
+    expect(count).toBeGreaterThanOrEqual(2);
+    expect(results).toEqual(["aborted", "resolved", "resolved", "resolved"]);
   }, scaledTimeout(120_000));
 });
