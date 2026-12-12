@@ -29,7 +29,6 @@ export function compare(a, b) {
 function setUp() {
   const field = document.getElementById("sq");
   const status = document.getElementById("search-status");
-  document.getElementById("noscript-note")?.remove();
   let lists;
   const read = () => lists ??= [...document.querySelectorAll("section[data-list]")].map((section) => {
     const rows = [...section.querySelectorAll("li")].filter((li) => li.querySelector(".what")).map((li) => {

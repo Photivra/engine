@@ -86,7 +86,7 @@ async function page(query, copy) {
 test("a page opened without a query reads no row until the first query (#847)", async () => {
   const opened = await page("", "load");
   assert.deepEqual(opened.reads, []);
-  assert.equal(opened.notice.parentNode, null, "the no-script notice is removed at load");
+  assert.equal(opened.notice.parentNode, opened.body, "the script leaves the no-script notice alone: <noscript> hides it (#875)");
   assert.equal(opened.body.querySelectorAll("button").length, 0, "no list is set up at load");
   opened.type("");
   assert.deepEqual(opened.reads, [], "an empty query reads no row");
@@ -105,6 +105,16 @@ test("a page opened without a query reads no row until the first query (#847)", 
   assert.equal(opened.status.textContent, "");
   assert.equal(opened.location.search, "");
   assert.deepEqual(opened.shown("export"), ["calculateDepthOfField", "DepthOfField", "calculateFieldOfView"], "the index is restored in its order");
+});
+
+test("the no-script notice is inside <noscript>, so a page with its script never lays it out (#875)", async () => {
+  const { searchBody } = await import("../lib/search.mjs");
+  const { readFileSync } = await import("node:fs");
+  const text = JSON.parse(readFileSync(new URL("../site.config.json", import.meta.url), "utf8")).pages.search;
+  const html = searchBody({ tasks: [], exports: [], modules: [], sections: [] }, text);
+  assert.match(html, /<noscript><p id="noscript-note" class="note">Filtering as you type needs JavaScript, which is off\. [^<]*<\/p><\/noscript>/u);
+  assert.equal(html.match(/noscript-note/gu).length, 1);
+  assert.doesNotMatch(text.noScript, /not loaded/u, "the notice says only that JavaScript is off");
 });
 
 test("a page opened with a query filters at load, as when the query is typed", async () => {
