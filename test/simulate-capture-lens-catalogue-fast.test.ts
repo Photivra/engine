@@ -136,10 +136,10 @@ describe("lens.catalogue fast method (#568)", () => {
     // The fast image differs from the exact one only where the blend's tiny error moves a Poisson draw by an electron (most codes are equal).
     let worst = 0, differing = 0;
     top.image.samples.forEach((v, i) => { const d = Math.abs(v - exact.image.samples[i]!); worst = Math.max(worst, d); if (d > 0) differing++; });
-    // #603: a fast request takes the 4-cell grid; the record's fast: true on an exact request takes the full one.
-    expect(top.assumptions.find((a) => a.id === "fast.lens.catalogue")!.value).toMatchObject({ minimumSubdivisions: 4 });
+    // #603: a fast request takes the 4-cell grid; the record's fast: true on an exact request takes the exact requests' grid (#855: 20 cells, 0.025 site).
+    expect(top.assumptions.find((a) => a.id === "fast.lens.catalogue")!.value).toMatchObject({ minimumSubdivisions: 4, centroidStepSites: 0.05 });
     const full = await simulateCapture(options({ catalogue: { kind: "pv-50-1.8", fast: true } }, false));
-    expect(full.assumptions.find((a) => a.id === "fast.lens.catalogue")!.value).toMatchObject({ minimumSubdivisions: 10 });
+    expect(full.assumptions.find((a) => a.id === "fast.lens.catalogue")!.value).toMatchObject({ minimumSubdivisions: 20, centroidStepSites: 0.025 });
     let fullWorst = 0, fullDiffering = 0;
     full.image.samples.forEach((v, i) => { const d = Math.abs(v - exact.image.samples[i]!); fullWorst = Math.max(fullWorst, d); if (d > 0) fullDiffering++; });
     // #589: with the full grid 3.9 % of the codes differ here (96 × 64 at 375 µm: the blend of the aligned narrow kernels), by at most 91.
@@ -156,7 +156,7 @@ describe("lens.catalogue fast method (#568)", () => {
     for (const entry of CATALOGUE_FAST_GRID_FULL_ON_SCREEN) expect(entry.fallbacksAtFourCells.fellBack).toBeGreaterThan(0);
     expect(catalogueFastGridSubdivisions("pv-15-2.8-fisheye-pro", true)).toBe(10);
     expect(catalogueFastGridSubdivisions("pv-50-1.8", true)).toBe(4);
-    for (const id of ["pv-15-2.8-fisheye-pro", "pv-50-1.8"]) expect(catalogueFastGridSubdivisions(id, false)).toBe(10);
+    for (const id of ["pv-15-2.8-fisheye-pro", "pv-50-1.8"]) expect(catalogueFastGridSubdivisions(id, false)).toBe(20);
     const fisheye = await simulateCapture(fullFrame("pv-15-2.8-fisheye-pro", 2.8, 192, star, { fast: true }));
     expect(fisheye.diagnostics.fast.applied["lens.catalogue"]).toBe(true);
     expect(fisheye.assumptions.find((a) => a.id === "fast.lens.catalogue")!.value).toMatchObject({ minimumSubdivisions: 10 });

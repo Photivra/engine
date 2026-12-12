@@ -48,15 +48,24 @@ import { prepareIlluminationVignettingThroughput, type IlluminationVignettingPro
 import { kernelCentroid, resolveLensSampledPsfKernel, type ResolveLensSampledPsfInput } from "../optics/lens-psf-profile.js";
 import type { DisplayViewScene } from "./expected-signal.js";
 
-/** Fewest grid cells between neighboring profile field nodes (10 since #589: with 4, 0.4 % of quick frames failed the run-time check). */
+/**
+ * Fewest grid cells between neighboring profile field nodes for the lenses of {@link CATALOGUE_FAST_GRID_FULL_ON_SCREEN} on a fast request
+ * (10 since #589: with 4, 0.4 % of quick frames failed the run-time check); an exact request takes {@link CATALOGUE_FAST_GRID_EXACT_SUBDIVISIONS}.
+ */
 export const CATALOGUE_FAST_GRID_MINIMUM_SUBDIVISIONS = 10;
 /**
+ * #855: the fewest cells on an exact request, with a centroid step of at most 0.5 / 20 site per cell. With 10 cells and 0.05 site the
+ * grid was over 1e-3 of the frame's peak at some sites (1.10e-3 at 768 × 512, PV 50 1.8 at lateralColorFraction 0.001, f/4; 1.41e-3 in
+ * a 6000 × 4000 block at the lens's own values); docs/LENS_CATALOGUE.md, "Accuracy against the exact method".
+ */
+export const CATALOGUE_FAST_GRID_EXACT_SUBDIVISIONS = 20;
+/**
  * #603 (2.22.0): the fewest cells on a fast request (on screen: 2.20.0's grid, its run-time fallbacks to the exact method included);
- * the full grid, {@link CATALOGUE_FAST_GRID_MINIMUM_SUBDIVISIONS}, on an exact one (the exports and the calculator).
+ * the exact requests' grid, {@link CATALOGUE_FAST_GRID_EXACT_SUBDIVISIONS}, on an exact one (the exports and the calculator).
  */
 export const CATALOGUE_FAST_GRID_SPEED_SUBDIVISIONS = 4;
 /**
- * #603 (owner decision 2026-11-11): the lenses that keep the full grid on fast requests too, because the 4-cell grid's run-time
+ * #603 (decided 2026-11-11): the lenses that keep the 10-cell grid on fast requests too, because the 4-cell grid's run-time
  * fallbacks to the exact method made their fast frames slower on average. Measured November 11, 2026 (arm64, Node.js 24; every
  * catalogue lens but the phone lenses, wide open and at max(f/8, widest), Siemens star and color patches, whole frames 192, 384 and
  * 768 pixels wide, two runs each; docs/LENS_CATALOGUE.md, "Fast method"): only this lens fell back, 4 of its 8 frames at 192 pixels
@@ -64,17 +73,22 @@ export const CATALOGUE_FAST_GRID_SPEED_SUBDIVISIONS = 4;
  */
 export const CATALOGUE_FAST_GRID_FULL_ON_SCREEN: readonly { lensId: string; fallbacksAtFourCells: { frames: number; fellBack: number; widthPixels: number } }[] =
   /* @__PURE__ */ Object.freeze([Object.freeze({ lensId: "pv-15-2.8-fisheye-pro", fallbacksAtFourCells: Object.freeze({ frames: 8, fellBack: 4, widthPixels: 192 }) })]);
-/** #603: the fewest grid cells for a lens on a fast or an exact request. */
+/** #603: the fewest grid cells for a lens on a fast or an exact request (#855: 20 on an exact one). */
 export function catalogueFastGridSubdivisions(lensId: string, fast: boolean): number {
-  return fast && !CATALOGUE_FAST_GRID_FULL_ON_SCREEN.some((entry) => entry.lensId === lensId) ? CATALOGUE_FAST_GRID_SPEED_SUBDIVISIONS : CATALOGUE_FAST_GRID_MINIMUM_SUBDIVISIONS;
+  return !fast ? CATALOGUE_FAST_GRID_EXACT_SUBDIVISIONS : CATALOGUE_FAST_GRID_FULL_ON_SCREEN.some((entry) => entry.lensId === lensId) ? CATALOGUE_FAST_GRID_MINIMUM_SUBDIVISIONS : CATALOGUE_FAST_GRID_SPEED_SUBDIVISIONS;
 }
-/** Largest move of a node kernel's intensity centroid across one grid cell, in sites (sets finer grids where lateral color moves the PSF). */
+/**
+ * Largest move of a node kernel's intensity centroid across one grid cell, in sites (sets finer grids where lateral color moves the PSF), on
+ * grids of up to 10 cells; #855: a grid of N cells takes min(this, 0.5 / N), 0.025 site on an exact request.
+ */
 export const CATALOGUE_FAST_GRID_CENTROID_STEP_SITES = 0.05;
 /**
  * Largest relative difference between the fast and the exact expected electrons that the run-time verification (the sites of the
  * frame's top-left 2 × 2 block and of the block at its centre, #733, through the exact chain, `renderTabulatedNativeRaw`) accepts; above it the capture runs the exact method.
  */
 export const CATALOGUE_FAST_VERIFICATION_TOLERANCE = 0.005;
+/** #855: the centroid step of a grid of at least `cells` cells. */
+const centroidStep = (cells: number): number => Math.min(CATALOGUE_FAST_GRID_CENTROID_STEP_SITES, 0.5 / cells);
 /** Largest cache window, in lattice points; a larger window is evaluated without caching. */
 const WINDOW_LIMIT = 1 << 22;
 const NEWTON_ITERATIONS = 60;
@@ -144,9 +158,9 @@ export interface CatalogueLensSignal {
 }
 
 /**
- * The grid axes: each interval between neighboring profile field nodes split into max(GRID_MINIMUM_SUBDIVISIONS,
- * ⌈Δc / GRID_CENTROID_STEP_SITES⌉) equal cells, Δc the largest centroid move between the interval's two nodes over the other
- * axis's nodes and the wavelength nodes.
+ * The grid axes: each interval between neighboring profile field nodes split into max(minimum, ⌈Δc / min(GRID_CENTROID_STEP_SITES,
+ * 0.5 / minimum)⌉) equal cells, Δc the largest centroid move between the interval's two nodes over the other axis's nodes and the
+ * wavelength nodes.
  */
 export function catalogueFastGridAxes(psf: CatalogueLensSignalInput["psf"], minimum = CATALOGUE_FAST_GRID_MINIMUM_SUBDIVISIONS): { x: number[]; y: number[] } {
   const profile = psf.profile, axes = profile.axes, fx = axes.fieldXmm, fy = axes.fieldYmm, wl = axes.wavelengthNm;
@@ -168,7 +182,7 @@ export function catalogueFastGridAxes(psf: CatalogueLensSignalInput["psf"], mini
         const a = along ? at(own[i]!, o, nm) : at(o, own[i]!, nm), b = along ? at(own[i + 1]!, o, nm) : at(o, own[i + 1]!, nm);
         move = Math.max(move, Math.hypot(a.x - b.x, a.y - b.y));
       }
-      const cells = Math.max(minimum, Math.ceil(move / CATALOGUE_FAST_GRID_CENTROID_STEP_SITES - 1e-9));
+      const cells = Math.max(minimum, Math.ceil(move / centroidStep(minimum) - 1e-9));
       for (let k = 0; k < cells; k++) out.push(own[i]! + (own[i + 1]! - own[i]!) * k / cells);
     }
     out.push(own[own.length - 1]!);
@@ -405,7 +419,7 @@ export function createCatalogueLensSignal(given: CatalogueLensSignalInput): Cata
 /** The `raw.expectedSignal` and `fast.lens.catalogue` assumptions of a capture the fast method rendered (kept here, out of the capture bundle's entry). */
 export function catalogueFastAssumptions(run: { columns: number; rows: number; resolved: number; verificationRelativeDifference: number; subdivisions: number; boxSamples?: number }):
   { id: string; value: Record<string, unknown>; explanation: string }[] {
-  const tolerance = CATALOGUE_FAST_VERIFICATION_TOLERANCE, cells = run.subdivisions, step = CATALOGUE_FAST_GRID_CENTROID_STEP_SITES;
+  const tolerance = CATALOGUE_FAST_VERIFICATION_TOLERANCE, cells = run.subdivisions, step = centroidStep(cells);
   return [{ id: "raw.expectedSignal", value: { method: "per-site-integrated-electrons-catalogue-psf-field-grid", verificationSites: 8, tolerance,
     verificationRelativeDifference: run.verificationRelativeDifference },
   explanation: "Each native site's expected photo electrons are integrated per site when the site is read: the sum over the PSF taps of the field factor (vignetting × distortion area factor) times the " +
@@ -415,7 +429,7 @@ export function catalogueFastAssumptions(run: { columns: number; rows: number; r
   { id: "fast.lens.catalogue", value: { method: "field-grid-bilinear-psf", gridColumns: run.columns, gridRows: run.rows, gridPointsResolved: run.resolved,
     minimumSubdivisions: cells, centroidStepSites: step, verificationTolerance: tolerance, ...(run.boxSamples !== undefined && run.boxSamples > 1 ? { boxSamplesPerAxis: run.boxSamples } : {}) },
   explanation: "Fast method (#568), an approximation of the exact one: the catalogue PSF is resolved exactly on a field grid (each interval between the profile's field nodes " +
-    "split into at least " + cells + " cells (#603: " + CATALOGUE_FAST_GRID_SPEED_SUBDIVISIONS + " on a fast request, " + CATALOGUE_FAST_GRID_MINIMUM_SUBDIVISIONS + " on an exact one and for the lenses of CATALOGUE_FAST_GRID_FULL_ON_SCREEN), more where the node kernels' centroids move by over " + step + " site per cell), and each site takes the bilinear blend of its " +
+    "split into at least " + cells + " cells (#603: " + CATALOGUE_FAST_GRID_SPEED_SUBDIVISIONS + " on a fast request, " + CATALOGUE_FAST_GRID_MINIMUM_SUBDIVISIONS + " for the lenses of CATALOGUE_FAST_GRID_FULL_ON_SCREEN, " + CATALOGUE_FAST_GRID_EXACT_SUBDIVISIONS + " on an exact one), more where the node kernels' centroids move by over " + step + " site per cell), and each site takes the bilinear blend of its " +
     "four grid points' kernels instead of its own. Its error is at most the kernels' L1 difference times the brightest tap's signal; docs/LENS_CATALOGUE.md (\"Fast method\") " +
     "records it measured against the exact method. Distortion, vignetting and projection are the exact method's (the radial inverse by Newton's method, equal to rounding)." +
     (run.boxSamples !== undefined && run.boxSamples > 1 ? " With the box pixel aperture (#629, " + run.boxSamples + " × " + run.boxSamples + " nodes) each lattice point carries its box-integrated spectral radiance " +

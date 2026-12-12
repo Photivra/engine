@@ -68,9 +68,11 @@ describe("catalogue captures without flare or breathing (#631, #632)", () => {
 // 2.28.0 (#733): the two fast cases' `assumptions` digests re-recorded: their check reads the frame's top-left and centre blocks
 // (raw.expectedSignal verificationSites 8 and its text, fast.lens.catalogue gridPointsResolved); samples and codes unchanged.
 // 2.30.0 (#820): the same two digests re-recorded: the lens.catalogue assumption writes the close-focus floor as max(100 mm, …).
+// 2.31.0 (#855): the same two digests re-recorded: the fast.lens.catalogue explanation states the exact requests' 20 cells (its only
+// change; samples and codes unchanged).
 const PINS: Record<string, Record<string, string>> = {
-  "PV 24 1.8 fast": { samples: "5e02b2f4be51b560", codes: "f97541696387f501", assumptions: "2738cd7f78015c12" },
-  "PV 100 2.8 Macro Pro close, chart size": { samples: "c6f792ebe95db2bd", codes: "37a3fed383b2e8e0", assumptions: "d15b19cb815964ba" },
+  "PV 24 1.8 fast": { samples: "5e02b2f4be51b560", codes: "f97541696387f501", assumptions: "583426d0d0336857" },
+  "PV 100 2.8 Macro Pro close, chart size": { samples: "c6f792ebe95db2bd", codes: "37a3fed383b2e8e0", assumptions: "f9009b8bed8c1265" },
   "PV 15 2.8 Fisheye Pro exact, chart size": { samples: "f2fa557623a3be59", codes: "72979384de3ef81e" },
   "PV 8 3.5 Fisheye Pro fast, chart size": { samples: "1c90c27c64779848", codes: "f81b2844d9a0ed4d" },
   "PV 50 1.8 display view": { samples: "51b018180f574ca8" }

@@ -88,12 +88,12 @@ describe("lens.catalogue values (#810): capture, exact and fast", () => {
       return grids.map(({ floor, ...change }) => gridDifference(input, sites, exact, floor, change));
     };
     const parts768: SitePart[] = [{ x0: 560, y0: 0, x1: 613, y1: 1 << 20 }, { x0: 0, y0: 100, x1: 1 << 20, y1: 141 }], block: SitePart[] = [{ x0: 5834, y0: 122, x1: 5878, y1: 166 }];
-    // At 768 × 512: each term's changed value (lateral color at 0.0008: see docs/LENS_CATALOGUE.md for 0.001). In the corner region:
-    // each term at its range's maximum.
+    // At 768 × 512: each term's changed value (lateral color at its range's maximum, 0.001). In the corner region: each term at its
+    // range's maximum.
     const MAXIMUM: Record<string, number> = { sphericalWaves: 2, comaWaves: 2, astigmatismWaves: 2, fieldCurvatureWaves: 2, axialColorWaves: 2, lateralColorFraction: 0.001, closeFocusFactor: 1 };
     for (const { term, catalogue } of TERMS.filter((t) => t.psf)) {
       const key = term.slice("values.".length), close = key === "closeFocusFactor" ? { subjectDistanceM: 0.5, lens: { focusDistanceM: 0.5 } } : {};
-      const values = key === "lateralColorFraction" ? { lateralColorFraction: 0.0008 } : catalogue.values!;
+      const values = key === "lateralColorFraction" ? { lateralColorFraction: 0.001 } : catalogue.values!;
       // An exact request with lens.catalogue.fast: the capture builds the exact requests' grid; the fast requests' is the same input with 4 cells.
       const [full, quick] = await measure(frame(768, 1.8, { values, fast: true }, { ...close, region: { x: 0, y: 0, width: 16, height: 16 } }), parts768,
         [{ floor: 0.2 }, { gridSubdivisions: 4, floor: 1 / 15 }]);
