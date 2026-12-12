@@ -3,7 +3,7 @@
 /**
  * Generic, unbranded neutral-density (ND) filter presets: idealized 3-, 6- and 10-stop filters.
  *
- * "N-stop" means a transmittance of exactly 2^-N (owner decision 2026-11-09, #578): 3 stops is
+ * "N-stop" means a transmittance of exactly 2^-N (#578, 2026-11-09): 3 stops is
  * 1/8, 6 stops 1/64 and 10 stops 1/1024, each exact in binary floating point. The presets are
  * spectrally flat (`neutral-linear-transmission`) over 380–780 nm. They are idealizations, not
  * measurements: `scientificStatus` is `"approximation"` and the uncertainty is not quantified,
