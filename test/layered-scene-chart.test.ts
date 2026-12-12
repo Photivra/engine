@@ -863,10 +863,9 @@ describe("layered chart scenes: kernel radius bound (#764)", () => {
     expect(() => calculateLayeredChartKernelRadii({ scene: one, ...lens, pixelPitchMicrometers: 0 })).toThrow(InvalidScientificInputError);
   });
 
-  // One case per render or refusal. The spectral step is 100 nm, the coarsest a request takes (4 nodes), because of the layered sum's
-  // tile store (32 MiB for the surfaces' radiance): at 4 nodes it holds 884 tiles and this disc at radius 512 fills 1.3 million points;
-  // at 80 nm (5 nodes) it holds 707, fewer than one lattice point reads, and fills them again for each point (278 million points,
-  // 36 to 46 s against about 3 s).
+  // One case per render or refusal. The spectral step is 100 nm, the coarsest a request takes (4 nodes): this case checks the radius
+  // bound, and the step is its cost setting. Since #888 the layered sum reads the surfaces' tiles band by band, so the step no longer
+  // decides whether they are filled again for each lattice point (80 nm: 33 to 46 s before #888, 3.7 s after; 100 nm: about 3 s).
   describe("matches the renderer: a radius within the bound renders, one outside is refused with the same number", () => {
     // A card in focus over part of the frame and a far back plane behind it whose blur sets the radius (the pitch is chosen for it).
     const scene: LayeredChartScene = { kind: "layered-chart", cards: [{ ...card(1), centerU: -0.3, width: 0.6, height: 0.3 }], backPlane: { distanceM: 100 } };
