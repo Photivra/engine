@@ -18,6 +18,8 @@ import { calculateLayeredChartSurfaceAt, calculateLayeredChartSurfaceAtPixel as 
   InvalidConfigurationError, prepareDisplayView, prepareLayeredChartScenes, resolveGenericLens, resolveGenericLensRecord, resolveSensorProfile, simulateCapture, simulateIdealReference, type LayeredChartScene,
   type LayeredChartSurfaceAt, type SimulateCaptureOptions } from "../src/index.js";
 import { simulateDisplayViewWithInternals } from "../src/facade/simulate-display-view.js";
+import { catalogueLensRecord, parseCatalogueLensOption } from "../src/facade/catalogue-lens-option.js";
+import { checkGenericLensRecord, mergeGenericLensValues } from "../src/equipment/generic-lens-record-check.js";
 import type { LayeredSceneLattice } from "../src/facade/layered-scene-signal.js";
 import { scaledTimeout } from "./helpers/test-timeout.js";
 
@@ -317,5 +319,31 @@ describe("calculateLayeredChartSurfaceAtPixelWithCatalogueLens takes a capture's
     expect(viaRecord).toEqual(calculateLayeredChartSurfaceAtPixel({ ...input, lens: { catalogue: "pv-24-1.8" } }));
     for (const log of [optionReads, recordReads]) expect(log.length).toBe(new Set(log).size);
     expect(recordReads.length).toBe(Object.keys(record).length);
+  });
+
+  // #883, part 2: the parser takes the option's path, and its tuple carries the id's option name for W's genericLensEntry(id, name).
+  it("the parser names the option's path in its refusals and gives the id's option name", () => {
+    expect(parseCatalogueLensOption("x")[6]).toBe("lens.catalogue");
+    expect(parseCatalogueLensOption({ kind: "x" })[6]).toBe("lens.catalogue.kind");
+    expect(parseCatalogueLensOption("x", "catalogue")[6]).toBe("catalogue");
+    expect(parseCatalogueLensOption({ kind: "x", breathing: true }, "catalogue")[6]).toBe("catalogue.kind");
+    const record = resolveGenericLensRecord("pv-24-1.8");
+    const refusal = (run: () => unknown): string => {
+      try { run(); return "accepted"; } catch (error) { return (error as Error).constructor.name + ": " + (error as Error).message; }
+    };
+    const read = (value: unknown, path?: string): unknown =>
+      catalogueLensRecord(parseCatalogueLensOption(value, path), checkGenericLensRecord, mergeGenericLensValues, resolveGenericLensRecord, path);
+    expect(refusal(() => read({ kind: "pv-24-1.8", fNumber: 2 }, "catalogue"))).toBe("InvalidConfigurationError: Unknown catalogue field: fNumber.");
+    expect(refusal(() => read({ kind: "pv-24-1.8", record }, "catalogue"))).toBe("InvalidConfigurationError: catalogue takes kind or record, not both.");
+    expect(refusal(() => read({ kind: "pv-24-1.8", breathing: "yes" }, "catalogue"))).toBe("InvalidConfigurationError: catalogue.breathing must be a boolean.");
+    // Every refusal of the parser and of the record check or merge: the default path's text with lens.catalogue replaced by the path.
+    const inputs: unknown[] = [[], {}, { kind: 24 }, { record, values: { comaWaves: 1 } }, { kind: "pv-24-1.8", fast: "yes" }, { kind: "pv-24-1.8", flare: 1 },
+      { kind: "pv-24-1.8", values: { distortionMagnitude: 0.2 } }, { kind: "pv-24-1.8", values: { k1: 0.01 } }, { kind: "pv-24-1.8", bokeh: { blades: { count: 6.5 } } },
+      { kind: "pv-24-1.8", values: { ghostFraction: 0.5 } }, { record: { ...record, widestFNumber: 0.1 } }, { record: { ...record, extra: 1 } }];
+    for (const value of inputs) {
+      const given = refusal(() => read(value));
+      expect(given, JSON.stringify(value)).toMatch(/^InvalidConfigurationError: .*lens\.catalogue/);
+      expect(refusal(() => read(value, "catalogue")), JSON.stringify(value)).toBe(given.replaceAll("lens.catalogue", "catalogue"));
+    }
   });
 });

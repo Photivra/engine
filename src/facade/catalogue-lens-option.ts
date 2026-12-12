@@ -27,46 +27,48 @@ export const callerDataCopy = (value: unknown): unknown => Array.isArray(value) 
 
 /**
  * `lens.catalogue` as read by {@link parseCatalogueLensOption}: the id (`kind`, or the shorthand id as given; unchecked, the resolution
- * checks it), the copied lens record, the copied `values` and `bokeh` (undefined when neither is given), and the `fast`, `flare` and
- * `breathing` flags. A tuple, so that the minified code carries no field names for it.
+ * checks it), the copied lens record, the copied `values` and `bokeh` (undefined when neither is given), the `fast`, `flare` and
+ * `breathing` flags, and the id's option name for a refusal of an unknown id (#883: the option's path for the shorthand, its path and
+ * `.kind` for the object form). A tuple, so that the minified code carries no field names for it.
  */
 export type CatalogueLensOption = readonly [kind: unknown, record: unknown, over: readonly [values: unknown, bokeh: unknown] | undefined, fast: boolean | undefined,
-  flare: boolean, breathing: boolean];
+  flare: boolean, breathing: boolean, idName: string];
 
 /**
  * `lens.catalogue` read and checked as `simulateCapture` reads it: a value that is not an object is the shorthand id; an object has only
  * the keys `kind`, `record`, `values`, `bokeh`, `fast`, `flare` and `breathing`, each read once. `record`, `values` and `bokeh` are copied
  * ({@link callerDataCopy}); a record takes no `kind`, `values` or `bokeh`; without a record `kind` is a string; the flags are Booleans.
- * Refusals are `InvalidConfigurationError`s naming `lens.catalogue`. The record and the values are checked by {@link catalogueLensRecord},
- * the id by the resolution.
+ * Refusals are `InvalidConfigurationError`s naming the option's `path` (`lens.catalogue` by default). The record and the values are
+ * checked by {@link catalogueLensRecord}, the id by the resolution.
  */
-export function parseCatalogueLensOption(value: unknown): CatalogueLensOption {
-  if (typeof value !== "object" || value === null) return [value, undefined, undefined, undefined, false, false];
-  requireInputObject(value, "lens.catalogue");
-  for (const key of Object.keys(value)) if (!["kind", "record", "values", "bokeh", "fast", "flare", "breathing"].includes(key)) fail("Unknown lens.catalogue field: " + key + ".");
+export function parseCatalogueLensOption(value: unknown, path = "lens.catalogue"): CatalogueLensOption {
+  if (typeof value !== "object" || value === null) return [value, undefined, undefined, undefined, false, false, path];
+  requireInputObject(value, path);
+  for (const key of Object.keys(value)) if (!["kind", "record", "values", "bokeh", "fast", "flare", "breathing"].includes(key)) fail("Unknown " + path + " field: " + key + ".");
   const option = value as Record<string, unknown>, given = option.record, values = option.values, bokeh = option.bokeh, id = option.kind;
   const record = callerDataCopy(given), over = values !== undefined || bokeh !== undefined ? [callerDataCopy(values), callerDataCopy(bokeh)] as const : undefined;
-  if (record !== undefined && over) fail("lens.catalogue.values and .bokeh change a catalogue lens (kind); a record gives its own.");
+  if (record !== undefined && over) fail(path + ".values and .bokeh change a catalogue lens (kind); a record gives its own.");
   if (record !== undefined ? id !== undefined : typeof id !== "string")
-    fail(record !== undefined ? "lens.catalogue takes kind or record, not both." : "lens.catalogue.kind must be a catalogue lens id (GENERIC_LENS_IDS).");
+    fail(record !== undefined ? path + " takes kind or record, not both." : path + ".kind must be a catalogue lens id (GENERIC_LENS_IDS).");
   const fast = option.fast, flags = [option.flare, option.breathing];
-  if (fast !== undefined && typeof fast !== "boolean") fail("lens.catalogue.fast must be true or false.");
-  ["flare", "breathing"].forEach((key, i) => { if (flags[i] !== undefined && typeof flags[i] !== "boolean") fail("lens.catalogue." + key + " must be a boolean."); });
-  return [id, record, over, fast as boolean | undefined, flags[0] === true, flags[1] === true];
+  if (fast !== undefined && typeof fast !== "boolean") fail(path + ".fast must be true or false.");
+  ["flare", "breathing"].forEach((key, i) => { if (flags[i] !== undefined && typeof flags[i] !== "boolean") fail(path + "." + key + " must be a boolean."); });
+  return [id, record, over, fast as boolean | undefined, flags[0] === true, flags[1] === true, path + ".kind"];
 }
 
 /**
  * The lens record of a parsed `lens.catalogue` and the paths of the values it was given: the caller's record checked by `check`
- * (`checkGenericLensRecord`; refusals name `lens.catalogue.record.<field>`); or the id's record (`recordOf`, `resolveGenericLensRecord`)
+ * (`checkGenericLensRecord`; refusals name `<path>.record.<field>`); or the id's record (`recordOf`, `resolveGenericLensRecord`)
  * with the request's `values` and `bokeh` merged over it and checked by `merge` (`mergeGenericLensValues` as a render takes them: a
- * `values.ghostFraction` other than the lens's own is refused; refusals name `lens.catalogue.values.<field>` and `.bokeh.<field>`); or,
- * for an id alone, neither. The record goes to the resolution, and in the capture the paths too.
+ * `values.ghostFraction` other than the lens's own is refused; refusals name `<path>.values.<field>` and `.bokeh.<field>`); or, for an
+ * id alone, neither. `path` is the option's name, `lens.catalogue` by default. The record goes to the resolution, and in the capture the
+ * paths too.
  */
 export function catalogueLensRecord(option: CatalogueLensOption, check: typeof checkGenericLensRecord, merge: typeof mergeGenericLensValues,
-  recordOf: (id: string) => GenericLensRecord): readonly [record: GenericLensRecord | undefined, given: readonly string[] | undefined] {
+  recordOf: (id: string) => GenericLensRecord, path = "lens.catalogue"): readonly [record: GenericLensRecord | undefined, given: readonly string[] | undefined] {
   const [id, record, over] = option;
-  if (record !== undefined) return [check(record, "lens.catalogue.record"), undefined];
+  if (record !== undefined) return [check(record, path + ".record"), undefined];
   if (!over) return [undefined, undefined];
-  const merged = merge(recordOf(id as string), over[0], over[1], "lens.catalogue", true);
+  const merged = merge(recordOf(id as string), over[0], over[1], path, true);
   return [merged.record, merged.given];
 }
