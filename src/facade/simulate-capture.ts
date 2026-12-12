@@ -3848,11 +3848,11 @@ export async function runCapture(options: SimulateCaptureOptions, run: CaptureRu
     fail("lens.catalogue.flare needs a still camera and a chart or material scene under uniform light, without sensor.antiAliasing or sensor.pixelAperture.");
   if (catalogueFlare || breathing) loadedKit(optInKit)[OK_CATALOGUE_OPTICS_ASSUMPTIONS](assume, catalogue!, breathing ? { scale: breathingScale, planeDistanceM } : undefined, catalogueFlare, veil);
   // #744: a layered view maps its own lattice through the lens geometry (layered-scene-setup.ts), not through the lens signal.
-  const viewLensKit = displayView && lensGeometry && !layered?.multi ? await kitLoader("display view lens", () => import("./display-view-lens-signal.js").then(({ createDisplayViewLensPsf, prepareDisplayViewLensSignal, undistortedImagePointNewton }) =>
-    ({ createDisplayViewLensPsf, prepareDisplayViewLensSignal, undistortedImagePointNewton }))).load() : undefined;
+  // VIEW_LENS_KIT by position: [0] createDisplayViewLensPsf, [1] prepareDisplayViewLensSignal, [2] undistortedImagePointNewton.
+  const viewLensKit = displayView && lensGeometry && !layered?.multi ? await kitLoader("display view lens", () => import("./display-view-lens-signal.js").then((kit) => kit.VIEW_LENS_KIT)).load() : undefined;
   // 2.20.0: the field zones are lens.catalogue's fast method in the view; exact resolves the PSF at every site (zones of one site).
   const displayViewLensPsf = viewLensKit && catalogue && lensPsf ?
-    viewLensKit.createDisplayViewLensPsf(lensPsf.configuration.psf as Parameters<typeof viewLensKit.createDisplayViewLensPsf>[0], catalogueKernelRadius, nativeWidth, nativeHeight, pitch,
+    viewLensKit[0](lensPsf.configuration.psf as Parameters<typeof viewLensKit[0]>[0], catalogueKernelRadius, nativeWidth, nativeHeight, pitch,
       // #760: the Quality kit's batch resolver (the same kernels), loaded with the lens geometry.
       catalogueFastRequested ? undefined : Math.max(nativeWidth, nativeHeight), qualityKit.loaded?.[QK_RESOLVE_LENS_PSF_KERNELS_AT]) : undefined;
     // #655 step 6: the uniform-window fast method (lens.catalogue's fast) on chart and material scenes; it runs on the CPU.
@@ -3869,7 +3869,7 @@ export async function runCapture(options: SimulateCaptureOptions, run: CaptureRu
   // #661: the raw geometry and the lens signal's setup are kept for the GPU lens passes (setup.gpu.lens), which evaluate the raw coefficients.
   const viewLensRaw = viewLensKit && lensFieldMapping?.distortion?.kind === "radial" ? { focalLengthMm, focusDistanceM,
     angularVelocityRadPerSec: angular, ...(handShake ? { handShake } : {}), lensMapping: prepareEnvironmentLensFieldMapping(lensFieldMapping), ...(vignetting ? { vignetting } : {}),
-    undistort: viewLensKit.undistortedImagePointNewton } : undefined;
+    undistort: viewLensKit[2] } : undefined;
   // #746: a layered scene's lattice turns with the camera (layered-scene-setup.ts), at the environment's temporal midpoints: (i + ½)·shutter/T under a global shutter.
   if (rotating && layered) layered.motion = [angular, handShake, Array.from({ length: temporalSampleCount }, (_, i) => (i + 0.5) * (shutterSeconds / temporalSampleCount)),
     rollingRotation && rollingSiteTimes(), regionNative];
@@ -3877,7 +3877,7 @@ export async function runCapture(options: SimulateCaptureOptions, run: CaptureRu
     times: rotating || subject ? Array.from({ length: temporalSampleCount }, (_, i) => (i + 0.5) * (shutterSeconds / temporalSampleCount)) : [0], timesAt: rollingRotation ? rollingSiteTimes() : undefined,
     distanceM: planeDistanceM, metresPerFrameUnit,
     pitch, imagingArea, boxSamples, spots: antiAliasing ? antiAliasing.components : [{ offsetMicrometers: { x: 0, y: 0 } }], psf: displayViewLensPsf, zeroBeyondHorizon: catalogue?.kind === "fisheye", ...(veil ? { veil } : {}) };
-  const lensSignal = viewLensKit ? viewLensKit.prepareDisplayViewLensSignal(viewLensSetup!, nativeWidth, nativeHeight,
+  const lensSignal = viewLensKit ? viewLensKit[1](viewLensSetup!, nativeWidth, nativeHeight,
   (diffraction ? diffraction.kernelRadiusSamples : 0) + (displayViewDefocus ? (bokehAxisKernel?.radius ?? defocusDiscKernelRadius(displayViewDefocus.diameterSites)) : 0) + catalogueKernelRadius +
     Math.max(0, ...queryOffsetsSites.map((o) => Math.max(Math.abs(o.x), Math.abs(o.y)))) - 0.5, catalogue ? "lens.catalogue" : imageSpaceOptions.join(", ")) : undefined;
   // #535: the green channel's expected charge from an 18 % Lambertian grey patch (radiance 0.18·E·S(λ)/π) next to the axis, and the sensor report;

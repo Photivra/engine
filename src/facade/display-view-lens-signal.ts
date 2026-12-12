@@ -73,7 +73,8 @@ import { createRollingRegroupedLensSignal, regroupedLensDefocusCheaper, rollingL
 
 export { regroupedLensDefocusCheaper, rollingLensBands, rollingScanLines, type RollingLensBands } from "./display-view-lens-regroup.js";
 /** #655 step 4: the view's lens geometry takes the Newton inverse of a radial distortion (`prepareDefocusImageSpaceGeometry`'s `undistort`). */
-export { undistortedImagePointNewton } from "../optics/radial-distortion-newton.js";
+import { undistortedImagePointNewton } from "../optics/radial-distortion-newton.js";
+export { undistortedImagePointNewton };
 
 /** #569: field zones along the native raster's longer side. */
 export const DISPLAY_VIEW_LENS_PSF_ZONES = 64;
@@ -776,3 +777,9 @@ function createLargeLensSignal(input: DisplayViewExpectedSignalInput, inFocusTil
     pilot
   };
 }
+
+/**
+ * The capture's on-demand load of this module (simulate-capture.ts, `viewLensKit`), read by position as the CPU kits are (#658):
+ * 0 createDisplayViewLensPsf, 1 prepareDisplayViewLensSignal, 2 undistortedImagePointNewton. The named exports stay for the other importers.
+ */
+export const VIEW_LENS_KIT = [createDisplayViewLensPsf, prepareDisplayViewLensSignal, undistortedImagePointNewton] as const;
