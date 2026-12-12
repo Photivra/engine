@@ -30,8 +30,6 @@ export interface WebGpuRuntime {
   destroy(): void;
   /** gpu-04 (#702): the device's compute pipelines by shader text (createComputePipeline). */
   readonly pipelines: Map<string, Promise<GPUComputePipeline>>;
-  /** #792: the out-of-memory scope of each buffer a live `GpuResourceScope` holds, read when a pass fails validation. */
-  readonly allocations: Map<GPUBuffer, Promise<GPUError | null>>;
 }
 
 export type WebGpuAcquisition = { runtime: WebGpuRuntime } | { failure: ImageKernelFallbackReason; message: string };
@@ -139,27 +137,36 @@ function createRuntime(device: GPUDevice, storage: number, adapter: ImageKernelA
       try { return await Promise.race([promise, lostPromise, abort.promise]); } finally { abort.cleanup(); }
     },
     destroy(): void { if (!destroyed) { destroyed = true; device.destroy(); } },
-    pipelines: new Map(), allocations: new Map()
+    pipelines: new Map()
   };
 }
 
 /**
  * Per-operation resource scope: every buffer is destroyed when the operation settles. #792: each buffer is created inside its own
- * out-of-memory error scope (pushed and popped with no await between, so concurrent operations never share a scope), kept in
- * `runtime.allocations` until the scope is released; a failed allocation otherwise surfaces only as a later pass's validation error.
+ * out-of-memory error scope (pushed and popped with no await between, so concurrent operations never share a scope), kept with the
+ * buffer until the scope is released; a failed allocation otherwise surfaces only as a later pass's validation error. #836: a scope
+ * is created with its sources, the scopes whose buffers its passes bind too (the enclosing operation's scope, a cache's scope), and
+ * a pass reads the allocations of its own scope and of its sources. A pass runs on a scope whose own buffers and sources hold every
+ * buffer the pass binds.
  */
 export class GpuResourceScope {
   readonly #runtime: WebGpuRuntime;
-  readonly #buffers: GPUBuffer[] = [];
+  readonly #allocations = new Map<GPUBuffer, Promise<GPUError | null>>();
+  /** #836: the scopes whose buffers this scope's passes bind too (the enclosing operation's scope, a cache's scope). */
+  readonly sources: (GpuResourceScope | undefined)[];
+  /** #887: true once the device has reported that one of this scope's own buffers could not be allocated; a cache drops the entry then. */
+  failed = false;
+  /** #887: how many of this scope's own allocations the device has not answered yet (their error scopes still pending). */
+  pending = 0;
 
-  constructor(runtime: WebGpuRuntime) { this.#runtime = runtime; }
+  constructor(runtime: WebGpuRuntime, ...sources: (GpuResourceScope | undefined)[]) { this.#runtime = runtime; this.sources = sources; }
 
   buffer(label: string, size: number, usage: number): GPUBuffer {
-    const { device, allocations } = this.#runtime;
+    const device = this.#runtime.device;
     device.pushErrorScope("out-of-memory");
     const buffer = device.createBuffer({ label, size: Math.max(16, Math.ceil(size / 16) * 16), usage });
-    allocations.set(buffer, device.popErrorScope());
-    this.#buffers.push(buffer);
+    this.pending++;
+    this.#allocations.set(buffer, device.popErrorScope().finally(() => { this.pending--; }).then((error) => { this.failed ||= !!error; return error; }));
     return buffer;
   }
 
@@ -170,8 +177,15 @@ export class GpuResourceScope {
     return buffer;
   }
 
+  /** #792, #836: the out-of-memory scope of each buffer a pass on this scope can bind: its own and its sources', read live. */
+  allocations(): Promise<GPUError | null>[] {
+    return [...this.#allocations.values(), ...this.sources.flatMap((scope) => scope?.allocations() ?? [])];
+  }
+
+  /** Destroys this scope's own buffers; a released scope reports no allocation, whoever still lists it as a source. */
   release(): void {
-    for (const buffer of this.#buffers.splice(0)) { buffer.destroy(); this.#runtime.allocations.delete(buffer); }
+    for (const buffer of this.#allocations.keys()) buffer.destroy();
+    this.#allocations.clear();
   }
 }
 
@@ -185,11 +199,15 @@ export function linearDispatch(invocations: number, workgroupSize: number, maxim
   return [x, y];
 }
 
+/** A pipeline's bind group 0 with these buffers at bindings 0, 1, 2, and so on; a null buffer leaves its binding out (a layout without it). */
+export const bindBuffers = (runtime: WebGpuRuntime, pipeline: GPUComputePipeline, ...buffers: (GPUBuffer | null)[]): GPUBindGroup => runtime.device.createBindGroup({ layout: pipeline.getBindGroupLayout(0),
+  entries: buffers.flatMap((buffer, binding) => buffer ? [{ binding, resource: { buffer } }] : []) });
+
 /**
  * Submits one compute pass and copies `outputs` into mappable staging buffers, then maps them. Validation
  * and out-of-memory errors are captured with error scopes and reported as domain errors. A validation error
- * while a live scope's allocation has failed is reported as `out-of-memory` (#792): a buffer the device could
- * not allocate is invalid, so the pass that binds it fails validation.
+ * while a scope's own allocation or one of its sources' has failed is reported as `out-of-memory` (#792, #836): a
+ * buffer the device could not allocate is invalid, so the pass that binds it fails validation.
  */
 export async function runComputePass(runtime: WebGpuRuntime, scope: GpuResourceScope, pipeline: GPUComputePipeline,
   bindGroup: GPUBindGroup | readonly GPUBindGroup[], workgroups: readonly [number, number], outputs: readonly { buffer: GPUBuffer; bytes: number }[],
@@ -212,7 +230,7 @@ export async function runComputePass(runtime: WebGpuRuntime, scope: GpuResourceS
   const validationScope = device.popErrorScope(), memoryScope = device.popErrorScope();
   const validation = await runtime.guard(validationScope, signal);
   const memory = await runtime.guard(memoryScope, signal);
-  if (memory || validation && (await runtime.guard(Promise.all(runtime.allocations.values()), signal)).some(Boolean)) {
+  if (memory || validation && (await runtime.guard(Promise.all(scope.allocations()), signal)).some(Boolean)) {
     throw new ImageKernelExecutionError("out-of-memory", "The WebGPU device ran out of memory.");
   }
   if (validation) throw new ImageKernelExecutionError("gpu-validation", "WebGPU rejected an image-kernel command.");
