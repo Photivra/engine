@@ -14,7 +14,7 @@ import type { ResolvedChartMaskLayer } from "../facade/chart-material-layers.js"
 import { ImageKernelExecutionError, webGpuExecution, type ChartCompositeProbeComponent, type ChartCompositeProbeMismatch, type ChartCompositeProbeRecord,
   type ImageKernelExecution } from "./image-kernel-execution.js";
 import type { ChartRadianceResult } from "./image-kernel-accelerator.js";
-import { BUFFER_USAGE, GpuResourceScope, linearDispatch, runComputePass, type WebGpuRuntime, throwIfAborted as checkAbort } from "./webgpu-runtime.js";
+import { bindBuffers, BUFFER_USAGE, GpuResourceScope, linearDispatch, runComputePass, type WebGpuRuntime, throwIfAborted as checkAbort } from "./webgpu-runtime.js";
 import { CHART_COMPOSITE_PROBE_LABEL, CHART_COMPOSITE_PROBE_OUTPUTS, CHART_COMPOSITE_PROBE_WGSL, CHART_COMPOSITE_WORKGROUP_SIZE, CHART_ELEMENT_KIND,
   CHART_PLACEMENT, CHART_RECORD_STRIDE, chartCompositeLabel, chartCompositeWgsl } from "./wgsl-chart-composite-kernel.js";
 
@@ -404,8 +404,7 @@ export async function probeChartCompositeDevice(runtime: WebGpuRuntime, pipeline
     const output = scope.buffer("photivra-chart-probe-out", bytes, BUFFER_USAGE.STORAGE | BUFFER_USAGE.COPY_SRC);
     // The rounding barrier's zero word (CHART_COMPOSITE_PROBE_WGSL `probe_zero`).
     const zero = scope.upload("photivra-chart-probe-zero", new Uint32Array(4), BUFFER_USAGE.UNIFORM);
-    const bindGroup = runtime.device.createBindGroup({ layout: pipeline.getBindGroupLayout(0), entries: [{ binding: 0, resource: { buffer: input } }, { binding: 1, resource: { buffer: output } },
-      { binding: 2, resource: { buffer: zero } }] });
+    const bindGroup = bindBuffers(runtime, pipeline, input, output, zero);
     const [data] = await runComputePass(runtime, scope, pipeline, bindGroup, [PROBE_INPUTS.length, 1], [{ buffer: output, bytes }], signal);
     record = classifyChartCompositeProbe(new Float32Array(data!, 0, CHART_COMPOSITE_PROBE_OUTPUTS * PROBE_INPUTS.length));
   } finally { scope.release(); }
@@ -484,10 +483,7 @@ export async function evaluateChartCompositeOnGpu(runtime: WebGpuRuntime, bandBy
         const out = band.buffer("photivra-chart-values", n * 4 * columns, BUFFER_USAGE.STORAGE | BUFFER_USAGE.COPY_SRC);
         const flagBuffer = band.buffer("photivra-chart-flags", n * 4, BUFFER_USAGE.STORAGE | BUFFER_USAGE.COPY_SRC);
         const uniform = band.upload("photivra-chart-params", new Uint8Array(params), BUFFER_USAGE.UNIFORM);
-        const bindGroup = runtime.device.createBindGroup({ layout: pipeline.getBindGroupLayout(0), entries: [
-          { binding: 0, resource: { buffer: uniform } }, { binding: 1, resource: { buffer: pointBuffer } }, { binding: 2, resource: { buffer: tableBuffer } },
-          { binding: 3, resource: { buffer: uploaded.af } }, { binding: 4, resource: { buffer: uploaded.ai } }, { binding: 5, resource: { buffer: selectors } },
-          { binding: 6, resource: { buffer: out } }, { binding: 7, resource: { buffer: flagBuffer } }] });
+        const bindGroup = bindBuffers(runtime, pipeline, uniform, pointBuffer, tableBuffer, uploaded.af, uploaded.ai, selectors, out, flagBuffer);
         const [valueData, flagData] = await runComputePass(runtime, band, pipeline, bindGroup, linearDispatch(n, CHART_COMPOSITE_WORKGROUP_SIZE, runtime.maximumWorkgroupsPerDimension),
           [{ buffer: out, bytes: n * 4 * columns }, { buffer: flagBuffer, bytes: n * 4 }], abort.signal);
         values.set(new Float32Array(valueData!, 0, n * columns), first * columns);

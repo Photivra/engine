@@ -48,7 +48,7 @@ import { createDefocusDiscSiteKernel } from "../optics/defocus-disc-kernel.js";
 import { DISPLAY_VIEW_QUALITY_CONFORMANCE_CASES, renderDisplayViewQualityOnGpu, type DisplayViewQualityGpuResult, type DisplayViewQualityLensPasses } from "./display-view-quality-gpu.js";
 import { CONFORMANCE_FRAME, conformanceChannelAt, conformanceChart, conformanceResponses, conformanceSetup, conformanceVerdict, sceneToneAndOffsetsReason, withConformanceAbort } from "./display-view-speed-gpu.js";
 import { ImageKernelExecutionError, WEBGPU_F32_UNIT_ROUNDOFF } from "./image-kernel-execution.js";
-import { BUFFER_USAGE, GpuResourceScope, abortedError, createComputePipeline, linearDispatch, runComputePass, throwIfAborted, type WebGpuRuntime } from "./webgpu-runtime.js";
+import { bindBuffers, BUFFER_USAGE, GpuResourceScope, abortedError, createComputePipeline, linearDispatch, runComputePass, throwIfAborted, type WebGpuRuntime } from "./webgpu-runtime.js";
 import { DISPLAY_VIEW_QUALITY_COMMON_WGSL, DISPLAY_VIEW_QUALITY_GROUP_WORDS, DISPLAY_VIEW_QUALITY_MAXIMUM_NODES, DISPLAY_VIEW_QUALITY_SITE_TAIL_WGSL,
   DISPLAY_VIEW_QUALITY_WORKGROUP_SIZE } from "./wgsl-display-view-quality-kernel.js";
 import { DISPLAY_VIEW_LAYERED_POINT_WORDS, DISPLAY_VIEW_LAYERED_SINGLE, DISPLAY_VIEW_LAYERED_SITE_PARAM_WORDS, DISPLAY_VIEW_LAYERED_SPAN_WORDS, DISPLAY_VIEW_LAYERED_SUM_PARAM_WORDS,
@@ -507,13 +507,9 @@ export function createDisplayViewLayeredPasses(runtime: WebGpuRuntime, setup: Di
         try {
           const params = new Uint32Array(DISPLAY_VIEW_LAYERED_SUM_PARAM_WORDS);
           params[0] = count * N; params[1] = first; params[2] = G; params[3] = N; params[4] = K;
-          const group = runtime.device.createBindGroup({ layout: sumPipeline.getBindGroupLayout(0), entries: [
-            { binding: 0, resource: { buffer: chunk.upload("photivra-display-view-layered-sum-params", params, BUFFER_USAGE.UNIFORM) } },
-            { binding: 1, resource: { buffer: groupBuffer } },
-            { binding: 2, resource: { buffer: chunk.upload("photivra-display-view-layered-points", pointWords, BUFFER_USAGE.STORAGE) } },
-            { binding: 3, resource: { buffer: chunk.upload("photivra-display-view-layered-spans", spanWords, BUFFER_USAGE.STORAGE) } },
-            { binding: 4, resource: { buffer: kernelsBuffer } }, { binding: 5, resource: { buffer: windowsBuffer } }, { binding: 6, resource: { buffer: radianceBuffer } },
-            { binding: 7, resource: { buffer: sums } }] });
+          const group = bindBuffers(runtime, sumPipeline, chunk.upload("photivra-display-view-layered-sum-params", params, BUFFER_USAGE.UNIFORM), groupBuffer,
+            chunk.upload("photivra-display-view-layered-points", pointWords, BUFFER_USAGE.STORAGE), chunk.upload("photivra-display-view-layered-spans", spanWords, BUFFER_USAGE.STORAGE),
+            kernelsBuffer, windowsBuffer, radianceBuffer, sums);
           await runComputePass(runtime, chunk, sumPipeline, group, linearDispatch(count * N, DISPLAY_VIEW_QUALITY_WORKGROUP_SIZE, runtime.maximumWorkgroupsPerDimension), [], signal);
         } finally { chunk.release(); }
         dispatches++; stats.sumDispatches++;
@@ -571,10 +567,9 @@ export function createDisplayViewLayeredPasses(runtime: WebGpuRuntime, setup: Di
         const chunk = new GpuResourceScope(runtime, band);
         try {
           const n = Math.min(perDispatch, siteTotal - siteFirst);
-          const group = runtime.device.createBindGroup({ layout: sitesPipeline.getBindGroupLayout(0), entries: [
-            { binding: 0, resource: { buffer: chunk.upload("photivra-display-view-layered-site-quality", sitesParams(n, siteFirst), BUFFER_USAGE.UNIFORM) } },
-            { binding: 1, resource: { buffer: groupBuffer } }, { binding: 3, resource: { buffer: tableBuffer } }, { binding: 4, resource: { buffer: sums } },
-            { binding: 5, resource: { buffer: siteBuffer } }, { binding: 6, resource: { buffer: layeredUniform } }] });
+          // The sites layout has no binding 2.
+          const group = bindBuffers(runtime, sitesPipeline, chunk.upload("photivra-display-view-layered-site-quality", sitesParams(n, siteFirst), BUFFER_USAGE.UNIFORM), groupBuffer, null,
+            tableBuffer, sums, siteBuffer, layeredUniform);
           await runComputePass(runtime, chunk, sitesPipeline, group, linearDispatch(n, DISPLAY_VIEW_QUALITY_WORKGROUP_SIZE, runtime.maximumWorkgroupsPerDimension), [], signal);
         } finally { chunk.release(); }
         siteDispatches++;

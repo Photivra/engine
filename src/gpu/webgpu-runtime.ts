@@ -196,6 +196,10 @@ export function linearDispatch(invocations: number, workgroupSize: number, maxim
   return [x, y];
 }
 
+/** A pipeline's bind group 0 with these buffers at bindings 0, 1, 2, and so on; a null buffer leaves its binding out (a layout without it). */
+export const bindBuffers = (runtime: WebGpuRuntime, pipeline: GPUComputePipeline, ...buffers: (GPUBuffer | null)[]): GPUBindGroup => runtime.device.createBindGroup({ layout: pipeline.getBindGroupLayout(0),
+  entries: buffers.flatMap((buffer, binding) => buffer ? [{ binding, resource: { buffer } }] : []) });
+
 /**
  * Submits one compute pass and copies `outputs` into mappable staging buffers, then maps them. Validation
  * and out-of-memory errors are captured with error scopes and reported as domain errors. A validation error

@@ -11,7 +11,7 @@ import { calculatePackedSensorRawPlan, createPackedFixedPattern, packedSensorDia
 import { adcTransfer, type SensorReadoutConversionRegime } from "../sensor/raw-readout.js";
 import { ImageKernelExecutionError, webGpuExecution, type ImageKernelExecution } from "./image-kernel-execution.js";
 import type { AcceleratedPackedSensorRawResult } from "./image-kernel-accelerator.js";
-import { BUFFER_USAGE, GpuResourceScope, linearDispatch, runComputePass, type WebGpuRuntime, throwIfAborted as checkAbort } from "./webgpu-runtime.js";
+import { bindBuffers, BUFFER_USAGE, GpuResourceScope, linearDispatch, runComputePass, type WebGpuRuntime, throwIfAborted as checkAbort } from "./webgpu-runtime.js";
 import { SENSOR_AUX, SENSOR_EXTRAS, SENSOR_MEAN_CATEGORY, SENSOR_OUTPUT, SENSOR_PIECE_WORDS, SENSOR_RAW_WGSL, SENSOR_ROUNDING, SENSOR_SITE_WORDS,
   SENSOR_WORKGROUP_SIZE } from "./wgsl-sensor-kernel.js";
 
@@ -268,9 +268,7 @@ export async function simulateSensorRawOnGpu(runtime: WebGpuRuntime, bandBytes: 
         const means = band.upload("photivra-sensor-means", new Uint32Array(packed, 0, count * siteWords), BUFFER_USAGE.STORAGE);
         const out = band.buffer("photivra-sensor-codes", count * 4, BUFFER_USAGE.STORAGE | BUFFER_USAGE.COPY_SRC);
         const uniform = band.upload("photivra-sensor-params", new Uint8Array(params), BUFFER_USAGE.UNIFORM);
-        const bindGroup = runtime.device.createBindGroup({ layout: pipeline.getBindGroupLayout(0), entries: [
-          { binding: 0, resource: { buffer: uniform } }, { binding: 1, resource: { buffer: means } },
-          { binding: 2, resource: { buffer: auxBuffer } }, { binding: 3, resource: { buffer: out } }] });
+        const bindGroup = bindBuffers(runtime, pipeline, uniform, means, auxBuffer, out);
         const [data] = await runComputePass(runtime, band, pipeline, bindGroup, linearDispatch(count, SENSOR_WORKGROUP_SIZE, runtime.maximumWorkgroupsPerDimension),
           [{ buffer: out, bytes: count * 4 }], abort.signal);
         const result = new Uint32Array(data!, 0, count);
