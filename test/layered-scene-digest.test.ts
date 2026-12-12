@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 /**
  * #833 (2.31.0): a layered chart scene's `scene.sourceSha256` is taken from the resolved scene (the values that reach the render),
- * in a fixed key order, not from the caller's object. Fields the scene accepts and ignores (the preset's derived `depthLabelText`
- * and `starCenter`) and defaults written out do not change it; a change that renders differently does.
+ * in a fixed key order, not from the caller's object. Fields the scene accepts and ignores (the preset's derived `depthLabelText`,
+ * `starCenter` and `uncappedLuminousIntensityCandela`) and defaults written out do not change it; a change that renders differently
+ * does. The resolver collects the form, one entry per surface, so a back plane and a last card at its distance differ.
  *
  * The digest is read from a prepared display view (`prepareDisplayView` forms it as `simulateCapture` does, before any render).
  */
@@ -33,8 +34,14 @@ describe("#833: the layered digest is the resolved scene's", () => {
   it("gives a preset scene one digest with and without the derived depthLabelText and starCenter", async () => {
     const preset = resolveLayeredChartPreset({ scale: "tabletop", focusDistanceM: 1, lens: { focalLengthMm: 50 }, aspect: 2 / 3 });
     expect(preset.cards.every((card) => card.depthLabelText !== undefined && card.starCenter !== undefined)).toBe(true);
-    const stripped: LayeredChartScene = { ...preset, cards: preset.cards.map(({ depthLabelText: _text, starCenter: _star, ...card }) => card) };
+    const stripped: LayeredChartScene = { ...preset, cards: preset.cards.map((card) => { const copy: LayeredChartScene["cards"][number] = { ...card }; delete copy.depthLabelText; delete copy.starCenter; return copy; }) };
     expect(await digestOf(stripped)).toBe(await digestOf(preset));
+  }, scaledTimeout(60_000));
+
+  it("gives lights with and without the derived uncappedLuminousIntensityCandela one digest", async () => {
+    const derived = clone(bare) as unknown as { backPlane: { pointLights: Record<string, unknown> } };
+    derived.backPlane.pointLights.uncappedLuminousIntensityCandela = 2e7;
+    expect(await digestOf(derived as unknown as LayeredChartScene)).toBe(await digestOf(bare));
   }, scaledTimeout(60_000));
 
   it("gives a scene with its defaults written out the digest of the scene without them", async () => {
@@ -48,25 +55,37 @@ describe("#833: the layered digest is the resolved scene's", () => {
     const base = await digestOf(bare);
     expect(await digestOf(written as unknown as LayeredChartScene)).toBe(base);
     expect(await digestOf(other as unknown as LayeredChartScene)).toBe(base);
+    // The spectrum alone written out as CIE A.
+    const spectrum = clone(bare) as unknown as { backPlane: { pointLights: Record<string, unknown> } };
+    spectrum.backPlane.pointLights.spectrum = { kind: "cie-a" };
+    expect(await digestOf(spectrum as unknown as LayeredChartScene)).toBe(base);
+  }, scaledTimeout(60_000));
+
+  it("tells a back plane from a last card at its distance, and lights from none", async () => {
+    const card = bare.cards[0]!, plane = await digestOf({ kind: "layered-chart", cards: [card], backPlane: { distanceM: 3 } });
+    const last = await digestOf({ kind: "layered-chart", cards: [card, { distanceM: 3, centerU: 0, centerV: 0, width: 8, height: 8, scene: { preset: "uniform" } }] });
+    expect(last).not.toBe(plane);
+    const lit = await digestOf({ kind: "layered-chart", cards: [card], backPlane: { distanceM: 3, pointLights: bare.backPlane!.pointLights! } });
+    expect(lit).not.toBe(plane);
   }, scaledTimeout(60_000));
 
   it("gives scenes that render differently different digests", async () => {
     const base = await digestOf(bare), seen = new Set([base]);
     const changes: ((s: LayeredChartScene & { cards: Record<string, unknown>[]; backPlane: { pointLights: Record<string, unknown> } & Record<string, unknown> }) => void)[] = [
-      (s) => { s.cards[0]!.distanceM = 0.81; },
-      (s) => { s.cards[0]!.centerU = -0.39; },
-      (s) => { s.cards[1]!.height = 0.45; },
-      (s) => { s.cards[0]!.border = true; },
-      (s) => { s.cards[1]!.depthLabel = false; },
-      (s) => { s.cards[1]!.border = true; },
-      (s) => { s.cards[0]!.scene = { preset: "siemens-star", cycles: 24 }; },
-      (s) => { s.backPlane.distanceM = 3.5; },
-      (s) => { s.backPlane.reflectance = 0.5; },
-      (s) => { s.backPlane.pointLights.seed = 8; },
-      (s) => { s.backPlane.pointLights.jitter = 0.25; },
-      (s) => { s.backPlane.pointLights.luminousIntensityCandela = 60; },
-      (s) => { s.backPlane.pointLights.spectrum = { kind: "planckian", temperatureKelvin: 5000 }; },
-      (s) => { delete (s.backPlane as Record<string, unknown>).pointLights; }];
+      (s): void => { s.cards[0]!.distanceM = 0.81; },
+      (s): void => { s.cards[0]!.centerU = -0.39; },
+      (s): void => { s.cards[1]!.height = 0.45; },
+      (s): void => { s.cards[0]!.border = true; },
+      (s): void => { s.cards[1]!.depthLabel = false; },
+      (s): void => { s.cards[1]!.border = true; },
+      (s): void => { s.cards[0]!.scene = { preset: "siemens-star", cycles: 24 }; },
+      (s): void => { s.backPlane.distanceM = 3.5; },
+      (s): void => { s.backPlane.reflectance = 0.5; },
+      (s): void => { s.backPlane.pointLights.seed = 8; },
+      (s): void => { s.backPlane.pointLights.jitter = 0.25; },
+      (s): void => { s.backPlane.pointLights.luminousIntensityCandela = 60; },
+      (s): void => { s.backPlane.pointLights.spectrum = { kind: "planckian", temperatureKelvin: 5000 }; },
+      (s): void => { delete (s.backPlane as Record<string, unknown>).pointLights; }];
     for (const [k, change] of changes.entries()) {
       const scene = clone(bare) as Parameters<typeof change>[0];
       change(scene);

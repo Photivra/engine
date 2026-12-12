@@ -169,9 +169,11 @@ const LABEL_PLATE = 0.8, LABEL_INK = 0.05;
 
 /**
  * Validates a layered chart scene for a frame of `aspect` (height / width) and resolves its surfaces. Unknown fields and
- * values out of range fail with `InvalidConfigurationError`.
+ * values out of range fail with `InvalidConfigurationError`. #833 (2.31.0): `digest` collects the scene's digest form, one entry per
+ * surface: a card's [distanceM, centerU, centerV, width, height, chart preset, chart parameters, depthLabel, border], then the back
+ * plane's [distanceM] or [distanceM, [seed, columns, rows, jitter, luminousIntensityCandela, spectrum ("cie-a" however written)]].
  */
-export function resolveLayeredChartScene(input: { scene: LayeredChartScene; aspect: number }): ResolvedLayeredChartScene {
+export function resolveLayeredChartScene(input: { scene: LayeredChartScene; aspect: number }, digest: unknown[] = []): ResolvedLayeredChartScene {
   const aspect = finite(input.aspect, "aspect", 0, 100, true);
   const scene = allow(input.scene, "scene", ["kind", "cards", "backPlane"]);
   if (scene.kind !== "layered-chart") fail("scene.kind must be \"layered-chart\".");
@@ -207,6 +209,7 @@ export function resolveLayeredChartScene(input: { scene: LayeredChartScene; aspe
     };
     surfaces.push({ kind: "card", index, distanceM, rect: { u0: centerU - half, v0: centerV - height / 2, u1: centerU + half, v1: centerV + height / 2 },
       materials: Object.freeze(materials), materialAt });
+    digest.push([distanceM, centerU, centerV, width, height, chart.preset, chart.parameters, label, border]);
   });
   if (scene.backPlane !== undefined) {
     const plane = allow(scene.backPlane, "scene.backPlane", ["distanceM", "reflectance", "pointLights"]);
@@ -214,7 +217,9 @@ export function resolveLayeredChartScene(input: { scene: LayeredChartScene; aspe
     if (!(distanceM > last)) fail("scene.backPlane.distanceM must be beyond the farthest card.");
     const material = resolveChartMaterial(plane.reflectance ?? LAYERED_CHART_DEFAULT_BACK_PLANE_REFLECTANCE, "scene.backPlane.reflectance");
     const surface: ResolvedLayeredSurface = { kind: "back-plane", index: -1, distanceM, rect: null, materials: Object.freeze([material]), materialAt: () => 0 };
-    if (plane.pointLights !== undefined) surface.lights = resolvePointLights(plane.pointLights, aspect);
+    const form: unknown[] = [distanceM];
+    digest.push(form);
+    if (plane.pointLights !== undefined) surface.lights = resolvePointLights(plane.pointLights, aspect, form);
     surfaces.push(surface);
   }
   // The far surface has no edge.
@@ -222,7 +227,7 @@ export function resolveLayeredChartScene(input: { scene: LayeredChartScene; aspe
   return Object.freeze({ kind: "layered-chart" as const, surfaces: Object.freeze(surfaces), singlePlane: surfaces.length === 1, aspect });
 }
 
-function resolvePointLights(value: unknown, aspect: number): NonNullable<ResolvedLayeredSurface["lights"]> {
+function resolvePointLights(value: unknown, aspect: number, form: unknown[]): NonNullable<ResolvedLayeredSurface["lights"]> {
   const name = "scene.backPlane.pointLights";
   const record = allow(value, name, ["seed", "columns", "rows", "jitter", "luminousIntensityCandela", "spectrum", "uncappedLuminousIntensityCandela"]);
   const integer = (x: unknown, field: string, low: number, high: number): number => {
@@ -244,6 +249,8 @@ function resolvePointLights(value: unknown, aspect: number): NonNullable<Resolve
     u[k] = -1 + (i + 0.5 + jitter * (random.next() - 0.5)) * pitchU;
     v[k] = aspect - (j + 0.5 + jitter * (random.next() - 0.5)) * pitchV;
   }
+  const spectrum = record.spectrum as { kind?: unknown } | undefined;
+  form.push([seed, columns, rows, jitter, candela, typeof spectrum === "object" && spectrum.kind !== "cie-a" ? spectrum : "cie-a"]);
   return { u, v, pitchU, pitchV, columns, rows, intensityAt: (nm) => scale * illuminant.shape.evaluate(nm) };
 }
 
