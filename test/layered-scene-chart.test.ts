@@ -453,6 +453,11 @@ describe("layered chart preset: the closest focus distance for a nearest card (#
     expect(labels.refusal!.details.option).toBe("focusDistanceM");
     expect(labels.refusal).toEqual(thrown(() => resolveLayeredChartPreset({ scale: "large", cards: 9, lens: { focalLengthMm: 2 }, focusDistanceM: 0.005 })));
     expect(resolveLayeredChartPreset({ scale: "large", cards: 9, lens: { focalLengthMm: 2 }, focusDistanceM: labels.minimumFocusDistanceM }).cards[0]!.distanceM).toBeGreaterThanOrEqual(0.006);
+    // Without spacing an answer refused for its labels names nearestCardDistanceM too.
+    const close = { scale: "large" as const, cards: 9, lens: { focalLengthMm: 2 }, nearestCardDistanceM: 0.003 };
+    expect(() => calculateLayeredChartPresetFocusLimit(close)).toThrow(new RegExp("^nearestCardDistanceM 3\\.0 mm needs a focus distance \\(6\\.0 mm\\) that the preset refuses: " +
+      "focusDistanceM is too close for the depth labels: two cards near 3\\.0 mm print the same label at hundredths of a millimeter; focus farther or use a smaller scale\\.$"));
+    expect(thrown(() => calculateLayeredChartPresetFocusLimit(close)).details).toEqual({ option: "nearestCardDistanceM", valueM: 0.003 });
   });
 
   it("returns only answers the preset accepts, over the round-trip sweep and the refused cases (#881)", () => {
@@ -688,6 +693,12 @@ describe("layered chart preset: labels with units, borders, label text and star 
     const macro = resolveLayeredChartPreset({ scale: "macro", cards: 3, focusDistanceM: 0.05149, lens }), distances = macro.cards.map((c) => c.distanceM);
     expect(before(distances)).toEqual(["51 mm", "51 mm", "52 mm"]);
     expect(macro.cards.map((c) => c.depthLabelText)).toEqual(["50.5 mm", "51.5 mm", "52.5 mm"]);
+    // Near every half millimeter up to 1 m, and from 1 m (#878): macro, 3 cards at 511.5 mm and 2 cards at 1.0355 m.
+    for (const [cards, focusDistanceM, labels] of [[3, 0.5115, ["510.5 mm", "511.5 mm", "512.5 mm"]], [2, 1.0355, ["1.0355 m", "1.0365 m"]]] as const) {
+      const pinned = resolveLayeredChartPreset({ scale: "macro", cards, focusDistanceM, lens }), at = pinned.cards.map((c) => c.distanceM);
+      expect(new Set(before(at)).size).toBeLessThan(cards);
+      expect(pinned.cards.map((c) => c.depthLabelText)).toEqual(labels);
+    }
   });
 
   it("keeps the plate inside the card and its border at 9 cards with the longest labels, over frame aspects (#813, #816)", () => {

@@ -334,17 +334,16 @@ export function calculateLayeredChartPresetFocusLimit(input: PresetDepthInput & 
   };
   // #881: the answer is checked as the preset checks it, whether or not a focus distance is given. Without spacing the caller's option is
   // nearestCardDistanceM (#876); with spacing the preset's text names spacing already.
-  let answer: LayeredChartPresetDepthRange;
-  try { answer = range(s); } catch (error) {
-    if (depths.spaced || !(error instanceof InvalidConfigurationError)) throw error;
-    return fail("nearestCardDistanceM " + formatDistance(D) + " needs a focus distance (" + formatDistance(s) + ") that the preset refuses: " + error.message,
-      { option: "nearestCardDistanceM", valueM: D });
-  }
-  if (at === undefined) return { minimumFocusDistanceM: s, depthRange: answer };
+  let given = false;
   try {
+    const answer = range(s);
+    if (at === undefined) return { minimumFocusDistanceM: s, depthRange: answer };
+    given = true;
     return { minimumFocusDistanceM: s, depthRange: range(at) };
   } catch (error) {
-    if (!(error instanceof InvalidConfigurationError)) throw error;
-    return { minimumFocusDistanceM: s, depthRange: null, refusal: { message: error.message, details: error.details! } };
+    if (!(error instanceof InvalidConfigurationError) || (!given && depths.spaced)) throw error;
+    if (given) return { minimumFocusDistanceM: s, depthRange: null, refusal: { message: error.message, details: error.details! } };
+    return fail("nearestCardDistanceM " + formatDistance(D) + " needs a focus distance (" + formatDistance(s) + ") that the preset refuses: " + error.message,
+      { option: "nearestCardDistanceM", valueM: D });
   }
 }
