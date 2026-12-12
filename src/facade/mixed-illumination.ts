@@ -49,7 +49,7 @@ export const MIXED_ILLUMINATION_MAX_REGIONS = 64;
 /** One light source of a mixed illumination: an illuminant (as `simulateCapture` `illuminant` takes it) at an illuminance. */
 export interface MixedIlluminationSource {
   illuminant: CaptureIlluminant;
-  /** Illuminance this source alone gives where its weight is 1, lux, (0, 1e7]. */
+  /** Illuminance this source alone gives where its weight is 1, lux, [1e-80, 1e7] (#880). */
   illuminanceLux: number;
 }
 /**
@@ -140,11 +140,14 @@ const fields = (value: unknown, name: string, keys: string[]): Fields => {
 };
 const finite = (x: unknown, name: string): number => (typeof x === "number" && Number.isFinite(x) && Math.abs(x) <= 1e6 ? x : fail(name + " must be a finite number."));
 /**
- * In [1e-80, maximum]. #828: 1e-80 is the least of every positive number of `illumination`, chosen from a sweep of renders
+ * In [1e-80, maximum]. #828, #880: the least value of a point source's candela, illuminanceLux, distanceM and E·r², the flash's
+ * guideNumberM, candelaSeconds, luxSeconds, distanceM, H·r² and powerFraction, and each blend source's illuminanceLux (not of
+ * blend.radius, positions or heightM, which have their own checks). Chosen from a sweep of renders on an 18 % scene
  * (docs/MIXED_ILLUMINATION.md, "Bounds"): the least light the options then allow, a flash of guide number 1e-80 m at power
  * fraction 1e-80 (2.7e-240 cd·s), seen from the weakest geometry (heightM 1 mm at xM = yM = 1e6 m), is 40 decades above the
  * least that rendered (1e-280 cd·s or cd); below that the meter's scale to its target left the float range, late and under
- * another name.
+ * another name. The threshold rises as the scene's reflectance falls (1e-280 cd at reflectance 0.001), and that flash fails
+ * late on reflectance 1e-45 (#885).
  */
 const positive = (x: unknown, name: string, maximum: number): number => (typeof x === "number" && x >= 1e-80 && x <= maximum ? x : fail(name + " must be positive, up to " + maximum + ", and at least 1e-80."));
 const list = (value: unknown, name: string, what: string): unknown[] => (value === undefined ? [] : Array.isArray(value) && value.length >= 1 && value.length <= MIXED_ILLUMINATION_MAX_SOURCES ? value :
@@ -152,8 +155,9 @@ const list = (value: unknown, name: string, what: string): unknown[] => (value =
 const place = (value: unknown, at: string): { xM: number; yM: number; heightM: number } => {
   const q = fields(value, at, ["xM", "yM", "heightM"]);
   // #790: at least 1 mm. A height near 0 (1e-300 m) passed and failed late, when the metered luminance (∝ h/d³) left the float range.
+  // #828: one refusal for both ends, so that above 10 km it states no other floor than 1 mm.
   return { xM: finite(q.xM, at + ".xM"), yM: finite(q.yM, at + ".yM"),
-    heightM: (q.heightM as number) >= 1e-3 ? positive(q.heightM, at + ".heightM", 1e4) : fail(at + ".heightM must be at least 1 mm.") };
+    heightM: typeof q.heightM === "number" && q.heightM >= 1e-3 && q.heightM <= 1e4 ? q.heightM : fail(at + ".heightM must be at least 1 mm, up to 10 km.") };
 };
 const point = (value: unknown, name: string): MixedIlluminationPoint => {
   const r = fields(value, ".blend." + name, ["u", "v"]);
@@ -170,9 +174,11 @@ export function resolveMixedIllumination(value: unknown, resolveIlluminant: (val
   const record = fields(value, "", ["sources", "blend", "points", "flash"]), given = list(record.sources, "sources", "sources"), pointList = list(record.points, "points", "point sources");
   if (pointList.length === 0 && given.length < 2 && !record.flash) fail(" needs two or more sources, a point source or a flash; one source alone is illuminant and illuminanceLux.");
   const sources = given.map((entry, i) => {
-    const s = fields(entry, ".sources[" + i + "]", ["illuminant", "illuminanceLux"]), option = s.illuminant as CaptureIlluminant, illuminant = resolveIlluminant(option);
-    return Object.freeze({ illuminant, option, illuminanceLux: s.illuminanceLux as number, irradianceScale: calculateIlluminantIrradianceScale(illuminant.shape, s.illuminanceLux as number),
-      report: Object.freeze({ illuminant: illuminant.id, illuminanceLux: s.illuminanceLux }) });
+    const at = ".sources[" + i + "]", s = fields(entry, at, ["illuminant", "illuminanceLux"]), option = s.illuminant as CaptureIlluminant, illuminant = resolveIlluminant(option);
+    // #880: checked by name, after the illuminant (1e-320 lux failed after validation).
+    const illuminanceLux = positive(s.illuminanceLux, at + ".illuminanceLux", 1e7);
+    return Object.freeze({ illuminant, option, illuminanceLux, irradianceScale: calculateIlluminantIrradianceScale(illuminant.shape, illuminanceLux),
+      report: Object.freeze({ illuminant: illuminant.id, illuminanceLux }) });
   });
   // Point sources: c_j with 683 ∫ c_j S_j ȳ dλ = I_j (the irradiance scale of 1 lux, times I_j), and E_j = c_j S_j(λ)·h/d³.
   // `lamp` is one point source or the flash, its intensity resolved.

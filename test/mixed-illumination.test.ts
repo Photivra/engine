@@ -35,7 +35,7 @@ describe("mixed illumination (#550)", () => {
       [{ sources: [{ illuminant: DAY, illuminanceLux: 100 }] }, /two or more sources, a point source or a flash/],
       [{ sources: [{ illuminant: DAY, illuminanceLux: 100 }], blend: { kind: "radial", radius: 1 }, points: [FLASH] }, /blend needs two or more sources/],
       [{ points: [{ ...FLASH, position: { xM: 0, yM: 0, heightM: 0 } }] }, /heightM must be at least 1 mm/],
-      [{ points: [{ ...FLASH, position: { xM: 0, yM: 0, heightM: 1e4 + 1 } }] }, /heightM must be positive, up to 10000/],
+      [{ points: [{ ...FLASH, position: { xM: 0, yM: 0, heightM: 1e4 + 1 } }] }, /^illumination\.points\[0\]\.position\.heightM must be at least 1 mm, up to 10 km\.$/],
       [{ points: [{ ...FLASH, intensity: { candela: 10, illuminanceLux: 10, distanceM: 1 } }] }, /not both/],
       [{ points: [{ ...FLASH, intensity: { illuminanceLux: 10 } }] }, /distanceM must be positive/],
       [{ points: [] }, /1 to 8 point sources/],
@@ -47,7 +47,7 @@ describe("mixed illumination (#550)", () => {
       [{ ...GRADIENT, blend: { kind: "regions", regions: [{ source: 2, uMin: -1, uMax: 0, vMin: -1, vMax: 1 }], outsideSource: 0 } }, /source index/],
       [{ ...GRADIENT, blend: { kind: "regions", regions: [{ source: 1, uMin: 1, uMax: 0, vMin: -1, vMax: 1 }], outsideSource: 0 } }, /must not exceed/],
       [{ ...GRADIENT, blend: { kind: "spot" } }, /blend.kind/],
-      [{ ...GRADIENT, sources: [{ illuminant: DAY, illuminanceLux: -1 }, GRADIENT.sources![1]!] }, /Illuminance/]
+      [{ ...GRADIENT, sources: [{ illuminant: DAY, illuminanceLux: -1 }, GRADIENT.sources![1]!] }, /^illumination\.sources\[0\]\.illuminanceLux must be positive, up to 10000000, and at least 1e-80\.$/]
     ];
     for (const [illumination, message] of bad) await expect(simulateCapture({ ...GREY, illumination: illumination as MixedIllumination })).rejects.toThrow(message);
     await expect(simulateCapture({ ...GREY, illumination: GRADIENT, illuminanceLux: 1000 })).rejects.toThrow(/replaces illuminant/);
@@ -64,11 +64,16 @@ describe("mixed illumination (#550)", () => {
       .toThrow(new InvalidConfigurationError("illumination.points[0].intensity.candela must be positive, up to 1000000000, and at least 1e-80."));
     // 1e-300 m passed and failed late with a non-finite exposure; 1 mm is the smallest height.
     for (const heightM of [1e-300, 0.000999, -1, Number.NaN]) {
-      expect(() => resolve({ position: { xM: 0, yM: 0, heightM } })).toThrow(new InvalidConfigurationError("illumination.points[0].position.heightM must be at least 1 mm."));
+      expect(() => resolve({ position: { xM: 0, yM: 0, heightM } })).toThrow(new InvalidConfigurationError("illumination.points[0].position.heightM must be at least 1 mm, up to 10 km."));
     }
     expect(() => resolve({ position: { xM: 0, yM: 0, heightM: 1e-3 } })).not.toThrow();
     expect(() => resolveMixedIllumination({ flash: { output: { candelaSeconds: 10 }, position: { xM: 0, yM: 0, heightM: 1e-300 } } }, resolveCaptureIlluminant))
-      .toThrow(new InvalidConfigurationError("illumination.flash.position.heightM must be at least 1 mm."));
+      .toThrow(new InvalidConfigurationError("illumination.flash.position.heightM must be at least 1 mm, up to 10 km."));
+    // #828: above 10 km the refusal states the same range, not the 1e-80 floor of the other numbers; 10 km itself is accepted.
+    for (const heightM of [1e4 + 1, 1e300, Number.POSITIVE_INFINITY, "1"]) {
+      expect(() => resolve({ position: { xM: 0, yM: 0, heightM } })).toThrow(new InvalidConfigurationError("illumination.points[0].position.heightM must be at least 1 mm, up to 10 km."));
+    }
+    expect(() => resolve({ position: { xM: 0, yM: 0, heightM: 1e4 } })).not.toThrow();
   });
 
   it("holds the flash's luxSeconds × distanceM² to 1e9 cd·s and every intensity and output to at least 1e-80, at validation (#828)", () => {
@@ -111,6 +116,24 @@ describe("mixed illumination (#550)", () => {
       .rejects.toThrow(new InvalidConfigurationError("illumination.flash.output (luxSeconds × distanceM²) must be positive, up to 1000000000, and at least 1e-80."));
     await expect(capture({ points: [{ ...FLASH, intensity: { candela: 1e-320 } }] }))
       .rejects.toThrow(new InvalidConfigurationError("illumination.points[0].intensity.candela must be positive, up to 1000000000, and at least 1e-80."));
+  }, testTimeout(60_000));
+
+  it("holds each blend source's illuminanceLux to [1e-80, 1e7] by name, and renders two sources at the floor (#880)", async () => {
+    const with2 = (illuminanceLux: unknown): object => ({ ...GRADIENT, sources: [GRADIENT.sources![0]!, { illuminant: LAMP, illuminanceLux }] });
+    expect(() => resolveMixedIllumination(with2(1e-80), resolveCaptureIlluminant)).not.toThrow();
+    expect(() => resolveMixedIllumination(with2(1e7), resolveCaptureIlluminant)).not.toThrow();
+    for (const illuminanceLux of [9.99e-81, 1e-320, 0, -1, Number.NaN, 1e8, "100"]) {
+      expect(() => resolveMixedIllumination(with2(illuminanceLux), resolveCaptureIlluminant))
+        .toThrow(new InvalidConfigurationError("illumination.sources[1].illuminanceLux must be positive, up to 10000000, and at least 1e-80."));
+    }
+    // 1e-320 lux failed after validation with a non-finite exposure; now it is refused through simulateCapture by name.
+    await expect(simulateCapture({ ...GREY, illumination: with2(1e-320) as MixedIllumination }))
+      .rejects.toThrow(new InvalidConfigurationError("illumination.sources[1].illuminanceLux must be positive, up to 10000000, and at least 1e-80."));
+    const dim: MixedIllumination = { sources: [{ illuminant: DAY, illuminanceLux: 1e-80 }, { illuminant: LAMP, illuminanceLux: 1e-80 }], blend: { kind: "radial", radius: 1 } };
+    for (const extra of [{}, { camera: "professional" as const, lens: { fNumber: 16 }, exposure: { mode: "manual" as const, shutterSeconds: 1 / 8000, iso: 100 } }]) {
+      const result = await simulateCapture({ ...GREY, subjectDistanceM: 2, ...extra, illumination: dim });
+      expect(Number.isFinite(result.exposure.greyCardDeviationStops)).toBe(true);
+    }
   }, testTimeout(60_000));
 
   it("a uniform blend equals the single illuminant", async () => {
