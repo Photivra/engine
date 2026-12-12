@@ -444,37 +444,42 @@ describe("layered chart scenes: kernel radius bound (#764)", () => {
     expect(Object.isFrozen(LAYERED_CHART_LIMITS.maximumEdgeKernelRadiusSites)).toBe(true);
   });
 
-  it("gives the radius of the kernel the facade builds, for discs and shaped kernels, over a sweep", () => {
-    let shapedChecked = 0;
-    for (const focalLengthMm of [35, 85]) for (const aperture of [1.4, 2.8, 8]) for (const pixelPitchMicrometers of [2.5, 9]) {
-      const lens = { focalLengthMm, aperture, focusDistanceM: 1, pixelPitchMicrometers };
-      const depths = layeredChartDepths(resolveLayeredChartScene({ aspect, scene }), { ...lens, circleOfConfusionMm: 0.03 });
-      const discs = calculateLayeredChartKernelRadii({ scene, ...lens });
-      expect(discs.map((r) => [r.kind, r.index])).toEqual(depths.map((d) => [d.kind, d.index]));
-      discs.forEach((r, k) => {
-        const c = depths[k]!.defocusDiameterSites, built = c > 0 && r.kernelRadiusSites <= DEFOCUS_DISC_KERNEL_MAXIMUM_RADIUS_SITES ? createDefocusDiscSiteKernel(c) : null;
-        expect(r.kernelRadiusSites).toBe(built ? built.radius : c > 0 ? Math.ceil(c / 2 - 0.5) : 0);
-        expect(r.withinBound).toBe(r.kernelRadiusSites <= LAYERED_CHART_LIMITS.maximumEdgeKernelRadiusSites.disc);
+  // #866: one case per focal length, aperture and pixel pitch, so that no case carries the whole sweep's kernel builds.
+  const sweep = [35, 85].flatMap((focalLengthMm) => [1.4, 2.8, 8].flatMap((aperture) => [2.5, 9].map((pixelPitchMicrometers) => ({ focalLengthMm, aperture, pixelPitchMicrometers }))));
+  // Building the kernel costs time under coverage: build those within 96 sites (the layered bound and above), the radius alone for the rest.
+  const BUILT_WITHIN_SITES = 96;
+
+  it.each(sweep)("gives the radius of the kernel the facade builds, for discs and shaped kernels: $focalLengthMm mm, f/$aperture, $pixelPitchMicrometers µm", ({ focalLengthMm, aperture, pixelPitchMicrometers }) => {
+    const lens = { focalLengthMm, aperture, focusDistanceM: 1, pixelPitchMicrometers };
+    const depths = layeredChartDepths(resolveLayeredChartScene({ aspect, scene }), { ...lens, circleOfConfusionMm: 0.03 });
+    const discs = calculateLayeredChartKernelRadii({ scene, ...lens });
+    expect(discs.map((r) => [r.kind, r.index])).toEqual(depths.map((d) => [d.kind, d.index]));
+    discs.forEach((r, k) => {
+      const c = depths[k]!.defocusDiameterSites, built = c > 0 && r.kernelRadiusSites <= DEFOCUS_DISC_KERNEL_MAXIMUM_RADIUS_SITES ? createDefocusDiscSiteKernel(c) : null;
+      expect(r.kernelRadiusSites).toBe(built ? built.radius : c > 0 ? Math.ceil(c / 2 - 0.5) : 0);
+      expect(r.withinBound).toBe(r.kernelRadiusSites <= LAYERED_CHART_LIMITS.maximumEdgeKernelRadiusSites.disc);
+    });
+    expect(discs[1]!.kernelRadiusSites).toBe(0);
+    for (const bokeh of bokehs) {
+      const shaped = calculateLayeredChartKernelRadii({ scene, ...lens, defocus: { model: "geometric-disc", ...bokeh } }), options = resolveDefocusBokehOptions(bokeh, "lens.defocus");
+      shaped.forEach((r, k) => {
+        const d = depths[k]!;
+        if (!(d.defocusDiameterSites > 0)) { expect(r.kernelRadiusSites).toBe(0); return; }
+        const parameters = { diameterSites: d.defocusDiameterSites, side: d.distanceM > 1 ? 1 as const : -1 as const, fNumber: aperture, focalLengthMm, pitchMicrometers: pixelPitchMicrometers, options };
+        expect(r.kernelRadiusSites).toBe(defocusBokehKernelRadius(parameters));
+        if (r.kernelRadiusSites <= BUILT_WITHIN_SITES) {
+          expect(r.kernelRadiusSites).toBe(createDefocusBokehSiteKernel(parameters).radius);
+          expect(r.kernelRadiusSites).toBe(calculateDefocusBokehKernel({ focalLengthMm, aperture, focusDistanceM: 1, subjectDistanceM: d.distanceM, pixelPitchMicrometers, bokeh }).value.kernelRadiusSites);
+        } else if (r.kernelRadiusSites > DEFOCUS_DISC_KERNEL_MAXIMUM_RADIUS_SITES) expect(() => createDefocusBokehSiteKernel(parameters)).toThrow(InvalidScientificInputError);
+        expect(r.withinBound).toBe(r.kernelRadiusSites <= LAYERED_CHART_LIMITS.maximumEdgeKernelRadiusSites.shaped);
       });
-      expect(discs[1]!.kernelRadiusSites).toBe(0);
-      for (const bokeh of bokehs) {
-        const shaped = calculateLayeredChartKernelRadii({ scene, ...lens, defocus: { model: "geometric-disc", ...bokeh } }), options = resolveDefocusBokehOptions(bokeh, "lens.defocus");
-        shaped.forEach((r, k) => {
-          const d = depths[k]!;
-          if (!(d.defocusDiameterSites > 0)) { expect(r.kernelRadiusSites).toBe(0); return; }
-          const parameters = { diameterSites: d.defocusDiameterSites, side: d.distanceM > 1 ? 1 as const : -1 as const, fNumber: aperture, focalLengthMm, pitchMicrometers: pixelPitchMicrometers, options };
-          expect(r.kernelRadiusSites).toBe(defocusBokehKernelRadius(parameters));
-          // Building the kernel costs time under coverage: build those within 96 sites (the layered bound and above), the radius alone for the rest.
-          if (r.kernelRadiusSites <= 96) {
-            expect(r.kernelRadiusSites).toBe(createDefocusBokehSiteKernel(parameters).radius);
-            expect(r.kernelRadiusSites).toBe(calculateDefocusBokehKernel({ focalLengthMm, aperture, focusDistanceM: 1, subjectDistanceM: d.distanceM, pixelPitchMicrometers, bokeh }).value.kernelRadiusSites);
-            shapedChecked++;
-          } else if (r.kernelRadiusSites > DEFOCUS_DISC_KERNEL_MAXIMUM_RADIUS_SITES) expect(() => createDefocusBokehSiteKernel(parameters)).toThrow(InvalidScientificInputError);
-          expect(r.withinBound).toBe(r.kernelRadiusSites <= LAYERED_CHART_LIMITS.maximumEdgeKernelRadiusSites.shaped);
-        });
-      }
     }
-    expect(shapedChecked).toBeGreaterThan(100);
+  });
+
+  it("builds more than 100 shaped kernels over that sweep", () => {
+    const shapedBuilt = sweep.flatMap((lens) => bokehs.flatMap((bokeh) => calculateLayeredChartKernelRadii({ scene, ...lens, focusDistanceM: 1, defocus: { model: "geometric-disc", ...bokeh } })))
+      .filter((r) => r.kernelRadiusSites > 0 && r.kernelRadiusSites <= BUILT_WITHIN_SITES).length;
+    expect(shapedBuilt).toBeGreaterThan(100);
   });
 
   it("applies the single-plane bound to one card without a back plane, and validates its input", () => {
