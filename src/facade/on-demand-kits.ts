@@ -106,7 +106,7 @@ export function kitLoader<T>(name: string, importer: () => Promise<T>): KitLoade
 export const qualityKit: KitLoader<QualityKit> = kitLoader("full-quality", () => import("./quality-kit.js").then((kit) => kit.QUALITY_KIT));
 /** The opt-in features' code (#594). */
 export const optInKit: KitLoader<OptInKit> = kitLoader("opt-in feature", () => import("./opt-in-kit.js").then((kit) => kit.OPT_IN_KIT));
-/** 2.26.0 (owner decision 2026-11-16): the JPEG and PNG writers (src/facade/export-kit.ts). */
+/** 2.26.0: the JPEG and PNG writers (src/facade/export-kit.ts). */
 export const exportKit: KitLoader<ExportKit> = kitLoader("JPEG and PNG export", () => import("./export-kit.js").then((kit) => kit.EXPORT_KIT));
 
 /** A kit the request loaded where it was parsed (an engine error if a code path uses it without loading it first). */
