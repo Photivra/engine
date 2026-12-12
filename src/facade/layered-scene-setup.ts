@@ -48,6 +48,7 @@
  */
 
 import { fail } from "./layered-input.js";
+import { layeredCardPrint } from "./image-plane-support.js";
 import { siteKernelRuns } from "../optics/site-kernel-runs.js";
 import { createDefocusDiscSiteKernel, defocusDiscKernelRadius, defocusDiscLimitMessage } from "../optics/defocus-disc-kernel.js";
 import { defocusBokehKernelRadius, type DefocusBokehSiteKernel, type ResolvedDefocusBokehOptions } from "../optics/defocus-bokeh-kernel.js";
@@ -321,27 +322,8 @@ export function resolveLayeredRequest(input: { top: Record<string, unknown>; len
             breathingScale: cat.breathingScale } } : {}),
           ...(motion ? { motion: { temporalMidpoints: T, shutter: motion.timesAt ? "rolling-every-row" : "global", maximumWork: LAYERED_MOTION_WORK_LIMIT } } : {}) } : {}),
         ...(c === 1 ? {} : { chartUnitsPerFrameUnit: c }) },
-      "Layered chart scene (#652, docs/LAYERED_SCENES.md): " + (request.multi ?
-        "opaque fronto-parallel cards in front of " + (surfaces[surfaces.length - 1]!.kind === "back-plane" ? "a back plane" : "the farthest card") + ", seen through a thin lens (geometric optics). " +
-        "Each surface is blurred by its own kernel at its distance (the disc, or the shaped kernel of the bokeh options), and each kernel tap's pupil region counts only the share of its rays " +
-        "that reach the surface past every nearer card, integrated in rows (exact along each row; " + samples + " rows per site of footprint" +
-        (fast ? ", the fast method; fast: false takes " + LAYERED_OCCLUSION_SAMPLES.full + ")." : ", the full method)." ) +
-        (mapped ? " #744: the sum is on the sensor's site lattice through the lens's projection, distortion and vignetting (each lattice point's frame point and field factor), each card " +
-          "edge taken as its tangent line near the point (an approximation of second order in its curvature); every site takes the sum." :
-          " Sites whose lattice points all see one surface take that surface's single-plane sum.") +
-        (lit ? " #745: each surface point is lit by the illumination's blend and point sources at its own frame point, one light field over the frame's angles " +
-          "(an approximation: no shadows between surfaces, no falloff with depth)." : "") +
-        (cat ? " #741: with a catalogue lens each surface's kernel is the lens's bokeh at its signed blur less the PSF's balancing defocus; the lens's PSF, with its axial color, " +
-          "follows the sum per field zone (no opposite color fringes on either side of the focus plane). Occlusion uses each surface's nominal thin-lens ray map (an approximation)." +
-          (cat.breathingScale === 1 ? "" : " #748: focus breathing scales every surface's frame point by " + cat.breathingScale + ".") : "") +
-        (motion ? " #746: the camera turns about the entrance pupil (no parallax), so every surface moves together: each of the " + T + " temporal midpoints is one layered sum " +
-          "through the lens map at its instant, and a site's value is their mean" + (motion.timesAt ? ", each row at its own instants (rolling shutter)" : "") +
-          " (16 midpoints are within 1 % of the local swing of 64; 0.95 % measured on a moving edge)." : "") +
-        " Every site integrates its spectra against its own channel response; with lens.diffraction " +
-        "each node's diffraction kernel follows the sum (the single-plane path's approximation, per layer). No light scattered between surfaces; flat, opaque Lambertian cards." :
-        "one card without a back plane is a single-plane chart scene, rendered on the single-plane path at the card's distance.") +
-      (c === 1 ? "" : " #761: chartSize places the cards in chart units (±1 at the chart's left and right edges at the subject distance); the far surface continues beyond the chart.") +
-      " scene.layers reports each surface's distance, blur diameter and whether it lies within the depth of field at the circle of confusion of the frame's diagonal / 1500.");
+      layeredCardPrint().layeredLayersText(request.multi, surfaces[surfaces.length - 1]!.kind === "back-plane", samples, fast && LAYERED_OCCLUSION_SAMPLES.full, mapped, lit,
+        cat && cat.breathingScale, motion && T, !!motion?.timesAt, c !== 1));
       request.scene = { layers: depths };
     },
     provider(context) {
