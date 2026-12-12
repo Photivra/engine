@@ -44,9 +44,9 @@ const SCHEMA: Readonly<Record<string, FieldRange>> = /* @__PURE__ */ Object.assi
  * ({@link GENERIC_LENS_RECORD_RANGES}), a whole blade count, the widest f-number no larger than the narrowest, `kind` "fisheye" and a
  * `fisheyeImage` exactly with the fisheye projection, at most 2.5 stops of vignetting in all, and a cat's eye only on a rectilinear lens with
  * at most 1.35 stops of optical vignetting.
- * Refusals are `InvalidConfigurationError`s naming the field. Returns a plain-data copy of the record it checked, frozen all the way
- * down (#683): each field of the caller's record is read once (#842), so a getter or a Proxy cannot give the check one value and the
- * resolution another.
+ * Refusals are `InvalidConfigurationError`s naming the field. A field that is inherited or not enumerable is treated as missing (#882).
+ * Returns a plain-data copy of the record it checked, frozen all the way down (#683): each field of the caller's record is read once
+ * (#842), so a getter or a Proxy cannot give the check one value and the resolution another.
  */
 export function parseGenericLensRecord(value: unknown, path = "record"): GenericLensRecord {
   requireInputObject(value, path);
@@ -55,7 +55,7 @@ export function parseGenericLensRecord(value: unknown, path = "record"): Generic
 
 /**
  * @internal The check of {@link parseGenericLensRecord} on a record that is already a private plain-data copy, so no copy is made and it is
- * returned as given. Its callers pass such a copy: `simulateCapture`, through the opt-in kit, its `plainDataCopy` of
+ * returned as given. Its callers pass such a copy: `simulateCapture`, through the opt-in kit, its `callerDataCopy` of
  * `lens.catalogue.record`, and {@link mergeGenericLensValues} the record it builds from the lens's own and the request's values, each
  * read once. A caller's own object goes through `parseGenericLensRecord`.
  */
@@ -86,18 +86,19 @@ function knownFields(record: Record<string, unknown>, prefix: string, path: stri
 
 /**
  * #842: `record` at `prefix` (refusals name `path`) as plain data, each field read once. Unknown fields are refused first, as the other
- * record parsers refuse them (`<path> has unknown field "x".`), then the schema's fields are read in its order (an inherited one counts,
- * as the check reads it) and a nested record of the schema is copied likewise, so the refusals come in the order they always have. The
+ * record parsers refuse them (`<path> has unknown field "x".`), then the schema's fields are read in its order (only the record's own
+ * enumerable fields, #882) and a nested record of the schema is copied likewise, so the refusals come in the order they always have. The
  * copy keeps the record's own field order, then the schema's fields it does not own; an array stays an array (refused as one by the
  * check). Every level is frozen, so the record returned is frozen all the way down (#683).
  */
 function plainRecord(record: object, prefix: string, path: string): Record<string, unknown> {
-  const known = fieldsAt(SCHEMA, prefix), out: Record<string, unknown> = Array.isArray(record) ? ([] as unknown as Record<string, unknown>) : {};
+  const known = fieldsAt(SCHEMA, prefix), own = Object.keys(record), out: Record<string, unknown> = Array.isArray(record) ? ([] as unknown as Record<string, unknown>) : {};
   rejectUnknownFields(record, known, path);
   // The record's own field order, kept by placeholders that the reads below overwrite (no field outside the schema is left: refused above).
-  for (const key of Object.keys(record)) out[key] = 0;
+  for (const key of own) out[key] = 0;
   for (const key of known) {
-    const value = (record as Record<string, unknown>)[key];
+    // #882: only the record's own enumerable fields count, as in a capture's copy of lens.catalogue.record.
+    const value = own.includes(key) ? (record as Record<string, unknown>)[key] : undefined;
     out[key] = SCHEMA[prefix + key] === 0 && typeof value === "object" && value !== null ? plainRecord(value, prefix + key + ".", path + "." + key) : value;
   }
   return Object.freeze(out);
