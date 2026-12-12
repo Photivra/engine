@@ -26,10 +26,12 @@ import { describe, expect, it } from "vitest";
  * preceded by `*` is removed. The filter's one lexical gap is a regular expression literal directly followed by `**` (as in
  * `/a/**b`), which `tsc` rejects.
  *
- * RECORDED: the uses present when the check was added (2.30.0) and the integer powers it passed until #861 (2.31.0). They are not
- * all reviewed: many exponents are integers at run time (bit depths, binary exponents, loop counters) that the form test cannot see,
- * and some integer powers have integer results below 2^53; the others are candidates for the portable helpers. The two of #803
- * (the sunny-16 aperture and the Durand-Dorsey last pass) and the three of the exposure fusion's weight (#829) are no longer here.
+ * RECORDED: the uses present when the check was added (2.30.0). They are not all reviewed: many exponents are integers at run time
+ * (bit depths, binary exponents, loop counters) that the form test cannot see, and some integer powers have integer results below
+ * 2^53; the others are candidates for the portable helpers. The two of #803 (the sunny-16 aperture and the Durand-Dorsey last pass),
+ * the three of the exposure fusion's weight (#829), and the Zernike radial power `rho ** (n - 2 * k)` are no longer here. The 22
+ * integer powers with an exponent of 3 or more that the check passed until #861 are converted to products, portablePow or exact
+ * forms and are not recorded (test/portable-integer-powers.test.ts pins their bits).
  */
 const RECORDED = [
   "src/capture/dng-development.ts: 2 ** (baseline + push)",
