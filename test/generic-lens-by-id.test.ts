@@ -13,6 +13,7 @@ import { rolldown } from "rolldown";
 import { InvalidConfigurationError, InvalidScientificInputError } from "../src/index.js";
 import { GENERIC_LENS_IDS, resolveGenericLens } from "../src/equipment/generic-lens-catalogue.js";
 import { resolveGenericLensById } from "../src/equipment/generic-lens-by-id.js";
+import { genericLensEntry } from "../src/equipment/generic-lens-catalogue-record.js";
 import { calculateLateralColorFringe } from "../src/optics/generic-lens-lateral-color.js";
 import { createGenericLensCorrectionProfile } from "../src/output/generic-lens-corrections.js";
 import { scaledTimeout as testTimeout } from "./helpers/test-timeout.js";
@@ -83,6 +84,17 @@ describe("a catalogue lens resolved by id (#854)", () => {
       expect(modules.filter((id) => id.endsWith("generic-lens-record-check.ts")), name).toEqual([]);
     }
   }, testTimeout(120_000));
+
+  // #883: genericLensEntry refuses an unknown id under the option name its caller gives (a capture's lens.catalogue, a framing
+  // function's catalogue); without one it names lensId, the option of the functions above.
+  it("names the caller's option for an unknown id, and lensId by default (#883)", () => {
+    const rest = " must be a generic lens catalogue id (GENERIC_LENS_IDS), for example \"pv-50-1.2-pro\" or \"pv-50-1.8\".";
+    for (const name of ["lens.catalogue", "lens.catalogue.kind", "catalogue", "catalogue.kind"]) {
+      expect(() => genericLensEntry("pv-no-such-lens", name), name).toThrow(new InvalidConfigurationError(name + rest));
+    }
+    expect(() => genericLensEntry("pv-no-such-lens")).toThrow(new InvalidConfigurationError("lensId" + rest));
+    expect(genericLensEntry("pv-50-1.8", "lens.catalogue").lensId).toBe("pv-50-1.8");
+  });
 
   it("bundles no module of the record check, and the record check bundles no sensor module", async () => {
     const byId = await bundledModules("src/equipment/generic-lens-by-id.ts", ["resolveGenericLensById"]);
