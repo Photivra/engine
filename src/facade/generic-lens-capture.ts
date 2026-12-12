@@ -7,7 +7,7 @@
  */
 
 // #810: not generic-lens-catalogue.ts, whose resolveGenericLens imports the record check; the capture loads that with the opt-in kit.
-import { resolveCatalogueLens, resolveGenericLensRecord } from "../equipment/generic-lens-catalogue-record.js";
+import { genericLensEntry, resolveCatalogueLens, resolveGenericLensRecord } from "../equipment/generic-lens-catalogue-record.js";
 import { callerLensRecord, callerLensValues, GENERIC_LENS_EVIDENCE, genericLensDistortionProfile, genericLensFocusErrorFor, genericLensVignettingProfile, resolveGenericLensRecordFor, type GenericLensRecord,
   type ResolvedGenericLens } from "../equipment/generic-lens-record.js";
 import { fisheyeChartImageMm, genericLensBreathingScale, genericLensVeilStep } from "../equipment/generic-lens-framing.js";
@@ -58,5 +58,6 @@ export const LENS_KIT = [
   prepareDevelopedLensCorrection,
   createDngLensCorrectionOpcodes,
   genericLensFocusErrorFor,
-  genericLensResolver
+  genericLensResolver,
+  genericLensEntry
 ] as const;
