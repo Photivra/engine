@@ -52,7 +52,8 @@ export interface LayeredChartCard {
   /**
    * Prints the card's distance in its top-right corner, in the style of seven-segment digits, dark on a light plate. Default false.
    * From 2.30.0 (#813) with its unit: whole millimeters and "mm" under 1 m (tenths under 10 mm), meters and "m" from 1 m with three
-   * significant figures, and more decimals (up to three) where the scene's labeled cards would otherwise print the same text.
+   * significant figures, and more decimals (up to three) where the scene's labeled cards would otherwise print the same text. From
+   * 2.31.0 (#832) labels under 1 m likewise gain tenths, then hundredths, of a millimeter where they would print the same text.
    */
   depthLabel?: boolean;
   /**

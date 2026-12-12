@@ -100,7 +100,9 @@ scene: {
   `depthLabel: true` prints the card's distance with its unit (seven-segment-style glyphs, dark on a light plate) in its
   top-right corner (2.30.0, #813): whole millimeters and `mm` under 1 m (tenths under 10 mm), meters and `m` from 1 m with
   three significant figures (whole meters from 100 m), and, where two labeled cards of the scene would print the same text,
-  the fewest extra decimals (up to three) that tell them apart. The glyphs shrink if the text would not fit the card's width.
+  the fewest extra decimals (up to three) that tell them apart. From 2.31.0 (#832) the labels under 1 m are told apart
+  the same way, with tenths and then hundredths of a millimeter ("299.5 mm", "299.8 mm"); a preset whose `spacing` leaves
+  two cards under 1 m with the same label at hundredths is refused, naming `spacing.firstStepM`. The glyphs shrink if the text would not fit the card's width.
   `border: true` (2.30.0, #816) prints a dark border (reflectance 0.05, the label's ink) along the card's four edges, 2 % of
   its shorter side wide, over the chart and the label; it is part of the card's print, so it takes the card's distance,
   defocus and light. A card's print is drawn by code loaded with `prepareLayeredChartScenes()` (a chunk of its own, shared
@@ -325,7 +327,8 @@ series would give a card two places farther back).
   radius for a lens, aperture and pixel pitch before rendering; [Render cost of whole views](#render-cost-of-whole-views-2300)
   gives the measured cost against aperture and spacing and the practical range. Refused, naming the option: a first step that is not above
   0, a ratio under 1, a nearest card within 1 % of the focal length, steps so small that two surfaces fall at one
-  distance, and a back plane beyond 1e6 m.
+  distance, a back plane beyond 1e6 m, and (2.31.0, #832) steps so small that two cards under 1 m print the same depth
+  label at hundredths of a millimeter.
 - **What each card shows** (2.30.0, #819): every preset card also carries `depthLabelText`, the characters its label
   prints ("976 mm", "1.01 m"), and `starCenter`, the center of its Siemens star in frame units, where a distortion-free
   rectilinear capture renders it. Both are derived from the code that draws them; a scene ignores them as input.

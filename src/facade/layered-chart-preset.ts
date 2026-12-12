@@ -34,20 +34,24 @@ function allow(record: unknown, name: string, keys: readonly string[]): Record<s
  * From 2.30.0 (#813): the depth label's text of each labeled card of a scene, in the order given (distances in meters). Under 1 m:
  * whole millimeters and "mm" (tenths under 10 mm); from 1 m: meters and "m", with three significant figures (whole meters from
  * 100 m) and, where the cards would otherwise print the same text, the fewest extra decimals (up to three) at which they differ.
+ * From 2.31.0 (#832) the labels under 1 m are told apart the same way: where two would print the same text, all of them gain tenths,
+ * then hundredths, of a millimeter (the fewest at which they differ); past hundredths they can still repeat, which the preset refuses.
  */
 export function layeredDepthLabelTexts(distancesM: readonly number[]): string[] {
   const meters = (d: number): boolean => Math.round(d * 1000) >= 1000;
   // Three significant figures: 2 decimals under 10 m, 1 under 100 m, 0 from 100 m (judged on the rounded text).
-  const figures = (d: number): number => +d.toFixed(2) < 10 ? 2 : +d.toFixed(1) < 100 ? 1 : 0;
+  const figures = (d: number): number => meters(d) ? (+d.toFixed(2) < 10 ? 2 : +d.toFixed(1) < 100 ? 1 : 0) : Math.round(d * 1e4) / 10 < 10 ? 1 : 0;
   // #820: formatDistance writes the same text; only the extra decimals that tell cards apart are written here.
-  const text = (d: number, extra: number): string => meters(d) && extra > figures(d) ? d.toFixed(extra) + " m" : formatDistance(d);
-  let texts: string[] = [];
-  for (let extra = 0; extra <= 3; extra++) {
-    texts = distancesM.map((d) => text(d, extra));
-    const printed = texts.filter((_, k) => meters(distancesM[k]!));
-    if (new Set(printed).size === printed.length) break;
-  }
-  return texts;
+  const text = (d: number, extra: number): string => extra <= figures(d) ? formatDistance(d) : meters(d) ? d.toFixed(extra) + " m" : (d * 1000).toFixed(extra) + " mm";
+  // The fewest decimals (from 0, up to `most`) at which the labels of one unit differ.
+  const decimals = (inMeters: boolean, most: number): number => {
+    const group = distancesM.filter((d) => meters(d) === inMeters);
+    let extra = 0;
+    while (extra < most && new Set(group.map((d) => text(d, extra))).size < group.length) extra++;
+    return extra;
+  };
+  const extraM = decimals(true, 3), extraMm = decimals(false, 2);
+  return distancesM.map((d) => text(d, meters(d) ? extraM : extraMm));
 }
 
 /**
@@ -174,7 +178,8 @@ function presetArithmetic(s: number, input: PresetDepths): { distances: number[]
 /**
  * The preset's distances at focus distance s: the cards nearest first and the back plane. Behind the focus plane
  * d_i = s + first·(1 + r + … + r^(i−1)); in front, the card matching d_i is at s·d_i/(2·d_i − s). Refuses (naming `spacing` when one
- * was given) a nearest card within 1.01 focal lengths, cards that rounding leaves at one distance, and a back plane beyond 1e6 m.
+ * was given) a nearest card within 1.01 focal lengths, cards that rounding leaves at one distance, and a back plane beyond 1e6 m; from
+ * 2.31.0 (#832), with `spacing`, cards under 1 m whose depth labels repeat at hundredths of a millimeter.
  */
 function presetDistances(s: number, input: PresetDepths): { distances: number[]; backPlaneDistanceM: number } {
   const { f, spaced } = input, { distances, backPlaneDistanceM } = presetArithmetic(s, input);
@@ -187,6 +192,10 @@ function presetDistances(s: number, input: PresetDepths): { distances: number[];
         { option: "spacing.firstStepM", valueM: all[k]! });
     if (!(backPlaneDistanceM <= 1e6)) fail("spacing puts the preset's back plane beyond 1000000 m (" + formatDistance(backPlaneDistanceM) +
       "); use a smaller spacing.firstStepM or spacing.stepRatio.", { option: "backPlaneDistanceM", valueM: backPlaneDistanceM, limitM: 1e6 });
+    // #832: the depth labels under 1 m tell the cards apart to hundredths of a millimeter at most.
+    const texts = layeredDepthLabelTexts(distances), k = texts.findIndex((t, i) => t.endsWith(" mm") && texts.indexOf(t) < i);
+    if (k >= 0) fail("spacing.firstStepM is too small for the depth labels: two cards near " + formatDistance(distances[k]!) +
+      " print the same label at hundredths of a millimeter.", { option: "spacing.firstStepM", valueM: distances[k]! });
   }
   return { distances, backPlaneDistanceM };
 }
@@ -218,7 +227,8 @@ export interface LayeredChartPresetScene extends LayeredChartScene {
  * square of the kernel radius, and a scene whose largest kernel radius is beyond `LAYERED_CHART_LIMITS.maximumEdgeKernelRadiusSites`
  * is refused. `calculateLayeredChartKernelRadii` gives each surface's radius for a lens, aperture and pixel pitch before rendering.
  * Refused, naming the option: a first step that is not above 0, a ratio under 1, a nearest card within 1.01 focal lengths, steps so
- * small that two surfaces fall at one distance, and a back plane beyond 1e6 m.
+ * small that two surfaces fall at one distance, a back plane beyond 1e6 m and, from 2.31.0 (#832), steps so small that two cards under
+ * 1 m print the same depth label at hundredths of a millimeter (`spacing.firstStepM`).
  *
  * Each card shows a Siemens star and its depth label (from 2.30.0 with its unit, #813) and, from 2.30.0 (#816), a dark border along
  * its edges that shows where it overlaps the next, unless `border: false`. From 2.30.0 (#819) each card also reports
