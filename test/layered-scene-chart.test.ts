@@ -710,13 +710,17 @@ describe("layered chart preset: labels with units, borders, label text and star 
       const scene = resolveLayeredChartScene({ scene: preset, aspect: frameAspect });
       preset.cards.forEach((card, k) => {
         const a = card.height / card.width, half = card.width / 2, surface = scene.surfaces[k]!, plate = surface.materials.length - 2, b = 0.04 * Math.min(1, a);
+        // Every one of the 201 × 201 samples is checked; the plate samples outside the border are collected and asserted once per
+        // card, because one expect() per plate sample (about 425,000 over the 16 cases) cost about two thirds of the test's time.
         let plates = 0;
+        const outside: [number, number][] = [];
         for (let j = 0; j <= 200; j++) for (let i = 0; i <= 200; i++) {
           const u = -1 + 2 * i / 200, v = -a + 2 * a * j / 200;
           if (surface.materialAt(card.centerU + u * half, card.centerV + v * half) !== plate) continue;
           plates++;
-          expect(Math.abs(u) < 1 - b && Math.abs(v) < a - b).toBe(true);
+          if (!(Math.abs(u) < 1 - b && Math.abs(v) < a - b)) outside.push([u, v]);
         }
+        expect({ frameAspect, focusDistanceM, firstStepM, card: k, outside }).toEqual({ frameAspect, focusDistanceM, firstStepM, card: k, outside: [] });
         expect(plates).toBeGreaterThan(0);
       });
     }
