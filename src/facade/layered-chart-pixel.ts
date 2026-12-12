@@ -4,7 +4,7 @@
  * #747 (2.29.0, wave-3 wiring): the surface of a layered chart scene at an output pixel, through the request's lens. Its own module, so
  * that `calculateLayeredChartSurfaceAt` (`layered-chart-query.ts`) alone carries no lens mapping code.
  *
- * The pixel centre's sensor point goes through the lens with the engine's own mapping functions: the environment's lens field mapping
+ * The pixel center's sensor point goes through the lens with the engine's own mapping functions: the environment's lens field mapping
  * (`prepareEnvironmentLensFieldMapping`: the projection and the inverse distortion) in the capture's prepared lens geometry
  * (`prepareDefocusImageSpaceGeometry`, still camera), as a layered lattice point's frame point (`createLayeredLensMap`, then the
  * lattice geometry's `rasterFramePoint`, the mapping the display view's pilot reads). Then `calculateLayeredChartSurfaceAt`'s chief-ray
@@ -13,12 +13,14 @@
  * #811 (2.30.0): a catalogue lens or lens record is the query's second form, its own function
  * `calculateLayeredChartSurfaceAtPixelWithCatalogueLens`, so that a tree-shaken bundle of `calculateLayeredChartSurfaceAtPixel` alone has
  * no lens catalogue, lens record or sensor profile module (only the second function reads those imports; the test file bundles both).
- * `lens.catalogue` (an id, `{ kind, breathing? }` or `{ record, breathing? }`) is resolved as a capture resolves it
- * (`simulate-capture.ts`): on the frame (output × pitch), or with `sensor.profile` on the profile's whole sensor (`sensorProfileFrame`);
- * its focal length, its projection, its radial distortion (`character.distortion`, the coefficients the capture's profile has; only the
- * profile's operating range differs, so the inverse mapping agrees to rounding) and its image circle (a fisheye's backward rays); with
- * `breathing`, the lattice geometry's frame scale 1 / (1 + Δ) at the focus distance (`genericLensBreathingScale`). The id or record is
- * checked by `genericLensResolver`, the catalogue's own check. Both forms map through `layeredChartSurfaceAtPixel`.
+ * `lens.catalogue` (an id, or a capture's whole `{ kind, record, values, bokeh, fast, flare, breathing }`) is read by the capture's parser
+ * (#838, `catalogue-lens-option.ts`) and resolved as a capture resolves it (`simulate-capture.ts`; the record checked and the values
+ * merged as there, then the record through `resolveGenericLensRecordFor` or the id through `resolveCatalogueLens`, the two resolutions of
+ * the capture's `genericLensResolver`, without its evidence and limitation labels): on the frame (output × pitch), or with `sensor.profile` on the
+ * profile's whole sensor (`sensorProfileFrame`); its focal length, its projection, its radial distortion (`character.distortion`, the
+ * coefficients the capture's profile has; only the profile's operating range differs, so the inverse mapping agrees to rounding) and its
+ * image circle (a fisheye's backward rays); with `breathing`, the lattice geometry's frame scale 1 / (1 + Δ) at the focus distance
+ * (`genericLensBreathingScale`). Both forms map through `layeredChartSurfaceAtPixel`.
  */
 
 import { InvalidConfigurationError } from "../core/configuration-error.js";
@@ -28,8 +30,12 @@ import { prepareDefocusImageSpaceGeometry } from "./defocus-image-space-provider
 import { createLayeredLatticeGeometry, createLayeredLensMap } from "./layered-lattice-geometry.js";
 import { calculateLayeredChartSurfaceAt, type LayeredChartSurfaceAt } from "./layered-chart-query.js";
 import type { LayeredChartScene } from "./layered-chart-scene.js";
-import { genericLensResolver, type GenericLensRecord } from "../equipment/generic-lens-catalogue.js";
+import { resolveCatalogueLens, resolveGenericLensRecord } from "../equipment/generic-lens-catalogue-record.js";
+import { resolveGenericLensRecordFor } from "../equipment/generic-lens-record.js";
+import { checkGenericLensRecord, mergeGenericLensValues } from "../equipment/generic-lens-record-check.js";
 import { genericLensBreathingScale } from "../equipment/generic-lens-framing.js";
+import { catalogueLensRecord, parseCatalogueLensOption } from "./catalogue-lens-option.js";
+import type { SimulateCaptureLensCatalogueRecord } from "./simulate-capture.js";
 import { parseSensorProfile, type SensorProfile } from "../equipment/sensor-profile-record.js";
 import { sensorProfileFrame } from "../equipment/sensor-profile-frame.js";
 
@@ -53,7 +59,7 @@ export interface LayeredChartSurfaceAtPixelInput {
   scene: LayeredChartScene;
   /** The capture's output size, pixels. */
   output: { width: number; height: number };
-  /** The output pixel, from the top-left (0 to width − 1, 0 to height − 1); its centre is mapped. */
+  /** The output pixel, from the top-left (0 to width − 1, 0 to height − 1); its center is mapped. */
   pixel: { x: number; y: number };
   /** The sensor's pixel pitch (the request's `sensor.pixelPitchMicrometers`, or its camera's). */
   sensor: { pixelPitchMicrometers: number };
@@ -66,7 +72,7 @@ export interface LayeredChartSurfaceAtPixelInput {
 }
 
 /**
- * From 2.29.0 (#747): the surface of a layered chart scene that output pixel (x, y)'s centre sees through the request's lens, or null
+ * From 2.29.0 (#747): the surface of a layered chart scene that output pixel (x, y)'s center sees through the request's lens, or null
  * where the pixel sees no scene (at 90° and beyond, or outside a circular fisheye's image circle). The lens is the rectilinear thin lens,
  * or a `projection` and `distortion` as `simulateCapture` takes them. For a catalogue lens or a lens record (`lens.catalogue`), and for
  * `sensor.profile`, call `calculateLayeredChartSurfaceAtPixelWithCatalogueLens` (2.30.0, #811), a separate function so that this one
@@ -159,43 +165,47 @@ function distanceText(m: number): string {
 export interface LayeredChartSurfaceAtPixelWithCatalogueLensInput extends Omit<LayeredChartSurfaceAtPixelInput, "sensor" | "lens"> {
   /**
    * The sensor: the pixel pitch (the request's `sensor.pixelPitchMicrometers`, or its camera's) and the request's `sensor.profile` when it
-   * has one. With a profile the pitch is optional and defaults as in a capture (`calculateSensorProfileFrame`: the largest centred region
+   * has one. With a profile the pitch is optional and defaults as in a capture (`calculateSensorProfileFrame`: the largest centered region
    * of the output's aspect on the profile's sensor).
    */
   sensor: { pixelPitchMicrometers?: number; profile?: SensorProfile };
   /**
-   * The request's lens: its `catalogue` (an id, `{ kind, breathing? }` or `{ record, breathing? }`) and focus (default
-   * `subjectDistanceM`). The catalogue lens sets the focal length, projection and distortion, so those fields are refused.
+   * The request's lens: its `catalogue` (an id, or the capture's record {@link SimulateCaptureLensCatalogueRecord}, #838) and focus
+   * (default `subjectDistanceM`). The catalogue lens sets the focal length, projection and distortion, so those fields are refused.
    */
-  lens: { catalogue: string | { kind?: string; record?: GenericLensRecord; breathing?: boolean }; focusDistanceM?: number };
+  lens: { catalogue: string | SimulateCaptureLensCatalogueRecord; focusDistanceM?: number };
 }
 
 /** The catalogue form's `sensor` and `lens`, resolved as `simulateCapture` resolves them. */
 function catalogueLens(sensorInput: unknown, lensInput: unknown, subjectDistanceM: number, W: number, H: number): LayeredPixelQueryLens {
   const sensor = record(sensorInput, "sensor", ["pixelPitchMicrometers", "profile"]);
   const lens = record(lensInput, "lens", ["focalLengthMm", "focusDistanceM", "projection", "distortion", "catalogue"]), given = lens.catalogue;
-  if (given === undefined) fail("lens.catalogue is required: a catalogue lens id, { kind, breathing? } or { record, breathing? }. For a lens given by its focal length, call calculateLayeredChartSurfaceAtPixel.");
+  if (given === undefined) fail("lens.catalogue is required: a catalogue lens id or a record as simulateCapture takes it. For a lens given by its focal length, call calculateLayeredChartSurfaceAtPixel.");
+  // #838: read and checked by the capture's parser (each field once, the record and the values copied), the record checked and the values merged as there.
+  const option = parseCatalogueLensOption(given);
   for (const key of ["focalLengthMm", "projection", "distortion"]) if (lens[key] !== undefined) fail("lens.catalogue cannot be combined with lens." + key + ": the catalogue lens sets its own optics.");
   const explicitPitch = sensor.pixelPitchMicrometers === undefined ? undefined : positive(sensor.pixelPitchMicrometers, "sensor.pixelPitchMicrometers");
-  // A sensor profile frames as the capture does (sensor.profileView): the lens is resolved on its whole sensor, the output a centred frame of it.
+  // A sensor profile frames as the capture does (sensor.profileView): the lens is resolved on its whole sensor, the output a centered frame of it.
   const profile = sensor.profile === undefined ? undefined : parseSensorProfile(sensor.profile);
   const view = profile && sensorProfileFrame(profile, W, H, explicitPitch, true);
   const pitch = view ? view.pixelPitchMicrometers : positive(explicitPitch, "sensor.pixelPitchMicrometers");
   const focusDistanceM = lens.focusDistanceM === undefined ? subjectDistanceM : positive(lens.focusDistanceM, "lens.focusDistanceM");
-  const choice = typeof given === "object" && given !== null ? record(given, "lens.catalogue", ["kind", "record", "breathing"]) : { kind: given };
-  if (choice.breathing !== undefined && typeof choice.breathing !== "boolean") fail("lens.catalogue.breathing must be a boolean.");
-  const resolved = genericLensResolver(choice.kind, choice.record, "lens.catalogue.record")(view ? { widthMm: view.sensorWidthMm, heightMm: view.sensorHeightMm } :
-    { widthMm: W * pitch / 1000, heightMm: H * pitch / 1000 });
+  // The capture's resolution (generic-lens-capture.ts, genericLensResolver) without its labels: a checked or merged record through
+  // resolveGenericLensRecordFor, an id through resolveCatalogueLens. Not that module itself, which is the capture's on-demand catalogue chunk:
+  // a bundle with simulateCapture and this query would then load it at start. Only the labels differ (evidence, limitations), which are not read here.
+  const [checked] = catalogueLensRecord(option, checkGenericLensRecord, mergeGenericLensValues, resolveGenericLensRecord);
+  const area = view ? { widthMm: view.sensorWidthMm, heightMm: view.sensorHeightMm } : { widthMm: W * pitch / 1000, heightMm: H * pitch / 1000 };
+  const resolved = checked ? resolveGenericLensRecordFor(checked, area, undefined, undefined) : resolveCatalogueLens(option[0], area);
   if ((resolved.set === "phone") !== (profile?.fixedLenses === "phone")) fail("lens.catalogue: the phone lenses go only with a phone sensor.profile (fixedLenses \"phone\"), which takes only them.");
   const closest = resolved.minimumFocusDistanceM;
   if (subjectDistanceM < closest || focusDistanceM < closest) fail("The " + resolved.name + " focuses no closer than " + distanceText(closest) + "; subjectDistanceM and lens.focusDistanceM must be at least that.");
   return [pitch, resolved.focalLengthMm, focusDistanceM, resolved.projection, { kind: "radial", profile: resolved.character.distortion.profile },
-    choice.breathing === true ? genericLensBreathingScale(resolved, focusDistanceM) : 1];
+    option[5] ? genericLensBreathingScale(resolved, focusDistanceM) : 1];
 }
 
 /**
  * From 2.30.0 (#811): `calculateLayeredChartSurfaceAtPixel` through a catalogue lens or a lens record. The surface of a layered chart
- * scene that output pixel (x, y)'s centre sees, or null where the pixel sees no scene (at 90° and beyond, or outside a circular fisheye's
+ * scene that output pixel (x, y)'s center sees, or null where the pixel sees no scene (at 90° and beyond, or outside a circular fisheye's
  * image circle). `lens.catalogue` is resolved as `simulateCapture` resolves it: on the frame (output × pitch), or on `sensor.profile`'s
  * whole sensor; its focal length, projection, distortion and image circle, and its focus breathing with `breathing: true`. So for a
  * capture or view of the same request the answer is the surface the display view's pilot and metering read at that pixel (`framePoint`
@@ -205,8 +215,13 @@ function catalogueLens(sensorInput: unknown, lensInput: unknown, subjectDistance
  * of the input (`scene`, `output`, `pixel`, `subjectDistanceM`, `chartSize`) and its validation are the same. As in a capture,
  * `lens.catalogue` is refused with `lens.focalLengthMm`, `projection` or `distortion`, a phone lens needs a phone `sensor.profile` (which
  * takes only the phone lenses), and a subject or focus distance closer than the lens's minimum focus is refused
- * (`InvalidConfigurationError`). Of a capture's `lens.catalogue` record only `kind`, `record` and `breathing` are taken: the others do
- * not move the frame point.
+ * (`InvalidConfigurationError`).
+ *
+ * From 2.31.0 (#838) `lens.catalogue` is any a capture takes, read, checked and refused as a capture reads it, with the capture's texts:
+ * an id, or `{ kind, record, values, bokeh, fast, flare, breathing }` ({@link SimulateCaptureLensCatalogueRecord}). `values` are merged
+ * over the catalogue lens as in a capture, and two of them move the frame point as in the render: `values.distortionMagnitude` (the
+ * corner distortion) and, with `breathing: true`, `values.breathingFraction`. The rest are accepted and ignored, since they do not move
+ * the frame point: `fast`, `flare`, `bokeh` and the other values (each still checked as a capture checks it).
  */
 export function calculateLayeredChartSurfaceAtPixelWithCatalogueLens(input: LayeredChartSurfaceAtPixelWithCatalogueLensInput): LayeredChartSurfaceAt | null {
   return layeredChartSurfaceAtPixel(input, "calculateLayeredChartSurfaceAtPixelWithCatalogueLens input", catalogueLens);
