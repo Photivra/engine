@@ -92,7 +92,8 @@ describe("layered sum tiles per reader (#848)", () => {
     // size 2.30.0's tiles of 8 fill fewer tiles (10). Refills are what cost the issue's request its time (113,012 surface tiles filled
     // with S in the surface tiles' side against 351,544 with tiles of 8 at its 96 × 72 region). Here the capture's own lattice input is
     // given a capacity of 1 MiB, so the store drops tiles over this small region as it does over the issue's, and the region's rows are
-    // read as the first test reads them: S in the surface tiles' side fills 464 surface tiles, fewer than tiles of 8 fill.
+    // read as the first test reads them: S in the surface tiles' side fills 467 surface tiles, fewer than tiles of 8 fill. 464 before
+    // #888 (2.31.0): the sum now reads each surface band by band, so the same tiles are read in another order and the store drops others.
     made.length = 0;
     await simulateCapture(options);
     expect(made.length).toBe(1);
@@ -106,7 +107,7 @@ describe("layered sum tiles per reader (#848)", () => {
       return lattice.tiles.surfaces.tilesComputed;
     };
     const rows = fills(true), clusters = fills(false);
-    expect(rows).toBe(464);
+    expect(rows).toBe(467);
     expect(rows).toBeLessThan(clusters);
   }, scaledTimeout(60_000));
 
@@ -123,5 +124,45 @@ describe("layered sum tiles per reader (#848)", () => {
     for (const side of await sides(() => simulateCapture(moving))) expect(side).toEqual({ rows: true, sum: 8, surfaces: 8 });
     for (const side of await sides(async () => (await prepareDisplayView(moving, { gpu: "off" })).render({ width: 24, height: 16 }))) expect(side).toEqual({ rows: false, sum: 8, surfaces: 8 });
     for (const side of await sides(() => simulateIdealReference(moving))) expect(side).toEqual({ rows: true, sum: 32, surfaces: 32 });
+  }, scaledTimeout(60_000));
+
+  it("a row of S fills each surface tile once when the store holds a band but not a point's disc (#888)", async () => {
+    // Radii 40, 0 and 53 sites: one point's disc of the back plane covers up to 16 tiles, a band of the row 5; a 1 MiB lattice keeps 5
+    // surface tiles. Read point by point (2.30.0), the row filled 140 tiles; band by band it fills the 23 it reaches, as a 64 MiB lattice does.
+    made.length = 0;
+    const result = await simulateCapture({ ...options, sensor: { pixelPitchMicrometers: 1, spectralStepNanometers: 40 } });
+    expect(result.assumptions.find((a) => a.id === "scene.layers")!.value).toMatchObject({ kernelRadiusSites: [40, 0, 53] });
+    const { input } = made[0]!, row = (capacityBytes: number): { tiles: number; held: number; out: Float64Array } => {
+      const lattice = createLayeredSceneLattice({ ...input, capacityBytes }), out = new Float64Array(32 * lattice.nodes);
+      lattice.parts.edgeSum.sumRows(lattice.groupOf(0, 0), 22, 10, 32, 1, out);
+      return { tiles: lattice.tiles.surfaces.tilesComputed, held: lattice.tiles.surfaces.bytesHeld, out };
+    };
+    const small = row(1 << 20), roomy = row(64 << 20);
+    expect(roomy.tiles).toBe(23);
+    expect(small.held).toBeLessThan(roomy.held); // the small store dropped tiles
+    expect(small.tiles).toBe(roomy.tiles); // and filled none of them again
+    for (let i = 0; i < roomy.out.length; i++) if (!Object.is(small.out[i], roomy.out[i])) throw new Error("value " + i + " differs");
+  }, scaledTimeout(60_000));
+
+  it("blocks of any shape have the bits of sumAt (#888)", async () => {
+    // Heights above 1 and rows that are not tile-aligned: bands that hold none of a kernel's rows, and sums taken tap by tap (the card in focus).
+    made.length = 0;
+    await simulateCapture({ ...options, sensor: { pixelPitchMicrometers: 1, spectralStepNanometers: 40 } });
+    const { input } = made[0]!, a = createLayeredSceneLattice({ ...input, capacityBytes: 1 << 20 }), b = createLayeredSceneLattice(input), N = a.nodes;
+    const one = new Float64Array(N);
+    let points = 0, edge = 0;
+    for (const [x0, y0, w, h] of [[17, 3, 40, 9], [30, 31, 7, 33], [0, 63, 32, 2], [-5, -40, 64, 3], [40, 20, 5, 70]] as const) {
+      const out = new Float64Array(w * h * N);
+      a.parts.edgeSum.sumRows(a.groupOf(0, 0), x0, y0, w, h, out);
+      for (let j = 0, i = 0; j < h; j++) for (let c = 0; c < w; c++, i++) {
+        one.fill(0);
+        b.parts.edgeSum.sumAt(b.groupOf(0, 0), x0 + c, y0 + j, one, 0);
+        if (b.surfaceOf(b.groupOf(0, 0), x0 + c, y0 + j) < 0) edge++;
+        for (let n = 0; n < N; n++) if (!Object.is(one[n], out[i * N + n])) throw new Error(`point ${x0 + c}, ${y0 + j} differs at node ${n}`);
+        points++;
+      }
+    }
+    expect(points).toBe(1197);
+    expect(edge).toBeGreaterThan(500);
   }, scaledTimeout(60_000));
 });

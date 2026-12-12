@@ -361,6 +361,7 @@ whether the lens has the catalogue's cat's eye, rectilinear lenses only), plus `
   and a cat's eye only on a rectilinear lens with at most 1.35 stops of optical vignetting (the catalogue's largest is 1.27; above
   1.35 the clipping circle's center leaves the pupil's at the frame corner, so stopped down it closes the pupil there). A refusal is an
   `InvalidConfigurationError` that names the field (and its range); an unknown field is refused as `record has unknown field "x".`
+  Only the record's own enumerable fields are read; an inherited field counts as missing ([#882](https://github.com/Photivra/engine/issues/882)).
 - `resolveGenericLens` and `simulateGenericLensFocusError` take `record` in place of `lensId` (exactly one of them), and the framing
   functions take `catalogue: { record, breathing? }` in place of `{ kind, breathing? }`. `resolveGenericLensFromRecord` resolves a record
   without the catalogue's data: a bundle that calls only it does not carry the 33 entries or the set baselines.

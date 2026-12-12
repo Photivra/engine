@@ -44,11 +44,12 @@ off from a real lamp or window (no inverse-square law, no cosine falloff, no sha
 ## Point sources
 
 A point source is `{ illuminant, position: { xM, yM, heightM }, intensity }`: its spectrum, its position in metres (`xM`, `yM`
-on the plane from the optical axis, +x right and +y up as seen from the camera; `heightM` from 1 mm (0.001) in front of the
+on the plane from the optical axis, +x right and +y up as seen from the camera; `heightM` from 1 mm (0.001) to 10 km (1e4) in front of the
 plane, toward the camera) and its luminous intensity, either `{ candela }` (up to 1e9) or `{ illuminanceLux, distanceM }`, the
 illuminance it gives at normal incidence at that distance (I = E·r², up to 1e9 cd, the candela form's limit). From 2.30.0
 ([#790](https://github.com/Photivra/engine/issues/790)) both limits are checked, for point sources and the flash; a source
-below 1 mm or above 1e9 cd by either form is refused. Its spectral intensity c·S(λ) has 683 lm/W · ∫ c·S(λ)·ȳ(λ) dλ = I. A plane point
+below 1 mm or above 1e9 cd by either form is refused. From 2.31.0 ([#828](https://github.com/Photivra/engine/issues/828)) the
+intensity is also at least 1e-80 cd in both forms (see [Bounds](#bounds)). Its spectral intensity c·S(λ) has 683 lm/W · ∫ c·S(λ)·ȳ(λ) dλ = I. A plane point
 at distance d from it, at angle θ from the plane's normal, receives
 
 ```formula
@@ -89,8 +90,8 @@ for (const shutterSeconds of [1 / 250, 1 / 2]) {
 
 | Field | Meaning |
 | --- | --- |
-| `output` | Full-power output, one of `{ guideNumberM }` (the guide number at ISO 100, metres, up to 1e4), `{ candelaSeconds }` (time-integrated luminous intensity Q, cd·s = lm·s/sr, up to 1e9) or `{ luxSeconds, distanceM }` (the luminous exposure H at normal incidence at that distance, Q = H·r²). |
-| `powerFraction` | The manual power setting p in (0, 1], default 1 (full power); the flash gives p·Q, its guide number G·√p. |
+| `output` | Full-power output, one of `{ guideNumberM }` (the guide number at ISO 100, metres, up to 1e4), `{ candelaSeconds }` (time-integrated luminous intensity Q, cd·s = lm·s/sr, up to 1e9) or `{ luxSeconds, distanceM }` (the luminous exposure H at normal incidence at that distance, Q = H·r², up to 1e9 cd·s, the `candelaSeconds` limit, from 2.31.0). Each number is at least 1e-80 ([Bounds](#bounds)). |
+| `powerFraction` | The manual power setting p in [1e-80, 1], default 1 (full power); the flash gives p·Q, its guide number G·√p. |
 | `position` | `{ xM, yM, heightM }` as for a point source; default on the optical axis at the camera, `heightM` the subject distance. |
 | `illuminant` | Its spectrum, any `illuminant`; default a Planckian 5500 K stand-in. That is not a measured flash tube; pass a spectrum for one. |
 
@@ -138,6 +139,56 @@ every row is open; `InvalidScientificInputError`). An isotropic point: no reflec
 red-eye; no TTL, high-speed sync, pulse shape, recycle time or color shift with power (the lower-level flash contracts in
 docs/USAGE.md, "Manual flash and ordinary sync", model some of these). In `simulateExposureBuildUp` every fraction holds the whole
 pulse, as with front-curtain sync.
+
+## Bounds
+
+These numbers of `illumination` are checked at validation against their own range and against a least value of 1e-80
+([#828](https://github.com/Photivra/engine/issues/828) and [#880](https://github.com/Photivra/engine/issues/880), 2.31.0): a point
+source's `candela`, its `illuminanceLux` and `distanceM` and their product E·r²; the flash's `guideNumberM`, `candelaSeconds`,
+`luxSeconds`, `distanceM`, their product H·r² and `powerFraction`; and each blend source's `illuminanceLux` (up to 1e7). The other
+numbers keep their own checks: `heightM` is from 1 mm to 10 km (`… heightM must be at least 1 mm, up to 10 km.`), and
+`blend.radius`, the stops and the coordinates have no least value. A refusal is an `InvalidConfigurationError` that names the option, for
+example `illumination.points[0].intensity.candela must be positive, up to 1000000000, and at least 1e-80.` or
+`illumination.flash.output (luxSeconds × distanceM²) must be positive, up to 1000000000, and at least 1e-80.` Before 2.31.0 the
+flash's H·r² was not held to the `candelaSeconds` limit (1e7 lx·s at 1e4 m, 1e15 cd·s, passed and failed in the sensor model with
+a message about its operating range), an intensity had no least value (1e-300 cd rendered; 1e-320 cd failed after validation
+with a non-finite grey-card deviation), and a blend source's `illuminanceLux` was refused as `Illuminance must be a positive number of
+lux up to 1e7.` without its name, with no least value (1e-320 lux failed after validation).
+
+**How 1e-80 was chosen.** The least light these bounds allow is a flash of guide number 1e-80 m at power fraction 1e-80:
+Q = 1e-160 · 10π/11.7 · 1e-80 ≈ 2.7e-240 cd·s (a point source: 1e-80 cd). The guide-number form reaches lower outputs than
+`candelaSeconds`, whose least is 1e-80 · 1e-80 = 1e-160 cd·s. The weakest geometry the options allow is a light 1 mm
+in front of the plane at `xM` = `yM` = 1e6 m, which gives the frame center cos θ/d² ≈ 3.5e-22 m⁻². A sweep found, for each
+exposure and geometry, the least decade of intensity (or flash output) that renders a 32 × 16 uniform 18 % scene at a subject
+distance of 2 m with `simulateCapture`:
+
+| Exposure | Geometry (`heightM`; `xM`, `yM`) | Least that renders, point (cd) | Least that renders, flash (cd·s) |
+| --- | --- | --- | --- |
+| default (manual, f/8, 1/125 s, ISO 100), aperture priority with the grey card, program, manual 30 s with Auto ISO | 0.5 m; 0, 0 | 1e-304 | 1e-304 (1e-303 at 30 s) |
+| the same | 1e4 m; 0, 0 | 1e-295 | 1e-295 (1e-294 at 30 s) |
+| the same | 1 mm; 1e6 m, 1e6 m | 1e-282 | 1e-282 (1e-280 at 30 s) |
+| the same | 1e4 m; 1e6 m, 1e6 m | 1e-289 | 1e-289 (1e-287 at 30 s) |
+| each generic tier (consumer, prosumer, professional) at its extremes: manual f/16, 1/8000 s or 30 s, ISO 100 | 1 mm; 1e6 m, 1e6 m | 1e-280 | 1e-280 (30 s), 1e-282 (1/8000 s) |
+| each tier, program with −5 stops of compensation; shutter priority at 1/8000 s with the grey card | 1 mm; 1e6 m, 1e6 m | 1e-282; 1e-281 | not run |
+| default, at uniform reflectance 0.001 in place of 0.18 | 1 mm; 1e6 m, 1e6 m | 1e-280 | not run |
+
+For blend sources (#880), the least decade of `illuminanceLux` that renders, two sources with a radial blend (the top-level
+`illuminanceLux` gave the same values): 1e-303 lux at the default exposure, manual 30 s with Auto ISO, the consumer tier at f/16
+30 s ISO 100, aperture priority with the grey card and program with −10 stops; 1e-301 lux for the professional tier at f/16,
+1/8000 s, ISO 100, and at the default exposure on reflectance 0.001. A blend with one source at 1000 lux and a dim one that fills
+the frame has the same threshold, so each source carries the bound. 1e-80 lux is more than 220 decades above them.
+
+One decade below each value the request failed after validation: the meter's scale to its target (the reference luminance over
+the metered one) or the exposure residual left the float range. The threshold follows the illuminance at the frame center and the
+settings' reference luminance (∝ N²/(t·S)); for a flash, whose point intensity is Q/t, it does not depend on the shutter. It also
+rises as the scene's reflectance falls: the sweep used an 18 % scene, and at reflectance 0.001 a point at the weakest geometry
+needs 1e-280 cd. 1e-80 puts the least light the bounds allow 40 decades above the highest threshold found on the 18 % scene
+(1e-280), which leaves room for bodies, lenses and sensor profiles outside the sweep. At the bounds, a point of 1e-80 cd and that
+flash render from the weakest geometry with the default exposure, at f/16 and 1/8000 s, and in aperture priority with the grey
+card, and two blend sources of 1e-80 lux render at the default exposure and at the professional tier's f/16, 1/8000 s, ISO 100
+(tests in `test/mixed-illumination.test.ts`, #828 and #880). The same flash fails after validation on a scene of reflectance
+1e-45 (it renders on 1e-40); that is [#885](https://github.com/Photivra/engine/issues/885). The sweep ran on 4 CPUs (Intel Xeon
+@ 2.10 GHz), Node 24.22.3.
 
 ## Blends
 

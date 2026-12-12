@@ -94,12 +94,18 @@ scene: {
 
 - **Cards** (1 to 16) are listed nearest first, at strictly increasing distances. Each is placed in frame units **as seen
   from the lens** (u = ±1 at the frame's left and right edges, v up): a frame unit is the same angle at every depth, so a
-  farther card covers more metres for the same frame units. A card's `scene` is any chart preset, resolved in the card's
+  farther card covers more metres for the same frame units. `centerU` and `centerV` are within ±10 (from 2.31.0, #830; ±4
+  before), the frame's reach at the largest aspect the preset takes. A card's `scene` is any chart preset, resolved in the card's
   own frame (u = ±1 at its left and right edges, aspect = height / width), as a composite element is. Cards are opaque.
   `depthLabel: true` prints the card's distance with its unit (seven-segment-style glyphs, dark on a light plate) in its
   top-right corner (2.30.0, #813): whole millimeters and `mm` under 1 m (tenths under 10 mm), meters and `m` from 1 m with
   three significant figures (whole meters from 100 m), and, where two labeled cards of the scene would print the same text,
-  the fewest extra decimals (up to three) that tell them apart. The glyphs shrink if the text would not fit the card's width.
+  the fewest extra decimals (up to three; from 2.31.0, #878, up to five, hundredths of a millimeter: "1.9998 m",
+  "998999.99988 m") that tell them apart. From 2.31.0 (#832) the labels under 1 m are told apart the same way, with tenths
+  and then hundredths of a millimeter ("299.5 mm", "299.8 mm"). Labels that did not repeat are unchanged. Past hundredths of
+  a millimeter a caller's scene is drawn as given; the preset refuses labels that still repeat, in either unit (#832, #878):
+  with `spacing`, naming `spacing.firstStepM`; without it, naming `focusDistanceM` (a focus distance far smaller than the
+  scale's first step). The glyphs shrink if the text would not fit the card's width.
   `border: true` (2.30.0, #816) prints a dark border (reflectance 0.05, the label's ink) along the card's four edges, 2 % of
   its shorter side wide, over the chart and the label; it is part of the card's print, so it takes the card's distance,
   defocus and light. A card's print is drawn by code loaded with `prepareLayeredChartScenes()` (a chunk of its own, shared
@@ -324,18 +330,38 @@ series would give a card two places farther back).
   radius for a lens, aperture and pixel pitch before rendering; [Render cost of whole views](#render-cost-of-whole-views-2300)
   gives the measured cost against aperture and spacing and the practical range. Refused, naming the option: a first step that is not above
   0, a ratio under 1, a nearest card within 1 % of the focal length, steps so small that two surfaces fall at one
-  distance, and a back plane beyond 1e6 m.
+  distance, a back plane beyond 1e6 m (from 2.31.0, #876, also without `spacing`: a focus distance within the back plane's
+  distance behind it of 1e6 m, from 2.5 mm for `macro` with 1 card to 5.2 m for `large` with 9, naming `focusDistanceM`),
+  and (2.31.0, #832, #878) cards that print the same depth label at hundredths of a millimeter, in either unit: with
+  `spacing`, steps too small (`spacing.firstStepM`); without it, a focus distance far smaller than the scale's first step
+  (`focusDistanceM`).
 - **What each card shows** (2.30.0, #819): every preset card also carries `depthLabelText`, the characters its label
   prints ("976 mm", "1.01 m"), and `starCenter`, the center of its Siemens star in frame units, where a distortion-free
   rectilinear capture renders it. Both are derived from the code that draws them; a scene ignores them as input.
+- **The star's size** (2.31.0, #831): the star is 0.495 of the card's half-width in radius, unless at that size it would
+  reach the border's band or the label's plate, as it does on the short cards of a wide frame (for the tabletop preset at
+  1 m, below a frame aspect of 0.68 with 1 card to 0.21 with 9; the border alone below 0.43 to 0.13). There it is sized to
+  the card's shorter side (its element half that side wide) and clears both; the one-card preset at the default aspect is
+  such a case.
 - **The closest focus distance** (2.30.0, #818): `calculateLayeredChartPresetFocusLimit({ scale, cards?, lens, spacing?,
   nearestCardDistanceM, focusDistanceM? })` returns `minimumFocusDistanceM`, the smallest focus distance at which the preset
   with the same inputs puts its nearest card at or beyond `nearestCardDistanceM` (a lens's minimum focus distance, say), and
   `depthRange` (the nearest and farthest card and the back plane) at `focusDistanceM`, or at the returned distance without
   it. The nearest card stands at s(s + S)/(s + 2S), S the sum of the first ⌊(cards − 1)/2⌋ steps, so the answer is a closed
-  form; it is never a focus distance the preset refuses.
+  form; it is never a focus distance the preset refuses. From 2.31.0 (#881) the answer is checked as the preset checks
+  it, whether or not `focusDistanceM` is given: an answer the preset refuses is thrown, with the preset's own message where
+  `spacing` is given, else naming `nearestCardDistanceM` (an answer whose back plane is beyond 1e6 m, or whose depth labels
+  repeat). From 2.31.0 (#834), a `focusDistanceM` the preset refuses (a nearest card within 1 % of the focal length, a back
+  plane beyond 1e6 m (#876), cards that print the same depth label at hundredths of a millimeter (#832, #878), or with
+  `spacing`, two surfaces at one distance) still returns `minimumFocusDistanceM`, with `depthRange: null` and `refusal: { message, details }`, the preset's message
+  and the distance it states as data (#820). Without such a distance there is no `refusal`. For the tabletop preset with
+  a 50 mm lens, `nearestCardDistanceM: 0.3` and `focusDistanceM: 0.05` (a nearest card at 38 mm), the call returns
+  321.6 mm and the refusal.
 - The lights' intensity, 0.05 cd per square metre of back-plane distance, gives each scale the same illuminance at the lens;
-  it is a starting value, to be revisited with the spacing once the presets can be looked at.
+  it is a starting value, to be revisited with the spacing once the presets can be looked at. From 2.31.0 (#830) it is held
+  at the scene's limit, `LAYERED_CHART_LIMITS.maximumCandela` (1e7 cd), which the rule passes for a back plane beyond about
+  14,142 m; the lights then carry `uncappedLuminousIntensityCandela`, the rule's value, and are dimmer than the rule gives.
+  The scene the preset returns is then one the scene validation accepts (it refused such far scenes before).
 - A preset whose nearest card would be within 1 % of the focal length is refused.
 
 ## Render cost of whole views (2.30.0)
