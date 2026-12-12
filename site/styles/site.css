@@ -342,10 +342,11 @@
   .letters a:hover { background: var(--surface); text-decoration: underline; }
   .jumps a { display: inline-flex; align-items: center; min-height: 2.75rem; padding-right: 0.75rem; }
   .searchpage section > button { margin-top: 1rem; }
-  /* The lists below the first screen are not laid out until they come near it (#847): about 10,500 elements of style and
-     layout were the page's blocking time. The estimate is the mean height of the 25 lists, measured at 375 and 1280 px
-     (8,416 and 7,779 px); `auto` keeps a list's real height once it has been laid out. */
-  .searchpage ul.results { content-visibility: auto; contain-intrinsic-size: auto 8000px; }
+  /* The index lists below the first screen are not laid out until they come near it (#847): about 10,500 elements of style
+     and layout were the page's blocking time. The estimate is the mean height of the 25 lists, measured at 375 and 1280 px
+     (8,416 and 7,779 px); `auto` keeps a list's real height once it has been laid out. The script's result lists (.live)
+     are laid out as they are: the estimate would make a filtered page about three times too tall. */
+  .searchpage ul.results:not(.live) { content-visibility: auto; contain-intrinsic-size: auto 8000px; }
 
   /* Footer */
   footer.site { border-top: 1px solid var(--rule); padding: 2rem 0 3rem; font-size: 0.875rem; color: var(--muted); }

@@ -38,7 +38,7 @@ function setUp() {
       return { li, home: li.parentNode, name, text: `${name} ${what}`.toLowerCase(), kind: kind < 0 ? KINDS.length : kind };
     });
     const live = document.createElement("ul");
-    live.className = "results";
+    live.className = "results live";
     live.hidden = true;
     const more = document.createElement("button");
     more.type = "button";

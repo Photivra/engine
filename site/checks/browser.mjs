@@ -20,7 +20,8 @@
 // - the search page with its script: a query gives the expected first result, count and status text, and the address
 //   carries the query; an empty query after it restores the index; with the CPU slowed 4 times, no layout shift at 375 and
 //   1280 px with no query (#875); a fresh load at #letter-s or #r-modules puts that heading at the top of the viewport; and
-//   printing it gives as many pages as with the lists' content-visibility rule turned off (#847). Each with a failing fixture.
+//   printing it, and a fresh load of /search/?q=lens at 375 and 1280 px, give as many pages and the same height (within
+//   1 px) as with the lists' content-visibility rule turned off (#847). Each with a failing fixture.
 //
 //   node site/checks/browser.mjs [_site] [--all]
 import { readFileSync } from "node:fs";
@@ -546,6 +547,32 @@ export async function checkBrowser(directory, { all = false, log = (line) => pro
     await session.evaluate("(() => { scrollBy(0, 120); return true; })()");
     if (Math.abs(await headingTop("r-modules")) <= 1) findings.fail("/search/: the anchor probe misses a heading 120 px off the top of the viewport");
 
+    const addRule = (rule) => session.evaluate(`(() => { const sheet = document.styleSheets[document.styleSheets.length - 1]; sheet.insertRule(${JSON.stringify(rule)}, sheet.cssRules.length); return true; })()`);
+    const ruleOff = ".searchpage ul.results { content-visibility: visible !important; contain-intrinsic-size: none !important; }";
+
+    // Filtered height (#847): only the index lists skip their layout, so a fresh load with a query is as tall as with the
+    // lists' content-visibility rule turned off, within 1 px.
+    current = "/search/?q=lens (height)";
+    const filteredHeight = async (width, fixture) => {
+      await metrics(width);
+      await session.navigate("about:blank");
+      await session.navigate(`${server.origin}/search/?q=lens`);
+      if (fixture) await addRule(fixture);
+      const ruled = await session.evaluate(`${frames(3)}.then(() => document.documentElement.scrollHeight)`);
+      await addRule(ruleOff);
+      const unruled = await session.evaluate(`${frames(3)}.then(() => document.documentElement.scrollHeight)`);
+      return { ruled, unruled, equal: typeof ruled === "number" && typeof unruled === "number" && Math.abs(ruled - unruled) <= 1 };
+    };
+    for (const width of [375, 1280]) {
+      const height = await filteredHeight(width);
+      if (!height.equal) findings.fail(`/search/?q=lens at ${width} px: ${height.ruled} px tall, ${height.unruled} px with the lists' content-visibility rule turned off`);
+      else findings.note(`/search/?q=lens at ${width} px: ${height.ruled} px tall both ways`);
+    }
+    // Its failing fixture: the shown lists given the index lists' rule.
+    if ((await filteredHeight(375, ".searchpage ul.results:not([hidden]) { content-visibility: auto; contain-intrinsic-size: auto 8000px; }")).equal) {
+      findings.fail("/search/: the filtered-height probe misses shown lists that are not laid out");
+    }
+
     // Print (#847): as many pages with the lists' content-visibility rule as with it turned off.
     current = "/search/ (print)";
     await metrics(1280);
@@ -554,9 +581,8 @@ export async function checkBrowser(directory, { all = false, log = (line) => pro
       const { data } = await session.send("Page.printToPDF", {});
       return Buffer.from(data, "base64").toString("latin1").match(/\/Type\s*\/Page(?![A-Za-z])/gu)?.length ?? 0;
     };
-    const addRule = (rule) => session.evaluate(`(() => { const sheet = document.styleSheets[document.styleSheets.length - 1]; sheet.insertRule(${JSON.stringify(rule)}, sheet.cssRules.length); return true; })()`);
     const printed = await pdfPages();
-    await addRule(".searchpage ul.results { content-visibility: visible !important; contain-intrinsic-size: none !important; }");
+    await addRule(ruleOff);
     const unruled = await pdfPages();
     if (printed !== unruled || printed < 2) findings.fail(`/search/: ${printed} pages printed, ${unruled} with the lists' content-visibility rule turned off`);
     // Its failing fixture: lists that skip their content in print.

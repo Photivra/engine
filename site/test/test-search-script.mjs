@@ -79,7 +79,7 @@ async function page(query, copy) {
     frames.splice(0).forEach((callback) => callback());
   };
   const shown = (kind) => body.querySelectorAll("section").find((section) => section.attributes["data-list"] === kind).querySelectorAll("ul")
-    .filter((ul) => !ul.hidden && ul.className === "results").flatMap((ul) => ul.querySelectorAll("li")).map((li) => li.querySelector("a").textContent);
+    .filter((ul) => !ul.hidden && ul.className.split(" ").includes("results")).flatMap((ul) => ul.querySelectorAll("li")).map((li) => li.querySelector("a").textContent);
   return { body, field, status, notice, reads, location, type, shown };
 }
 
@@ -95,6 +95,9 @@ test("a page opened without a query reads no row until the first query (#847)", 
   assert.deepEqual(opened.reads, ["section[data-list]"]);
   assert.equal(opened.status.textContent, "5 matches for “depth”: 1 task, 2 exports, 1 module and 1 guide section.");
   assert.deepEqual(opened.shown("export"), ["DepthOfField", "calculateDepthOfField"]);
+  assert.deepEqual(opened.body.querySelectorAll("ul").filter((ul) => ul.className.split(" ").includes("results")).map((ul) => ul.className),
+    Array(8).fill(0).map((_, i) => (i % 2 ? "results live" : "results")),
+    "each list the script adds has the class live, so the index lists' content-visibility rule leaves it out (#847)");
   assert.equal(opened.location.search, "?q=depth");
   opened.type("calculateDepthOfField");
   assert.deepEqual(opened.reads, ["section[data-list]"], "the rows are read once");
