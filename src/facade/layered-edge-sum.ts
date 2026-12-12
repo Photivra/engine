@@ -127,7 +127,7 @@ export interface LayeredEdgeSum {
    * on entry): each point's value has the bits of `sumAt`'s (the same additions in the same order), with the reads of one surface
    * kept together (2.29.0: the surface tiles a block reads at once are one surface's), and within a surface one band of 32 lattice
    * rows at a time (2.31.0, #888), so the tiles a block reads at once are one band's, or point by point where every point's kernel
-   * fits the store.
+   * fits the store (a point whose kernel rows cross lattice row 0 in two passes).
    */
   sumRows(group: number, x0: number, y0: number, width: number, height: number, out: Float64Array): void;
   /** Lattice points whose S was computed as an edge point (diagnostics). */
@@ -463,7 +463,9 @@ export function createLayeredEdgeSum(input: LayeredEdgeSumInput): LayeredEdgeSum
     // #888: kernel rows in bands of BAND lattice rows (highest first: each point's kernel rows stay in their order), every point of the
     // block within a band before the next band, so the surface tiles a band reads are filled once for the block, not once for each point.
     for (let k = 0; k < K; k++) {
-      // #888: where every point's kernel fits the store, one band (2^40 rows) holds all kernel rows: the block is read point by point.
+      // #888: where every point's kernel fits the store, bands of 2^40 lattice rows: the block is read point by point, except that the
+      // bands are aligned at lattice row 0, so a point whose kernel rows cross row 0 is read in two passes (its kernel rows on lattice
+      // rows 0 and up, then those below 0), which is not 2.30.0's order of reads (the same bits).
       let band = 2 ** 40;
       for (let i = 0; i < count; i++) if (!fits(k, x0 + i % width, y0 + Math.floor(i / width))) band = BAND;
       const h = rowReach[k]!, end = Math.floor((y0 - h) / band);

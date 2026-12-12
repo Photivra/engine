@@ -276,10 +276,11 @@ export function createLayeredSceneLattice(input: LayeredSceneLatticeInput): Laye
     for (let j = 0; j < height; j++) for (let i = 0; i < width; i++) {
       const at = (j * width + i) * C, factor = geometry.framePoint(group, x0 + i, y0 + j, point).factor;
       if (factor === 0) continue;
-      // A chunk takes its nodes of the point's whole spectrum (the last chunk may hold fewer than C: the rest stay zero and are not read).
-      // (Times the factor: a factor of 1 leaves the radiance's own bits.)
-      radiance.radiance(k, point, whole, 0);
-      for (let n = 0; n < C && c + n < N; n++) out[at + n] = whole[c + n]! * factor;
+      // A chunk takes its nodes of the point's whole spectrum (the last chunk may hold fewer than C: the rest stay zero and are not read),
+      // times the factor. In one chunk the radiance is written in place and a factor of 1 skips the product, as before chunks: no copy.
+      const src = chunks > 1 ? whole : out, o = chunks > 1 ? 0 : at;
+      radiance.radiance(k, point, src, o);
+      if (chunks > 1 || factor !== 1) for (let n = 0; n < C && c + n < N; n++) out[at + n] = src[o + c + n]! * factor;
     }
   } });
   const floorDiv = (a: number): number => Math.floor(a / TILE), sumDiv = (a: number): number => Math.floor(a / ST);
@@ -464,12 +465,13 @@ export function createLayeredSceneSignal(input: LayeredSceneSignalInput, lattice
     const k = moving ? -1 : lattice.siteSurface(groups[0]!, x, y, reach), d = k >= 0 ? delegate(k) : undefined;
     if (d) { delegatedSites++; return d.site(x, y); }
     edgeSites++;
-    // #888: on a lattice read in whole rows (`rows`: a capture reads every site of its window), each site below this one in the window
-    // that takes the sum too reads the same tiles of S one row lower, so the lattice fills those rows with this one: one read of the
-    // surfaces' tiles for the rows. Only rows that such a site will read; none past the window or the run of sites that take the sum.
+    // #888: on a lattice read in whole rows (`rows`: a capture reads every site of its window) with one frame, each site below this one in
+    // the window that takes the sum too reads the same tiles of S one row lower, so the lattice fills those rows with this one: one read of
+    // the surfaces' tiles for the rows. Never past the window, the S tile or the run of sites that take the sum, and only in a window whose
+    // tiles of S the store keeps (`window`): those rows are then read from the tile filled here.
     let more = 0;
     const c = x - window.x0;
-    if (input.rows && global && c >= 0 && c < runTo.length && y >= window.y0) {
+    if (c >= 0 && c < runTo.length && y >= window.y0) {
       if (y < runFrom[c]! || y > runTo[c]!) {
         let e = runFrom[c] = y;
         for (let s; e + 1 < window.y1 && ((s = moving ? -1 : lattice.siteSurface(groups[0]!, x, e + 1, reach)) < 0 || !layers[s]!.signalInput || layers[s]!.zones);) e++;
@@ -503,7 +505,11 @@ export function createLayeredSceneSignal(input: LayeredSceneSignalInput, lattice
   return {
     window(x0, y0, x1, y1): void {
       window = { x0, y0, x1, y1 };
-      runFrom = new Int32Array(Math.max(0, x1 - x0)).fill(1); runTo = new Int32Array(runFrom.length);
+      // #888: read-ahead (see `compute`) only where the S store keeps every tile of S the window's sites read (the frame's groups over the
+      // window and its reach): in a smaller store a tile is dropped before the sites below read it, and filled again. The store's size is
+      // the lattice's half of `capacityBytes` from this signal's input (the capture builds the lattice and the signal from one input).
+      const t = lattice.tiles.sum.tile, b = t * t * N * 8 + t, span = (a: number, e: number): number => Math.floor((e - 1 + reach) / t) - Math.floor((a - reach) / t) + 1;
+      runFrom = new Int32Array(input.rows && global && global.groups.length * span(x0, x1) * span(y0, y1) * b <= Math.max((input.capacityBytes ?? 64 * 1024 * 1024) / 2, b) ? Math.max(0, x1 - x0) : 0).fill(1); runTo = new Int32Array(runFrom.length);
       delegateWindow.fill(false);
       const size = (x1 - x0) * (y1 - y0);
       cacheWidth = x1 - x0;
