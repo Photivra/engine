@@ -1379,10 +1379,14 @@ below):
   is refused when it opens its first window, before any site is computed, with a message naming the estimate, the f-number and
   the largest defocus kernel; a render on the GPU is not bounded. Since 2.31.0 ([#843](https://github.com/Photivra/engine/issues/843))
   a region is estimated by the card edges inside it, each widened by its card's blur band, plus a term per site of the region, so a
-  region away from the blurred edges renders where the whole view is refused (a 6 × 256 column through only the in-focus card at
-  f/2 is estimated at 14 s and took 9.7 CPU s on a machine about 2.8 times slower than the fitted one). Measured on #807's frame, a
-  region's render took 0.18 to 1.5 times its estimate (24 regions at f/8 and three at f/2; the estimate is high on regions with no
-  blurred edge and low on regions dense with the far cards' edges; docs/benchmarks/2026-12-12-layered-region-estimate.json). The
+  region away from the blurred edges renders where the whole view is refused: a 6 × 256 column through only the in-focus card
+  (x = 180) at f/2 is estimated at 14 s and took 9.7 CPU s on a machine about 2.55 times slower than the fitted one. The 6 × 256
+  column at x = 0 is estimated at 1,175 s at f/2 and is still refused (2.30.0: 613 s); at f/2.8 it is estimated at 413 s and took
+  224 CPU s on that machine, 0.21 of its estimate. Measured on #807's frame, a region's render took 0.20 to 1.64 times its estimate
+  (25 regions at f/8, the whole view among them, three at f/2 and two at f/2.8; times divided by 2.55, the measuring machine's whole
+  f/8 view, 556.5 CPU s, over the fitted machine's 218 s). The estimate is high on regions with no blurred edge and on narrow
+  regions inside a blur band, and low on regions dense with the far cards' edges; the first render of a prepared view also carries
+  the view's one-time work and reads high (docs/benchmarks/2026-12-12-layered-region-estimate.json). The
   estimate is fitted on one machine (seven whole-frame fast views of the layered preset, Apple M5 Pro) and is within about 21 %
   on those frames; it scales with the machine's speed, and a render can cost more with `fast: false`, a lens map, a catalogue
   lens or a moving camera. See [Layered scenes, render cost](LAYERED_SCENES.md#render-cost-of-whole-views-2300).

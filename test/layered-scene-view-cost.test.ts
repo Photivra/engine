@@ -64,7 +64,7 @@ describe("#807: a layered view's CPU estimate and its bound", () => {
     }
   }, scaledTimeout(60_000));
 
-  it("#843: accepts the issue's 6 × 256 column at f/2 where it crosses only the in-focus card", async () => {
+  it("#843: accepts a 6 × 256 column at f/2 that crosses only the in-focus card; the column at x = 0 is still refused", async () => {
     const prepared = await prepareDisplayView(issue807(2), { gpu: "off" });
     // x = 180: 2.30.0 estimated every 6 × 256 column at 613 s (its share of the frame's edges) and refused it.
     const column = signalOf(prepared, { width: 384, height: 256, region: { x: 180, y: 0, width: 6, height: 256 } });
@@ -72,6 +72,8 @@ describe("#807: a layered view's CPU estimate and its bound", () => {
     expect(() => column.window(0, 0, 1, 1)).not.toThrow();
     // A 1 × 256 column at the frame's left side holds no card edge (2.30.0: 484 s).
     expect(cpuSecondsOf(prepared, { width: 384, height: 256, region: { x: 0, y: 0, width: 1, height: 256 } })).toBeLessThan(0.1 * LAYERED_VIEW_CPU_SECONDS_BOUND);
+    // The 6 × 256 column at x = 0 (the issue's size and place) reaches blurred card edges' bands: estimated at about 1,175 s, refused.
+    expect(cpuSecondsOf(prepared, { width: 384, height: 256, region: { x: 0, y: 0, width: 6, height: 256 } })).toBeGreaterThan(LAYERED_VIEW_CPU_SECONDS_BOUND);
     prepared.dispose();
   }, scaledTimeout(60_000));
 
