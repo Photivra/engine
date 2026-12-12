@@ -90,9 +90,12 @@ describe("#807: a layered view's CPU estimate and its bound", () => {
     expect(() => whole.window(0, 0, 1, 1)).toThrow(message);
     // Both sides of the bound: regions of growing width, the last accepted and the first refused. #843: the estimate grows in steps as
     // the region takes in card edges.
-    let accepted = 0, refused = 0;
+    let accepted = 0, refused = 0, previous = 0;
     for (let width = 8; width <= 384 && !refused; width += 8) {
       const signal = signalOf(prepared, { width: 384, height: 256, region: { x: 0, y: 0, width, height: 64 } });
+      // A wider region holds every site and edge of a narrower one: its estimate does not fall.
+      expect(signal.cpuSeconds, "width " + width).toBeGreaterThanOrEqual(previous);
+      previous = signal.cpuSeconds;
       if (signal.cpuSeconds <= LAYERED_VIEW_CPU_SECONDS_BOUND) { expect(() => signal.window(0, 0, 1, 1)).not.toThrow(); accepted = signal.cpuSeconds; }
       else { expect(() => signal.window(0, 0, 1, 1)).toThrow(message); refused = signal.cpuSeconds; }
     }
