@@ -8,11 +8,12 @@
 import { afterEach, beforeAll, describe, expect, it } from "vitest";
 import { InvalidConfigurationError, prepareLayeredChartScenes, resolveGenericLensRecord, simulateCapture, simulateDisplayView, type LayeredChartScene, type SimulateCaptureOptions,
   type SimulateCaptureResult } from "../src/index.js";
-import { CATALOGUE_FAST_VERIFICATION_TOLERANCE, createCatalogueLensSignal, setCatalogueLensSignalTestHook, type CatalogueLensSignalInput } from "../src/facade/catalogue-lens-signal.js";
+import { CATALOGUE_FAST_VERIFICATION_TOLERANCE, setCatalogueLensSignalTestHook } from "../src/facade/catalogue-lens-signal.js";
 import { createFakeGpu } from "./helpers/fake-webgpu.js";
 import { compareDisplayViews, runtimeOf } from "./helpers/display-view-gpu-fixture.js";
 import { displayViewLensGpuFixture, renderLensOnGpu } from "./helpers/display-view-lens-gpu-fixture.js";
 import { scaledTimeout } from "./helpers/test-timeout.js";
+import { catalogueSignalInput, describeDifference, exactValues, gridDifference, partSites, type GridDifference, type SitePart } from "./helpers/catalogue-grid-bound.js";
 
 afterEach(() => setCatalogueLensSignalTestHook(undefined));
 
@@ -77,40 +78,34 @@ describe("lens.catalogue values (#810): capture, exact and fast", () => {
     }
   }, scaledTimeout(900_000));
 
-  it("sharpness and color terms: the rebuilt field grid's blend stays within the fast method's bounds of the exact kernels", async () => {
-    // The bounds of test/simulate-capture-lens-catalogue-fast.test.ts and docs/LENS_CATALOGUE.md ("Fast method") for the lens's own values:
-    // the full grid (at least 10 cells: lens.catalogue.fast on an exact request) 1e-3 of the frame's peak and 5e-3 of a site's own value;
-    // the fast requests' grid (at least 4 cells) 2e-3 and 3 %.
-    const measure = async (options: SimulateCaptureOptions, sites: (W: number, H: number) => [number, number][], gridSubdivisions: number): Promise<{ ofPeak: number; relative: number }> => {
-      let captured: CatalogueLensSignalInput | undefined;
-      setCatalogueLensSignalTestHook({ onInput: (input) => { captured ??= input; } });
-      await simulateCapture(options);
-      setCatalogueLensSignalTestHook(undefined);
-      const input = { ...captured!, gridSubdivisions }, grid = createCatalogueLensSignal(input), exact = createCatalogueLensSignal({ ...input, exactKernels: true });
-      let peak = 0, worst = 0, relative = 0;
-      for (const [x, y] of sites(input.nativeWidth, input.nativeHeight)) {
-        const e = exact.site(x, y), f = grid.site(x, y); peak = Math.max(peak, e); worst = Math.max(worst, Math.abs(f - e)); if (e > 0) relative = Math.max(relative, Math.abs(f - e) / e);
-      }
-      return { ofPeak: worst / peak, relative };
+  it("sharpness and color terms: the rebuilt field grid's blend stays within the fast method's bounds of the exact kernels, at every site of the stated parts", async () => {
+    // #855: the bounds' form (docs/LENS_CATALOGUE.md, "Accuracy against the exact method"): the exact requests' grid at most 1e-3 of the
+    // peak P of the sites read, and 0.5 % of a site's own value from 0.2 × P; the fast requests' grid (at least 4 cells) 2e-3 and 3 % from
+    // 1/15 × P. Every site of native columns 560 to 612 and rows 100 to 140 at 768 × 512 (the interactive size), and of a 44 × 44 block
+    // in a 6 µm corner region.
+    const measure = async (options: SimulateCaptureOptions, parts: SitePart[], grids: { gridSubdivisions?: number; floor: number }[]): Promise<GridDifference[]> => {
+      const input = await catalogueSignalInput(options), sites = partSites(parts, input.nativeWidth, input.nativeHeight), exact = exactValues(input, sites);
+      return grids.map(({ floor, ...change }) => gridDifference(input, sites, exact, floor, change));
     };
-    const stride = (W: number, H: number): [number, number][] => { const out: [number, number][] = []; for (let y = 0; y < H; y += 7) for (let x = 0; x < W; x += 7) out.push([x, y]); return out; };
-    const block = (): [number, number][] => { const out: [number, number][] = []; for (let y = 122; y < 166; y++) for (let x = 5834; x < 5878; x++) out.push([x, y]); return out; };
-    // At 768 × 512 (the interactive size): each term's changed value (lateral color at 0.0008: see docs/LENS_CATALOGUE.md for 0.001).
-    // In a 6 µm corner region: each term at its range's maximum.
+    const parts768: SitePart[] = [{ x0: 560, y0: 0, x1: 613, y1: 1 << 20 }, { x0: 0, y0: 100, x1: 1 << 20, y1: 141 }], block: SitePart[] = [{ x0: 5834, y0: 122, x1: 5878, y1: 166 }];
+    // At 768 × 512: each term's changed value (lateral color at 0.0008: see docs/LENS_CATALOGUE.md for 0.001). In the corner region:
+    // each term at its range's maximum.
     const MAXIMUM: Record<string, number> = { sphericalWaves: 2, comaWaves: 2, astigmatismWaves: 2, fieldCurvatureWaves: 2, axialColorWaves: 2, lateralColorFraction: 0.001, closeFocusFactor: 1 };
     for (const { term, catalogue } of TERMS.filter((t) => t.psf)) {
       const key = term.slice("values.".length), close = key === "closeFocusFactor" ? { subjectDistanceM: 0.5, lens: { focusDistanceM: 0.5 } } : {};
       const values = key === "lateralColorFraction" ? { lateralColorFraction: 0.0008 } : catalogue.values!;
-      const interactive = frame(768, 1.8, { values, fast: true }, { ...close, fast: true });
-      const full = await measure(interactive, stride, 10), quick = await measure(interactive, stride, 4);
-      const corner = await measure(frame(6000, 1.8, { values: { [key]: MAXIMUM[key]! }, fast: true }, { scene: fine, ...close, fast: true,
-        region: { x: 5832, y: 120, width: 48, height: 48 } }), block, 10);
-      for (const [name, v] of [["768, full grid", full], ["6 µm corner, full grid", corner]] as const) {
-        expect(v.ofPeak, term + ", " + name).toBeLessThan(1e-3);
-        expect(v.relative, term + ", " + name).toBeLessThan(CATALOGUE_FAST_VERIFICATION_TOLERANCE);
+      // An exact request with lens.catalogue.fast: the capture builds the exact requests' grid; the fast requests' is the same input with 4 cells.
+      const [full, quick] = await measure(frame(768, 1.8, { values, fast: true }, { ...close, region: { x: 0, y: 0, width: 16, height: 16 } }), parts768,
+        [{ floor: 0.2 }, { gridSubdivisions: 4, floor: 1 / 15 }]);
+      const [corner] = await measure(frame(6000, 1.8, { values: { [key]: MAXIMUM[key]! }, fast: true }, { scene: fine, ...close, region: { x: 5832, y: 120, width: 48, height: 48 } }), block, [{ floor: 0.2 }]);
+      for (const [name, v] of [["768, full grid", full!], ["6 µm corner, full grid", corner!]] as const) {
+        console.log(describeDifference(term + ", " + name, v));
+        expect(v.ofPeak, term + ", " + name).toBeLessThanOrEqual(1e-3);
+        expect(v.relative, term + ", " + name).toBeLessThanOrEqual(CATALOGUE_FAST_VERIFICATION_TOLERANCE);
       }
-      expect(quick.ofPeak, term + ", 768, fast grid").toBeLessThan(2e-3);
-      expect(quick.relative, term + ", 768, fast grid").toBeLessThan(0.03);
+      console.log(describeDifference(term + ", 768, fast grid", quick!));
+      expect(quick!.ofPeak, term + ", 768, fast grid").toBeLessThanOrEqual(2e-3);
+      expect(quick!.relative, term + ", 768, fast grid").toBeLessThanOrEqual(0.03);
     }
   }, scaledTimeout(600_000));
 
@@ -131,6 +126,26 @@ describe("lens.catalogue values (#810): capture, exact and fast", () => {
     // A record is named by the assumption's text (#809), not by callerValues; an id alone has neither.
     expect((record.assumptions.find((a) => a.id === "lens.catalogue")!.value as { callerValues?: unknown }).callerValues).toBeUndefined();
     expect((id.assumptions.find((a) => a.id === "lens.catalogue")!.value as { callerValues?: unknown }).callerValues).toBeUndefined();
+  }, scaledTimeout(120_000));
+});
+
+describe("#855: the field grid of an exact request, at every site of the part where its difference is largest", () => {
+  // The bound (docs/LENS_CATALOGUE.md, "Accuracy against the exact method"): at every site at most 1e-3 of the peak P (the largest exact
+  // value of the sites read), hence at most 0.5 % of a site's own value at every site at or above 0.2 × P. The parts hold the largest
+  // difference of whole-frame and 300 × 300-block runs on the 2.30.0 grid (10 cells, centroid step 0.05 site; December 12, 2026).
+  const check64 = { preset: "checkerboard" as const, squaresAcross: 64, darkReflectance: 0.02, lightReflectance: 0.9 };
+  const cases: [string, SimulateCaptureOptions, SitePart[]][] = [
+    ["768 × 512, f/4, lateralColorFraction 0.001, 64 squares at 2 % and 90 %, native columns 560 to 612",
+      frame(768, 4, { values: { lateralColorFraction: 0.001 }, fast: true }, { scene: check64, region: { x: 0, y: 0, width: 16, height: 16 } }), [{ x0: 560, y0: 0, x1: 613, y1: 1 << 20 }]],
+    ["6000 × 4000, f/1.8, own values, 256 squares at 5 % and 60 %, the 120 × 120 block centered on (4543, 941)",
+      frame(6000, 1.8, { fast: true }, { scene: fine, region: { x: 0, y: 0, width: 16, height: 16 } }), [{ x0: 4483, y0: 881, x1: 4603, y1: 1001 }]]
+  ];
+  for (const [name, options, parts] of cases) it(name, async () => {
+    const input = await catalogueSignalInput(options), sites = partSites(parts, input.nativeWidth, input.nativeHeight);
+    const d = gridDifference(input, sites, exactValues(input, sites), 0.2);
+    console.log(describeDifference(name, d));
+    expect(d.ofPeak).toBeLessThanOrEqual(1e-3);
+    expect(d.relative).toBeLessThanOrEqual(0.005);
   }, scaledTimeout(120_000));
 });
 
