@@ -22,6 +22,10 @@ import { describe, expect, it } from "vitest";
  * (portableExp2, portablePow, portableExp), a product (x * x) or an exact form (an integer power of two times Math.SQRT2, for
  * example). Otherwise add the expression to RECORDED with the reason in the commit.
  *
+ * #863: only the files whose text can hold a power are parsed: those containing `Math.pow`, or `**` once each `/**` that is not
+ * preceded by `*` is removed. The filter's one lexical gap is a regular expression literal directly followed by `**` (as in
+ * `/a/**b`), which `tsc` rejects.
+ *
  * RECORDED: the uses present when the check was added (2.30.0) and the integer powers it passed until #861 (2.31.0). They are not
  * all reviewed: many exponents are integers at run time (bit depths, binary exponents, loop counters) that the form test cannot see,
  * and some integer powers have integer results below 2^53; the others are candidates for the portable helpers. The two of #803
@@ -201,10 +205,23 @@ function isPortableByForm(base: ts.Expression, exponent: ts.Expression, file: ts
   return isPowerOfTwoLiteral(base) && isIntegerByForm(exponent, file);
 }
 
+/**
+ * #863: true when the text can hold a power: it contains `Math.pow`, or `**` once each `/**` that is not preceded by `*` (the
+ * opening of a doc comment) is removed. Only these files are parsed.
+ */
+function mayHoldPower(text: string): boolean {
+  return text.includes("Math.pow") || text.replace(/(?<!\*)\/\*\*/g, "").includes("**");
+}
+
 /** "path: expression" for every power in the file whose exponent is not an integer by its form. */
 function unportablePowers(path: string): string[] {
-  const file = ts.createSourceFile(path, readFileSync(path, "utf8"), ts.ScriptTarget.Latest, true), found: string[] = [];
-  const name = relative(root, path).replace(/\\/g, "/");
+  const text = readFileSync(path, "utf8");
+  return mayHoldPower(text) ? unportablePowersIn(relative(root, path).replace(/\\/g, "/"), text) : [];
+}
+
+/** The powers of `unportablePowers` in one text; the source file is created without parent links (#863). */
+function unportablePowersIn(name: string, text: string): string[] {
+  const file = ts.createSourceFile(name, text, ts.ScriptTarget.Latest, false), found: string[] = [];
   const visit = (node: ts.Node): void => {
     let base: ts.Expression | undefined, exponent: ts.Expression | undefined;
     if (ts.isBinaryExpression(node) && (node.operatorToken.kind === K.AsteriskAsteriskToken || node.operatorToken.kind === K.AsteriskAsteriskEqualsToken)) [base, exponent] = [node.left, node.right];
@@ -222,6 +239,12 @@ describe("non-integer powers in src/ (#803)", () => {
   it("are the recorded ones; a new one uses a portable helper or is recorded with its reason", () => {
     const found = sourceFiles(join(root, "src")).flatMap(unportablePowers).sort();
     expect(found).toEqual([...RECORDED].sort());
+  });
+
+  it("parses every file that can hold a power and skips one with only a doc comment (#863)", () => {
+    for (const text of ["a ** b", "x **= 2", "Math.pow(a, 3)", "/* c */** b"]) expect(mayHoldPower(text), text).toBe(true);
+    expect(mayHoldPower("/** doc */\nexport const a = 1;\n")).toBe(false);
+    expect(unportablePowersIn("t.ts", "/** doc */\nconst y = a /* c */** 3;")).toEqual(["t.ts: a /* c */** 3"]);
   });
 
   it("tells integer exponents from others by their form", () => {
