@@ -177,8 +177,9 @@ export function createDisplayViewImageModules(runtime: WebGpuRuntime, probe: (si
   // The latest band's rows stay on the device until the next band: the rows the two share are copied there on the device, and
   // only the others are built on the host (the same bytes; the host still holds one chunk at most).
   let lastBand: { image: object; j0: number; j1: number; scope: GpuResourceScope; buffer: GPUBuffer } | null = null;
+  // #887: rows are copied only from a band buffer whose allocation the device has answered as successful (none failed, none pending).
   const bandBuffer = (image: ImagePlaneSignalScene["image"], j0: number, j1: number): GPUBuffer => {
-    const rowBytes = image.scene.width * 12, scope = new GpuResourceScope(runtime), last = lastBand?.image === image ? lastBand : null;
+    const rowBytes = image.scene.width * 12, scope = new GpuResourceScope(runtime), last = lastBand?.image === image && !lastBand.scope.failed && !lastBand.scope.pending ? lastBand : null;
     try {
       const buffer = scope.buffer("photivra-display-view-image-signal-band", (j1 - j0) * rowBytes, BUFFER_USAGE.STORAGE | BUFFER_USAGE.COPY_DST | BUFFER_USAGE.COPY_SRC);
       const o0 = last ? Math.max(j0, last.j0) : j0, o1 = last ? Math.min(j1, last.j1) : j0;
@@ -195,7 +196,11 @@ export function createDisplayViewImageModules(runtime: WebGpuRuntime, probe: (si
   };
   const upload = (image: ImagePlaneSignalScene["image"]): UploadedImage => {
     const key = image as object, index = uploads.findIndex((e) => e.key === key);
-    if (index >= 0) { const [entry] = uploads.splice(index, 1); uploads.push(entry!); return entry!; }
+    if (index >= 0) {
+      const [entry] = uploads.splice(index, 1);
+      // #887: an entry whose upload the device could not allocate is uploaded again.
+      if (entry!.scope.failed) entry!.scope.release(); else { uploads.push(entry!); return entry!; }
+    }
     const scope = new GpuResourceScope(runtime);
     let buffer: GPUBuffer;
     try { buffer = rowsBuffer(scope, "photivra-display-view-image-signal", image, 0, image.scene.height); } catch (error) { scope.release(); throw error; }
@@ -221,7 +226,7 @@ export function createDisplayViewImageModules(runtime: WebGpuRuntime, probe: (si
       const base = { id: imagePlaneMaterialModuleId(path), wgsl: code, extraSiteRoundings: IMAGE_PLANE_EXTRA_SITE_ROUNDINGS, siteTable: Float32Array.from(image.surround) };
       if (!banded) {
         const uploaded = upload(image);
-        return { ...base, bindings: [{ binding: 0, kind: "storage", buffer: uploaded.buffer }, { binding: 1, kind: "uniform", data: new Uint8Array(params) },
+        return { ...base, scope: uploaded.scope, bindings: [{ binding: 0, kind: "storage", buffer: uploaded.buffer }, { binding: 1, kind: "uniform", data: new Uint8Array(params) },
           { binding: 2, kind: "uniform", data: new Uint8Array(lattice.params) }, { binding: 3, kind: "storage", data: lattice.offsets }] };
       }
       // A photo larger than one binding: per band the pixel rows its native site rows reach. The print-local v of site row y and
@@ -238,8 +243,11 @@ export function createDisplayViewImageModules(runtime: WebGpuRuntime, probe: (si
           if ((j1 - j0 + 1) * rowBytes > runtime.maximumStorageBindingBytes) throw new ImageKernelExecutionError("insufficient-limits", "A band's pixel signals exceed the device's storage binding limit.");
           const bandParams = params.slice(0);
           new Uint32Array(bandParams)[P.row0] = j0;
+          // #836: the band's rows are held by `lastBand`'s scope, a source of the band's scope.
+          const rows = bandBuffer(image, j0, j1 + 1);
+          scope.sources.push(lastBand!.scope);
           return runtime.device.createBindGroup({ layout, entries: [
-            { binding: 0, resource: { buffer: bandBuffer(image, j0, j1 + 1) } },
+            { binding: 0, resource: { buffer: rows } },
             { binding: 1, resource: { buffer: scope.upload("photivra-display-view-image-params", new Uint8Array(bandParams), BUFFER_USAGE.UNIFORM) } },
             { binding: 2, resource: { buffer: scope.upload("photivra-display-view-image-lattice", new Uint8Array(lattice.params), BUFFER_USAGE.UNIFORM) } },
             { binding: 3, resource: { buffer: scope.upload("photivra-display-view-image-offsets", lattice.offsets, BUFFER_USAGE.STORAGE) } }] });

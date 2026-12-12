@@ -28,7 +28,7 @@ import { calculateNativeCaptureSdrPlan, createNativeCaptureSdrTask, sdrOutputEnc
 import { convolveIrradianceRows, calculateIrradianceConvolutionPlan, type IrradianceConvolutionInput, type IrradianceConvolutionPlan } from "../optics/irradiance-convolution.js";
 import { ImageKernelExecutionError, cpuExecution, float32Gamma, integerCodeBound, webGpuExecution, type ImageKernelAdapterDescription,
   type ImageKernelBackend, type ImageKernelExecution, type ImageKernelFallbackReason, type ImageKernelRelativeErrorBound } from "./image-kernel-execution.js";
-import { BUFFER_USAGE, GpuResourceScope, abortedError, acquireWebGpuRuntime, createComputePipeline, linearDispatch, runComputePass,
+import { bindBuffers, BUFFER_USAGE, GpuResourceScope, abortedError, acquireWebGpuRuntime, createComputePipeline, linearDispatch, runComputePass,
   type WebGpuRuntime } from "./webgpu-runtime.js";
 import { CONVOLUTION_WORKGROUP_EDGE, IRRADIANCE_CONVOLUTION_WGSL, LINEAR_WORKGROUP_SIZE, RAW_DEVELOPMENT_WGSL, SDR_COUNTER, SDR_COUNTER_SLOTS,
   SDR_LUMINANCE_WGSL, SDR_TONE_MODE, SDR_WGSL } from "./wgsl-kernels.js";
@@ -373,14 +373,12 @@ async function convolveOnGpu(runtime: WebGpuRuntime, bandBytes: number, plan: Ir
       const params = new Uint32Array([width, height, r, 2 * r + 1, plan.patchWidth, plan.patchHeight, plan.patchColumns, plan.patchRows,
         y0, y1 - y0, in0, tapCount]);
       // Per-band scope: every buffer of the band, its readback included, is destroyed before the next band.
-      const bandScope = new GpuResourceScope(runtime);
+      const bandScope = new GpuResourceScope(runtime, scope);
       try {
         const band = bandScope.upload("photivra-irradiance-band", samples.subarray(in0 * width, in1 * width), BUFFER_USAGE.STORAGE);
         const result = bandScope.buffer("photivra-irradiance-result", (y1 - y0) * rowBytes, BUFFER_USAGE.STORAGE | BUFFER_USAGE.COPY_SRC);
         const uniform = bandScope.upload("photivra-irradiance-params", params, BUFFER_USAGE.UNIFORM);
-        const bindGroup = runtime.device.createBindGroup({ layout: pipeline.getBindGroupLayout(0), entries: [
-          { binding: 0, resource: { buffer: uniform } }, { binding: 1, resource: { buffer: band } },
-          { binding: 2, resource: { buffer: kernelBuffer } }, { binding: 3, resource: { buffer: result } }] });
+        const bindGroup = bindBuffers(runtime, pipeline, uniform, band, kernelBuffer, result);
         const groups: [number, number] = [Math.ceil(width / CONVOLUTION_WORKGROUP_EDGE), Math.ceil((y1 - y0) / CONVOLUTION_WORKGROUP_EDGE)];
         const [data] = await runComputePass(runtime, bandScope, pipeline, bindGroup, groups, [{ buffer: result, bytes: (y1 - y0) * rowBytes }], abort.signal);
         values.set(new Float32Array(data!, 0, (y1 - y0) * width), y0 * width);
@@ -492,9 +490,7 @@ async function dispatchSdrBand(runtime: WebGpuRuntime, pipeline: GPUComputePipel
     const codes = scope.buffer("photivra-sdr-codes", count * 4, BUFFER_USAGE.STORAGE | BUFFER_USAGE.COPY_SRC);
     const counters = scope.upload("photivra-sdr-counters", new Uint32Array(SDR_COUNTER_SLOTS), BUFFER_USAGE.STORAGE | BUFFER_USAGE.COPY_SRC);
     const uniform = scope.upload("photivra-sdr-params", new Uint8Array(params), BUFFER_USAGE.UNIFORM);
-    const bindGroup = runtime.device.createBindGroup({ layout: pipeline.getBindGroupLayout(0), entries: [
-      { binding: 0, resource: { buffer: uniform } }, { binding: 1, resource: { buffer: source } },
-      { binding: 2, resource: { buffer: codes } }, { binding: 3, resource: { buffer: counters } }] });
+    const bindGroup = bindBuffers(runtime, pipeline, uniform, source, codes, counters);
     const [codeData, counterData] = await runComputePass(runtime, scope, pipeline, bindGroup,
       linearDispatch(invocations, LINEAR_WORKGROUP_SIZE, runtime.maximumWorkgroupsPerDimension),
       [{ buffer: codes, bytes: count * 4 }, { buffer: counters, bytes: SDR_COUNTER_SLOTS * 4 }], abort.signal);
@@ -753,15 +749,13 @@ async function developRawOnGpu(runtime: WebGpuRuntime, bandBytes: number, input:
         }
       }
       words[1] = count; words[2] = r0; words[7] = region.width; ints[14] = region.x; ints[15] = region.y;
-      const bandScope = new GpuResourceScope(runtime);
+      const bandScope = new GpuResourceScope(runtime, scope);
       try {
         const source = bandScope.upload("photivra-raw-normalized", normalized, BUFFER_USAGE.STORAGE);
         const out = bandScope.buffer("photivra-raw-codes", count * 12, BUFFER_USAGE.STORAGE | BUFFER_USAGE.COPY_SRC);
         const counterBuffer = bandScope.upload("photivra-raw-counters", new Uint32Array(SDR_COUNTER_SLOTS), BUFFER_USAGE.STORAGE | BUFFER_USAGE.COPY_SRC);
         const uniform = bandScope.upload("photivra-raw-params", new Uint8Array(params), BUFFER_USAGE.UNIFORM);
-        const bindGroup = runtime.device.createBindGroup({ layout: pipeline.getBindGroupLayout(0), entries: [
-          { binding: 0, resource: { buffer: uniform } }, { binding: 1, resource: { buffer: source } }, { binding: 2, resource: { buffer: taps } },
-          { binding: 3, resource: { buffer: phaseTable } }, { binding: 4, resource: { buffer: out } }, { binding: 5, resource: { buffer: counterBuffer } }] });
+        const bindGroup = bindBuffers(runtime, pipeline, uniform, source, taps, phaseTable, out, counterBuffer);
         const [codeData, counterData] = await runComputePass(runtime, bandScope, pipeline, bindGroup,
           linearDispatch(count, LINEAR_WORKGROUP_SIZE, runtime.maximumWorkgroupsPerDimension),
           [{ buffer: out, bytes: count * 12 }, { buffer: counterBuffer, bytes: SDR_COUNTER_SLOTS * 4 }], abort.signal);

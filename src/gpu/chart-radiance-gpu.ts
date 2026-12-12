@@ -11,7 +11,7 @@ import { calculateChartRadianceBatchPlan, type ChartRadianceBatchInput, type Cha
 import { calculatePointGridCenters } from "../facade/chart-scenes.js";
 import { ImageKernelExecutionError, webGpuExecution, type ImageKernelExecution } from "./image-kernel-execution.js";
 import type { ChartRadianceResult } from "./image-kernel-accelerator.js";
-import { BUFFER_USAGE, GpuResourceScope, linearDispatch, runComputePass, type WebGpuRuntime, throwIfAborted as checkAbort } from "./webgpu-runtime.js";
+import { bindBuffers, BUFFER_USAGE, GpuResourceScope, linearDispatch, runComputePass, type WebGpuRuntime, throwIfAborted as checkAbort } from "./webgpu-runtime.js";
 import { CHART_PRESET_CODE, CHART_RADIANCE_WGSL, CHART_WORKGROUP_SIZE } from "./wgsl-chart-kernel.js";
 import { chartMaterialTable, evaluateChartCompositeOnGpu, integrateChartQueries, type ChartSceneUploads } from "./chart-composite-gpu.js";
 
@@ -110,17 +110,14 @@ export async function evaluateChartRadianceOnGpu(runtime: WebGpuRuntime, bandByt
       checkAbort(abort.signal);
       const n = Math.min(rows, count - first);
       words[0] = n;
-      const band = new GpuResourceScope(runtime);
+      const band = new GpuResourceScope(runtime, scope);
       try {
         const pointBuffer = band.upload("photivra-chart-points", new Float32Array(points.subarray(2 * first, 2 * (first + n))), BUFFER_USAGE.STORAGE);
         const selectors = band.upload("photivra-chart-selectors", indices ? Uint32Array.from(indices.subarray(first, first + n)) : new Uint32Array(1), BUFFER_USAGE.STORAGE);
         const out = band.buffer("photivra-chart-values", n * 4 * columns, BUFFER_USAGE.STORAGE | BUFFER_USAGE.COPY_SRC);
         const flagBuffer = band.buffer("photivra-chart-flags", n * 4, BUFFER_USAGE.STORAGE | BUFFER_USAGE.COPY_SRC);
         const uniform = band.upload("photivra-chart-params", new Uint8Array(params), BUFFER_USAGE.UNIFORM);
-        const bindGroup = runtime.device.createBindGroup({ layout: pipeline.getBindGroupLayout(0), entries: [
-          { binding: 0, resource: { buffer: uniform } }, { binding: 1, resource: { buffer: pointBuffer } }, { binding: 2, resource: { buffer: tableBuffer } },
-          { binding: 3, resource: { buffer: auxBuffer } }, { binding: 4, resource: { buffer: selectors } }, { binding: 5, resource: { buffer: out } },
-          { binding: 6, resource: { buffer: flagBuffer } }] });
+        const bindGroup = bindBuffers(runtime, pipeline, uniform, pointBuffer, tableBuffer, auxBuffer, selectors, out, flagBuffer);
         const [valueData, flagData] = await runComputePass(runtime, band, pipeline, bindGroup, linearDispatch(n, CHART_WORKGROUP_SIZE, runtime.maximumWorkgroupsPerDimension),
           [{ buffer: out, bytes: n * 4 * columns }, { buffer: flagBuffer, bytes: n * 4 }], abort.signal);
         values.set(new Float32Array(valueData!, 0, n * columns), first * columns);
