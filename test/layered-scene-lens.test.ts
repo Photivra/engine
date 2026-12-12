@@ -24,10 +24,10 @@
  *    (or reading outside the image circle) is refused with the limit in the message; #797 (2.30.0): with a moving camera at every
  *    temporal midpoint, under a rolling shutter at each row's own. Tests 4 and 6 call the modules directly, without
  *    this check, so they also measure the rim band the wiring will refuse.
- * 9. #841 (2.31.0): the refusal names its cause. A still frame past 75° keeps the 2.30.0 text; a frame within 75° at its first
- *    instant that the camera's motion turns past it gives both angles and suggests less motion first; a lens that is not a fisheye
- *    by name is "a non-rectilinear lens". Through the facade: an ideal 19 mm equisolid fisheye (74.6° still) turned by 5 rad/s
- *    of yaw, and an equirectangular projection. (The catalogue's 15 mm fisheye reads more than 92° at the frame's corner on any
+ * 9. #841 (2.31.0): the refusal names its cause. A still frame past 75° keeps the 2.30.0 text; a frame within 75° at t = 0
+ *    (the start of the exposure) that the camera's motion turns past it gives both angles and suggests less motion first; a lens
+ *    that is not a fisheye by name is "a non-rectilinear lens". Through the facade: an ideal 19 mm equisolid fisheye (74.5° still)
+ *    turned by yaw at 8, 1 and 4 (rolling) midpoints, and an equirectangular projection. (The catalogue's 15 mm fisheye reads more than 92° at the frame's corner on any
  *    sensor, so it cannot show the motion-only case.)
  */
 import { beforeAll, describe, expect, it } from "vitest";
@@ -476,9 +476,10 @@ describe("#841: the fisheye refusal names its cause", () => {
     expect(Number(start)).toBeLessThan(75);
     expect(Number(start)).toBeCloseTo(angleOf(width), 0);
     expect(Number(moved)).toBeGreaterThanOrEqual(75);
-    // A rolling shutter: the lower rows' first (and only) instant is late, so the start of their exposure is already turned.
+    // A rolling shutter: the lower rows' midpoints are late. The start of the exposure is read at t = 0 (the unturned frame), not at
+    // a row's first midpoint, so a row whose only midpoint is late still gives the motion form.
     expect(message(width, { instantsOfRow: (y) => (y >= width / 3 ? [0, late] : [0]) })).toMatch(motion);
-    expect(message(width, { instantsOfRow: (y) => [y >= width / 3 ? late : 0] })).toMatch(still);
+    expect(message(width, { instantsOfRow: (y) => [y >= width / 3 ? late : 0] })).toMatch(motion);
   });
 
   it("reads outside the image circle as the camera moves, and names a lens that is not a fisheye by name", () => {
@@ -486,7 +487,9 @@ describe("#841: the fisheye refusal names its cause", () => {
     const tilted = { lookOf: (x: number, y: number, t: number): { x: number; y: number; z: number } => (t === 0 ? { x: Math.sin(Math.PI / 3), y: 0, z: Math.cos(Math.PI / 3) } : { x: 0, y: 0, z: -1 }) };
     expect(message(10, { geometry: tilted, instants: [0, late] })).toBe(head + "60.0° off the axis at the start of the exposure and outside the image circle as the camera moves during it. " +
       "Use less camera motion or a shorter exposure, or a longer focal length, a smaller frame or less defocus.");
-    expect(message(10, { geometry: tilted, instants: [late] })).toBe(head + "outside the image circle. Use a longer focal length, a smaller frame or less defocus.");
+    // The start of the exposure is t = 0 even where no midpoint is read there.
+    expect(message(10, { geometry: tilted, instants: [late] })).toBe(head + "60.0° off the axis at the start of the exposure and outside the image circle as the camera moves during it. " +
+      "Use less camera motion or a shorter exposure, or a longer focal length, a smaller frame or less defocus.");
     expect(message(widthAt(75.5), { nonRectilinear: true })).toMatch(/^Layered chart scenes with a non-rectilinear lens render only within 75° of the axis /u);
     expect(message(widthAt(74.5), { nonRectilinear: false })).toBe("accepted");
   });
@@ -496,7 +499,7 @@ describe("#841: the fisheye refusal names its cause", () => {
     const scene: LayeredChartScene = { kind: "layered-chart", cards: [
       { distanceM: 1.6, centerU: -0.45, centerV: -0.05, width: 1.0, height: 0.5, scene: { preset: "slanted-edge" } },
       { distanceM: 2, centerU: 0.3, centerV: 0.1, width: 0.9, height: 0.6, scene: { preset: "siemens-star", cycles: 12 } }], backPlane: { distanceM: 3, reflectance: 0.5 } };
-    /** A 36 × 24 mm frame of 96 × 64 pixels; an ideal 19 mm equisolid fisheye reads 74.6° at its widened corner. */
+    /** A 36 × 24 mm frame of 96 × 64 pixels; an ideal 19 mm equisolid fisheye reads 74.5° (74.45°) at its widened corner. */
     const request = (lensOptions: Record<string, unknown>, extra: Partial<SimulateCaptureOptions> = {}): SimulateCaptureOptions => ({ scene, subjectDistanceM: 2,
       lens: { ideal: { focalLengthMm: 19, widestFNumber: 1.2 }, fNumber: 4, focusDistanceM: 2, projection: "fisheye-equisolid-angle", ...lensOptions } as never,
       sensor: { pixelPitchMicrometers: 375, spectralStepNanometers: 40 }, output: { width: 96, height: 64 }, exposure: { mode: "manual", shutterSeconds: 1 / 125, iso: 100 }, ...extra });
@@ -504,9 +507,20 @@ describe("#841: the fisheye refusal names its cause", () => {
 
     it("names the camera's motion where rotation alone turns the frame past 75°", async () => {
       const text = await refusal(request({}, { motion: { angularVelocityRadPerSec: { yaw: 5 } } } as never));
-      expect(text).toBe(head + "74.6° off the axis at the start of the exposure and 76.2° as the camera moves during it. Use less camera motion or a shorter exposure, " +
+      expect(text).toBe(head + "74.5° off the axis at the start of the exposure and 76.2° as the camera moves during it. Use less camera motion or a shorter exposure, " +
         "or a longer focal length, a smaller frame or less defocus.");
       expect(await refusal(request({ ideal: { focalLengthMm: 15, widestFNumber: 1.2 } }))).toMatch(still);
+    }, scaledTimeout(60_000));
+
+    // The first midpoint is at τ/(2T) and, under a rolling shutter, each row's own; the start of the exposure is t = 0.
+    it("reads the start of the exposure at t = 0 with one midpoint and under a rolling shutter", async () => {
+      const sensor = (temporalSampleCount: number): Partial<SimulateCaptureOptions> => ({ sensor: { pixelPitchMicrometers: 375, spectralStepNanometers: 40, temporalSampleCount } } as never);
+      expect(await refusal(request({}, { ...sensor(1), motion: { angularVelocityRadPerSec: { yaw: 5 } } } as never))).toBe(head + "74.5° off the axis at the start of the exposure " +
+        "and 75.4° as the camera moves during it. Use less camera motion or a shorter exposure, or a longer focal length, a smaller frame or less defocus.");
+      expect(await refusal(request({}, { ...sensor(4), motion: { angularVelocityRadPerSec: { yaw: 2 }, shutter: "rolling" } } as never))).toBe(head + "74.5° off the axis at the start " +
+        "of the exposure and 75.9° as the camera moves during it. Use less camera motion or a shorter exposure, or a longer focal length, a smaller frame or less defocus.");
+      // The start of the exposure is the still frame's angle: the same request without motion is accepted.
+      expect(await refusal(request({}))).toBe("accepted");
     }, scaledTimeout(60_000));
 
     it("says \"a non-rectilinear lens\" for an equirectangular projection", async () => {
