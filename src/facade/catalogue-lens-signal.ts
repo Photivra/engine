@@ -137,7 +137,20 @@ export interface CatalogueLensSignalInput {
    * next region or part of the same request reads no lattice point for it.
    */
   veil?: { fraction: number; step: number; key?: string | undefined };
+  /**
+   * #855: on an exact request, the exact-grid chunk's `catalogueExactGrid` (src/facade/catalogue-lens-grid-exact.ts, loaded with
+   * `loadCatalogueExactGrid`): it adds the kink lines to the regular axes and reports the kernel check's figure. Absent on a fast request.
+   */
+  exactGrid?: CatalogueExactGrid;
 }
+
+/** #855: loads the exact-grid chunk (src/facade/catalogue-lens-grid-exact.ts), which only an exact request with the field grid needs. */
+export const loadCatalogueExactGrid = (): Promise<typeof import("./catalogue-lens-grid-exact.js")> => import("./catalogue-lens-grid-exact.js");
+/** #855: the exact-grid chunk's report: kink lines added and the kernel check's figure (reported; no tolerance yet). */
+export interface CatalogueExactGridReport { value: { kinkLines: number; kernelDifference: number }; text: string }
+/** #855: the regular axes and the signal's kernel resolver (channel-weighted tables of a field point) in; the exact requests' axes and report out. */
+export type CatalogueExactGrid = (regular: { x: number[]; y: number[] }, input: CatalogueLensSignalInput, fold: (fieldXmm: number, fieldYmm: number) => Float64Array) =>
+  { x: number[]; y: number[]; exact: CatalogueExactGridReport };
 
 export interface CatalogueLensSignal {
   /** Starts a cache window of native sites [x0, x1) × [y0, y1) (see `DisplayViewExpectedSignal.window`). */
@@ -146,8 +159,8 @@ export interface CatalogueLensSignal {
   site(x: number, y: number): number;
   /** Scene material lookups so far. */
   readonly lookups: number;
-  /** Grid points per axis (columns, rows) and how many were resolved so far. */
-  readonly grid: { columns: number; rows: number; resolved: number };
+  /** Grid points per axis (columns, rows) and how many were resolved so far; #855: with `exactGrid`, its report. */
+  readonly grid: { columns: number; rows: number; resolved: number; exact?: CatalogueExactGridReport | undefined };
   /**
    * #632, with `veil`: a site's electrons μ with the veiling glare, (1 − g)·μ + g·Σ_λ A_c(λ)·Ē(λ), Ē(λ) the mean over the frame's site
    * lattice (every step-th site per axis) of the field factor times the material radiance, integrated with the site's own channel response.
@@ -241,7 +254,9 @@ export function createCatalogueLensSignal(given: CatalogueLensSignalInput): Cata
     return table;
   };
   // The field grid, resolved lazily (a region render resolves only the grid points around it).
-  const axes = catalogueFastGridAxes(psf, input.gridSubdivisions), gx = axes.x, gy = axes.y, GX = gx.length;
+  // #855: an exact request's grid adds the kink lines and reports the kernel check (the exact-grid chunk).
+  const regular = catalogueFastGridAxes(psf, input.gridSubdivisions), axes: { x: number[]; y: number[]; exact?: CatalogueExactGridReport } = input.exactGrid?.(regular, input, foldKernels) ?? regular,
+    gx = axes.x, gy = axes.y, GX = gx.length;
   const tables: (Float64Array | undefined)[] = new Array(GX * gy.length);
   let resolved = 0;
   const tableAt = (i: number, j: number): Float64Array => {
@@ -412,12 +427,13 @@ export function createCatalogueLensSignal(given: CatalogueLensSignalInput): Cata
       return (1 - g) * electrons + g * v;
     } } : {}),
     get lookups(): number { return lookups; },
-    get grid(): { columns: number; rows: number; resolved: number } { return { columns: GX, rows: gy.length, resolved }; }
+    get grid(): { columns: number; rows: number; resolved: number; exact?: CatalogueExactGridReport | undefined } { return { columns: GX, rows: gy.length, resolved, exact: axes.exact }; }
   };
 }
 
 /** The `raw.expectedSignal` and `fast.lens.catalogue` assumptions of a capture the fast method rendered (kept here, out of the capture bundle's entry). */
-export function catalogueFastAssumptions(run: { columns: number; rows: number; resolved: number; verificationRelativeDifference: number; subdivisions: number; boxSamples?: number }):
+export function catalogueFastAssumptions(run: { columns: number; rows: number; resolved: number; verificationRelativeDifference: number; subdivisions: number; boxSamples?: number;
+  exact?: CatalogueExactGridReport | undefined }):
   { id: string; value: Record<string, unknown>; explanation: string }[] {
   const tolerance = CATALOGUE_FAST_VERIFICATION_TOLERANCE, cells = run.subdivisions, step = centroidStep(cells);
   return [{ id: "raw.expectedSignal", value: { method: "per-site-integrated-electrons-catalogue-psf-field-grid", verificationSites: 8, tolerance,
@@ -427,11 +443,11 @@ export function catalogueFastAssumptions(run: { columns: number; rows: number; r
     "is the native one with each site's own seeds. The frame's top-left and centre 2 × 2 blocks ran the exact chain (the environment PSF quadrature): their readouts were reproduced bit for bit and " +
     "their electrons agreed with the fast ones within the tolerance (verificationRelativeDifference: the largest difference there)." },
   { id: "fast.lens.catalogue", value: { method: "field-grid-bilinear-psf", gridColumns: run.columns, gridRows: run.rows, gridPointsResolved: run.resolved,
-    minimumSubdivisions: cells, centroidStepSites: step, verificationTolerance: tolerance, ...(run.boxSamples !== undefined && run.boxSamples > 1 ? { boxSamplesPerAxis: run.boxSamples } : {}) },
+    minimumSubdivisions: cells, centroidStepSites: step, verificationTolerance: tolerance, ...run.exact?.value, ...(run.boxSamples !== undefined && run.boxSamples > 1 ? { boxSamplesPerAxis: run.boxSamples } : {}) },
   explanation: "Fast method (#568), an approximation of the exact one: the catalogue PSF is resolved exactly on a field grid (each interval between the profile's field nodes " +
     "split into at least " + cells + " cells (#603: " + CATALOGUE_FAST_GRID_SPEED_SUBDIVISIONS + " on a fast request, " + CATALOGUE_FAST_GRID_MINIMUM_SUBDIVISIONS + " for the lenses of CATALOGUE_FAST_GRID_FULL_ON_SCREEN, " + CATALOGUE_FAST_GRID_EXACT_SUBDIVISIONS + " on an exact one), more where the node kernels' centroids move by over " + step + " site per cell), and each site takes the bilinear blend of its " +
     "four grid points' kernels instead of its own. Its error is at most the kernels' L1 difference times the brightest tap's signal; docs/LENS_CATALOGUE.md (\"Fast method\") " +
-    "records it measured against the exact method. Distortion, vignetting and projection are the exact method's (the radial inverse by Newton's method, equal to rounding)." +
+    "records it measured against the exact method. Distortion, vignetting and projection are the exact method's (the radial inverse by Newton's method, equal to rounding)." + (run.exact?.text ?? "") +
     (run.boxSamples !== undefined && run.boxSamples > 1 ? " With the box pixel aperture (#629, " + run.boxSamples + " × " + run.boxSamples + " nodes) each lattice point carries its box-integrated spectral radiance " +
       "(the nodes' materials and field factors), and each site's one kernel serves all its nodes instead of one resolved at each node (the PSF's change across half a site)." : "") }];
 }

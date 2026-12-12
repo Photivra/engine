@@ -50,6 +50,16 @@ export function exactValues(input: CatalogueLensSignalInput, sites: Int32Array):
   return out;
 }
 
+/**
+ * The exact values of several inputs of one lens and frame (one per chart) at each site, read site by site in turn, so that a kernel
+ * memo (the recorded measurement's) resolves each site's kernels once for all of them.
+ */
+export function exactValuesTogether(inputs: readonly CatalogueLensSignalInput[], sites: Int32Array): Float64Array[] {
+  const signals = inputs.map((input) => createCatalogueLensSignal({ ...input, exactKernels: true })), out = inputs.map(() => new Float64Array(sites.length)), W = inputs[0]!.nativeWidth;
+  for (let i = 0; i < sites.length; i++) { const x = sites[i]! % W, y = Math.floor(sites[i]! / W); for (let k = 0; k < signals.length; k++) out[k]![i] = signals[k]!.site(x, y); }
+  return out;
+}
+
 /** The grid of `input` (with `change` applied) against the exact values, at the given floor of the peak. */
 export function gridDifference(input: CatalogueLensSignalInput, sites: Int32Array, exact: Float64Array, floor: number, change: Partial<CatalogueLensSignalInput> = {}): GridDifference {
   const grid = createCatalogueLensSignal({ ...input, ...change, exactKernels: false }), W = input.nativeWidth;
