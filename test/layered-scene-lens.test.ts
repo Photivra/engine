@@ -483,7 +483,7 @@ describe("#841: the fisheye refusal names its cause", () => {
 
   it("reads outside the image circle as the camera moves, and names a lens that is not a fisheye by name", () => {
     // A geometry whose rays at a later instant look backward (no ray: outside the image circle).
-    const tilted = { lookOf: (x: number, y: number, t: number) => (t === 0 ? { x: Math.sin(Math.PI / 3), y: 0, z: Math.cos(Math.PI / 3) } : { x: 0, y: 0, z: -1 }) };
+    const tilted = { lookOf: (x: number, y: number, t: number): { x: number; y: number; z: number } => (t === 0 ? { x: Math.sin(Math.PI / 3), y: 0, z: Math.cos(Math.PI / 3) } : { x: 0, y: 0, z: -1 }) };
     expect(message(10, { geometry: tilted, instants: [0, late] })).toBe(head + "60.0° off the axis at the start of the exposure and outside the image circle as the camera moves during it. " +
       "Use less camera motion or a shorter exposure, or a longer focal length, a smaller frame or less defocus.");
     expect(message(10, { geometry: tilted, instants: [late] })).toBe(head + "outside the image circle. Use a longer focal length, a smaller frame or less defocus.");
@@ -512,6 +512,12 @@ describe("#841: the fisheye refusal names its cause", () => {
     it("says \"a non-rectilinear lens\" for an equirectangular projection", async () => {
       expect(await refusal(request({ ideal: { focalLengthMm: 16, widestFNumber: 1.2 }, projection: "equirectangular" }))).toBe("Layered chart scenes with a non-rectilinear lens render " +
         "only within 75° of the axis (15° inside the horizon); this request reads points 75.1° off the axis. Use a longer focal length, a smaller frame or less defocus.");
+    }, scaledTimeout(60_000));
+
+    it("says \"a fisheye lens\" for a catalogue fisheye, whose projection comes from the lens", async () => {
+      const options = request({});
+      expect(await refusal({ ...options, lens: { catalogue: "pv-15-2.8-fisheye-pro", fNumber: 4, focusDistanceM: 2 } as never })).toBe(head + "102.6° off the axis. " +
+        "Use a longer focal length, a smaller frame or less defocus.");
     }, scaledTimeout(60_000));
   });
 });

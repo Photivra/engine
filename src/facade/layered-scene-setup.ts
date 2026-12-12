@@ -533,9 +533,10 @@ export function resolveLayeredRequest(input: { top: Record<string, unknown>; len
     // A point outside a caller fisheye's image circle has no ray (the projection fails there): it counts as looking backward.
     const geometry = context.lensGeometry!, backward = { x: 0, y: 0, z: -1 };
     // #797: a catalogue fisheye too (its projection comes from the lens, not from lens.projection).
-    // #841: the message names a fisheye by name (lens.projection "fisheye-…", a catalogue lens or record of kind "fisheye"), else "a non-rectilinear lens".
+    // #841: the message says "a non-rectilinear lens" for lens.projection "equirectangular" and "a fisheye lens" otherwise: the other
+    // projections are "fisheye-…" (lens-projection.ts), and a catalogue lens or record that is not rectilinear is of kind "fisheye".
     if (map && (fisheye || cat !== undefined && cat.lens.projection !== "rectilinear")) checkLayeredFisheyeFieldAngle({ geometry: { lookOf: (x, y, t) => { try { return geometry.lookOf(x, y, t); } catch { return backward; } } }, pitchMicrometers: context.pitch, nativeWidth: context.nativeWidth, nativeHeight: context.nativeHeight,
-      reachSites: createLayeredLatticeGeometry(input).lensReachSites, nonRectilinear: !(String(lens.projection).startsWith("fisheye") || cat?.lens.kind === "fisheye"), ...instantsOf() });
+      reachSites: createLayeredLatticeGeometry(input).lensReachSites, nonRectilinear: lens.projection === "equirectangular", ...instantsOf() });
     return input;
   }
   function lattice(context: LayeredRequestContext, wavelengths: readonly number[], white: Float64Array, diffraction: LayeredDiffraction | undefined,
