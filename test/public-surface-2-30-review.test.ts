@@ -81,7 +81,7 @@ describe("2.30.0 release review: the layered fisheye refusal through the public 
     sensor: { pixelPitchMicrometers: 375, spectralStepNanometers: 40 }, output: { width: 96, height: 64 }, exposure, ...extra });
   const angle = async (request: SimulateCaptureOptions): Promise<number | "accepted"> => {
     const message = await refusal(() => simulateCapture(request));
-    return message === "accepted" ? message : Number(/only within 75° of the axis .* reads points (\d+\.\d)° off the axis/u.exec(message)![1]);
+    return message === "accepted" ? message : Number(/only within 75° of the axis .* reads points (?:.* and )?(\d+\.\d)° (?:off the axis|as the camera moves)/u.exec(message)![1]);
   };
 
   it("refuses a framing that is inside 75° when still once rotation turns it past 75°, in either direction and on either axis", async () => {
@@ -89,7 +89,7 @@ describe("2.30.0 release review: the layered fisheye refusal through the public 
     for (const angularVelocityRadPerSec of [{ yaw: 5 }, { yaw: -5 }, { pitch: 5 }, { pitch: -5 }])
       expect(await angle(fisheye(19, { motion: { angularVelocityRadPerSec } })), JSON.stringify(angularVelocityRadPerSec)).toBeGreaterThanOrEqual(75);
     expect(await angle(fisheye(19, { motion: { angularVelocityRadPerSec: { yaw: -5 }, shutter: "rolling" } as never }))).toBeGreaterThanOrEqual(75);
-    // One temporal sample: its midpoint is half the exposure in, already past 75°.
+    // One temporal sample: its one instant, half the exposure in, is already past 75°.
     expect(await angle(fisheye(19, { motion: { angularVelocityRadPerSec: { yaw: 5 } }, sensor: { pixelPitchMicrometers: 375, spectralStepNanometers: 40, temporalSampleCount: 1 } }))).toBeGreaterThanOrEqual(75);
     // A roll about the axis keeps every ray's angle off the axis; a negligible yaw stays inside.
     expect(await angle(fisheye(19, { motion: { angularVelocityRadPerSec: { roll: 5 } } }))).toBe("accepted");
