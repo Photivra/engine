@@ -55,7 +55,7 @@ export const SIMULATE_CAPTURE_FAST_METHODS: readonly SimulateCaptureFastMethod[]
   { id: "lens.catalogue/field-grid-cells", override: "fast", methods: "fast-and-exact", runs: ["simulateCapture"],
     fast: "#603: when the field-grid method runs on a fast request, at least 4 grid cells per field interval (2.20.0's grid), except for the measured lenses of CATALOGUE_FAST_GRID_FULL_ON_SCREEN, whose fallbacks made 4 cells slower",
     exact: "at least 10 cells per field interval when the field-grid method runs on an exact request (lens.catalogue fast: true with an export or fast: false)", followsFormatDefault: true,
-    resolver: { file: CAPTURE, call: "catalogueFastGridSubdivisions(catalogue!.lensId, fastTop)" }, report: { assumption: "fast.lens.catalogue" } },
+    resolver: { file: CAPTURE, call: "lensKit![LK_CATALOGUE_FAST_GRID_SUBDIVISIONS](catalogue!.lensId, fastTop)" }, report: { assumption: "fast.lens.catalogue" } },
   { id: "lens.catalogue/cats-eye", override: "lens.catalogue", methods: "fast-and-exact", runs: ["simulateCapture", "simulateDisplayView", "prepareDisplayView"],
     fast: "#567: with lens.defocus, the lens's bokeh without its cat's eye (the axis kernel everywhere); #741 (2.29.0): on a layered chart scene, each surface's bokeh kernel without its cat's eye",
     exact: "the cat's eye shaped at each field point (fast wides and normals)", followsFormatDefault: true,
