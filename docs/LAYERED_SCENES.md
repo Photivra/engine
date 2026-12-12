@@ -348,9 +348,12 @@ series would give a card two places farther back).
   with the same inputs puts its nearest card at or beyond `nearestCardDistanceM` (a lens's minimum focus distance, say), and
   `depthRange` (the nearest and farthest card and the back plane) at `focusDistanceM`, or at the returned distance without
   it. The nearest card stands at s(s + S)/(s + 2S), S the sum of the first ⌊(cards − 1)/2⌋ steps, so the answer is a closed
-  form; it is never a focus distance the preset refuses. From 2.31.0 (#834), a `focusDistanceM` the preset refuses (a
-  nearest card within 1 % of the focal length, a back plane beyond 1e6 m (#876), or with `spacing`, two surfaces at one distance)
-  still returns `minimumFocusDistanceM`, with `depthRange: null` and `refusal: { message, details }`, the preset's message
+  form; it is never a focus distance the preset refuses. From 2.31.0 (#881) the answer is checked as the preset checks
+  it, whether or not `focusDistanceM` is given: an answer the preset refuses is thrown, with the preset's own message where
+  `spacing` is given, else naming `nearestCardDistanceM` (an answer whose back plane is beyond 1e6 m, or whose depth labels
+  repeat). From 2.31.0 (#834), a `focusDistanceM` the preset refuses (a nearest card within 1 % of the focal length, a back
+  plane beyond 1e6 m (#876), cards that print the same depth label at hundredths of a millimeter (#832, #878), or with
+  `spacing`, two surfaces at one distance) still returns `minimumFocusDistanceM`, with `depthRange: null` and `refusal: { message, details }`, the preset's message
   and the distance it states as data (#820). Without such a distance there is no `refusal`. For the tabletop preset with
   a 50 mm lens, `nearestCardDistanceM: 0.3` and `focusDistanceM: 0.05` (a nearest card at 38 mm), the call returns
   321.6 mm and the refusal.

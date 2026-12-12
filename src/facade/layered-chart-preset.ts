@@ -298,13 +298,16 @@ export interface LayeredChartPresetDepthRange {
  * the card F steps behind it, b = s + S (S the sum of the first F steps), so it stands at s·b/(2b − s) = s(s + S)/(s + 2S), which
  * grows with s; for a nearest distance D, s is the positive root of s² + (S − D)·s − 2SD = 0. With no card in front (1 or 2 cards)
  * the nearest card is the one at the focus distance, s = D. The answer is then raised by a few units in the last place, if needed,
- * until the preset's own arithmetic puts the nearest card at or beyond D, and it is never a focus distance the preset refuses (a
- * nearest card within 1.01 focal lengths). Inputs are validated as the preset's, with the same messages; `nearestCardDistanceM`
- * must be above 0, and an answer beyond 1e6 m is refused.
+ * until the preset's own arithmetic puts the nearest card at or beyond D, and it is never within 1.01 focal lengths. Inputs are
+ * validated as the preset's, with the same messages; `nearestCardDistanceM` must be above 0, and an answer beyond 1e6 m is refused.
+ * From 2.31.0 (#881) the answer is checked as the preset checks it, whether or not `focusDistanceM` is given: an answer the preset
+ * refuses is thrown, with the preset's own message where `spacing` is given, else naming `nearestCardDistanceM` (an answer whose back
+ * plane is beyond 1e6 m, #876, or whose depth labels repeat, #878).
  *
  * From 2.31.0 (#834): a `focusDistanceM` the preset refuses (a nearest card within 1.01 focal lengths, a back plane beyond 1e6 m (#876),
- * or with `spacing`, two surfaces at one distance) still returns `minimumFocusDistanceM`, with `depthRange: null` and `refusal`: the
- * preset's message and its `details` (#820). Without such a distance `refusal` is absent.
+ * cards that print the same depth label at hundredths of a millimeter (#832, #878), or with `spacing`, two surfaces at one distance)
+ * still returns `minimumFocusDistanceM`, with `depthRange: null` and `refusal`: the preset's message and its `details` (#820). Without
+ * such a distance `refusal` is absent.
  */
 export function calculateLayeredChartPresetFocusLimit(input: PresetDepthInput & { nearestCardDistanceM: number; focusDistanceM?: number }):
   { minimumFocusDistanceM: number; depthRange: LayeredChartPresetDepthRange | null; refusal?: { message: string; details: DistanceErrorDetails } } {
@@ -329,10 +332,19 @@ export function calculateLayeredChartPresetFocusLimit(input: PresetDepthInput & 
     const { distances, backPlaneDistanceM } = presetDistances(focus, depths);
     return { focusDistanceM: focus, nearestCardDistanceM: distances[0]!, farthestCardDistanceM: distances[distances.length - 1]!, backPlaneDistanceM };
   };
+  // #881: the answer is checked as the preset checks it, whether or not a focus distance is given. Without spacing the caller's option is
+  // nearestCardDistanceM (#876); with spacing the preset's text names spacing already.
+  let answer: LayeredChartPresetDepthRange;
+  try { answer = range(s); } catch (error) {
+    if (depths.spaced || !(error instanceof InvalidConfigurationError)) throw error;
+    return fail("nearestCardDistanceM " + formatDistance(D) + " needs a focus distance (" + formatDistance(s) + ") that the preset refuses: " + error.message,
+      { option: "nearestCardDistanceM", valueM: D });
+  }
+  if (at === undefined) return { minimumFocusDistanceM: s, depthRange: answer };
   try {
-    return { minimumFocusDistanceM: s, depthRange: range(at ?? s) };
+    return { minimumFocusDistanceM: s, depthRange: range(at) };
   } catch (error) {
-    if (at === undefined || !(error instanceof InvalidConfigurationError)) throw error;
+    if (!(error instanceof InvalidConfigurationError)) throw error;
     return { minimumFocusDistanceM: s, depthRange: null, refusal: { message: error.message, details: error.details! } };
   }
 }
