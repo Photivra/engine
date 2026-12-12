@@ -94,7 +94,8 @@ scene: {
 
 - **Cards** (1 to 16) are listed nearest first, at strictly increasing distances. Each is placed in frame units **as seen
   from the lens** (u = ±1 at the frame's left and right edges, v up): a frame unit is the same angle at every depth, so a
-  farther card covers more metres for the same frame units. A card's `scene` is any chart preset, resolved in the card's
+  farther card covers more metres for the same frame units. `centerU` and `centerV` are within ±10 (from 2.31.0, #830; ±4
+  before), the frame's reach at the largest aspect the preset takes. A card's `scene` is any chart preset, resolved in the card's
   own frame (u = ±1 at its left and right edges, aspect = height / width), as a composite element is. Cards are opaque.
   `depthLabel: true` prints the card's distance with its unit (seven-segment-style glyphs, dark on a light plate) in its
   top-right corner (2.30.0, #813): whole millimeters and `mm` under 1 m (tenths under 10 mm), meters and `m` from 1 m with
@@ -340,7 +341,10 @@ series would give a card two places farther back).
   a 50 mm lens, `nearestCardDistanceM: 0.3` and `focusDistanceM: 0.05` (a nearest card at 38 mm), the call returns
   321.6 mm and the refusal.
 - The lights' intensity, 0.05 cd per square metre of back-plane distance, gives each scale the same illuminance at the lens;
-  it is a starting value, to be revisited with the spacing once the presets can be looked at.
+  it is a starting value, to be revisited with the spacing once the presets can be looked at. From 2.31.0 (#830) it is held
+  at the scene's limit, `LAYERED_CHART_LIMITS.maximumCandela` (1e7 cd), which the rule passes for a back plane beyond about
+  14,142 m; the lights then carry `uncappedLuminousIntensityCandela`, the rule's value, and are dimmer than the rule gives.
+  The scene the preset returns is then one the scene validation accepts (it refused such far scenes before).
 - A preset whose nearest card would be within 1 % of the focal length is refused.
 
 ## Render cost of whole views (2.30.0)

@@ -83,6 +83,11 @@ export interface LayeredChartPointLights {
   jitter?: number;
   /** Luminous intensity of each light, candela, (0, 1e7]. */
   luminousIntensityCandela: number;
+  /**
+   * From 2.31.0 (#830), derived, on the preset's lights when their intensity is held at `LAYERED_CHART_LIMITS.maximumCandela`: the
+   * intensity the preset's rule gives before the hold, candela. A scene ignores it.
+   */
+  uncappedLuminousIntensityCandela?: number;
   /** Relative spectrum of the lights. Default CIE illuminant A. */
   spectrum?: CaptureIlluminant;
 }
@@ -181,7 +186,8 @@ export function resolveLayeredChartScene(input: { scene: LayeredChartScene; aspe
     const distanceM = finite(card.distanceM, name + ".distanceM", 0, 1e6, true);
     if (!(distanceM > last)) fail("scene.cards must be listed nearest first at strictly increasing distances (" + name + ").");
     last = distanceM;
-    const centerU = finite(card.centerU, name + ".centerU", -4, 4), centerV = finite(card.centerV, name + ".centerV", -4, 4);
+    // From 2.31.0 (#830): within ±10, the frame's own reach at the largest aspect the preset takes (it was ±4).
+    const centerU = finite(card.centerU, name + ".centerU", -10, 10), centerV = finite(card.centerV, name + ".centerV", -10, 10);
     const width = finite(card.width, name + ".width", 0, 8, true), height = finite(card.height, name + ".height", 0, 8, true);
     for (const key of ["depthLabel", "border"]) if (card[key] !== undefined && typeof card[key] !== "boolean") fail(name + "." + key + " must be a boolean.");
     const cardAspect = height / width, chart = resolveChartScene({ scene: card.scene as ChartScene, aspect: cardAspect }), half = width / 2;
@@ -216,7 +222,7 @@ export function resolveLayeredChartScene(input: { scene: LayeredChartScene; aspe
 
 function resolvePointLights(value: unknown, aspect: number): NonNullable<ResolvedLayeredSurface["lights"]> {
   const name = "scene.backPlane.pointLights";
-  const record = allow(value, name, ["seed", "columns", "rows", "jitter", "luminousIntensityCandela", "spectrum"]);
+  const record = allow(value, name, ["seed", "columns", "rows", "jitter", "luminousIntensityCandela", "spectrum", "uncappedLuminousIntensityCandela"]);
   const integer = (x: unknown, field: string, low: number, high: number): number => {
     if (typeof x !== "number" || !Number.isInteger(x) || x < low || x > high) fail(name + "." + field + " must be an integer from " + low + " to " + high + ".");
     return x as number;

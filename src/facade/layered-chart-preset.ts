@@ -126,6 +126,12 @@ export interface LayeredChartPresetSpacing {
   stepRatio?: number;
 }
 
+/**
+ * From 2.31.0 (#830): the most luminous intensity the preset gives a back plane light, candela: `LAYERED_CHART_LIMITS.maximumCandela`,
+ * written here because this module imports nothing of the scene module at run time.
+ */
+const MAXIMUM_CANDELA = 1e7;
+
 /** The preset's inputs that fix its distances. */
 interface PresetDepthInput { scale: keyof typeof LAYERED_CHART_PRESET_SCALES; cards?: number; lens: { focalLengthMm: number }; spacing?: LayeredChartPresetSpacing }
 /** Validated distance inputs: card count, focal length (m), first step (m), step ratio, and whether a spacing was given. */
@@ -208,7 +214,10 @@ export interface LayeredChartPresetScene extends LayeredChartScene {
  * its edges that shows where it overlaps the next, unless `border: false`. From 2.30.0 (#819) each card also reports
  * `depthLabelText`, the characters its label prints, and `starCenter`, its star's center in frame units (where a distortion-free
  * rectilinear capture renders it); `resolveLayeredChartScene` ignores both. The lights' intensity, 0.05 cd per square meter of distance, gives every
- * scale the same illuminance at the lens (a starting value, to be revisited once the presets can be looked at).
+ * scale the same illuminance at the lens (a starting value, to be revisited once the presets can be looked at). From 2.31.0 (#830) it is held at
+ * `LAYERED_CHART_LIMITS.maximumCandela` (1e7 cd, a back plane beyond about 14,142 m), and the lights then report the intensity before the
+ * hold, `uncappedLuminousIntensityCandela`, so the scene is one `resolveLayeredChartScene` accepts; the lights are then dimmer than that
+ * rule gives.
  */
 export function resolveLayeredChartPreset(input: PresetDepthInput & { focusDistanceM: number; aspect?: number; pointLights?: boolean; border?: boolean }): LayeredChartPresetScene {
   const record = allow(input, "resolveLayeredChartPreset input", ["scale", "cards", "focusDistanceM", "lens", "aspect", "pointLights", "spacing", "border"]);
@@ -229,9 +238,11 @@ export function resolveLayeredChartPreset(input: PresetDepthInput & { focusDista
         elements: [{ scene: { preset: "siemens-star" }, centerU: starU, centerV: starV, width: 1.1, height: 1.1, mask: "ellipse" }] },
       depthLabelText: texts[k]!, starCenter: { u: centerU + starU * width / 2, v: centerV + starV * width / 2 } };
   });
+  const candela = 0.05 * backPlaneDistance * backPlaneDistance;
   return { kind: "layered-chart", cards,
     backPlane: { distanceM: backPlaneDistance, reflectance: 0.05, ...(record.pointLights === false ? {} :
-      { pointLights: { seed: 652, columns: 12, rows: Math.max(1, Math.round(12 * aspect)), jitter: 0.5, luminousIntensityCandela: 0.05 * backPlaneDistance * backPlaneDistance } }) } };
+      { pointLights: { seed: 652, columns: 12, rows: Math.max(1, Math.round(12 * aspect)), jitter: 0.5, luminousIntensityCandela: Math.min(candela, MAXIMUM_CANDELA),
+        ...(candela > MAXIMUM_CANDELA ? { uncappedLuminousIntensityCandela: candela } : {}) } }) } };
 }
 
 /** From 2.30.0 (#818): the preset's depth range at one focus distance. */

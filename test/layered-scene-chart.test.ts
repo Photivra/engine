@@ -241,6 +241,78 @@ describe("layered chart preset: a caller-set spacing (#812)", () => {
   });
 });
 
+describe("layered chart preset: every scene it returns is one the scene validation accepts (#830)", () => {
+  const lens = { focalLengthMm: 50 };
+  const depths = (scene: LayeredChartScene, focusDistanceM: number): unknown =>
+    calculateLayeredChartDepths({ scene, focalLengthMm: 50, aperture: 2, focusDistanceM, circleOfConfusionMm: 0.03, pixelPitchMicrometers: 4 });
+
+  it("holds far back planes' lights at the scene limit and reports it; tall frames' cards fit the wider bounds (the issue's rows)", () => {
+    // Back plane at 14,002 m: 9.80e6 cd, under the limit, as before.
+    const near = resolveLayeredChartPreset({ scale: "large", focusDistanceM: 14_000, lens }), nearLights = near.backPlane!.pointLights!;
+    expect(nearLights.luminousIntensityCandela).toBe(0.05 * near.backPlane!.distanceM ** 2);
+    expect(nearLights.luminousIntensityCandela).toBeCloseTo(9.80e6, -4);
+    expect(nearLights).not.toHaveProperty("uncappedLuminousIntensityCandela");
+    expect(depths(near, 14_000)).toHaveLength(6);
+    // Back plane at 20,002 m: the rule gives 2.0e7 cd; held at the limit, reported, and accepted (refused before).
+    const far = resolveLayeredChartPreset({ scale: "large", focusDistanceM: 20_000, lens }), farLights = far.backPlane!.pointLights!;
+    expect(farLights.luminousIntensityCandela).toBe(LAYERED_CHART_LIMITS.maximumCandela);
+    expect(farLights.uncappedLuminousIntensityCandela).toBe(0.05 * far.backPlane!.distanceM ** 2);
+    expect(farLights.uncappedLuminousIntensityCandela).toBeGreaterThan(LAYERED_CHART_LIMITS.maximumCandela);
+    expect(depths(far, 20_000)).toHaveLength(6);
+    // The field is the only change: the same scene without it, and the lights' resolved intensity, are the limit's.
+    const plain: Record<string, unknown> = { ...farLights };
+    delete plain.uncappedLuminousIntensityCandela;
+    const resolved = (lights: object): number => resolveLayeredChartScene({ aspect, scene: { ...far, backPlane: { ...far.backPlane!, pointLights: lights as typeof farLights } } }).surfaces[5]!.lights!.intensityAt(550);
+    expect(resolved(farLights)).toBe(resolved(plain));
+    // Tall frames: centerV from about −aspect to +aspect, within the scene's ±10 (refused above about 4.3 before).
+    for (const frame of [4.3, 5]) {
+      const tall = resolveLayeredChartPreset({ scale: "tabletop", focusDistanceM: 1, lens, aspect: frame });
+      expect(Math.max(...tall.cards.map((c) => Math.abs(c.centerV)))).toBeGreaterThan(frame - 0.5);
+      expect(depths(tall, 1)).toHaveLength(6);
+      expect(resolveLayeredChartScene({ scene: tall, aspect: frame }).surfaces).toHaveLength(6);
+    }
+    expect(() => resolveLayeredChartScene({ aspect, scene: { kind: "layered-chart", cards: [card(1, { centerV: 10.001 })] } })).toThrow(/centerV must be a finite number from -10 to 10/);
+    expect(() => resolveLayeredChartScene({ aspect, scene: { kind: "layered-chart", cards: [card(1, { centerU: -10.001 })] } })).toThrow(/centerU must be a finite number from -10 to 10/);
+  });
+
+  // Rule 12: every input the preset accepts is accepted by what takes its scene, at the corners of its accepted ranges. The low end is the
+  // smallest focus distance the preset accepts; 20,000 m puts the back plane past the lights' limit.
+  const corners = (focus: "low" | number): { scale: "macro" | "tabletop" | "large"; cards: number; frame: number; focusDistanceM: number }[] =>
+    (["macro", "tabletop", "large"] as const).flatMap((scale) => [1, 9].flatMap((cards) => [0.1, 10].map((frame) => ({ scale, cards, frame,
+      focusDistanceM: focus === "low" ? calculateLayeredChartPresetFocusLimit({ scale, cards, lens, nearestCardDistanceM: 1e-9 }).minimumFocusDistanceM : focus }))));
+  const accepted = ({ scale, cards, frame, focusDistanceM }: ReturnType<typeof corners>[number]): void => {
+    const preset = resolveLayeredChartPreset({ scale, cards, lens, focusDistanceM, aspect: frame });
+    expect(resolveLayeredChartScene({ scene: preset, aspect: frame }).surfaces).toHaveLength(cards + 1);
+    expect(depths(preset, focusDistanceM)).toHaveLength(cards + 1);
+    expect(calculateLayeredChartKernelRadii({ scene: preset, focalLengthMm: 50, aperture: 8, focusDistanceM, pixelPitchMicrometers: 4 })).toHaveLength(cards + 1);
+  };
+  it.each([...corners("low"), ...corners(20_000)])("is accepted at $scale, $cards cards, focus $focusDistanceM m, aspect $frame", accepted);
+  // Found while building #830 and reported (rule 15): without spacing the preset accepts focusDistanceM up to 1e6 m but places cards and the
+  // back plane beyond 1e6 m, which the scene refuses. These cases are expected to fail until that is fixed, then become plain cases.
+  it.fails.each(corners(1e6))("is accepted at the largest focus distance it takes: $scale, $cards cards, aspect $frame", accepted);
+
+  it("renders a tall frame's cards where the preset places them, beyond the former ±4 bound", async () => {
+    await prepareLayeredChartScenes();
+    const W = 16, H = 160, preset = resolveLayeredChartPreset({ scale: "tabletop", focusDistanceM: 1, lens, aspect: H / W, pointLights: false });
+    const result = await simulateCapture({ scene: preset, subjectDistanceM: 1, lens: { ideal: { focalLengthMm: 50 }, fNumber: 8, focusDistanceM: 1 },
+      sensor: { pixelPitchMicrometers: 6, spectralStepNanometers: 80 }, output: { width: W, height: H }, exposure: { mode: "manual", shutterSeconds: 1 / 250, iso: 100 } });
+    const samples = result.image.samples, channels = samples.length / (W * H);
+    const pixel = (u: number, v: number): number => {
+      const x = Math.floor((u + 1) / 2 * W), y = Math.floor((H / W - v) / (2 * H / W) * H);
+      let sum = 0;
+      for (let k = 0; k < channels; k++) sum += samples[(y * W + x) * channels + k]!;
+      return sum;
+    };
+    // The nearest and the farthest card, at |centerV| above 9: each card's face (reflectance 0.6, left of and below its star) is far brighter
+    // than the back plane (0.05) at the same height on the other side of the frame.
+    for (const c of [preset.cards[0]!, preset.cards[4]!]) {
+      expect(Math.abs(c.centerV)).toBeGreaterThan(9);
+      const half = c.width / 2, v = c.centerV - 0.5 * (c.height / c.width) * half;
+      expect(pixel(-c.centerU, v)).toBeLessThan(0.5 * pixel(c.centerU - 0.6 * half, v));
+    }
+  }, scaledTimeout(60_000));
+});
+
 describe("layered chart preset: the closest focus distance for a nearest card (#818)", () => {
   const lens = { focalLengthMm: 50 };
   it("round-trips with the preset at each scale, 1 to 9 cards, default and two spacings", () => {
