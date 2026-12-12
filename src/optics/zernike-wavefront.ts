@@ -192,7 +192,9 @@ function radialPolynomial(n: number, m: number, rho: number): number {
     const coefficient =
       ((k % 2 === 0 ? 1 : -1) * factorial(n - k)) /
       (factorial(k) * factorial((n + m) / 2 - k) * factorial((n - m) / 2 - k));
-    sum += coefficient * rho ** (n - 2 * k);
+    let power = 1;
+    for (let i = n - 2 * k; i > 0; i -= 1) power *= rho;
+    sum += coefficient * power;
   }
   return sum;
 }
@@ -419,7 +421,7 @@ export function createWavefrontPupilGrid(
         seidel.w131Micrometers * fieldHeight * r2 * r * cosPhi +
         seidel.w222Micrometers * fieldHeight * fieldHeight * r2 * cosPhi * cosPhi +
         seidel.w220Micrometers * fieldHeight * fieldHeight * r2 +
-        seidel.w311Micrometers * fieldHeight ** 3 * r * cosPhi;
+        seidel.w311Micrometers * (fieldHeight * fieldHeight * fieldHeight) * r * cosPhi;
       amplitude.push(1);
       opd.push(w);
       open.push(w);

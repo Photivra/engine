@@ -4,7 +4,7 @@
 /**
  * #598: the two DNG 1.6/1.7 rendering tags phones write that change the developed image: ProfileGainTableMap (52525, raw IFD) or
  * ProfileGainTableMap2 (52544, IFD 0; it supersedes the first), a spatially varying gain (a local tone map), and RGBTables (52543,
- * DNG 1.6), masked 3D colour look tables. Both act on the file's own developed values (owner, 2026-11-10), not on sensor signals.
+ * DNG 1.6), masked 3D colour look tables. Both act on the file's own developed values, not on sensor signals.
  *
  * Written from the Adobe DNG Specification 1.6/1.7 descriptions of these tags. The 1.7.1.0 PDF could not be retrieved while this was
  * written (HTTP 403); the byte layouts and the evaluation order were checked against the DNG SDK 1.7.1 source (dng_gain_map.cpp
@@ -134,7 +134,7 @@ export function parseDngRgbTables(bytes: Uint8Array, littleEndian: boolean): Dng
     let semanticName = ""; for (const b of r.bytes(nameLength)) semanticName += String.fromCharCode(b);
     const divisions = r.u8(), pixelType = r.u8(), gamma = r.u8(), primaries = r.u8(), gamut = r.u8();
     if (divisions < 2 || divisions > 32 || pixelType > 2 || gamma > 4 || primaries > 4 || gamut > 1) fail("invalid RGBTables table header.");
-    const n = divisions ** 3 * 3, samples = new Uint16Array(n);
+    const n = divisions * divisions * divisions * 3, samples = new Uint16Array(n);
     for (let i = 0; i < n; i++) samples[i] = pixelType === 0 ? r.u8() << 8 : pixelType === 1 ? r.u16() : Math.min(65535, Math.max(0, Math.round(r.f32() * 65535)));
     tables.push({ semanticName: semanticName.replace(/\0+$/u, ""), divisions, gamma: GAMMAS[gamma]!, primaries: PRIMARIES[primaries]!, gamut: gamut ? "extend" : "clip", samples });
   }

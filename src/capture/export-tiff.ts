@@ -60,7 +60,7 @@ export function exportTiffRationals(id: number, signed: boolean, values: readonl
   const data = new Uint8Array(values.length*8), view = new DataView(data.buffer);
   values.forEach((v, i) => {
     const limit = signed ? 2147483647 : 4294967295;
-    const denominator = Math.min(1000000000, 10**Math.floor(Math.log10(limit/Math.max(1,Math.abs(v))))), numerator = Math.round(v*denominator);
+    const denominator = Math.min(1000000000, Number("1e"+Math.floor(Math.log10(limit/Math.max(1,Math.abs(v)))))), numerator = Math.round(v*denominator);
     if (!Number.isFinite(v) || denominator < 1 || (!signed && v < 0) || Math.abs(numerator) > limit ||
         (v !== 0 && numerator === 0)) throw new InvalidConfigurationError("TIFF rational exceeds supported precision/range.");
     if (signed) view.setInt32(i*8, numerator, true); else view.setUint32(i*8, numerator, true);
