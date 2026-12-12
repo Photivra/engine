@@ -396,6 +396,11 @@ focus, checked at 1, 2 and 6 µm and f/0.7 and f/1.4 (`test/generic-lens-record.
 outside the PSF's 12-site window, as the slow consumer telephotos already do (up to 59 % for PV 800 9 wide open at 2 µm); it is put back by
 renormalization and reported, as for every catalogue lens.
 
+**The PSF window's cut-off light is reported, not refused (#870).** The PSF window can leave up to about 60 % of a node's light outside
+it. Such a request is not refused: the light outside is put back by unit-sum renormalization, the result is labeled an approximation
+(`provenance.scientificStatus: "approximation"`), and the `lens.catalogue.character` assumption states the largest share cut off over the
+PSF's nodes (`psf.maximumTruncatedEnergyFraction`).
+
 ### A request's values (#810)
 
 From 2.30.0 a request can change some of a catalogue lens's values without writing a whole record: `values` (a partial
