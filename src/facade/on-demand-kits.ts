@@ -80,7 +80,8 @@ export const LK_GENERIC_LENS_RESOLVER = 23;
 export type LensKit = typeof import("./generic-lens-capture.js").LENS_KIT;
 export type QualityKit = typeof import("./quality-kit.js").QUALITY_KIT;
 export type OptInKit = typeof import("./opt-in-kit.js").OPT_IN_KIT;
-export type ExportKit = typeof import("./export-kit.js");
+/** EXPORT_KIT by position (src/facade/export-kit.ts): [0] createPrintJpegTask, [1] PRINT_JPEG_LIMITS, [2] serializePngImage, [3] PNG_ENCODER_LIMITS, [4] addJpegTextMetadata, [5] addPngTextMetadata. */
+export type ExportKit = typeof import("./export-kit.js").EXPORT_KIT;
 
 /** One kit's loader: `load()` imports it once (single flight, retried after a failure); `loaded` is the module once imported. */
 interface KitLoader<T> { loaded: T | undefined; load(): Promise<T> }
@@ -106,7 +107,7 @@ export const qualityKit: KitLoader<QualityKit> = kitLoader("full-quality", () =>
 /** The opt-in features' code (#594). */
 export const optInKit: KitLoader<OptInKit> = kitLoader("opt-in feature", () => import("./opt-in-kit.js").then((kit) => kit.OPT_IN_KIT));
 /** 2.26.0 (owner decision 2026-11-16): the JPEG and PNG writers (src/facade/export-kit.ts). */
-export const exportKit: KitLoader<ExportKit> = kitLoader("JPEG and PNG export", () => import("./export-kit.js"));
+export const exportKit: KitLoader<ExportKit> = kitLoader("JPEG and PNG export", () => import("./export-kit.js").then((kit) => kit.EXPORT_KIT));
 
 /** A kit the request loaded where it was parsed (an engine error if a code path uses it without loading it first). */
 export function loadedKit<T>(kit: KitLoader<T>): T {

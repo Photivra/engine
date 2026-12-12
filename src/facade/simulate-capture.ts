@@ -3965,9 +3965,9 @@ export async function runCapture(options: SimulateCaptureOptions, run: CaptureRu
       const mapping = perceptual ? prepareRgbGamutMapping({ colorSpace: colorEncoding!, method: "cielab-hue-preserving-chroma-compression", kneeFraction: PERCEPTUAL_GAMUT_KNEE_FRACTION }) : undefined;
       samples = encodeSdrFromLinear(rgb, colorEncoding!, pngBitDepth!, mapping).samples;
     }
-    const encodedPng = format === "png" ? loadedKit(exportKit).serializePngImage({ width: outputWidth, height: outputHeight, bitDepth: pngBitDepth!, samples, colourEncoding: pngColourEncoding(colorEncoding!),
-      ...(raisedPixels === undefined || outputWidth * outputHeight <= loadedKit(exportKit).PNG_ENCODER_LIMITS.maximumPixels ? {} : { maximumPixels: raisedPixels }) }) : undefined;
-    const png = encodedPng && textMetadata ? loadedKit(exportKit).addPngTextMetadata(encodedPng, textMetadata) : encodedPng;
+    const encodedPng = format === "png" ? loadedKit(exportKit)[2]({ width: outputWidth, height: outputHeight, bitDepth: pngBitDepth!, samples, colourEncoding: pngColourEncoding(colorEncoding!),
+      ...(raisedPixels === undefined || outputWidth * outputHeight <= loadedKit(exportKit)[3].maximumPixels ? {} : { maximumPixels: raisedPixels }) }) : undefined;
+    const png = encodedPng && textMetadata ? loadedKit(exportKit)[5](encodedPng, textMetadata) : encodedPng;
     if (png) assumeTextMetadata(TEXT_METADATA_LAYOUT.png);
     const referenceMs = clockMs() - referenceStarted;
     assume("reference.kind", "model", "ideal-reference",
@@ -4372,10 +4372,10 @@ export async function runCapture(options: SimulateCaptureOptions, run: CaptureRu
     const source = { captureId: IDS.capture, imageStateId: "facade-developed", artifactId: "facade-developed-srgb8", sha256: jpegSha, width: outputWidth, height: outputHeight, encoding: "encoded-srgb-8-rgb" as const };
     // The encoder reads every pixel once, in source tiles of at most 256 × 32 aligned to the crop origin.
     const reads = Math.ceil(outputHeight / 32) * Math.ceil(outputWidth / 256), jpegTick = progress("jpeg", reads);
-    const kit = loadedKit(exportKit), jpegTask = kit.createPrintJpegTask({ source, crop: { x: 0, y: 0, width: outputWidth, height: outputHeight }, outputWidth, outputHeight, quantizationStep: jpegStep!,
+    const kit = loadedKit(exportKit), jpegTask = kit[0]({ source, crop: { x: 0, y: 0, width: outputWidth, height: outputHeight }, outputWidth, outputHeight, quantizationStep: jpegStep!,
       maximumEncodedBytes: Math.max(65536, outputWidth * outputHeight * 6), maximumProviderReads: reads,
       // The JPEG records its admission plan, so the raised limit is passed (and recorded) only when the image needs it.
-      ...(raisedPixels === undefined || outputWidth * outputHeight <= kit.PRINT_JPEG_LIMITS.maximumPixels ? {} : { maximumPixels: raisedPixels }) }, {
+      ...(raisedPixels === undefined || outputWidth * outputHeight <= kit[1].maximumPixels ? {} : { maximumPixels: raisedPixels }) }, {
       readTile: async (request) => {
         jpegTick();
         const out = new Uint8Array(request.width * request.height * 3);
@@ -4385,7 +4385,7 @@ export async function runCapture(options: SimulateCaptureOptions, run: CaptureRu
     const jpegEncodeStarted = clockMs();
     await runTask(jpegTask);
     jpeg = jpegTask.takeOutput().bytes;
-    if (textMetadata) jpeg = kit.addJpegTextMetadata(jpeg, textMetadata);
+    if (textMetadata) jpeg = kit[4](jpeg, textMetadata);
     assumeTextMetadata(TEXT_METADATA_LAYOUT.jpeg);
     encodeMs = clockMs() - jpegEncodeStarted;
     assume("output.jpeg", "model", { encoder: "photivra-print-jpeg", iccProfile: "photivra-srgb" }, "Baseline JPEG from the existing print JPEG encoder with an embedded sRGB ICC profile; the source digest covers a sample prefix, length and scene digest.");
@@ -4395,9 +4395,9 @@ export async function runCapture(options: SimulateCaptureOptions, run: CaptureRu
   if (format === "png") {
     const pngStarted = clockMs();
     const kit = loadedKit(exportKit);
-    png = kit.serializePngImage({ width: outputWidth, height: outputHeight, bitDepth: pngBitDepth!, samples: developed.integerSamples, colourEncoding: pngColourEncoding(colorEncoding!),
-      ...(raisedPixels === undefined || outputWidth * outputHeight <= kit.PNG_ENCODER_LIMITS.maximumPixels ? {} : { maximumPixels: raisedPixels }) });
-    if (textMetadata) png = kit.addPngTextMetadata(png, textMetadata);
+    png = kit[2]({ width: outputWidth, height: outputHeight, bitDepth: pngBitDepth!, samples: developed.integerSamples, colourEncoding: pngColourEncoding(colorEncoding!),
+      ...(raisedPixels === undefined || outputWidth * outputHeight <= kit[3].maximumPixels ? {} : { maximumPixels: raisedPixels }) });
+    if (textMetadata) png = kit[5](png, textMetadata);
     assumeTextMetadata(TEXT_METADATA_LAYOUT.png);
     encodeMs = clockMs() - pngStarted;
     assume("output.png", "model", { encoder: "serializePngImage", bitDepth: pngBitDepth, colourEncoding: pngColourEncoding(colorEncoding!) },

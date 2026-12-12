@@ -39,6 +39,10 @@ import * as lensCorrections from "../src/output/developed-lens-corrections.js";
 import * as lensOpcodes from "../src/capture/dng-lens-correction-opcodes.js";
 import * as viewLensSignal from "../src/facade/display-view-lens-signal.js";
 import { undistortedImagePointNewton } from "../src/optics/radial-distortion-newton.js";
+import * as exportKitModule from "../src/facade/export-kit.js";
+import * as printJpeg from "../src/output/print-jpeg.js";
+import * as pngEncoder from "../src/output/png-encoder.js";
+import * as textMetadataWriters from "../src/output/text-metadata-writers.js";
 
 const { loadedKit, optInKit, qualityKit } = kits;
 import { scaledTimeout } from "./helpers/test-timeout.js";
@@ -119,5 +123,8 @@ describe("on-demand CPU kits (#594)", () => {
     check(lensCapture.LENS_KIT, { ...lensRecord, ...lensCatalogueRecord, ...lensFraming, ...lensPsf, ...catalogueSignal, ...lensCorrections, ...lensOpcodes, genericLensResolver: lensCapture.genericLensResolver }, [["GENERIC_LENS_EVIDENCE", "LK_GENERIC_LENS_EVIDENCE"], ["genericLensDistortionProfile", "LK_GENERIC_LENS_DISTORTION_PROFILE"], ["genericLensVignettingProfile", "LK_GENERIC_LENS_VIGNETTING_PROFILE"], ["resolveGenericLensRecord", "LK_RESOLVE_GENERIC_LENS_RECORD"], ["fisheyeChartImageMm", "LK_FISHEYE_CHART_IMAGE_MM"], ["genericLensBreathingScale", "LK_GENERIC_LENS_BREATHING_SCALE"], ["genericLensVeilStep", "LK_GENERIC_LENS_VEIL_STEP"], ["createGenericLensPsfProfile", "LK_CREATE_GENERIC_LENS_PSF_PROFILE"], ["genericLensBokehKernel", "LK_GENERIC_LENS_BOKEH_KERNEL"], ["genericLensPsfKernelRadius", "LK_GENERIC_LENS_PSF_KERNEL_RADIUS"], ["GENERIC_LENS_PSF_MAXIMUM_COMBINED_RADIUS_SITES", "LK_GENERIC_LENS_PSF_MAXIMUM_COMBINED_RADIUS_SITES"], ["pupilGeometry", "LK_PUPIL_GEOMETRY"], ["catalogueFastGridSubdivisions", "LK_CATALOGUE_FAST_GRID_SUBDIVISIONS"], ["CATALOGUE_FAST_VERIFICATION_TOLERANCE", "LK_CATALOGUE_FAST_VERIFICATION_TOLERANCE"], ["catalogueFastAssumptions", "LK_CATALOGUE_FAST_ASSUMPTIONS"], ["createCatalogueLensSignal", "LK_CREATE_CATALOGUE_LENS_SIGNAL"], ["applyDevelopedLensCorrection", "LK_APPLY_DEVELOPED_LENS_CORRECTION"], ["channelEffectiveDispersion", "LK_CHANNEL_EFFECTIVE_DISPERSION"], ["createDisplayViewLensCorrection", "LK_CREATE_DISPLAY_VIEW_LENS_CORRECTION"], ["developedLensCorrectionSourceRect", "LK_DEVELOPED_LENS_CORRECTION_SOURCE_RECT"], ["prepareDevelopedLensCorrection", "LK_PREPARE_DEVELOPED_LENS_CORRECTION"], ["createDngLensCorrectionOpcodes", "LK_CREATE_DNG_LENS_CORRECTION_OPCODES"], ["genericLensFocusErrorFor", "LK_GENERIC_LENS_FOCUS_ERROR_FOR"], ["genericLensResolver", "LK_GENERIC_LENS_RESOLVER"]] as const);
     // The view's lens code for the capture (simulate-capture.ts reads viewLensKit[0], [1], [2]).
     expect(viewLensSignal.VIEW_LENS_KIT).toEqual([viewLensSignal.createDisplayViewLensPsf, viewLensSignal.prepareDisplayViewLensSignal, undistortedImagePointNewton]);
+    // The export kit (simulate-capture.ts reads loadedKit(exportKit)[0] to [5]).
+    expect(exportKitModule.EXPORT_KIT).toEqual([printJpeg.createPrintJpegTask, printJpeg.PRINT_JPEG_LIMITS, pngEncoder.serializePngImage, pngEncoder.PNG_ENCODER_LIMITS,
+      textMetadataWriters.addJpegTextMetadata, textMetadataWriters.addPngTextMetadata]);
   });
 });
