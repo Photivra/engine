@@ -1,0 +1,727 @@
+{
+ "benchmark": "layered-region-estimate",
+ "issue": 843,
+ "recordedDateUtc": "2026-12-12",
+ "measurementPolicy": "informational-only-no-ci-threshold",
+ "summary": "The CPU estimate of a display-view region of a layered chart scene (estimateDisplayViewRender's cpuSeconds) against the region's render, on #807's frame: the layered preset focused at 0.6333 m, 6000 x 4000 sites of 6 um, an ideal 50 mm lens, a 384 x 256 view with 2 x 2 box samples, fast. Regions: the sixteen 96 x 64 tiles, 1 x 256 and 6 x 256 columns at x = 0 and 120, a 6 x 256 column at 150 and a 384 x 6 row at y = 110, at f/8; at f/2 the regions the run reached. Renders ran on one shared Linux machine (4 CPUs, Node 24) with other work running (load 6 to 11), through a copy of the build with LAYERED_VIEW_CPU_SECONDS_BOUND raised so that refused regions render. The estimate is fitted to an Apple M5 Pro; this machine took 602 CPU s for the sixteen f/8 tiles where the M5 Pro took 218 s for the whole f/8 frame (#807), so measured times are divided by 2.76 before they are compared. Measured over the 2.31.0 estimate: 0.27 to 1.52. The estimate is high on regions with no blurred card edge (the per-site term) and low on tiles holding the far cards' and the back plane's edges. estimate2300CpuS is 2.30.0's share-of-the-frame estimate.",
+ "driver": {
+  "path": "scripts/benchmark-layered-scenes.mjs",
+  "command": "DIST=<build with the bound raised> node scripts/benchmark-layered-scenes.mjs regions --out <file.jsonl> --apertures 8,2"
+ },
+ "scaleToFittedMachine": 2.76,
+ "records": [
+  {
+   "fNumber": 8,
+   "region": {
+    "id": "tile-0-0",
+    "x": 0,
+    "y": 0,
+    "width": 96,
+    "height": 64
+   },
+   "renderCpuS": 4.931,
+   "renderS": 4.115,
+   "estimate2300CpuS": 15.807,
+   "estimate2310CpuS": 4.379,
+   "measuredOverEstimate2310AtM5Scale": 0.408,
+   "largestKernelRadiusSites": 34,
+   "counts": {
+    "sampleCount": 112224,
+    "siteEvaluations": 784408,
+    "sceneLookups": 7161856
+   },
+   "loadStart": [
+    6.05,
+    7.31,
+    5.18
+   ],
+   "loadEnd": [
+    6.13,
+    7.3,
+    5.19
+   ]
+  },
+  {
+   "fNumber": 8,
+   "region": {
+    "id": "column-1-at-0",
+    "x": 0,
+    "y": 0,
+    "width": 1,
+    "height": 256
+   },
+   "renderCpuS": 1.118,
+   "renderS": 0.787,
+   "estimate2300CpuS": 3.303,
+   "estimate2310CpuS": 0.915,
+   "measuredOverEstimate2310AtM5Scale": 0.443,
+   "largestKernelRadiusSites": 34,
+   "counts": {
+    "sampleCount": 4096,
+    "siteEvaluations": 28696,
+    "sceneLookups": 3272704
+   },
+   "loadStart": [
+    6.13,
+    7.3,
+    5.19
+   ],
+   "loadEnd": [
+    6.13,
+    7.3,
+    5.19
+   ]
+  },
+  {
+   "fNumber": 8,
+   "region": {
+    "id": "tile-1-0",
+    "x": 96,
+    "y": 0,
+    "width": 96,
+    "height": 64
+   },
+   "renderCpuS": 5.041,
+   "renderS": 4.352,
+   "estimate2300CpuS": 15.807,
+   "estimate2310CpuS": 4.379,
+   "measuredOverEstimate2310AtM5Scale": 0.417,
+   "largestKernelRadiusSites": 34,
+   "counts": {
+    "sampleCount": 108384,
+    "siteEvaluations": 758720,
+    "sceneLookups": 7712768
+   },
+   "loadStart": [
+    5.8,
+    7.22,
+    5.18
+   ],
+   "loadEnd": [
+    5.73,
+    7.18,
+    5.18
+   ]
+  },
+  {
+   "fNumber": 8,
+   "region": {
+    "id": "tile-2-0",
+    "x": 192,
+    "y": 0,
+    "width": 96,
+    "height": 64
+   },
+   "renderCpuS": 27.937,
+   "renderS": 26.648,
+   "estimate2300CpuS": 15.807,
+   "estimate2310CpuS": 10.89,
+   "measuredOverEstimate2310AtM5Scale": 0.93,
+   "largestKernelRadiusSites": 34,
+   "counts": {
+    "sampleCount": 473424,
+    "siteEvaluations": 3314344,
+    "sceneLookups": 10172416
+   },
+   "loadStart": [
+    5.73,
+    7.18,
+    5.18
+   ],
+   "loadEnd": [
+    6.39,
+    7.18,
+    5.24
+   ]
+  },
+  {
+   "fNumber": 8,
+   "region": {
+    "id": "tile-3-0",
+    "x": 288,
+    "y": 0,
+    "width": 96,
+    "height": 64
+   },
+   "renderCpuS": 109.539,
+   "renderS": 120.894,
+   "estimate2300CpuS": 15.807,
+   "estimate2310CpuS": 26.171,
+   "measuredOverEstimate2310AtM5Scale": 1.517,
+   "largestKernelRadiusSites": 34,
+   "counts": {
+    "sampleCount": 1124784,
+    "siteEvaluations": 7876268,
+    "sceneLookups": 14624768
+   },
+   "loadStart": [
+    5.99,
+    6.95,
+    5.34
+   ],
+   "loadEnd": [
+    9.92,
+    7.94,
+    5.88
+   ]
+  },
+  {
+   "fNumber": 8,
+   "region": {
+    "id": "tile-0-1",
+    "x": 0,
+    "y": 64,
+    "width": 96,
+    "height": 64
+   },
+   "renderCpuS": 13.835,
+   "renderS": 15.175,
+   "estimate2300CpuS": 15.807,
+   "estimate2310CpuS": 7.248,
+   "measuredOverEstimate2310AtM5Scale": 0.692,
+   "largestKernelRadiusSites": 34,
+   "counts": {
+    "sampleCount": 171744,
+    "siteEvaluations": 1201480,
+    "sceneLookups": 8059904
+   },
+   "loadStart": [
+    9.92,
+    7.94,
+    5.88
+   ],
+   "loadEnd": [
+    10.97,
+    8.27,
+    6.02
+   ]
+  },
+  {
+   "fNumber": 8,
+   "region": {
+    "id": "tile-1-1",
+    "x": 96,
+    "y": 64,
+    "width": 96,
+    "height": 64
+   },
+   "renderCpuS": 23.889,
+   "renderS": 30.795,
+   "estimate2300CpuS": 15.807,
+   "estimate2310CpuS": 12.219,
+   "measuredOverEstimate2310AtM5Scale": 0.708,
+   "largestKernelRadiusSites": 34,
+   "counts": {
+    "sampleCount": 725904,
+    "siteEvaluations": 5081156,
+    "sceneLookups": 9962612
+   },
+   "loadStart": [
+    10.97,
+    8.27,
+    6.02
+   ],
+   "loadEnd": [
+    10.81,
+    8.58,
+    6.21
+   ]
+  },
+  {
+   "fNumber": 8,
+   "region": {
+    "id": "tile-2-1",
+    "x": 192,
+    "y": 64,
+    "width": 96,
+    "height": 64
+   },
+   "renderCpuS": 10.732,
+   "renderS": 12.214,
+   "estimate2300CpuS": 15.807,
+   "estimate2310CpuS": 9.717,
+   "measuredOverEstimate2310AtM5Scale": 0.4,
+   "largestKernelRadiusSites": 34,
+   "counts": {
+    "sampleCount": 1104864,
+    "siteEvaluations": 7734344,
+    "sceneLookups": 8687276
+   },
+   "loadStart": [
+    10.81,
+    8.58,
+    6.21
+   ],
+   "loadEnd": [
+    9.99,
+    8.47,
+    6.2
+   ]
+  },
+  {
+   "fNumber": 8,
+   "region": {
+    "id": "tile-3-1",
+    "x": 288,
+    "y": 64,
+    "width": 96,
+    "height": 64
+   },
+   "renderCpuS": 95.977,
+   "renderS": 142.017,
+   "estimate2300CpuS": 15.807,
+   "estimate2310CpuS": 26.291,
+   "measuredOverEstimate2310AtM5Scale": 1.323,
+   "largestKernelRadiusSites": 34,
+   "counts": {
+    "sampleCount": 732864,
+    "siteEvaluations": 5130008,
+    "sceneLookups": 11021312
+   },
+   "loadStart": [
+    9.99,
+    8.47,
+    6.2
+   ],
+   "loadEnd": [
+    9.76,
+    8.77,
+    6.63
+   ]
+  },
+  {
+   "fNumber": 8,
+   "region": {
+    "id": "tile-0-2",
+    "x": 0,
+    "y": 128,
+    "width": 96,
+    "height": 64
+   },
+   "renderCpuS": 105.337,
+   "renderS": 283.083,
+   "estimate2300CpuS": 15.807,
+   "estimate2310CpuS": 42.215,
+   "measuredOverEstimate2310AtM5Scale": 0.904,
+   "largestKernelRadiusSites": 34,
+   "counts": {
+    "sampleCount": 989184,
+    "siteEvaluations": 6922560,
+    "sceneLookups": 12843008
+   },
+   "loadStart": [
+    9.76,
+    8.77,
+    6.63
+   ],
+   "loadEnd": [
+    9.72,
+    9.06,
+    7.28
+   ]
+  },
+  {
+   "fNumber": 8,
+   "region": {
+    "id": "tile-1-2",
+    "x": 96,
+    "y": 128,
+    "width": 96,
+    "height": 64
+   },
+   "renderCpuS": 14.531,
+   "renderS": 18.75,
+   "estimate2300CpuS": 15.807,
+   "estimate2310CpuS": 10.682,
+   "measuredOverEstimate2310AtM5Scale": 0.493,
+   "largestKernelRadiusSites": 34,
+   "counts": {
+    "sampleCount": 926784,
+    "siteEvaluations": 6486592,
+    "sceneLookups": 6937872
+   },
+   "loadStart": [
+    9.72,
+    9.06,
+    7.28
+   ],
+   "loadEnd": [
+    10.96,
+    9.4,
+    7.43
+   ]
+  },
+  {
+   "fNumber": 8,
+   "region": {
+    "id": "tile-2-2",
+    "x": 192,
+    "y": 128,
+    "width": 96,
+    "height": 64
+   },
+   "renderCpuS": 22.398,
+   "renderS": 29.127,
+   "estimate2300CpuS": 15.807,
+   "estimate2310CpuS": 11.0,
+   "measuredOverEstimate2310AtM5Scale": 0.738,
+   "largestKernelRadiusSites": 34,
+   "counts": {
+    "sampleCount": 562224,
+    "siteEvaluations": 3935648,
+    "sceneLookups": 9084064
+   },
+   "loadStart": [
+    10.96,
+    9.4,
+    7.43
+   ],
+   "loadEnd": [
+    10.1,
+    9.34,
+    7.47
+   ]
+  },
+  {
+   "fNumber": 8,
+   "region": {
+    "id": "tile-3-2",
+    "x": 288,
+    "y": 128,
+    "width": 96,
+    "height": 64
+   },
+   "renderCpuS": 14.592,
+   "renderS": 14.47,
+   "estimate2300CpuS": 15.807,
+   "estimate2310CpuS": 6.772,
+   "measuredOverEstimate2310AtM5Scale": 0.781,
+   "largestKernelRadiusSites": 34,
+   "counts": {
+    "sampleCount": 168864,
+    "siteEvaluations": 1180556,
+    "sceneLookups": 7441408
+   },
+   "loadStart": [
+    10.1,
+    9.34,
+    7.47
+   ],
+   "loadEnd": [
+    8.82,
+    9.1,
+    7.42
+   ]
+  },
+  {
+   "fNumber": 8,
+   "region": {
+    "id": "tile-0-3",
+    "x": 0,
+    "y": 192,
+    "width": 96,
+    "height": 64
+   },
+   "renderCpuS": 115.027,
+   "renderS": 122.807,
+   "estimate2300CpuS": 15.807,
+   "estimate2310CpuS": 43.41,
+   "measuredOverEstimate2310AtM5Scale": 0.96,
+   "largestKernelRadiusSites": 34,
+   "counts": {
+    "sampleCount": 769104,
+    "siteEvaluations": 5385968,
+    "sceneLookups": 15813632
+   },
+   "loadStart": [
+    8.82,
+    9.1,
+    7.42
+   ],
+   "loadEnd": [
+    6.06,
+    7.97,
+    7.21
+   ]
+  },
+  {
+   "fNumber": 8,
+   "region": {
+    "id": "tile-1-3",
+    "x": 96,
+    "y": 192,
+    "width": 96,
+    "height": 64
+   },
+   "renderCpuS": 29.993,
+   "renderS": 32.668,
+   "estimate2300CpuS": 15.807,
+   "estimate2310CpuS": 12.183,
+   "measuredOverEstimate2310AtM5Scale": 0.892,
+   "largestKernelRadiusSites": 34,
+   "counts": {
+    "sampleCount": 292704,
+    "siteEvaluations": 2047844,
+    "sceneLookups": 8905728
+   },
+   "loadStart": [
+    6.06,
+    7.97,
+    7.21
+   ],
+   "loadEnd": [
+    6.37,
+    7.83,
+    7.19
+   ]
+  },
+  {
+   "fNumber": 8,
+   "region": {
+    "id": "tile-2-3",
+    "x": 192,
+    "y": 192,
+    "width": 96,
+    "height": 64
+   },
+   "renderCpuS": 4.653,
+   "renderS": 5.959,
+   "estimate2300CpuS": 15.807,
+   "estimate2310CpuS": 4.379,
+   "measuredOverEstimate2310AtM5Scale": 0.385,
+   "largestKernelRadiusSites": 34,
+   "counts": {
+    "sampleCount": 107664,
+    "siteEvaluations": 753328,
+    "sceneLookups": 7712768
+   },
+   "loadStart": [
+    6.37,
+    7.83,
+    7.19
+   ],
+   "loadEnd": [
+    6.58,
+    7.85,
+    7.2
+   ]
+  },
+  {
+   "fNumber": 8,
+   "region": {
+    "id": "tile-3-3",
+    "x": 288,
+    "y": 192,
+    "width": 96,
+    "height": 64
+   },
+   "renderCpuS": 4.072,
+   "renderS": 6.293,
+   "estimate2300CpuS": 15.807,
+   "estimate2310CpuS": 4.379,
+   "measuredOverEstimate2310AtM5Scale": 0.337,
+   "largestKernelRadiusSites": 34,
+   "counts": {
+    "sampleCount": 111264,
+    "siteEvaluations": 778812,
+    "sceneLookups": 7161856
+   },
+   "loadStart": [
+    6.58,
+    7.85,
+    7.2
+   ],
+   "loadEnd": [
+    7.25,
+    7.97,
+    7.25
+   ]
+  },
+  {
+   "fNumber": 8,
+   "region": {
+    "id": "column-6-at-0",
+    "x": 0,
+    "y": 0,
+    "width": 6,
+    "height": 256
+   },
+   "renderCpuS": 1.696,
+   "renderS": 2.138,
+   "estimate2300CpuS": 6.231,
+   "estimate2310CpuS": 1.726,
+   "measuredOverEstimate2310AtM5Scale": 0.356,
+   "largestKernelRadiusSites": 34,
+   "counts": {
+    "sampleCount": 24576,
+    "siteEvaluations": 172556,
+    "sceneLookups": 4173824
+   },
+   "loadStart": [
+    7.25,
+    7.97,
+    7.25
+   ],
+   "loadEnd": [
+    7.39,
+    7.99,
+    7.25
+   ]
+  },
+  {
+   "fNumber": 8,
+   "region": {
+    "id": "column-1-at-120",
+    "x": 120,
+    "y": 0,
+    "width": 1,
+    "height": 256
+   },
+   "renderCpuS": 2.272,
+   "renderS": 2.4,
+   "estimate2300CpuS": 3.303,
+   "estimate2310CpuS": 1.409,
+   "measuredOverEstimate2310AtM5Scale": 0.584,
+   "largestKernelRadiusSites": 34,
+   "counts": {
+    "sampleCount": 23056,
+    "siteEvaluations": 161248,
+    "sceneLookups": 3213312
+   },
+   "loadStart": [
+    7.39,
+    7.99,
+    7.25
+   ],
+   "loadEnd": [
+    7.39,
+    7.99,
+    7.25
+   ]
+  },
+  {
+   "fNumber": 8,
+   "region": {
+    "id": "column-6-at-120",
+    "x": 120,
+    "y": 0,
+    "width": 6,
+    "height": 256
+   },
+   "renderCpuS": 4.812,
+   "renderS": 5.603,
+   "estimate2300CpuS": 6.231,
+   "estimate2310CpuS": 3.105,
+   "measuredOverEstimate2310AtM5Scale": 0.561,
+   "largestKernelRadiusSites": 34,
+   "counts": {
+    "sampleCount": 140976,
+    "siteEvaluations": 986812,
+    "sceneLookups": 1934336
+   },
+   "loadStart": [
+    7.39,
+    7.99,
+    7.25
+   ],
+   "loadEnd": [
+    7.84,
+    8.07,
+    7.29
+   ]
+  },
+  {
+   "fNumber": 8,
+   "region": {
+    "id": "column-6-at-150",
+    "x": 150,
+    "y": 0,
+    "width": 6,
+    "height": 256
+   },
+   "renderCpuS": 6.171,
+   "renderS": 6.794,
+   "estimate2300CpuS": 6.231,
+   "estimate2310CpuS": 3.685,
+   "measuredOverEstimate2310AtM5Scale": 0.607,
+   "largestKernelRadiusSites": 34,
+   "counts": {
+    "sampleCount": 186336,
+    "siteEvaluations": 1304664,
+    "sceneLookups": 5505528
+   },
+   "loadStart": [
+    7.84,
+    8.07,
+    7.29
+   ],
+   "loadEnd": [
+    8.03,
+    8.1,
+    7.3
+   ]
+  },
+  {
+   "fNumber": 8,
+   "region": {
+    "id": "row-384x6-at-110",
+    "x": 0,
+    "y": 110,
+    "width": 384,
+    "height": 6
+   },
+   "renderCpuS": 28.158,
+   "renderS": 29.405,
+   "estimate2300CpuS": 9.346,
+   "estimate2310CpuS": 11.75,
+   "measuredOverEstimate2310AtM5Scale": 0.868,
+   "largestKernelRadiusSites": 34,
+   "counts": {
+    "sampleCount": 327264,
+    "siteEvaluations": 2290524,
+    "sceneLookups": 6518272
+   },
+   "loadStart": [
+    8.03,
+    8.1,
+    7.3
+   ],
+   "loadEnd": [
+    7.53,
+    7.97,
+    7.28
+   ]
+  },
+  {
+   "fNumber": 2,
+   "region": {
+    "id": "column-1-at-0",
+    "x": 0,
+    "y": 0,
+    "width": 1,
+    "height": 256
+   },
+   "renderCpuS": 7.326,
+   "renderS": 7.45,
+   "estimate2300CpuS": 483.845,
+   "estimate2310CpuS": 9.94,
+   "measuredOverEstimate2310AtM5Scale": 0.267,
+   "largestKernelRadiusSites": 136,
+   "counts": {
+    "sampleCount": 32416,
+    "siteEvaluations": 227468,
+    "sceneLookups": 8765440
+   },
+   "loadStart": [
+    7.53,
+    7.97,
+    7.28
+   ],
+   "loadEnd": [
+    7.25,
+    7.9,
+    7.27
+   ]
+  }
+ ]
+}

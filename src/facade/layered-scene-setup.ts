@@ -209,9 +209,10 @@ export interface LayeredView {
   reach: number;
   /**
    * A new expected signal per render. `footprint` (the region's native columns and rows with the reach, as the view's cost rule
-   * counts them) bounds a moving camera's work ({@link LAYERED_MOTION_WORK_LIMIT}).
+   * counts them) bounds a moving camera's work ({@link LAYERED_MOTION_WORK_LIMIT}); with it, `region` in the pixels of `view`
+   * (#843: the display view's region and size) places the CPU estimate's edge term.
    */
-  signal(footprint?: readonly number[]): DisplayViewExpectedSignal;
+  signal(footprint?: readonly number[], region?: { x: number; y: number; width: number; height: number }, view?: { width: number; height: number }): DisplayViewExpectedSignal;
   /** #750: for a view the layered GPU passes take, `setup.gpu`'s `layered` and the request's loader; absent otherwise. */
   gpu?: { layered: { layers: readonly LayeredSceneLayer[] } };
   request?: { layeredGpu(base: DisplayViewGpuRenderer, runtime: DisplayViewGpuRuntimeHandle): Promise<DisplayViewGpuRenderer> };
@@ -389,18 +390,27 @@ export function resolveLayeredRequest(input: { top: Record<string, unknown>; len
       const gpu = !context.lensGeometry && !light && !kernels!.some((k) => k.zones);
       // #807: the cost model's terms (see LAYERED_VIEW_CPU_SECONDS_BOUND): each card's part in the frame (its sides cut by the frame counted
       // as edges) has a band 2(R_j + 1) sites wide along its edges, whose points sum the rows of its kernel and every farther surface's.
-      const { nativeWidth: W, nativeHeight: H } = context, R = kernels!.map((k) => k.kernel?.radius ?? 0), top = Math.max(...R), half = H / W;
-      let edges = 0;
-      surfaces.forEach(({ rect: r }, j) => {
-        if (r) edges += Math.max(0, Math.min(r.u1, 1) - Math.max(r.u0, -1) + Math.min(r.v1, half) - Math.max(r.v0, -half)) * (R[j]! + 1) * R.slice(j).reduce((t, x) => t + 2 * x + 1, 0);
-      });
+      // #843 (2.31.0): each card's part in the frame in native sites [x0, x1, y0, y1], its band's half width R_j + 1 and that weight.
+      const { nativeWidth: W, nativeHeight: H } = context, R = kernels!.map((k) => k.kernel?.radius ?? 0), top = Math.max(...R), g = context.width / 2, m = (W - context.width) / 2;
+      const cards = surfaces.flatMap(({ rect: r }, j): [number, number, number, number, number, number][] => r ? [[Math.max(0, m + (r.u0 + 1) * g), Math.min(W, m + (r.u1 + 1) * g), Math.max(0, m + (context.height / g / 2 - r.v1) * g),
+        Math.min(H, m + (context.height / g / 2 - r.v0) * g), R[j]! + 1, (R[j]! + 1) * R.slice(j).reduce((t, x) => t + 2 * x + 1, 0)]] : []);
       return { reach: top + (diffraction && cat ? diffraction.radius : 0),
-        signal: (footprint): DisplayViewExpectedSignal => {
+        signal: (footprint, region, view): DisplayViewExpectedSignal => {
           let cpuSeconds = 0;
           if (footprint) {
             const sites = Math.min(W, Math.ceil(footprint[0]!)) * Math.min(H, Math.ceil(footprint[1]!));
             checkWork(sites);
-            cpuSeconds = request.midpoints! * sites * (1.76e-8 * input.offsets.length * edges * top / H + (1.39 * top + 15.1) / 24e6);
+            // #843: the edge term reads the region (scaled from view pixels to frame pixels): per card, the length of its sides (the frame's cut
+            // included) inside the region widened by the card's band, times the band's weight; the uniform term is per site of the footprint.
+            const sx = context.width / view!.width, sy = context.height / view!.height, X0 = m + region!.x * sx, Y0 = m + region!.y * sy, w = region!.width * sx, h = region!.height * sy;
+            let edges = 0;
+            for (const [x0, x1, y0, y1, b, weight] of cards) {
+              const across = (a0: number, a1: number, c0: number, c1: number): number => Math.max(0, Math.min(a1, c1 + b) - Math.max(a0, c0 - b));
+              const inside = (at: number, c0: number, c1: number): number => (at >= c0 - b && at <= c1 + b ? 1 : 0);
+              if (x1 > x0 && y1 > y0) edges += weight * (across(x0, x1, X0, X0 + w) * (inside(y0, Y0, Y0 + h) + inside(y1, Y0, Y0 + h)) +
+                across(y0, y1, Y0, Y0 + h) * (inside(x0, X0, X0 + w) + inside(x1, X0, X0 + w)));
+            }
+            cpuSeconds = request.midpoints! * (1.76e-8 * input.offsets.length * edges * top + sites * (1.39 * top + 15.1) / 24e6);
           }
           // The bound is the CPU's: a render on the GPU reads the signal's lattice and opens no window, so the refusal is the first window's.
           return Object.assign(createLayeredSceneSignal(latticeInput, createLayeredSceneLattice(latticeInput)), { cpuSeconds }, cpuSeconds > LAYERED_VIEW_CPU_SECONDS_BOUND && {

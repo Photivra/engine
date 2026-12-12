@@ -1377,8 +1377,11 @@ below):
 - `cpuSeconds` (2.30.0, [#807](https://github.com/Photivra/engine/issues/807)): for a layered chart scene, the estimated CPU
   seconds of a render of the view; null for other scenes. A CPU render estimated above 600 s (`LAYERED_VIEW_CPU_SECONDS_BOUND`)
   is refused when it opens its first window, before any site is computed, with a message naming the estimate, the f-number and
-  the largest defocus kernel; a render on the GPU is not bounded. A region is estimated at its share of the frame's sites, so a
-  region of a refused view can render (a region's own cost can be several times off its estimate in either direction). The
+  the largest defocus kernel; a render on the GPU is not bounded. Since 2.31.0 ([#843](https://github.com/Photivra/engine/issues/843))
+  a region is estimated by the card edges inside it, each widened by its card's blur band, plus a term per site of the region, so a
+  region away from the blurred edges renders where the whole view is refused (a 6 × 256 column through only the in-focus card at
+  f/2 is estimated under 60 s). Measured on #807's frame, a region's render took 0.27 to 1.5 times its estimate (22 regions at f/8
+  and one at f/2; the estimate is high on regions with no blurred edge and low on regions dense with the far cards' edges). The
   estimate is fitted on one machine (seven whole-frame fast views of the layered preset, Apple M5 Pro) and is within about 21 %
   on those frames; it scales with the machine's speed, and a render can cost more with `fast: false`, a lens map, a catalogue
   lens or a moving camera. See [Layered scenes, render cost](LAYERED_SCENES.md#render-cost-of-whole-views-2300).

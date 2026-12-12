@@ -6,8 +6,14 @@
  * estimate is fitted within 21 % of seven such renders, so at f/8 it lies within 150 to 300 s.
  *
  * The estimate is read the way the prepared view's estimate reads a render's signal (`setupOf`, display-view-estimate.ts), as the
- * signal's `cpuSeconds`; nothing is rendered. A region costs its share of the frame, so a small region at f/2 is accepted and the
- * whole frame refused, with a message naming the estimate, the aperture and the largest kernel's radius.
+ * signal's `cpuSeconds`; nothing is rendered. A small region at f/2 is accepted and the whole frame refused, with a message naming
+ * the estimate, the aperture and the largest kernel's radius.
+ *
+ * #843 (2.31.0): a region's edge term reads the card edges inside it (each card's sides inside the region widened by its band), not
+ * the frame's edges times the region's share. On #807's frame (384 × 256 view, cards' edges between x = 9.6 and 374.4 px): a tile
+ * with no edge is estimated far below one across the nearest card's edges, and a 6 × 256 column crossing only the in-focus card's
+ * edges (x = 180) is accepted at f/2 (2.30.0 refused every 6 × 256 column there, at 613 s). The renders behind the error range are a
+ * benchmark record (docs/benchmarks/2026-12-12-layered-region-estimate.json), not tests.
  */
 import { beforeAll, describe, expect, it } from "vitest";
 import { estimateDisplayViewRender, LAYERED_VIEW_CPU_SECONDS_BOUND, prepareDisplayView, prepareLayeredChartScenes, resolveLayeredChartPreset, type PreparedDisplayView, type SimulateCaptureOptions } from "../src/index.js";
@@ -34,15 +40,38 @@ const cpuSecondsOf = (prepared: PreparedDisplayView, view: { width: number; heig
 describe("#807: a layered view's CPU estimate and its bound", () => {
   beforeAll(async () => { await prepareLayeredChartScenes(); });
 
-  it("estimates #807's frame at f/8 near its measured 218 s, a region by its share, under the bound", async () => {
+  it("estimates #807's frame at f/8 near its measured 218 s, under the bound", async () => {
     expect(LAYERED_VIEW_CPU_SECONDS_BOUND).toBe(600);
     const prepared = await prepareDisplayView(issue807(8), { gpu: "off" });
     const whole = cpuSecondsOf(prepared, { width: 384, height: 256 });
     expect(whole).toBeGreaterThan(150);
     expect(whole).toBeLessThan(300);
-    const quarter = cpuSecondsOf(prepared, { width: 384, height: 256, region: { x: 0, y: 0, width: 192, height: 128 } });
-    expect(quarter).toBeGreaterThan(0.2 * whole);
-    expect(quarter).toBeLessThan(0.3 * whole);
+    prepared.dispose();
+  }, scaledTimeout(60_000));
+
+  it("#843: estimates a region by the card edges it holds, not by its share of the frame", async () => {
+    for (const fNumber of [8, 2]) {
+      const prepared = await prepareDisplayView(issue807(fNumber), { gpu: "off" });
+      const at = (region: Region): number => cpuSecondsOf(prepared, { width: 384, height: 256, region });
+      // Two 96 × 64 tiles of the same size: the top-left one holds no card edge, the one at (0, 128) the nearest cards' corners.
+      const empty = at({ x: 0, y: 0, width: 96, height: 64 }), edges = at({ x: 0, y: 128, width: 96, height: 64 });
+      expect(empty, "f/" + fNumber).toBeGreaterThan(0);
+      expect(edges / empty, "f/" + fNumber).toBeGreaterThan(5);
+      // Every edge-free tile of the same size is estimated the same; the whole frame is the most.
+      expect(at({ x: 288, y: 192, width: 96, height: 64 }), "f/" + fNumber).toBeCloseTo(empty, 9);
+      expect(cpuSecondsOf(prepared, { width: 384, height: 256 }), "f/" + fNumber).toBeGreaterThan(edges);
+      prepared.dispose();
+    }
+  }, scaledTimeout(60_000));
+
+  it("#843: accepts the issue's 6 × 256 column at f/2 where it crosses only the in-focus card", async () => {
+    const prepared = await prepareDisplayView(issue807(2), { gpu: "off" });
+    // x = 180: 2.30.0 estimated every 6 × 256 column at 613 s (its share of the frame's edges) and refused it.
+    const column = signalOf(prepared, { width: 384, height: 256, region: { x: 180, y: 0, width: 6, height: 256 } });
+    expect(column.cpuSeconds).toBeLessThan(0.1 * LAYERED_VIEW_CPU_SECONDS_BOUND);
+    expect(() => column.window(0, 0, 1, 1)).not.toThrow();
+    // A 1 × 256 column at the frame's left side holds no card edge (2.30.0: 484 s).
+    expect(cpuSecondsOf(prepared, { width: 384, height: 256, region: { x: 0, y: 0, width: 1, height: 256 } })).toBeLessThan(0.1 * LAYERED_VIEW_CPU_SECONDS_BOUND);
     prepared.dispose();
   }, scaledTimeout(60_000));
 
@@ -57,15 +86,17 @@ describe("#807: a layered view's CPU estimate and its bound", () => {
     expect(whole.cpuSeconds).toBeGreaterThan(LAYERED_VIEW_CPU_SECONDS_BOUND);
     expect(whole.lattice).toBeDefined();
     expect(() => whole.window(0, 0, 1, 1)).toThrow(message);
-    // Both sides of the bound: regions of growing width, the last accepted and the first refused.
+    // Both sides of the bound: regions of growing width, the last accepted and the first refused. #843: the estimate grows in steps as
+    // the region takes in card edges.
     let accepted = 0, refused = 0;
     for (let width = 8; width <= 384 && !refused; width += 8) {
       const signal = signalOf(prepared, { width: 384, height: 256, region: { x: 0, y: 0, width, height: 64 } });
       if (signal.cpuSeconds <= LAYERED_VIEW_CPU_SECONDS_BOUND) { expect(() => signal.window(0, 0, 1, 1)).not.toThrow(); accepted = signal.cpuSeconds; }
       else { expect(() => signal.window(0, 0, 1, 1)).toThrow(message); refused = signal.cpuSeconds; }
     }
-    expect(accepted).toBeGreaterThan(0.75 * LAYERED_VIEW_CPU_SECONDS_BOUND);
-    expect(refused).toBeLessThan(1.25 * LAYERED_VIEW_CPU_SECONDS_BOUND);
+    expect(accepted).toBeGreaterThan(0);
+    expect(accepted).toBeLessThanOrEqual(LAYERED_VIEW_CPU_SECONDS_BOUND);
+    expect(refused).toBeGreaterThan(LAYERED_VIEW_CPU_SECONDS_BOUND);
     let estimate = 0;
     await prepared.render({ width: 384, height: 256 }).catch((error: Error) => { estimate = Number(message.exec(error.message)?.[1]); });
     // Within the fit's 21 % of the measured 10,178 s.

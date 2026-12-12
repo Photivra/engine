@@ -55,6 +55,16 @@
  * Options: --scenes macro,tabletop,large,issue-807  --spacings 1,2,4  --apertures 1.4,2,2.8,4,8,2b7,8b7  --sizes 384,768
  * --backends cpu,gpu  --out <file.json> (the record; default: print only)  --note <text> (the record's load note).
  * Environment: DIST, JOBS (processes at a time; default 2; a pair counts as two), BOUND_S, BOUND_768_S.
+ *
+ * Regions (2.31.0, #843): the CPU estimate of a region against its render, on #807's frame (`issue-807`) at f/8 and f/2: the sixteen
+ * 96 × 64 tiles of the 384 × 256 view, 1 × 256 and 6 × 256 columns (the issue's sizes) at x = 0, 120 and 180, a 6 × 256 column at 150 and a
+ * 384 × 6 row through card edges.
+ *
+ *   node scripts/benchmark-layered-scenes.mjs regions --out <file.jsonl> [--apertures 8,2] [--regions <id,…>]
+ *
+ * One line per region (render CPU s, elapsed s, the estimate, the counts, the load); a rerun skips the regions already in the file. To
+ * time regions the bound refuses, DIST is a copy of the build with `LAYERED_VIEW_CPU_SECONDS_BOUND` raised. The record of 2.31.0 is
+ * docs/benchmarks/2026-12-12-layered-region-estimate.json.
  */
 import console from "node:console";
 import process from "node:process";
@@ -314,6 +324,53 @@ function sweepRadiiOnly(c, build) {
   if (!engine) return {};
   const r = sweepRequest(engine, c);
   return { kernelRadii: r.radii, maxRadius: r.maxRadius, radiusBound: r.bound, withinBound: r.withinBound, distancesM: r.distancesM };
+}
+
+// ---- #843 (2.31.0): the CPU estimate of a region against its render ----
+
+/** The view of #807's frame and the regions timed: the sixteen 96 × 64 tiles, then columns (the issue's two at x = 0, and four through card edges). */
+const REGION_VIEW = { width: 384, height: 256 };
+const REGIONS = [
+  ...Array.from({ length: 16 }, (_, k) => ({ id: `tile-${k % 4}-${Math.floor(k / 4)}`, x: 96 * (k % 4), y: 64 * Math.floor(k / 4), width: 96, height: 64 })),
+  { id: "column-1-at-0", x: 0, y: 0, width: 1, height: 256 }, { id: "column-6-at-0", x: 0, y: 0, width: 6, height: 256 },
+  { id: "column-1-at-120", x: 120, y: 0, width: 1, height: 256 }, { id: "column-6-at-120", x: 120, y: 0, width: 6, height: 256 },
+  { id: "column-6-at-150", x: 150, y: 0, width: 6, height: 256 }, { id: "row-384x6-at-110", x: 0, y: 110, width: 384, height: 6 },
+  { id: "column-1-at-180", x: 180, y: 0, width: 1, height: 256 }, { id: "column-6-at-180", x: 180, y: 0, width: 6, height: 256 }];
+
+/**
+ * `regions`: each region of #807's frame (`issue-807`, the sweep's request, fast) at each aperture, rendered on the CPU by one prepared view
+ * per aperture, with the process's CPU s of the render alone and the estimate `estimateDisplayViewRender` gives for the same view. Appends
+ * one JSON line per region to `--out` and skips the regions already there, so a run can be stopped and resumed. The timed build is DIST;
+ * to time regions the bound refuses, DIST is a copy of the build with `LAYERED_VIEW_CPU_SECONDS_BOUND` raised (the estimate is still
+ * reported). Options: --apertures 8,2 (default)  --regions <id,…>  --out <file.jsonl> (required).
+ */
+async function regionsMain(args) {
+  const out = args[args.indexOf("--out") + 1];
+  if (!args.includes("--out") || !out) throw new Error("regions: --out <file.jsonl> is required");
+  const apertures = parseList(args, "--apertures", ["8", "2"]), only = parseList(args, "--regions", REGIONS.map((r) => r.id));
+  const done = new Set(existsSync(out) ? readFileSync(out, "utf8").split("\n").filter(Boolean).map((line) => { const r = JSON.parse(line); return r.aperture + "/" + r.region.id; }) : []);
+  const index = distIndexOf(process.env.DIST ?? fileURLToPath(new URL("../dist", import.meta.url))), engine = await import(pathToFileURL(index).href);
+  await engine.prepareLayeredChartScenes();
+  const cpuNow = () => { const u = process.cpuUsage(); return (u.user + u.system) / 1e6; };
+  for (const aperture of apertures) {
+    const todo = REGIONS.filter((r) => only.includes(r.id) && !done.has(aperture + "/" + r.id));
+    if (todo.length === 0) continue;
+    const req = sweepRequest(engine, { scene: "issue-807", spacing: 1, aperture }), prepared = await engine.prepareDisplayView(req.options, { gpu: "off" });
+    for (const region of todo) {
+      const view = { ...REGION_VIEW, region: { x: region.x, y: region.y, width: region.width, height: region.height } }, startLoad = loadNow();
+      const estimateCpuS = engine.estimateDisplayViewRender(prepared, view).cpuSeconds;
+      const t = cpuNow(), w = performance.now(), r = await prepared.render(view), renderCpuS = cpuNow() - t, renderS = (performance.now() - w) / 1000, d = r.diagnostics;
+      const line = { aperture, fNumber: SWEEP_APERTURES[aperture].fNumber, region, renderCpuS, renderS, estimateCpuS, maxRadius: req.maxRadius, startLoad, endLoad: loadNow(),
+        counts: { sampleCount: d.sampleCount, siteEvaluations: d.siteEvaluations, sceneLookups: d.sceneLookups }, build: index, node: process.version };
+      writeFileSync(out, JSON.stringify(line) + "\n", { flag: "a" });
+      console.log(`${aperture} ${region.id}: ${renderCpuS.toFixed(1)} CPU s (estimate ${estimateCpuS?.toFixed(1)}), load ${startLoad[0]} → ${line.endLoad[0]}`);
+    }
+    prepared.dispose();
+  }
+}
+if (process.argv[2] === "regions") {
+  await regionsMain(process.argv.slice(2));
+  process.exit(process.exitCode ?? 0);
 }
 
 if (["sweep", "pair", "radii", "--quick", "case"].includes(process.argv[2] ?? "")) {
