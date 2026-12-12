@@ -8,7 +8,7 @@
 import { createHostYieldGate } from "../capture/host-yield-cadence.js";
 import { sumTemporalExposureRows, type TemporalExposureSumInput, type TemporalExposureSumPlan } from "../motion/temporal-exposure-sum.js";
 import { ImageKernelExecutionError, float32Gamma, webGpuExecution, type ImageKernelExecution, type ImageKernelRelativeErrorBound } from "./image-kernel-execution.js";
-import { BUFFER_USAGE, GpuResourceScope, abortedError, runComputePass, type WebGpuRuntime } from "./webgpu-runtime.js";
+import { bindBuffers, BUFFER_USAGE, GpuResourceScope, abortedError, runComputePass, type WebGpuRuntime } from "./webgpu-runtime.js";
 import type { TemporalExposureSumResult } from "./image-kernel-accelerator.js";
 
 type PipelineSource = (label: string, code: string) => Promise<GPUComputePipeline>;
@@ -127,15 +127,13 @@ export async function sumTemporalExposureOnGpu(runtime: WebGpuRuntime, bandBytes
       const in0 = Math.max(0, Math.min(height, y0 + minimumOffset)), in1 = Math.max(in0, Math.min(height, y1 - 1 + maximumOffset + 1));
       const bandWeights = new Float32Array(nodes.length * count);
       for (let k = 0; k < nodes.length; k++) bandWeights.set(weights.subarray(k * height + y0, k * height + y1), k * count);
-      const band = new GpuResourceScope(runtime);
+      const band = new GpuResourceScope(runtime, scope);
       try {
         const source = band.upload("photivra-temporal-band", samples.subarray(in0 * width, in1 * width), BUFFER_USAGE.STORAGE);
         const rowWeights = band.upload("photivra-temporal-weights", bandWeights, BUFFER_USAGE.STORAGE);
         const result = band.buffer("photivra-temporal-result", count * rowBytes, BUFFER_USAGE.STORAGE | BUFFER_USAGE.COPY_SRC);
         const uniform = band.upload("photivra-temporal-params", new Uint32Array([width, height, nodes.length, y0, count, in0, 0, 0]), BUFFER_USAGE.UNIFORM);
-        const bindGroup = runtime.device.createBindGroup({ layout: pipeline.getBindGroupLayout(0), entries: [
-          { binding: 0, resource: { buffer: uniform } }, { binding: 1, resource: { buffer: source } }, { binding: 2, resource: { buffer: nodeData } },
-          { binding: 3, resource: { buffer: rowWeights } }, { binding: 4, resource: { buffer: result } }] });
+        const bindGroup = bindBuffers(runtime, pipeline, uniform, source, nodeData, rowWeights, result);
         const groups: [number, number] = [Math.ceil(width / TEMPORAL_WORKGROUP_EDGE), Math.ceil(count / TEMPORAL_WORKGROUP_EDGE)];
         const [data] = await runComputePass(runtime, band, pipeline, bindGroup, groups, [{ buffer: result, bytes: count * rowBytes }], abort.signal);
         values.set(new Float32Array(data!, 0, count * width), y0 * width);

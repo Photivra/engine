@@ -38,7 +38,7 @@ import { CONFORMANCE_FRAME, LARGE_DEFOCUS_REASON, recomputeRuns, footprintShape,
 import { createHostYieldGate } from "../capture/host-yield-cadence.js";
 import { createDefocusDiscSiteKernel } from "../optics/defocus-disc-kernel.js";
 import { ImageKernelExecutionError, WEBGPU_F32_UNIT_ROUNDOFF, webGpuExecution, type ImageKernelExecution, type ImageKernelRelativeErrorBound } from "./image-kernel-execution.js";
-import { BUFFER_USAGE, GpuResourceScope, linearDispatch, runComputePass, type WebGpuRuntime, throwIfAborted as checkAbort } from "./webgpu-runtime.js";
+import { bindBuffers, BUFFER_USAGE, GpuResourceScope, linearDispatch, runComputePass, type WebGpuRuntime, throwIfAborted as checkAbort } from "./webgpu-runtime.js";
 import { DISPLAY_VIEW_QUALITY_AUX, DISPLAY_VIEW_QUALITY_CANDIDATE_ENTRIES, DISPLAY_VIEW_QUALITY_CANDIDATE_FLOATS, DISPLAY_VIEW_QUALITY_FLAG, DISPLAY_VIEW_QUALITY_FLAG_WORDS,
   DISPLAY_VIEW_QUALITY_GEOMETRY_STRIDE, DISPLAY_VIEW_QUALITY_GROUP_WORDS, DISPLAY_VIEW_QUALITY_MAXIMUM_NODES, DISPLAY_VIEW_QUALITY_MAXIMUM_PIXELS_PER_AXIS, DISPLAY_VIEW_QUALITY_OUTPUT_FLOATS, DISPLAY_VIEW_QUALITY_PARAM_WORDS,
   DISPLAY_VIEW_QUALITY_PIXELS_WGSL, DISPLAY_VIEW_QUALITY_SITES_BLOCKED_WGSL, DISPLAY_VIEW_QUALITY_SITES_WGSL, DISPLAY_VIEW_QUALITY_SITE_FLOATS, DISPLAY_VIEW_QUALITY_TAP_WORDS, DISPLAY_VIEW_QUALITY_WORKGROUP_SIZE,
@@ -541,7 +541,7 @@ export async function renderDisplayViewQualityOnGpu(runtime: WebGpuRuntime, band
     : await pipelines("photivra-display-view-quality-pixels", DISPLAY_VIEW_QUALITY_PIXELS_WGSL);
   const moments = new Float32Array(pixelCount * DISPLAY_VIEW_QUALITY_OUTPUT_FLOATS), pixelFlags = new Uint32Array(pixelCount), masks = new Uint32Array(2 * pixelCount);
   let latticePointsResolved = 0;
-  const scope = new GpuResourceScope(runtime);
+  const scope = new GpuResourceScope(runtime, material.scope);
   try {
     // #593, #601: the coupled steps' constants follow the aux table's own entries (one zero word without them).
     const auxWithCoupled = new Float32Array(aux.length + coupledConstants.length);
@@ -571,7 +571,7 @@ export async function renderDisplayViewQualityOnGpu(runtime: WebGpuRuntime, band
         latticeTotal += lw * lh;
       });
       words[1] = row0; ints[12] = siteX0; ints[13] = siteY0; words[14] = siteW; words[15] = siteH; words[20] = latticeTotal;
-      const band = new GpuResourceScope(runtime);
+      const band = new GpuResourceScope(runtime, scope);
       try {
         const groupBuffer = band.upload("photivra-display-view-groups", groupWords, BUFFER_USAGE.STORAGE);
         const siteBuffer = band.buffer("photivra-display-view-sites", siteW * siteH * SITE_BYTES, BUFFER_USAGE.STORAGE);
@@ -597,8 +597,7 @@ export async function renderDisplayViewQualityOnGpu(runtime: WebGpuRuntime, band
           latticeBuffer = pass.values; pointFlags = pass.flags; latticePointsResolved += pass.resolved;
         } else {
           latticeBuffer = band.buffer("photivra-display-view-lattice", latticeTotal * 4, BUFFER_USAGE.STORAGE | (blocked ? BUFFER_USAGE.COPY_SRC : 0));
-          const latticeGroup = runtime.device.createBindGroup({ layout: latticePipeline!.getBindGroupLayout(0), entries: [
-            { binding: 0, resource: { buffer: latticeParams } }, { binding: 1, resource: { buffer: groupBuffer } }, { binding: 2, resource: { buffer: latticeBuffer } }] });
+          const latticeGroup = bindBuffers(runtime, latticePipeline!, latticeParams, groupBuffer, latticeBuffer);
           const [latticeData] = await runComputePass(runtime, band, latticePipeline!, [latticeGroup, materialGroup!], linearDispatch(latticeTotal, DISPLAY_VIEW_QUALITY_WORKGROUP_SIZE, runtime.maximumWorkgroupsPerDimension),
             blocked ? [{ buffer: latticeBuffer, bytes: latticeTotal * 4 }] : [], abort.signal);
           await queueIdle(runtime, abort.signal);
@@ -620,12 +619,10 @@ export async function renderDisplayViewQualityOnGpu(runtime: WebGpuRuntime, band
         for (let siteFirst = 0; siteFirst < siteTotal; siteFirst += perDispatch) {
           checkAbort(abort.signal);
           words[0] = Math.min(perDispatch, siteTotal - siteFirst); words[51] = siteFirst;
-          const chunk = new GpuResourceScope(runtime);
+          const chunk = new GpuResourceScope(runtime, band);
           try {
             const siteParams = chunk.upload("photivra-display-view-params-sites", new Uint8Array(params.slice(0)), BUFFER_USAGE.UNIFORM);
-            const siteGroup = runtime.device.createBindGroup({ layout: sitesPipeline!.getBindGroupLayout(0), entries: [
-              { binding: 0, resource: { buffer: siteParams } }, { binding: 1, resource: { buffer: groupBuffer } }, ...(tapsBuffer ? [{ binding: 2, resource: { buffer: tapsBuffer } }] : []),
-              { binding: 3, resource: { buffer: tableBuffer! } }, { binding: 4, resource: { buffer: latticeBuffer } }, { binding: 5, resource: { buffer: siteBuffer } }, { binding: 6, resource: { buffer: pointFlags ?? spreadBuffer! } },] });
+            const siteGroup = bindBuffers(runtime, sitesPipeline!, siteParams, groupBuffer, tapsBuffer, tableBuffer, latticeBuffer, siteBuffer, pointFlags ?? spreadBuffer);
             await runComputePass(runtime, chunk, sitesPipeline!, siteGroup, linearDispatch(words[0], DISPLAY_VIEW_QUALITY_WORKGROUP_SIZE, runtime.maximumWorkgroupsPerDimension), [], abort.signal);
             await queueIdle(runtime, abort.signal);
           } finally { chunk.release(); }
@@ -641,13 +638,11 @@ export async function renderDisplayViewQualityOnGpu(runtime: WebGpuRuntime, band
         t0 = now();
         let data: ArrayBuffer | undefined;
         const run = async (contents = new Uint32Array(count * DISPLAY_VIEW_QUALITY_FLAG_WORDS)): Promise<Uint32Array> => {
-          const pass = new GpuResourceScope(runtime);
+          const pass = new GpuResourceScope(runtime, band);
           try {
             const flagBuffer = pass.upload("photivra-display-view-flags", contents, BUFFER_USAGE.STORAGE | BUFFER_USAGE.COPY_SRC);
             const pixelParams = pass.upload("photivra-display-view-params-pixels", new Uint8Array(params.slice(0)), BUFFER_USAGE.UNIFORM);
-            const pixelGroup = runtime.device.createBindGroup({ layout: pixelsPipeline.getBindGroupLayout(0), entries: [
-              { binding: 0, resource: { buffer: pixelParams } }, { binding: 1, resource: { buffer: auxBuffer } }, { binding: 2, resource: { buffer: geometryBuffer } },
-              { binding: 3, resource: { buffer: siteBuffer } }, { binding: 4, resource: { buffer: out } }, { binding: 5, resource: { buffer: flagBuffer } }] });
+            const pixelGroup = bindBuffers(runtime, pixelsPipeline, pixelParams, auxBuffer, geometryBuffer, siteBuffer, out, flagBuffer);
             const [moment, flagData] = await runComputePass(runtime, pass, pixelsPipeline, pixelGroup, linearDispatch(count, DISPLAY_VIEW_QUALITY_WORKGROUP_SIZE, runtime.maximumWorkgroupsPerDimension),
               [{ buffer: out, bytes: count * 4 * DISPLAY_VIEW_QUALITY_OUTPUT_FLOATS }, { buffer: flagBuffer, bytes: count * 4 * DISPLAY_VIEW_QUALITY_FLAG_WORDS }], abort.signal) as [ArrayBuffer, ArrayBuffer];
             data = moment;
