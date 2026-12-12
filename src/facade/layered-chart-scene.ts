@@ -35,7 +35,7 @@ import { DEFOCUS_DIRECT_KERNEL_MAXIMUM_RADIUS_SITES } from "../optics/site-kerne
 import { createDeterministicUniformStream } from "../sensor/stochastic-seed.js";
 import { resolveChartMaterial, resolveChartScene, type ChartReflectance, type ChartScene,
   type ResolvedChartScene } from "./chart-scenes.js";
-import { calculateIlluminantIrradianceScale, resolveCaptureIlluminant, type CaptureIlluminant } from "./scene-radiance.js";
+import { FACADE_SPECTRAL_RANGE_NANOMETERS, calculateIlluminantIrradianceScale, resolveCaptureIlluminant, type CaptureIlluminant } from "./scene-radiance.js";
 import type { DisplayViewScene } from "./expected-signal.js";
 import { layeredCardPrint } from "./image-plane-support.js";
 
@@ -169,9 +169,11 @@ const LABEL_PLATE = 0.8, LABEL_INK = 0.05;
 
 /**
  * Validates a layered chart scene for a frame of `aspect` (height / width) and resolves its surfaces. Unknown fields and
- * values out of range fail with `InvalidConfigurationError`.
+ * values out of range fail with `InvalidConfigurationError`. #833 (2.31.0): `digest` collects the scene's digest form, one entry per
+ * surface: a card's [distanceM, centerU, centerV, width, height, chart preset, chart parameters, depthLabel, border], then the back
+ * plane's [distanceM] or [distanceM, [seed, columns, rows, jitter, luminousIntensityCandela, spectrum ("cie-a" however written)]].
  */
-export function resolveLayeredChartScene(input: { scene: LayeredChartScene; aspect: number }): ResolvedLayeredChartScene {
+export function resolveLayeredChartScene(input: { scene: LayeredChartScene; aspect: number }, digest: unknown[] = []): ResolvedLayeredChartScene {
   const aspect = finite(input.aspect, "aspect", 0, 100, true);
   const scene = allow(input.scene, "scene", ["kind", "cards", "backPlane"]);
   if (scene.kind !== "layered-chart") fail("scene.kind must be \"layered-chart\".");
@@ -207,6 +209,7 @@ export function resolveLayeredChartScene(input: { scene: LayeredChartScene; aspe
     };
     surfaces.push({ kind: "card", index, distanceM, rect: { u0: centerU - half, v0: centerV - height / 2, u1: centerU + half, v1: centerV + height / 2 },
       materials: Object.freeze(materials), materialAt });
+    digest.push([distanceM, centerU, centerV, width, height, chart.preset, chart.parameters, label, border]);
   });
   if (scene.backPlane !== undefined) {
     const plane = allow(scene.backPlane, "scene.backPlane", ["distanceM", "reflectance", "pointLights"]);
@@ -214,7 +217,9 @@ export function resolveLayeredChartScene(input: { scene: LayeredChartScene; aspe
     if (!(distanceM > last)) fail("scene.backPlane.distanceM must be beyond the farthest card.");
     const material = resolveChartMaterial(plane.reflectance ?? LAYERED_CHART_DEFAULT_BACK_PLANE_REFLECTANCE, "scene.backPlane.reflectance");
     const surface: ResolvedLayeredSurface = { kind: "back-plane", index: -1, distanceM, rect: null, materials: Object.freeze([material]), materialAt: () => 0 };
-    if (plane.pointLights !== undefined) surface.lights = resolvePointLights(plane.pointLights, aspect);
+    const form: unknown[] = [distanceM];
+    digest.push(form);
+    if (plane.pointLights !== undefined) surface.lights = resolvePointLights(plane.pointLights, aspect, form);
     surfaces.push(surface);
   }
   // The far surface has no edge.
@@ -222,7 +227,7 @@ export function resolveLayeredChartScene(input: { scene: LayeredChartScene; aspe
   return Object.freeze({ kind: "layered-chart" as const, surfaces: Object.freeze(surfaces), singlePlane: surfaces.length === 1, aspect });
 }
 
-function resolvePointLights(value: unknown, aspect: number): NonNullable<ResolvedLayeredSurface["lights"]> {
+function resolvePointLights(value: unknown, aspect: number, form: unknown[]): NonNullable<ResolvedLayeredSurface["lights"]> {
   const name = "scene.backPlane.pointLights";
   const record = allow(value, name, ["seed", "columns", "rows", "jitter", "luminousIntensityCandela", "spectrum", "uncappedLuminousIntensityCandela"]);
   const integer = (x: unknown, field: string, low: number, high: number): number => {
@@ -244,6 +249,12 @@ function resolvePointLights(value: unknown, aspect: number): NonNullable<Resolve
     u[k] = -1 + (i + 0.5 + jitter * (random.next() - 0.5)) * pitchU;
     v[k] = aspect - (j + 0.5 + jitter * (random.next() - 0.5)) * pitchV;
   }
+  // #833: the resolved illuminant, not the caller's object (key order, `label` and `null` for CIE A do not change it). Its id names
+  // Planck's law and CIE A fully; daylight (the caller's basis) and a caller spectrum add the shape at the 1 nm nodes over 380–780 nm,
+  // as simulate-capture's spectrumDigestForm does for a function spectrum.
+  const id = illuminant.id, values: number[] = [];
+  if (!/^(cie-a|planckian-)/u.test(id)) for (let nm = FACADE_SPECTRAL_RANGE_NANOMETERS.minimum; nm <= FACADE_SPECTRAL_RANGE_NANOMETERS.maximum; nm++) values.push(illuminant.shape.evaluate(nm));
+  form.push([seed, columns, rows, jitter, candela, values.length ? [id, values] : id]);
   return { u, v, pitchU, pitchV, columns, rows, intensityAt: (nm) => scale * illuminant.shape.evaluate(nm) };
 }
 
