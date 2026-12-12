@@ -527,8 +527,9 @@ export function resolveLayeredRequest(input: { top: Record<string, unknown>; len
     // A point outside a caller fisheye's image circle has no ray (the projection fails there): it counts as looking backward.
     const geometry = context.lensGeometry!, backward = { x: 0, y: 0, z: -1 };
     // #797: a catalogue fisheye too (its projection comes from the lens, not from lens.projection).
+    // #841: the message names a fisheye by name (lens.projection "fisheye-…", a catalogue lens or record of kind "fisheye"), else "a non-rectilinear lens".
     if (map && (fisheye || cat !== undefined && cat.lens.projection !== "rectilinear")) checkLayeredFisheyeFieldAngle({ geometry: { lookOf: (x, y, t) => { try { return geometry.lookOf(x, y, t); } catch { return backward; } } }, pitchMicrometers: context.pitch, nativeWidth: context.nativeWidth, nativeHeight: context.nativeHeight,
-      reachSites: createLayeredLatticeGeometry(input).lensReachSites, ...instantsOf() });
+      reachSites: createLayeredLatticeGeometry(input).lensReachSites, nonRectilinear: !(String(lens.projection).startsWith("fisheye") || cat?.lens.kind === "fisheye"), ...instantsOf() });
     return input;
   }
   function lattice(context: LayeredRequestContext, wavelengths: readonly number[], white: Float64Array, diffraction: LayeredDiffraction | undefined,
@@ -560,11 +561,8 @@ function surfaceKernels(context: LayeredRequestContext, depths: readonly Layered
       continue;
     }
     let R: number;
-    try { R = defocusBokehKernelRadius({ diameterSites: c, side: sideOf(depth), fNumber, focalLengthMm, pitchMicrometers: pitch, options }); } catch (error) {
-      const message = (error as Error).message; return fail(message.startsWith("lens.defocus") ? message : "lens.defocus: " + message);
-    }
-    if (R > bound.shaped) fail("lens.defocus: a surface's blur needs a kernel radius of " + R + " sites; at card edges the layered sum takes at most " + bound.shaped +
-      " for a shaped kernel (LAYERED_CHART_LIMITS.maximumEdgeKernelRadiusSites). Reduce the defocus or the f-number's aperture.");
+    try { R = defocusBokehKernelRadius({ diameterSites: c, side: sideOf(depth), fNumber, focalLengthMm, pitchMicrometers: pitch, options }); } catch (error) { return defocusFail(error); }
+    checkShaped(R);
   }
   return depths.map((depth): SurfaceKernel => {
     const c = depth.defocusDiameterSites;
@@ -577,7 +575,7 @@ function surfaceKernels(context: LayeredRequestContext, depths: readonly Layered
     const build = (field?: { x: number; y: number }): DefocusBokehSiteKernel => {
       try {
         return kit[QK_CREATE_DEFOCUS_BOKEH_SITE_KERNEL]({ diameterSites: c, side, fNumber, focalLengthMm, pitchMicrometers: pitch, options, ...(field ? { field } : {}) });
-      } catch (error) { const message = (error as Error).message; return fail(message.startsWith("lens.defocus") ? message : "lens.defocus: " + message); }
+      } catch (error) { return defocusFail(error); }
     };
     const axis = build();
     if (!options.catsEye) return { kernel: { radius: axis.radius, weights: axis.weights, shaped: true } };
@@ -588,6 +586,18 @@ function surfaceKernels(context: LayeredRequestContext, depths: readonly Layered
     if (!(plan.minimumOpenAreaRatio > 0)) fail("lens.defocus.catsEye: the clipping apertures close the pupil in part of the frame; reduce shiftPerTanFieldMm or enlarge radiusMm.");
     return { kernel: { radius: axis.radius, weights: axis.weights, shaped: true }, zones: plan.zones };
   });
+}
+
+/** A kernel builder's refusal, named under lens.defocus. */
+function defocusFail(error: unknown): never {
+  const message = (error as Error).message;
+  return fail(message.startsWith("lens.defocus") ? message : "lens.defocus: " + message);
+}
+/** #749: refuses a shaped kernel above the layered sum's edge bound (128 sites). */
+function checkShaped(R: number): void {
+  const bound = LAYERED_CHART_LIMITS.maximumEdgeKernelRadiusSites.shaped;
+  if (R > bound) fail("lens.defocus: a surface's blur needs a kernel radius of " + R + " sites; at card edges the layered sum takes at most " + bound +
+    " for a shaped kernel (LAYERED_CHART_LIMITS.maximumEdgeKernelRadiusSites). Reduce the defocus or the f-number's aperture.");
 }
 
 /** #741: the catalogue lens's bokeh options: its blades and spherical aberration, and its cat's eye on the full method (lens.catalogue/cats-eye). */
@@ -601,7 +611,7 @@ function catalogueRadii(lens: ResolvedGenericLens, pitch: number, depths: readon
     const s = layeredCatalogueSignedBlurSites(lens, pitch, 2 * depth.signedBlurRadiusSites);
     if (s === 0) return 0;
     try { return defocusBokehKernelRadius({ diameterSites: Math.abs(s), side: s < 0 ? -1 : 1, fNumber: lens.character.fNumber, focalLengthMm: lens.focalLengthMm, pitchMicrometers: pitch, options }); }
-    catch (error) { const message = (error as Error).message; return fail(message.startsWith("lens.defocus") ? message : "lens.defocus: " + message); }
+    catch (error) { return defocusFail(error); }
   });
 }
 /**
@@ -609,9 +619,8 @@ function catalogueRadii(lens: ResolvedGenericLens, pitch: number, depths: readon
  * edge bound first (#749). The cat's eye zones take the lens's field tangent of each zone centre, as the single-plane catalogue path does.
  */
 function catalogueKernels(context: LayeredRequestContext, catalogue: LayeredCatalogueLens, depths: readonly LayeredChartDepth[]): SurfaceKernel[] {
-  const { lens, fast } = catalogue, { nativeWidth, nativeHeight, pitch } = context, bokeh = catalogueBokeh(lens, fast), bound = LAYERED_CHART_LIMITS.maximumEdgeKernelRadiusSites.shaped;
-  for (const R of catalogueRadii(lens, pitch, depths, bokeh)) if (R > bound) fail("lens.defocus: a surface's blur needs a kernel radius of " + R + " sites; at card edges the layered sum takes " +
-    "at most " + bound + " for a shaped kernel (LAYERED_CHART_LIMITS.maximumEdgeKernelRadiusSites). Reduce the defocus or the f-number's aperture.");
+  const { lens, fast } = catalogue, { nativeWidth, nativeHeight, pitch } = context, bokeh = catalogueBokeh(lens, fast);
+  catalogueRadii(lens, pitch, depths, bokeh).forEach(checkShaped);
   const kit = loadedKit(qualityKit), f = lens.focalLengthMm, mm = pitch / 1000;
   return createLayeredCatalogueKernels({ lens, pitchMicrometers: pitch, depths, bokeh, createKernel: kit[QK_CREATE_DEFOCUS_BOKEH_SITE_KERNEL],
     planZones: (radius, kernelAt) => kit[QK_PLAN_DEFOCUS_BOKEH_ZONES]({ options: bokeh, nativeWidth, nativeHeight, radius, fNumber: lens.character.fNumber, focalLengthMm: f,

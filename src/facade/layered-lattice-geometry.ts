@@ -329,27 +329,39 @@ export const LAYERED_FISHEYE_MAXIMUM_FIELD_ANGLE_DEGREES = 75;
  * each point is checked at every temporal midpoint (`instants`, the geometry's `lookOf` turning the ray by the camera's rotation
  * there), or under a rolling shutter at its nearest native row's (`instantsOfRow`), since a later midpoint can turn a ray farther
  * off the axis than the first; a still camera at instant 0. Returns the largest field angle found, in degrees.
+ *
+ * #841 (2.31.0): the refusal names its cause. Where every point is within the limit at its first instant and only a later one
+ * crosses it, the message gives both angles ("at the start of the exposure" and "as the camera moves during it", which covers
+ * camera rotation and hand shake) and suggests less camera motion or a shorter exposure first; otherwise it is the text of 2.30.0.
+ * The caller names the lens: "a fisheye lens", or with `nonRectilinear` "a non-rectilinear lens" (a lens whose projection is not
+ * rectilinear and that is not a fisheye by name).
  */
 export function checkLayeredFisheyeFieldAngle(input: {
   geometry: { lookOf(xMm: number, yMm: number, timeSeconds: number): { x: number; y: number; z: number } };
   pitchMicrometers: number; nativeWidth: number; nativeHeight: number; reachSites: number;
   instants?: readonly number[] | undefined; instantsOfRow?: ((y: number) => readonly number[]) | undefined;
+  /** #841: the lens is not a fisheye by name (the message says "a non-rectilinear lens"). */
+  nonRectilinear?: boolean | undefined;
 }): number {
   const mm = input.pitchMicrometers / 1000, H = input.nativeHeight, hx = (input.nativeWidth / 2 - 0.5 + input.reachSites) * mm, hy = (H / 2 - 0.5 + input.reachSites) * mm;
-  let largest = 0;
-  const N = 64;
+  // #841: the largest angle over every instant, and over each point's first instant.
+  let largest = 0, first = 0;
+  const N = 64, limit = LAYERED_FISHEYE_MAXIMUM_FIELD_ANGLE_DEGREES;
   for (let i = 0; i <= N; i++) {
     const t = -1 + 2 * i / N;
     for (const [x, y] of [[t * hx, -hy], [t * hx, hy], [-hx, t * hy], [hx, t * hy]] as const)
-      for (const at of input.instantsOfRow?.(Math.min(H - 1, Math.max(0, Math.round(y / mm + H / 2 - 0.5)))) ?? input.instants ?? [0]) {
-        const look = input.geometry.lookOf(x, y, at), length = Math.hypot(look.x, look.y, look.z);
-        largest = Math.max(largest, Math.acos(Math.max(-1, Math.min(1, look.z / length))) * 180 / Math.PI);
-      }
+      (input.instantsOfRow?.(Math.min(H - 1, Math.max(0, Math.round(y / mm + H / 2 - 0.5)))) ?? input.instants ?? [0]).forEach((at, k) => {
+        const look = input.geometry.lookOf(x, y, at), angle = Math.acos(Math.max(-1, Math.min(1, look.z / Math.hypot(look.x, look.y, look.z)))) * 180 / Math.PI;
+        largest = Math.max(largest, angle);
+        if (k === 0) first = Math.max(first, angle);
+      });
   }
-  if (!(largest < LAYERED_FISHEYE_MAXIMUM_FIELD_ANGLE_DEGREES))
-    fail("Layered chart scenes with a fisheye lens render only within " + LAYERED_FISHEYE_MAXIMUM_FIELD_ANGLE_DEGREES + "° of the axis (15° inside the horizon); " +
-      "this request reads points " + (largest >= 180 ? "outside the image circle" : largest.toFixed(1) + "° off the axis") +
-      ". Use a longer focal length, a smaller frame or less defocus.");
+  // A point that looks backward counts as 180°: it reads outside the image circle.
+  const at = largest >= 180 ? "outside the image circle" : largest.toFixed(1) + "°";
+  if (!(largest < limit))
+    fail("Layered chart scenes with a " + (input.nonRectilinear ? "non-rectilinear" : "fisheye") + " lens render only within " + limit + "° of the axis (15° inside the horizon); " +
+      "this request reads points " + (first < limit ? first.toFixed(1) + "° off the axis at the start of the exposure and " + at + " as the camera moves during it. Use less camera " +
+      "motion or a shorter exposure, or a" : at + (largest < 180 ? " off the axis" : "") + ". Use a") + " longer focal length, a smaller frame or less defocus.");
   return largest;
 }
 
