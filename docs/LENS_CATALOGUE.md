@@ -240,7 +240,7 @@ How the capture uses them: the kernel is #553's (`createDefocusBokehSiteKernel`)
 
 For interactive use the catalogue lens has a fast method behind the engine's exact-or-fast flag (#395; docs/API_STYLE.md): `fast: true` on the request, or the record form `lens: { catalogue: { kind: "pv-50-1.8", fast: true }, fNumber }`, whose `fast` overrides the top-level flag. Without the flag the exact method above runs and the image is unchanged.
 
-**What it changes (the only approximation).** The exact method resolves the PSF at every site's own field point and spectral node (the centroid-aligned interpolation of the 5 × 5 × 5 node grid) and queries the scene once per kernel tap. The fast method resolves the same PSF exactly on a finer field grid (each interval between the profile's field nodes split into at least 4 cells on a fast request and at least 10 on an exact one (#603, 2.22.0; 2.21.0 used 10 always, 2.20.0 4), and into more where the node kernels' intensity centroids move by more than 0.05 site per cell, as lateral color does on small pixels) and gives each site the bilinear blend of its four grid points' kernels. The blend is linear, so the channel response folds into the grid kernels once per grid point and spectral node, and a site's expected electrons become Σ over the taps of the field factor (vignetting × distortion area factor) at the tap's lattice point times the blended kernel per node, integrated with the spectrum of the material there. Signals are integrated from the material spectrum per site (2.21.0): no material is folded into a kernel. Distortion, vignetting and the fisheye projection are the exact method's (the radial inverse is solved by Newton's method instead of bisection, the same root to rounding); outside a circular fisheye's image circle and beyond the horizon the scene radiance is zero, as in the exact method. The sensor stage (dark charge, Poisson draws, read noise, ADC) is the tabulated RAW path's, with each site's own seeds (`src/facade/catalogue-lens-signal.ts`).
+**What it changes (the only approximation).** The exact method resolves the PSF at every site's own field point and spectral node (the centroid-aligned interpolation of the 5 × 5 × 5 node grid) and queries the scene once per kernel tap. The fast method resolves the same PSF exactly on a finer field grid (each interval between the profile's field nodes split into at least 4 cells on a fast request and at least 20 on an exact one (2.31.0, #855; #603, 2.22.0, to 2.30.0: 10; 2.21.0 used 10 always, 2.20.0 4), and into more where the node kernels' intensity centroids move by more than 0.05 site per cell on a fast request or 0.025 site on an exact one, as lateral color does on small pixels; on an exact request the grid also has a line at each kink, below) and gives each site the bilinear blend of its four grid points' kernels. The blend is linear, so the channel response folds into the grid kernels once per grid point and spectral node, and a site's expected electrons become Σ over the taps of the field factor (vignetting × distortion area factor) at the tap's lattice point times the blended kernel per node, integrated with the spectrum of the material there. Signals are integrated from the material spectrum per site (2.21.0): no material is folded into a kernel. Distortion, vignetting and the fisheye projection are the exact method's (the radial inverse is solved by Newton's method instead of bisection, the same root to rounding); outside a circular fisheye's image circle and beyond the horizon the scene radiance is zero, as in the exact method. The sensor stage (dark charge, Poisson draws, read noise, ADC) is the tabulated RAW path's, with each site's own seeds (`src/facade/catalogue-lens-signal.ts`).
 
 **Where it runs.** A still camera (no `motion.angularVelocityRadPerSec`), no `sensor.antiAliasing`, the point or (2.25.0, #629) the box pixel aperture, and a chart preset or caller material scene, in whole frames and regions, with or without `lens.defocus`. Elsewhere, or if the run-time check below fails, the exact method runs and `diagnostics.fast.applied["lens.catalogue"]` is `false`. The display view renders `lens.catalogue` with #569's per-zone PSF and has fast methods of its own (since 2.20.0): on a fast request its field zones are the fast method (`lens.catalogue/view-psf-zones`, and on the CPU `lens.catalogue/view-uniform-window` and `lens.catalogue/view-offset-expansion`), so `applied["lens.catalogue"]` is `true`; with `fast: false` each zone is one site and `applied` is `false`.
 
@@ -258,14 +258,15 @@ The largest relative differences are at dark sites next to edges, as for the poi
 
 **Labels.** `diagnostics.fast` reports `applied: { "lens.catalogue": true }` and `assurance: "approximation-with-a-priori-bound"`; the assumption `fast.lens.catalogue` names the method (`field-grid-bilinear-psf`), the grid and its rules; `raw.expectedSignal` has the method `per-site-integrated-electrons-catalogue-psf-field-grid` (named `tabulated-expected-electrons-catalogue-psf-field-grid` before 2.22.0), the tolerance and the measured verification difference.
 
-**Run-time check.** The eight sites of two 2 × 2 blocks fixed by the whole frame, its top-left block and the block at its centre (one site of each CFA phase in each), run the exact chain, the environment PSF quadrature: their readouts must be reproduced bit for bit and their expected electrons must agree with the fast ones within 0.5 % (`CATALOGUE_FAST_VERIFICATION_TOLERANCE`, internal), or the capture runs the exact method. The sites are the same for the whole frame and every region of it (2.28.0, #733; before, a region was checked at its own top-left block, so a region that started on fine detail could take the exact method while the whole frame took the fast one), so a region takes the whole frame's method and equals the same pixels of the whole render.
+**Run-time check.** The eight sites of two 2 × 2 blocks fixed by the whole frame, its top-left block and the block at its centre (one site of each CFA phase in each), run the exact chain, the environment PSF quadrature: their readouts must be reproduced bit for bit and their expected electrons must agree with the fast ones within 0.5 % (`CATALOGUE_FAST_VERIFICATION_TOLERANCE`, internal), or the capture runs the exact method. The sites are the same for the whole frame and every region of it (2.28.0, #733; before, a region was checked at its own top-left block, so a region that started on fine detail could take the exact method while the whole frame took the fast one), so a region takes the whole frame's method and equals the same pixels of the whole render. The run-time check compares scene values at eight sites, so it cannot see a grid's error elsewhere in the frame; on an exact request the edge check of the grid's kernels runs as well (2.31.0, #855; "Exact requests" below).
 
 **Accuracy against the exact method** (November 9, 2026; `test/simulate-capture-lens-catalogue-fast.test.ts` and the chart tests):
 
 | Check | Measured | Tested bound |
 | --- | --- | --- |
 | The fast sum with each site's exact kernels instead of the blend, against the exact chain at the verification sites (rectilinear wide open, a 6 µm corner region, both fisheyes, `lens.defocus`) | ≤ 1e-9 relative | 1e-9 |
-| Expected electrons, blend against exact kernels, site by site: PV 24 1.8 at f/1.8 and PV 50 1.8 at f/8 on 768 × 512, PV 15 2.8 fisheye on 768 × 512, PV 24 1.8 at f/1.8 in 6 µm regions at the corner and mid-field | at most 2.0e-4 of the frame's peak; at most 3.4e-3 of a site's own value (since #589, at least 10 grid cells; before, 2.3e-4 and 2.0e-3) | 1e-3 of the peak; 5e-3 of the site |
+| Expected electrons, the grid's blend against each site's exact kernels, **every site** (2.31.0, #855; December 12, 2026; the default illuminant, a Planckian radiator at 6500 K): exact requests, the 20-cell grid with the kink lines, whole 768 × 512 frames of the 33 lenses and of PV 50 1.8 with each value at its maximum, and 300 × 300 blocks of 6000 × 4000 frames, "fine" and check64 (below) | at most 1.88e-4 of the frame's peak; at most 0.088 % of a site's own value at sites from 20 % of the peak | 1e-3 of the peak; 0.5 % of a site's own value from 20 % of the peak (`test/simulate-capture-lens-catalogue-exact-grid.test.ts`, every site of stated parts) |
+| The same, fast requests, the 4-cell grid, PV 50 1.8 on 768 × 512 at its own values and at `lateralColorFraction` 0.001 (the default illuminant) | 7.18e-4 to 1.22e-3 of the peak; at most 1.33 % of a site's own value at sites from 5 % of the peak | 2e-3 of the peak; 3 % from 6.7 % of the peak (`test/simulate-capture-lens-catalogue-fast.test.ts`) |
 | Slanted-edge 10–90 % rise, center and corner, both lenses (6 µm) | within 0.010 px | 0.02 px |
 | Coma (corner point, 3 µm) | within 0.0001 px | 0.02 px |
 | Lateral color (corner minus center, 6 µm) | within 0.003 px | 0.02 px |
@@ -273,6 +274,74 @@ The largest relative differences are at dark sites next to edges, as for the poi
 | Vignetting fall-off (300 µm), three cases | 0.000 stops | 0.005 stops |
 
 In the images most codes are identical (96 % of a 96 × 64 frame at 375 µm since #589): where the blend's error moves a site's expected electrons across a Poisson draw's boundary, that site draws one electron more or less.
+
+**Exact requests: the bound, the kink lines and the edge check (2.31.0, #855).** An exact request that takes the field grid (`lens.catalogue: { kind, fast: true }` with `fast: false` or an export) holds this bound against each site's exact kernels:
+
+- at every site, |grid − exact| ≤ 1e-3 × P, P being the frame's largest exact expected signal;
+- hence at most 0.5 % of a site's own value at every site whose value is at least 0.2 × P;
+- below that floor the share of a site's own value is reported as measured for the named charts; it is not a bound. A site of a black material beside a white one gets its value only from leaked light, so its share is a kernel tap's own relative error, and no grid bounds that for every scene.
+
+A fast request has the same form, with 2e-3 of the peak, hence 3 % of a site's own value from 6.7 % of the peak. Before 2.31.0 the 10-cell exact grid was over 1e-3 of the peak at some sites: 1.10e-3 at 768 × 512 (PV 50 1.8, `lateralColorFraction` 0.001, f/4, check64) and 1.37e-3 to 1.58e-3 in 6000 × 4000 blocks at the lenses' own values (#874).
+
+*The kink lines.* The exact method blends a site's bracketing profile nodes after shifting each by its centroid's offset from the nodes' weighted mean, a bilinear shift that is linear between taps. A node's term therefore changes slope where its shift passes zero. For a spectral node between the profile wavelengths a and b (weight s toward b) and a field node h, that happens at h · c_a / ((1 − s)·c_a + s·c_b) and h · c_b / ((1 − s)·c_a + s·c_b), with c the node centroid's component along the axis. A bilinear grid errs in the first order of the cell size across such a kink, so on an exact request each kink is a grid line (`src/facade/catalogue-lens-grid-exact.ts`, loaded on demand for those requests only). With 20 cells and the kink lines, every site of whole frames (December 12, 2026; Node.js 24, a shared 4-CPU Xeon; "fine" is a checkerboard of 256 squares at 5 % and 60 %, check64 one of 64 squares at 2 % and 90 %; the default illuminant, a Planckian radiator at 6500 K; 50 nm spectral step unless stated):
+
+| Frames | Runs | Largest, of the frame's peak | Of a site's own value, sites from 20 % of the peak | Of a site's own value, all sites |
+| --- | --- | --- | --- | --- |
+| 768 × 512, the 33 lenses at their own values, wide open, max(f/8, widest) and narrowest (the phone lenses on the `phone-50mp-stacked` sensor) | 182 | 1.14e-4 (PV 800 9, f/9) | 0.042 % | 0.268 % (PV 16 2.8, check64) |
+| 768 × 512, PV 50 1.8, each sharpness and color value at its range maximum, f/1.8 and f/4 | 24 | 1.02e-4 | 0.018 % | 0.390 % |
+| 768 × 512 at the 20 nm step: PV 50 1.8 own and at 0.001, PV 15 2.8 Fisheye Pro, PV 800 9 | 8 | 1.04e-4 | 0.042 % | — |
+| 6000 × 4000, PV 50 1.8 (own and 0.001), PV 15 2.8 Fisheye Pro and PV 800 9: every site of 300 × 300 blocks centered on (4550, 967), (3000, 2000), (3900, 1400) and (5820, 120) (15 of the 16 blocks; PV 800 9's block at (5820, 120) was not reached) | 30 | 1.88e-4 | 0.088 % | 0.197 % |
+
+Whole 6000 × 4000 frames were not read: the exact kernels cost 264 to 878 µs per site there, 1.8 to 6 hours per frame. The test file `test/simulate-capture-lens-catalogue-exact-grid.test.ts` holds the bound at every site of stated parts of 768 × 512 frames (native columns 560 to 612 and rows 100 to 140, where the 10-cell grid's largest differences lay), and records this measurement (opt-in, `PHOTIVRA_EXACT_GRID_MEASURE`).
+
+*The edge check.* On an exact request the grid is checked once per frame, at the center of each grid cell that the segment from the axis to the frame's corner crosses. With D the blend of the cell's four grid kernels minus the kernel resolved at the center, per channel and spectral node: E is the largest |sum of D over a rectangle of taps from the kernel's first tap| (a straight edge or a corner), and S the resolved kernel's sum. For each spectrum of the scene (the illuminant's, which every neutral material has to a factor, and each material with its own spectrum) the figure is Σ L·E / Σ L·S over the nodes. `edgeDifference` is the largest over the cells, the channels and the spectra. It bounds the difference that a straight edge or a corner of one of the scene's materials beside black would show at a checked point, as a share of the material's uniform signal. It reads the scene's spectra but not its geometry, so a frame and each of its regions get one figure (#733). Above 1e-3, the bound itself, the request takes the exact chain and `diagnostics.fast.applied["lens.catalogue"]` is `false`. `fast.lens.catalogue` reports `kinkLines`, `edgeDifference` and `tolerance`. A fast request has no edge check; its run-time check is the one above.
+
+On the 244 runs of the measurement above no run is over the tolerance (largest 5.30e-4: PV 50 1.8 at 0.001 on 6000 × 4000), and on whole 768-wide frames the figure is 1.11 to 1.92 times the largest site difference. On coarser grids (December 12, 2026; whole 768 × 512 frames, and for 6000 × 4000 the 300 × 300 block with the 20-cell grid's largest difference; the default illuminant; `edgeDifference` / largest site difference of "fine" and check64, of the peak; "k" = with the kink lines; 10 without them is the 2.30.0 exact grid, 4 without them the fast grid):
+
+| Configuration | 20 k | 10 k | 4 k | 10 | 4 |
+| --- | --- | --- | --- | --- | --- |
+| PV 50 1.8, f/1.8, own | 5.18e-5 / 2.87e-5 | 2.07e-4 / 1.12e-4 | 7.71e-4 / 3.65e-4 | 4.52e-4 / 2.31e-4 | **1.28e-3** / 7.65e-4 |
+| PV 50 1.8, f/4, 0.001 | 1.76e-4 / 9.75e-5 | 6.99e-4 / 3.65e-4 | **1.32e-3** / 7.19e-4 | **1.47e-3** / 1.10e-3 | **1.45e-3** / 1.31e-3 |
+| PV 15 2.8 Fisheye Pro, f/2.8, own | 4.09e-5 / 3.23e-5 | 1.63e-4 / 1.33e-4 | 3.78e-4 / 3.29e-4 | 3.77e-4 / 3.50e-4 | **1.02e-3** / 8.19e-4 |
+| PV 800 9, f/9, own | 1.58e-4 / 1.14e-4 | 6.30e-4 / 4.12e-4 | **2.63e-3** / 1.72e-3 | 6.82e-4 / 8.97e-4 | **2.63e-3** / 1.72e-3 |
+| PV 20 2, f/2, own | 9.52e-5 / 5.61e-5 | 3.79e-4 / 1.98e-4 | **1.07e-3** / 6.32e-4 | 7.53e-4 / 5.28e-4 | **2.34e-3** / 1.38e-3 |
+| PV 50 1.8, f/1.8, 0.001, 6000 × 4000 | 5.30e-4 / 1.88e-4 | **1.14e-3** / 3.58e-4 | **1.14e-3** / 3.58e-4 | **2.57e-3** / 3.58e-4 | **2.57e-3** / 3.58e-4 |
+| PV 50 1.8, f/1.8, own, 6000 × 4000 | 1.92e-4 / 6.49e-5 | 7.38e-4 / 2.47e-4 | 8.44e-4 / 2.81e-4 | **1.77e-3** / 1.37e-3 | **1.77e-3** / 1.37e-3 |
+
+Bold: over the tolerance. Every grid whose sites are over 1e-3 is over it (7 of 7); 8 are over it while their sites are inside the bound. The check follows the bound, not the cell count: PV 50 1.8 at its own values on 4 cells with the kink lines is inside both.
+
+*Light in one spectral node.* The figures above are under the default illuminant. With the light kept at a single spectral node (405, 555, 605 or 755 nm, the white radiance of "fine" set to zero at the other nodes; December 12, 2026):
+
+- exact requests, 20 cells with the kink lines: 4.07e-6 to 2.48e-4 of the peak at 768 × 512 (five configurations), and 1.12e-3 for PV 50 1.8 at 0.001 in the 6000 × 4000 block at 405 nm. That is over the bound, and the edge check reads 1.81e-3 there, so the request takes the exact chain;
+- fast requests, the 4-cell grid, against the 2e-3 that holds under the default illuminant:
+  - at 768 × 512 and 405 nm: 1.86e-3 (PV 50 1.8 own), 2.26e-3 (PV 15 2.8 Fisheye Pro), 2.64e-3 (PV 50 1.8 at 0.001, f/4), 3.03e-3 (PV 20 2) and 3.69e-3 (PV 800 9);
+  - at 555, 605 and 755 nm at most 1.89e-3 (PV 800 9, 555 nm);
+  - in the 6000 × 4000 blocks, 2.15e-3 (PV 50 1.8 at 0.001, 405 nm) and 2.75e-3 (PV 50 1.8 own, 555 nm).
+
+  The fast bound of 2e-3 is therefore stated for broadband light; the fast request keeps its run-time check.
+- the edge check misses five grids under one-node light. Its figure is under the tolerance while the sites are over the bound:
+  - 405 nm: the 10-cell grid without kink lines for PV 50 1.8 at 0.001 f/4 (sites 1.23e-3, figure 9.54e-4), PV 800 9 (1.37e-3, 7.23e-4) and PV 20 2 (1.03e-3, 6.18e-4);
+  - 555 nm: PV 800 9 on that grid (1.91e-3, 7.80e-4) and PV 20 2 on the 4-cell grid without kink lines (1.22e-3, 8.56e-4).
+
+  Neither grid is one an exact request builds. The largest difference there lies on a kink line away from the checked cells. The check is a guard for what the grid rule does not foresee, not a proof; the proof for the catalogue is the every-site measurement above.
+
+*Cost of an exact request.* The grid's kernels are resolved per grid point and spectral node, so the time depends on the grid, not on the frame's size. 768 × 512 frames (Siemens star, sRGB-16, the default 20 nm step, PV 50 1.8; medians of 5 after a warm-up with the variants alternating, load 3.5 to 4.3; December 12, 2026), against 2.30.0's 10-cell grid:
+
+| Request | 2.30.0 | 20 cells | 20 cells, kink lines and check |
+| --- | --- | --- | --- |
+| f/1.8, own values | 1.84 s | 1.48× | 3.00× |
+| f/1.8, 0.001 | 2.12 s | 1.36× | 2.47× |
+| f/8, own values | 0.92 s | 1.84× | 4.16× |
+| f/8, 0.001 | 0.95 s | 1.89× | 3.98× |
+
+A 16 × 16 region takes 0.95 to 1.09 times 2.30.0's. Whole 6000 × 4000 exact requests (PV 50 1.8 at f/1.8, "fine", 50 nm step, one run each, the two trees alternating, Node.js 24.22.3, a shared 4-CPU Xeon at 2.1 GHz; December 12, 2026):
+
+| Request | 2.30.0: grid, time | 2.31.0: grid, time | Ratio |
+| --- | --- | --- | --- |
+| Own values | 57 × 41 points, 39.1 s | 141 × 115 points (64 kink lines), 46.7 s | 1.19× |
+| `lateralColorFraction` 0.001 | 265 × 179 points, 231.4 s | 527 × 367 points (12 kink lines), 451.2 s | 1.95× |
+
+Fast requests do not change.
 
 **Cost.** The issue's benchmark (`node scripts/benchmark-catalogue-capture.mjs`): Siemens star, whole full frame (36 × 24 mm), f/8, the default 20 nm spectral step, PV 50 1.8 (the app's default lens) against `lens.prime` 50, one thread, Apple M5 Pro, Node.js 24.19.0; medians of 5 rounds after a warm-up in one process, the captures alternating:
 
@@ -440,13 +509,12 @@ Where each value is rendered (go) or refused (no). A value that needs an option 
 **The fast method with changed values.** The field grid is built per capture from the resolved PSF, for the lens's own values too, so a
 changed value costs what the lens's own does unless it moves the PSF more across the field: `lateralColorFraction` refines the grid
 (29 × 21 points instead of 17 × 17 for *PV 50 1.8* at 768 × 512), about 15 % more time. Measured with the grid's blend against each site's
-exact kernels (768 × 512, *PV 50 1.8* at f/1.8 and f/4, each value at its range maximum): within the bounds above (1e-3 of the peak, 5e-3
-of a site on exact requests; 2e-3 and 3 % on fast ones), with one exception. **`lateralColorFraction` from 0.0009 is outside the per-site
-bound on the 10-cell grid of an exact request:** at 0.001 the largest difference is 0.53 % of a site's own value at f/1.8 and 0.51 % at
-f/4, against the 0.5 % bound (0.51 % and 0.49 % at 0.0009; at most 3.5e-4 of the peak, inside the 1e-3 bound). The run-time check does
-not catch it: it reads its eight sites only, where the difference is about 0.07 %, so the fast method is kept. The catalogue's own lenses
-(at most 0.0006) and values up to 0.0008 (0.49 %) are within the bound; a request that needs the bound to hold above 0.0008 sets
-`lens.catalogue.fast: false`. The range is kept at 0.001. The display view's cross-view PSF zone cache is keyed by the PSF, so a new value resolves its zones again: 1.09× the cached
+exact kernels at every site of whole frames (768 × 512, *PV 50 1.8* at f/1.8 and f/4, each value at its range maximum, "fine" and check64, the
+default illuminant, a Planckian radiator at 6500 K; December 12, 2026): on an exact request at most 1.02e-4 of the peak (`lateralColorFraction`
+0.001), inside the 1e-3 bound ("Fast method", "Exact requests"). Before 2.31.0 the 10-cell exact grid was outside it from about 0.0009
+(1.00e-3 of the peak at 0.0009 and 1.10e-3 at 0.001, f/4, check64) and the run-time check, which reads eight sites, did not catch it; the
+20-cell grid with the kink lines (#855) holds the bound over the whole range, so a request no longer needs `fast: false` above 0.0008.
+Fast requests keep the 4-cell grid: at 0.001, 1.14e-3 and 1.22e-3 of the peak at 768 × 512, inside their 2e-3. The display view's cross-view PSF zone cache is keyed by the PSF, so a new value resolves its zones again: 1.09× the cached
 view (96 × 64 of 768 × 512).
 
 `node scripts/benchmark-catalogue-capture.mjs` with `MODE=values` (Siemens star, full frame, *PV 50 1.8*, fast, medians of 5 after a
