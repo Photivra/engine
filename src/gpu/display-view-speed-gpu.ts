@@ -84,6 +84,8 @@ export interface DisplayViewGpuMaterialModule {
    */
   readonly extraSiteRoundings?: number;
   readonly siteTable?: Float32Array<ArrayBuffer>;
+  /** #836: the scope that holds the module's `buffer` bindings, a source of each render's scope so that its passes read their allocations. */
+  readonly scope?: GpuResourceScope;
   /**
    * #581: a module whose data is too large for one binding (a large photo) gives group 1 per band instead of `bindings`: for the
    * native site rows [y0, y1] the band reads, and the most display rows a band may hold at `sitesPerDisplayRow`.
@@ -345,7 +347,7 @@ export async function renderDisplayViewSpeedOnGpu(runtime: WebGpuRuntime, bandBy
     assembleDisplayViewSpeedWgsl(material.wgsl, coupled?.wgsl(!!neighbors)));
   const moments = new Float32Array(pixelCount * DISPLAY_VIEW_OUTPUT_FLOATS), flagged: number[] = [], flagWords = new Uint32Array(pixelCount * DISPLAY_VIEW_FLAG_WORDS);
   const words = new Uint32Array(params);
-  const scope = new GpuResourceScope(runtime);
+  const scope = new GpuResourceScope(runtime, material.scope);
   try {
     // #593, #601: the coupled steps' constants follow the aux table's own entries (one zero word without them).
     const auxWithCoupled = new Float32Array(aux.length + coupledConstants.length);
@@ -360,7 +362,7 @@ export async function renderDisplayViewSpeedOnGpu(runtime: WebGpuRuntime, bandBy
       checkAbort(abort.signal);
       const row1 = Math.min(region.height, row0 + rows), count = (row1 - row0) * region.width, first = row0 * region.width;
       words[0] = count; words[1] = row0;
-      const band = new GpuResourceScope(runtime);
+      const band = new GpuResourceScope(runtime, scope);
       try {
         const out = band.buffer("photivra-display-view-moments", count * 4 * DISPLAY_VIEW_OUTPUT_FLOATS, BUFFER_USAGE.STORAGE | BUFFER_USAGE.COPY_SRC);
         const uniform = band.upload("photivra-display-view-params", new Uint8Array(params), BUFFER_USAGE.UNIFORM);

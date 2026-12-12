@@ -541,7 +541,7 @@ export async function renderDisplayViewQualityOnGpu(runtime: WebGpuRuntime, band
     : await pipelines("photivra-display-view-quality-pixels", DISPLAY_VIEW_QUALITY_PIXELS_WGSL);
   const moments = new Float32Array(pixelCount * DISPLAY_VIEW_QUALITY_OUTPUT_FLOATS), pixelFlags = new Uint32Array(pixelCount), masks = new Uint32Array(2 * pixelCount);
   let latticePointsResolved = 0;
-  const scope = new GpuResourceScope(runtime);
+  const scope = new GpuResourceScope(runtime, material.scope);
   try {
     // #593, #601: the coupled steps' constants follow the aux table's own entries (one zero word without them).
     const auxWithCoupled = new Float32Array(aux.length + coupledConstants.length);
@@ -571,7 +571,7 @@ export async function renderDisplayViewQualityOnGpu(runtime: WebGpuRuntime, band
         latticeTotal += lw * lh;
       });
       words[1] = row0; ints[12] = siteX0; ints[13] = siteY0; words[14] = siteW; words[15] = siteH; words[20] = latticeTotal;
-      const band = new GpuResourceScope(runtime);
+      const band = new GpuResourceScope(runtime, scope);
       try {
         const groupBuffer = band.upload("photivra-display-view-groups", groupWords, BUFFER_USAGE.STORAGE);
         const siteBuffer = band.buffer("photivra-display-view-sites", siteW * siteH * SITE_BYTES, BUFFER_USAGE.STORAGE);
@@ -620,7 +620,7 @@ export async function renderDisplayViewQualityOnGpu(runtime: WebGpuRuntime, band
         for (let siteFirst = 0; siteFirst < siteTotal; siteFirst += perDispatch) {
           checkAbort(abort.signal);
           words[0] = Math.min(perDispatch, siteTotal - siteFirst); words[51] = siteFirst;
-          const chunk = new GpuResourceScope(runtime);
+          const chunk = new GpuResourceScope(runtime, band);
           try {
             const siteParams = chunk.upload("photivra-display-view-params-sites", new Uint8Array(params.slice(0)), BUFFER_USAGE.UNIFORM);
             const siteGroup = runtime.device.createBindGroup({ layout: sitesPipeline!.getBindGroupLayout(0), entries: [
@@ -641,7 +641,7 @@ export async function renderDisplayViewQualityOnGpu(runtime: WebGpuRuntime, band
         t0 = now();
         let data: ArrayBuffer | undefined;
         const run = async (contents = new Uint32Array(count * DISPLAY_VIEW_QUALITY_FLAG_WORDS)): Promise<Uint32Array> => {
-          const pass = new GpuResourceScope(runtime);
+          const pass = new GpuResourceScope(runtime, band);
           try {
             const flagBuffer = pass.upload("photivra-display-view-flags", contents, BUFFER_USAGE.STORAGE | BUFFER_USAGE.COPY_SRC);
             const pixelParams = pass.upload("photivra-display-view-params-pixels", new Uint8Array(params.slice(0)), BUFFER_USAGE.UNIFORM);

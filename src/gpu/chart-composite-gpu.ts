@@ -466,14 +466,14 @@ export async function evaluateChartCompositeOnGpu(runtime: WebGpuRuntime, bandBy
   words[1] = stride; words[2] = radianceMode ? 1 : 0; words[3] = 0; // words[3]: the rounding barrier's zero (chartCompositeWgsl `params.zero`)
   const pipeline = await pipelines(chartCompositeLabel(path), chartCompositeWgsl(path));
   const values = new Float32Array(count * columns), recomputed: number[] = [], split = splitPoints(points);
-  const scope = new GpuResourceScope(runtime);
+  const scope = new GpuResourceScope(runtime, uploaded.scope);
   try {
     const tableBuffer = scope.upload("photivra-chart-table", table, BUFFER_USAGE.STORAGE), gate = createHostYieldGate();
     for (let first = 0; first < count; first += rows) {
       checkAbort(abort.signal);
       const n = Math.min(rows, count - first);
       words[0] = n;
-      const band = new GpuResourceScope(runtime);
+      const band = new GpuResourceScope(runtime, scope);
       try {
         const pointBuffer = band.upload("photivra-chart-points", split.subarray(4 * first, 4 * (first + n)), BUFFER_USAGE.STORAGE);
         const selectors = band.upload("photivra-chart-selectors", indices ? Uint32Array.from(indices.subarray(first, first + n)) : new Uint32Array(1), BUFFER_USAGE.STORAGE);

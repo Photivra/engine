@@ -263,7 +263,7 @@ export async function simulateSensorRawOnGpu(runtime: WebGpuRuntime, bandBytes: 
         }
       }
       words[0] = count; words[1] = row0;
-      const band = new GpuResourceScope(runtime);
+      const band = new GpuResourceScope(runtime, scope);
       try {
         const means = band.upload("photivra-sensor-means", new Uint32Array(packed, 0, count * siteWords), BUFFER_USAGE.STORAGE);
         const out = band.buffer("photivra-sensor-codes", count * 4, BUFFER_USAGE.STORAGE | BUFFER_USAGE.COPY_SRC);

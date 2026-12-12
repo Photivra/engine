@@ -127,7 +127,7 @@ export async function sumTemporalExposureOnGpu(runtime: WebGpuRuntime, bandBytes
       const in0 = Math.max(0, Math.min(height, y0 + minimumOffset)), in1 = Math.max(in0, Math.min(height, y1 - 1 + maximumOffset + 1));
       const bandWeights = new Float32Array(nodes.length * count);
       for (let k = 0; k < nodes.length; k++) bandWeights.set(weights.subarray(k * height + y0, k * height + y1), k * count);
-      const band = new GpuResourceScope(runtime);
+      const band = new GpuResourceScope(runtime, scope);
       try {
         const source = band.upload("photivra-temporal-band", samples.subarray(in0 * width, in1 * width), BUFFER_USAGE.STORAGE);
         const rowWeights = band.upload("photivra-temporal-weights", bandWeights, BUFFER_USAGE.STORAGE);

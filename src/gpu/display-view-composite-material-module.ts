@@ -265,7 +265,7 @@ export function createDisplayViewMaterialModules(runtime: WebGpuRuntime, pipelin
       const lattice = displayViewLatticeConstants(signalInput, placement, scene.materials.length), uploaded = records(scene);
       let code = wgsl.get(path);
       if (code === undefined) { code = chartCompositeMaterialWgsl(path); wgsl.set(path, code); }
-      return { id: chartCompositeMaterialModuleId(path), wgsl: code, compositeProbe: record, bindings: [
+      return { id: chartCompositeMaterialModuleId(path), wgsl: code, compositeProbe: record, scope: uploaded.scope, bindings: [
         { binding: 0, kind: "storage", buffer: uploaded.af }, { binding: 1, kind: "storage", buffer: uploaded.ai },
         { binding: 2, kind: "uniform", data: new Uint8Array(lattice.params) }, { binding: 3, kind: "storage", data: lattice.offsets }] };
     },

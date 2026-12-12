@@ -320,7 +320,7 @@ export async function createDisplayViewLensPasses(runtime: WebGpuRuntime, setup:
       const now = (): number => (typeof performance !== "undefined" ? performance.now() : Date.now());
       let t0 = now();
       // Pass 1: the lens lattice, read back for the host's resolution of its flagged points.
-      const records = new GpuResourceScope(runtime);
+      const records = new GpuResourceScope(runtime, band);
       let latticeBuffer: GPUBuffer, resolved: number;
       try {
         const af = records.upload("photivra-display-view-lens-chart-floats", packed.af, BUFFER_USAGE.STORAGE), ai = records.upload("photivra-display-view-lens-chart-records", packed.ai, BUFFER_USAGE.STORAGE);
@@ -331,7 +331,7 @@ export async function createDisplayViewLensPasses(runtime: WebGpuRuntime, setup:
           { binding: 1, resource: { buffer: b.groupBuffer } }, { binding: 2, resource: { buffer: latticeBuffer } }] });
         const group1 = runtime.device.createBindGroup({ layout: latticePipeline.getBindGroupLayout(1), entries: [{ binding: 0, resource: { buffer: af } }, { binding: 1, resource: { buffer: ai } },
           { binding: 2, resource: { buffer: latticeUniform } }] });
-        const [data] = await runComputePass(runtime, band, latticePipeline, [group0, group1], linearDispatch(b.latticeTotal, wgslHost[5], runtime.maximumWorkgroupsPerDimension),
+        const [data] = await runComputePass(runtime, records, latticePipeline, [group0, group1], linearDispatch(b.latticeTotal, wgslHost[5], runtime.maximumWorkgroupsPerDimension),
           [{ buffer: latticeBuffer, bytes: b.latticeTotal * 4 * DISPLAY_VIEW_LENS_POINT_WORDS }], abortSignal);
         const lattice = new Uint32Array(data!, 0, b.latticeTotal * DISPLAY_VIEW_LENS_POINT_WORDS);
         resolved = resolveFlagged(lattice, b.groupWords, wgslHost[3], tables.groups, signalInput, lens, mmPerSite);
@@ -388,7 +388,7 @@ export async function createDisplayViewLensPasses(runtime: WebGpuRuntime, setup:
       let dispatches = 0;
       for (let first = 0; first < siteTotal; first += perDispatch) {
         throwIfAborted(abortSignal);
-        const count = Math.min(perDispatch, siteTotal - first), chunk = new GpuResourceScope(runtime);
+        const count = Math.min(perDispatch, siteTotal - first), chunk = new GpuResourceScope(runtime, band);
         try {
           const bytes = b.sitesParams(count, first);
           new Float32Array(bytes.buffer)[52] = tinyMass;

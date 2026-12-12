@@ -503,7 +503,7 @@ export function createDisplayViewLayeredPasses(runtime: WebGpuRuntime, setup: Di
         }
         pointWords.set(pointCodes.subarray(0, 2 * count));
         for (let i = 0; i < count; i++) if ((pointWords[2 * i]! & DISPLAY_VIEW_LAYERED_SINGLE) === 0) pointWords[2 * i + 1] = pointWords[2 * i + 1]! + count;
-        const chunk = new GpuResourceScope(runtime);
+        const chunk = new GpuResourceScope(runtime, band);
         try {
           const params = new Uint32Array(DISPLAY_VIEW_LAYERED_SUM_PARAM_WORDS);
           params[0] = count * N; params[1] = first; params[2] = G; params[3] = N; params[4] = K;
@@ -568,7 +568,7 @@ export function createDisplayViewLayeredPasses(runtime: WebGpuRuntime, setup: Di
       let siteDispatches = 0;
       for (let siteFirst = 0; siteFirst < siteTotal; siteFirst += perDispatch) {
         throwIfAborted(signal);
-        const chunk = new GpuResourceScope(runtime);
+        const chunk = new GpuResourceScope(runtime, band);
         try {
           const n = Math.min(perDispatch, siteTotal - siteFirst);
           const group = runtime.device.createBindGroup({ layout: sitesPipeline.getBindGroupLayout(0), entries: [

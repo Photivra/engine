@@ -48,4 +48,80 @@ describe("WebGPU runtime: each pass reports its own operation's failure (#836)",
     }
   });
 
+  it("reports a failed buffer of a source scope as out-of-memory in a pass of the scope created with it", async () => {
+    const runtime = await runtimeOnFakeDevice("a-input");
+    const source = new GpuResourceScope(runtime), child = new GpuResourceScope(runtime, source);
+    try {
+      const input = source.buffer("a-input", 64, BUFFER_USAGE.STORAGE | BUFFER_USAGE.COPY_SRC);
+      expect(await reason(pass(runtime, child, input, 64))).toBe("out-of-memory");
+    } finally {
+      child.release(); source.release();
+    }
+  });
+
+  it("reads a cache scope's failed buffer only in the operations created with that cache as a source", async () => {
+    const runtime = await runtimeOnFakeDevice("cache-input");
+    const cache = new GpuResourceScope(runtime), x = new GpuResourceScope(runtime, cache), y = new GpuResourceScope(runtime);
+    try {
+      const cached = cache.buffer("cache-input", 64, BUFFER_USAGE.STORAGE | BUFFER_USAGE.COPY_SRC);
+      expect(await reason(pass(runtime, x, cached, 64))).toBe("out-of-memory");
+      const yInput = y.buffer("y-input", STORAGE_LIMIT + 16, BUFFER_USAGE.STORAGE | BUFFER_USAGE.COPY_SRC);
+      expect(await reason(pass(runtime, y, yInput, 64))).toBe("gpu-validation");
+    } finally {
+      x.release(); y.release(); cache.release();
+    }
+  });
+
+  it("reads a source added after construction", async () => {
+    const runtime = await runtimeOnFakeDevice("a-input");
+    const scope = new GpuResourceScope(runtime), other = new GpuResourceScope(runtime);
+    try {
+      const input = other.buffer("a-input", 64, BUFFER_USAGE.STORAGE | BUFFER_USAGE.COPY_SRC);
+      scope.sources.push(other);
+      expect(await reason(pass(runtime, scope, input, 64))).toBe("out-of-memory");
+    } finally {
+      scope.release(); other.release();
+    }
+  });
+
+  it("reads the sources of its sources: a failed buffer two levels up (scope, band, chunk)", async () => {
+    const runtime = await runtimeOnFakeDevice("a-input");
+    const scope = new GpuResourceScope(runtime), band = new GpuResourceScope(runtime, scope), chunk = new GpuResourceScope(runtime, band);
+    try {
+      const input = scope.buffer("a-input", 64, BUFFER_USAGE.STORAGE | BUFFER_USAGE.COPY_SRC);
+      expect(await reason(pass(runtime, chunk, input, 64))).toBe("out-of-memory");
+    } finally {
+      chunk.release(); band.release(); scope.release();
+    }
+  });
+
+  it("reads nothing of a released source: a later invalid binding is gpu-validation", async () => {
+    const runtime = await runtimeOnFakeDevice("a-input");
+    const source = new GpuResourceScope(runtime), scope = new GpuResourceScope(runtime, source);
+    try {
+      source.buffer("a-input", 64, BUFFER_USAGE.STORAGE | BUFFER_USAGE.COPY_SRC);
+      source.release();
+      const input = scope.buffer("b-input", STORAGE_LIMIT + 16, BUFFER_USAGE.STORAGE | BUFFER_USAGE.COPY_SRC);
+      expect(await reason(pass(runtime, scope, input, 64))).toBe("gpu-validation");
+    } finally {
+      scope.release(); source.release();
+    }
+  });
+
+  it("accepts undefined as a source (a material module without a scope): its pass resolves, an invalid binding is gpu-validation", async () => {
+    const runtime = await runtimeOnFakeDevice("none");
+    const scope = new GpuResourceScope(runtime, undefined);
+    try {
+      // The fake's photivra-sdr emulation reads bindings 0 to 3; zeroed parameters (binding 0) make it convert no sample.
+      const pipeline = await createComputePipeline(runtime, "photivra-sdr", "// #836 test kernel");
+      const buffers = [0, 1, 2, 3].map((i) => scope.buffer(`input-${i}`, 64, BUFFER_USAGE.STORAGE | BUFFER_USAGE.COPY_SRC));
+      const group = runtime.device.createBindGroup({ layout: pipeline.getBindGroupLayout(0), entries: buffers.map((buffer, binding) => ({ binding, resource: { buffer } })) });
+      expect(await reason(runComputePass(runtime, scope, pipeline, group, [1, 1], [{ buffer: buffers[2]!, bytes: 64 }], undefined))).toBe("resolved");
+      // A validation error walks the sources: the undefined one holds nothing.
+      const over = scope.buffer("over-limit", STORAGE_LIMIT + 16, BUFFER_USAGE.STORAGE | BUFFER_USAGE.COPY_SRC);
+      expect(await reason(pass(runtime, scope, over, 64))).toBe("gpu-validation");
+    } finally {
+      scope.release();
+    }
+  });
 });

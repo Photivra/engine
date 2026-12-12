@@ -373,7 +373,7 @@ async function convolveOnGpu(runtime: WebGpuRuntime, bandBytes: number, plan: Ir
       const params = new Uint32Array([width, height, r, 2 * r + 1, plan.patchWidth, plan.patchHeight, plan.patchColumns, plan.patchRows,
         y0, y1 - y0, in0, tapCount]);
       // Per-band scope: every buffer of the band, its readback included, is destroyed before the next band.
-      const bandScope = new GpuResourceScope(runtime);
+      const bandScope = new GpuResourceScope(runtime, scope);
       try {
         const band = bandScope.upload("photivra-irradiance-band", samples.subarray(in0 * width, in1 * width), BUFFER_USAGE.STORAGE);
         const result = bandScope.buffer("photivra-irradiance-result", (y1 - y0) * rowBytes, BUFFER_USAGE.STORAGE | BUFFER_USAGE.COPY_SRC);
@@ -753,7 +753,7 @@ async function developRawOnGpu(runtime: WebGpuRuntime, bandBytes: number, input:
         }
       }
       words[1] = count; words[2] = r0; words[7] = region.width; ints[14] = region.x; ints[15] = region.y;
-      const bandScope = new GpuResourceScope(runtime);
+      const bandScope = new GpuResourceScope(runtime, scope);
       try {
         const source = bandScope.upload("photivra-raw-normalized", normalized, BUFFER_USAGE.STORAGE);
         const out = bandScope.buffer("photivra-raw-codes", count * 12, BUFFER_USAGE.STORAGE | BUFFER_USAGE.COPY_SRC);

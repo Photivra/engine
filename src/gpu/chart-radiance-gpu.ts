@@ -110,7 +110,7 @@ export async function evaluateChartRadianceOnGpu(runtime: WebGpuRuntime, bandByt
       checkAbort(abort.signal);
       const n = Math.min(rows, count - first);
       words[0] = n;
-      const band = new GpuResourceScope(runtime);
+      const band = new GpuResourceScope(runtime, scope);
       try {
         const pointBuffer = band.upload("photivra-chart-points", new Float32Array(points.subarray(2 * first, 2 * (first + n))), BUFFER_USAGE.STORAGE);
         const selectors = band.upload("photivra-chart-selectors", indices ? Uint32Array.from(indices.subarray(first, first + n)) : new Uint32Array(1), BUFFER_USAGE.STORAGE);
