@@ -286,7 +286,7 @@ function createEncoder(little: boolean): Encoder {
     rational(id, signed, values): OutTag {
       const data = new Uint8Array(values.length * 8), v = new DataView(data.buffer), limit = signed ? 2147483647 : 4294967295;
       values.forEach((x, i) => {
-        const den = Math.min(1e9, 10 ** Math.floor(Math.log10(limit / Math.max(1, Math.abs(x))))), num = Math.round(x * den);
+        const den = Math.min(1e9, Number("1e" + Math.floor(Math.log10(limit / Math.max(1, Math.abs(x)))))), num = Math.round(x * den);
         if (!Number.isFinite(x) || den < 1 || Math.abs(num) > limit || (x !== 0 && num === 0)) fail("a value is outside the range a TIFF rational can hold.");
         if (signed) v.setInt32(i * 8, num, little); else v.setUint32(i * 8, num, little);
         v.setUint32(i * 8 + 4, den, little);

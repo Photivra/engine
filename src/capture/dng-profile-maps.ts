@@ -134,7 +134,7 @@ export function parseDngRgbTables(bytes: Uint8Array, littleEndian: boolean): Dng
     let semanticName = ""; for (const b of r.bytes(nameLength)) semanticName += String.fromCharCode(b);
     const divisions = r.u8(), pixelType = r.u8(), gamma = r.u8(), primaries = r.u8(), gamut = r.u8();
     if (divisions < 2 || divisions > 32 || pixelType > 2 || gamma > 4 || primaries > 4 || gamut > 1) fail("invalid RGBTables table header.");
-    const n = divisions ** 3 * 3, samples = new Uint16Array(n);
+    const n = divisions * divisions * divisions * 3, samples = new Uint16Array(n);
     for (let i = 0; i < n; i++) samples[i] = pixelType === 0 ? r.u8() << 8 : pixelType === 1 ? r.u16() : Math.min(65535, Math.max(0, Math.round(r.f32() * 65535)));
     tables.push({ semanticName: semanticName.replace(/\0+$/u, ""), divisions, gamma: GAMMAS[gamma]!, primaries: PRIMARIES[primaries]!, gamut: gamut ? "extend" : "clip", samples });
   }

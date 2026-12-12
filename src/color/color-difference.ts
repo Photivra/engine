@@ -50,14 +50,14 @@ export interface CielchColor {
   hueDegrees: number;
 }
 
-const EPSILON = (6 / 29) ** 3;
-const KAPPA = (29 / 3) ** 3;
+const EPSILON = (6 / 29) * (6 / 29) * (6 / 29);
+const KAPPA = (29 / 3) * (29 / 3) * (29 / 3);
 
 function f(t: number): number {
   return t > EPSILON ? Math.cbrt(t) : (KAPPA * t + 16) / 116;
 }
 function fInverse(t: number): number {
-  return t > 6 / 29 ? t ** 3 : (116 * t - 16) / KAPPA;
+  return t > 6 / 29 ? t * t * t : (116 * t - 16) / KAPPA;
 }
 
 /** Internal: XYZ → CIELAB with a validated white (no envelope). */
@@ -186,11 +186,13 @@ function hueDegrees(b: number, a: number): number {
   return h < 0 ? h + 360 : h;
 }
 
+function seventhPower(x: number): number { return x * x * x * x * x * x * x; }
+
 /** Internal: CIEDE2000 (Sharma, Wu & Dalal 2005 implementation notes). */
 export function deltaE2000(lab1: CielabColor, lab2: CielabColor, k: Ciede2000ParametricFactors = { lightness: 1, chroma: 1, hue: 1 }): number {
-  const pow25to7 = 25 ** 7;
+  const pow25to7 = 6103515625; // 25⁷
   const c1 = Math.hypot(lab1.aStar, lab1.bStar), c2 = Math.hypot(lab2.aStar, lab2.bStar);
-  const cBar7 = ((c1 + c2) / 2) ** 7;
+  const cBar7 = seventhPower((c1 + c2) / 2);
   const g = 0.5 * (1 - Math.sqrt(cBar7 / (cBar7 + pow25to7)));
   const a1 = (1 + g) * lab1.aStar, a2 = (1 + g) * lab2.aStar;
   const cp1 = Math.hypot(a1, lab1.bStar), cp2 = Math.hypot(a2, lab2.bStar);
@@ -212,7 +214,7 @@ export function deltaE2000(lab1: CielabColor, lab2: CielabColor, k: Ciede2000Par
   }
   const t = 1 - 0.17 * Math.cos((hBar - 30) * DEG) + 0.24 * Math.cos(2 * hBar * DEG) + 0.32 * Math.cos((3 * hBar + 6) * DEG) - 0.20 * Math.cos((4 * hBar - 63) * DEG);
   const dTheta = 30 * Math.exp(-(((hBar - 275) / 25) ** 2));
-  const cBarP7 = cBarP ** 7;
+  const cBarP7 = seventhPower(cBarP);
   const rC = 2 * Math.sqrt(cBarP7 / (cBarP7 + pow25to7));
   const l50 = (lBar - 50) ** 2;
   const sL = 1 + (0.015 * l50) / Math.sqrt(20 + l50), sC = 1 + 0.045 * cBarP, sH = 1 + 0.015 * cBarP * t;

@@ -72,7 +72,7 @@ export function createDngLensCorrectionOpcodes(lens: Parameters<typeof prepareDe
     for (let iteration = 0; iteration < 64; iteration++) {
       const a = Array.from({ length: 5 }, () => [0, 0, 0, 0, 0, 0]), k = [0, 0, 0, 0, 0];
       for (const [t, G, w] of radii) {
-        const row = [t!, t! ** 2, t! ** 3, t! ** 4, t! ** 5, G! - 1].map((v) => v / G!);
+        const row = [t!, t! * t!, t! * t! * t!, t! * t! * t! * t!, t! * t! * t! * t! * t!, G! - 1].map((v) => v / G!);
         for (let j = 0; j < 5; j++) for (let m = 0; m < 6; m++) a[j]![m]! += w! * row[j]! * row[m]!;
       }
       for (let j = 0; j < 5; j++) for (let i = j + 1; i < 5; i++) { const f = a[i]![j]! / a[j]![j]!; for (let m = j; m < 6; m++) a[i]![m]! -= f * a[j]![m]!; }
@@ -87,7 +87,7 @@ export function createDngLensCorrectionOpcodes(lens: Parameters<typeof prepareDe
   }
   if (selection.distortion || selection.lateralColor) {
     const c = prepareDevelopedLensCorrection(lens, { ...selection, vignetting: false }, width, height, pitchMm, channels);
-    const planes = (selection.lateralColor ? c.scales : [1]).map((s) => { const a = c.fill * s; return [a, c.k1 * a ** 3 * scale * scale, 0, 0, 0, 0]; });
+    const planes = (selection.lateralColor ? c.scales : [1]).map((s) => { const a = c.fill * s; return [a, c.k1 * (a * a * a) * scale * scale, 0, 0, 0, 0]; });
     opcodes.push({ opcode: "WarpRectilinear", planes, magnification: 1 / c.fill });
     params.push([planes.length, ...planes.flat(), 0.5, 0.5]);
   }
