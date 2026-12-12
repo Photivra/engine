@@ -4,7 +4,7 @@
  *
  * - Lens records (#809) and a request's values (#810): `GENERIC_LENS_RECORD_RANGES` cannot be changed; a record from untrusted JSON
  *   cannot reach `Object.prototype`; ids named like `Object.prototype`'s members are not lenses; a record whose values change after the
- *   check (a proxy) cannot put an unchecked value into a capture, since `lens.catalogue.record` is copied when the request is read.
+ *   check (a proxy) cannot put an unchecked value into a capture, since `lens.catalogue.record` is copied when the request is read. From 2.31.0 (#868) the `__proto__` values case is a refusal.
  * - The layered fisheye refusal (#797): a framing accepted with a still camera is refused when rotation or hand shake turns its rays
  *   past 75° at a later temporal midpoint, whatever the direction; a roll about the axis and a negligible rotation are not.
  * - `PreparedDisplayView.focusMask` (#821): each bad option is refused by name, a returned mask is the caller's own, and a region is
@@ -63,9 +63,10 @@ describe("2.30.0 release review: lens records and values under hostile input (#8
       const result = await simulateCapture(request({ record }));
       expect(Array.from(result.image.samples), `valid for ${validReads} reads`).toEqual(Array.from(byId.image.samples));
     }
-    // Values through __proto__ in JSON are not the request's own: they change nothing.
-    const inherited = await simulateCapture(request({ kind: "pv-50-1.8", values: JSON.parse('{"__proto__":{"comaWaves":2}}') as object }));
-    expect(Array.from(inherited.image.samples)).toEqual(Array.from(byId.image.samples));
+    // From 2.31.0 (#868): an own "__proto__" key in JSON values is refused as an unknown field, so nothing under it reaches the capture.
+    expect(await refusal(() => simulateCapture(request({ kind: "pv-50-1.8", values: JSON.parse('{"__proto__":{"comaWaves":2}}') as object }))))
+      .toBe('lens.catalogue.values has unknown field "__proto__".');
+    expect(({} as Record<string, unknown>)["comaWaves"]).toBeUndefined();
   }, scaledTimeout(120_000));
 });
 
