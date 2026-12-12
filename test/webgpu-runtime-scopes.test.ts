@@ -124,4 +124,20 @@ describe("WebGPU runtime: each pass reports its own operation's failure (#836)",
       scope.release();
     }
   });
+
+  it("marks a scope failed once one of its own allocations has failed, never for a source's (#887)", async () => {
+    const runtime = await runtimeOnFakeDevice("a-input");
+    const source = new GpuResourceScope(runtime), scope = new GpuResourceScope(runtime, source);
+    try {
+      expect(source.failed).toBe(false);
+      const input = source.buffer("a-input", 64, BUFFER_USAGE.STORAGE | BUFFER_USAGE.COPY_SRC);
+      scope.buffer("b-input", 64, BUFFER_USAGE.STORAGE | BUFFER_USAGE.COPY_SRC);
+      // The flag is set when the allocation's error scope settles, which a pass awaits before it reports.
+      expect(await reason(pass(runtime, scope, input, 64))).toBe("out-of-memory");
+      expect(source.failed).toBe(true);
+      expect(scope.failed).toBe(false);
+    } finally {
+      scope.release(); source.release();
+    }
+  });
 });

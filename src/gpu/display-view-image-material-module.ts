@@ -177,8 +177,9 @@ export function createDisplayViewImageModules(runtime: WebGpuRuntime, probe: (si
   // The latest band's rows stay on the device until the next band: the rows the two share are copied there on the device, and
   // only the others are built on the host (the same bytes; the host still holds one chunk at most).
   let lastBand: { image: object; j0: number; j1: number; scope: GpuResourceScope; buffer: GPUBuffer } | null = null;
+  // #887: rows are never copied from a band buffer the device could not allocate.
   const bandBuffer = (image: ImagePlaneSignalScene["image"], j0: number, j1: number): GPUBuffer => {
-    const rowBytes = image.scene.width * 12, scope = new GpuResourceScope(runtime), last = lastBand?.image === image ? lastBand : null;
+    const rowBytes = image.scene.width * 12, scope = new GpuResourceScope(runtime), last = lastBand?.image === image && !lastBand.scope.failed ? lastBand : null;
     try {
       const buffer = scope.buffer("photivra-display-view-image-signal-band", (j1 - j0) * rowBytes, BUFFER_USAGE.STORAGE | BUFFER_USAGE.COPY_DST | BUFFER_USAGE.COPY_SRC);
       const o0 = last ? Math.max(j0, last.j0) : j0, o1 = last ? Math.min(j1, last.j1) : j0;
@@ -195,7 +196,11 @@ export function createDisplayViewImageModules(runtime: WebGpuRuntime, probe: (si
   };
   const upload = (image: ImagePlaneSignalScene["image"]): UploadedImage => {
     const key = image as object, index = uploads.findIndex((e) => e.key === key);
-    if (index >= 0) { const [entry] = uploads.splice(index, 1); uploads.push(entry!); return entry!; }
+    if (index >= 0) {
+      const [entry] = uploads.splice(index, 1);
+      // #887: an entry whose upload the device could not allocate is uploaded again.
+      if (entry!.scope.failed) entry!.scope.release(); else { uploads.push(entry!); return entry!; }
+    }
     const scope = new GpuResourceScope(runtime);
     let buffer: GPUBuffer;
     try { buffer = rowsBuffer(scope, "photivra-display-view-image-signal", image, 0, image.scene.height); } catch (error) { scope.release(); throw error; }

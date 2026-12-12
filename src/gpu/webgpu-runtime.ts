@@ -154,6 +154,8 @@ export class GpuResourceScope {
   readonly #allocations = new Map<GPUBuffer, Promise<GPUError | null>>();
   /** #836: the scopes whose buffers this scope's passes bind too (the enclosing operation's scope, a cache's scope). */
   readonly sources: (GpuResourceScope | undefined)[];
+  /** #887: true once the device has reported that one of this scope's own buffers could not be allocated; a cache drops the entry then. */
+  failed = false;
 
   constructor(runtime: WebGpuRuntime, ...sources: (GpuResourceScope | undefined)[]) { this.#runtime = runtime; this.sources = sources; }
 
@@ -161,7 +163,7 @@ export class GpuResourceScope {
     const device = this.#runtime.device;
     device.pushErrorScope("out-of-memory");
     const buffer = device.createBuffer({ label, size: Math.max(16, Math.ceil(size / 16) * 16), usage });
-    this.#allocations.set(buffer, device.popErrorScope());
+    this.#allocations.set(buffer, device.popErrorScope().then((error) => { this.failed ||= !!error; return error; }));
     return buffer;
   }
 

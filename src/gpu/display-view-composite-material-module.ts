@@ -239,7 +239,11 @@ export function createDisplayViewMaterialModules(runtime: WebGpuRuntime, pipelin
   };
   const records = (scene: ReturnType<typeof sceneOf>): UploadedRecords => {
     const index = uploads.findIndex((e) => e.key === scene.key);
-    if (index >= 0) { const [entry] = uploads.splice(index, 1); uploads.push(entry!); return entry!; }
+    if (index >= 0) {
+      const [entry] = uploads.splice(index, 1);
+      // #887: an entry whose upload the device could not allocate is uploaded again.
+      if (entry!.scope.failed) entry!.scope.release(); else { uploads.push(entry!); return entry!; }
+    }
     // packChartScene reads the plan's chart, layers and materials only.
     const packed = packChartScene({ chart: scene.chart, layers: scene.layers, materials: scene.materials } as unknown as ChartRadianceBatchPlan);
     if (Math.max(packed.af.byteLength, packed.ai.byteLength) > runtime.maximumStorageBindingBytes) throw new ImageKernelExecutionError("insufficient-limits", "Chart records exceed the device's storage binding limit.");

@@ -427,7 +427,11 @@ export class ChartSceneUploads {
   }
   get(plan: ChartRadianceBatchPlan, scene: unknown, aspect: number): UploadedScene {
     const key = chartSceneKey(scene, aspect), index = this.#entries.findIndex((e) => e.key === key);
-    if (index >= 0) { const [entry] = this.#entries.splice(index, 1); this.#entries.push(entry!); return entry!; }
+    if (index >= 0) {
+      const [entry] = this.#entries.splice(index, 1);
+      // #887: an entry whose upload the device could not allocate is uploaded again.
+      if (entry!.scope.failed) entry!.scope.release(); else { this.#entries.push(entry!); return entry!; }
+    }
     const packed = packChartScene(plan);
     if (Math.max(packed.af.byteLength, packed.ai.byteLength) > this.runtime.maximumStorageBindingBytes) {
       throw new ImageKernelExecutionError("insufficient-limits", "Chart records exceed the device's storage binding limit.");
