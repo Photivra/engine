@@ -137,6 +137,14 @@ describe("a catalogue fisheye's points outside its image circle see no scene at 
     expect([nativeEnvironmentLeanStatistics.plannedSites, nativeEnvironmentLeanStatistics.executedSites]).toEqual([sites, sites]);
     setNativeEnvironmentLeanExecutionEnabled(false);
     try { expect(hash(lean)).toBe(hash(await simulateCapture(pv8(0.1)))); } finally { setNativeEnvironmentLeanExecutionEnabled(true); }
+    // output.region's first sites, at the frame's centre, are the templates: inside the circle, so their self-check passes, while the
+    // region's lower-right sites read points outside it. A lean planner that turned the backward ray would give another RAW, with no error.
+    const region = pv8(0.1, { motion: { shutter: "rolling" }, fast: true, output: { width: W, height: H, region: { x: 18, y: 12, width: 18, height: 12 } } } as Partial<SimulateCaptureOptions>);
+    Object.assign(nativeEnvironmentLeanStatistics, { plannedSites: 0, executedSites: 0 });
+    const leanRegion = await simulateCapture(region);
+    expect([nativeEnvironmentLeanStatistics.plannedSites, nativeEnvironmentLeanStatistics.executedSites]).toEqual([276, 276]);
+    setNativeEnvironmentLeanExecutionEnabled(false);
+    try { expect(hash(leanRegion)).toBe(hash(await simulateCapture(region))); } finally { setNativeEnvironmentLeanExecutionEnabled(true); }
   }, scaledTimeout(180_000));
 
   it("a 15 mm fisheye turned past 90° renders; requests that rendered keep their values bit for bit", async () => {

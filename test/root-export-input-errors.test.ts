@@ -732,6 +732,12 @@ describe("lens.psf's profile is checked when the request is read (#908)", () => 
     };
     await expect(engine.simulateCapture(request(100, { psf: rotational(0.64) }))).resolves.toBeDefined();
     await expect(engine.simulateCapture(request(100, { psf: rotational(0.63) }))).rejects.toThrow(/^lens\.psf: .* The profile's field grid must cover the frame's sites \(to 0\.45 mm by 0\.45 mm from the axis\)\.$/u);
+    // With a filter whose offsets do not form a grid ((±60, 0) and (0, ±60) µm), the farthest point a corner site reads is
+    // hypot(0.51, 0.45) = 0.680 mm from the axis, not hypot(0.51, 0.51) = 0.721 mm: radii 0.69 to 0.71 mm cover it.
+    const cross = { antiAliasing: { kind: "point-splitting", components: [[60, 0], [-60, 0], [0, 60], [0, -60]].map(([x, y]) => ({ offsetMicrometers: { x, y }, normalizedWeight: 0.25 })) } };
+    const crossed = (radiusMm: number): engine.SimulateCaptureOptions => ({ ...request(100, { psf: rotational(radiusMm) }), sensor: { pixelPitchMicrometers: 100, ...cross } } as engine.SimulateCaptureOptions);
+    for (const radiusMm of [0.69, 0.7, 0.71]) await expect(engine.simulateCapture(crossed(radiusMm)), "cross filter, radius " + radiusMm).resolves.toBeDefined();
+    await expect(engine.simulateCapture(crossed(0.67))).rejects.toThrow(/^lens\.psf: The field radius of fieldPointMm .* The profile's field grid must cover the frame's sites \(to 0\.51 mm by 0\.51 mm from the axis\)\.$/u);
     // A wavelength axis that stops short of the spectral nodes is refused with the resolver's text alone (no field grid sentence).
     const short = structuredClone(psf), wavelengths = (short.configuration.psf.profile.axes as unknown as { wavelengthNm: number[] }).wavelengthNm, last = wavelengths.pop()!;
     short.configuration.psf.profile.nodes = short.configuration.psf.profile.nodes.filter((node) => (node.coordinate as unknown as { wavelengthNm: number }).wavelengthNm !== last);

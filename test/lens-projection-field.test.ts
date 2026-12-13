@@ -75,6 +75,9 @@ describe("a still projection lens whose field ends inside what the frame reads i
 
   it("leaves the ideal reference, the display view, a layered scene and a catalogue fisheye as they were", async () => {
     await renders(simulateIdealReference(at(400)), "ideal reference");
+    // The ideal reference has no lens PSF: a lens.psf whose field grid stops short of the frame (±0.5 mm; the outer sites at 0.9 mm) is not checked.
+    const short = (await simulateCapture(at(100, { lens: lens(undefined, { diffraction: { kind: "circular-aperture", kernelRadiusSamples: 2 } }) }))).request.diffraction!.psf;
+    await renders(simulateIdealReference(at(200, { lens: lens(undefined, { psf: structuredClone(short) }) })), "ideal reference, lens.psf short of the frame");
     await expect(simulateDisplayView(at(400), { width: 8, height: 8 })).rejects.toThrow(
       /^simulateDisplayView with lens\.projection reads the scene through the lens .* its ray does not point toward the scene plane\.$/u);
     await prepareLayeredChartScenes();

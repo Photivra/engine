@@ -3772,17 +3772,24 @@ async function runCaptureBody(options: SimulateCaptureOptions, run: CaptureRun,
   }
   // lens.diffraction's kernel taps too, once its radius is known (#908).
   if (diffraction) checkLensField(diffraction.kernelRadiusSamples);
-  // A caller lens.psf's kernel is resolved at each site's query points (the centre plus the query offsets): its field grid must cover the
-  // farthest of them at each corner, for the first and last spectral node (the resolver keeps the rotational and wavelength rules).
+  // A caller lens.psf's kernel is resolved at each site's query points (the centre plus the query offsets): at each corner site, the points
+  // it reads farthest along x, along y and from the axis (the 2-D grid brackets each axis alone, the rotational mode the radius), for the
+  // first and last spectral node. The resolver keeps the rotational and wavelength rules. Not for the ideal reference (no lens PSF) or a
+  // catalogue lens, whose built 5 × 5 grid spans the native raster plus its kernel radius, the query reach and a site (above), so it
+  // covers these points by construction: the check would only take time.
   if (lensPsf && !catalogue && !idealReference) {
-    const w = quadratureWavelengths(), reach = (n: number, s: number, q: (o: { x: number; y: number }) => number): number =>
-      s * ((n - 1) / 2 + Math.max(...queryOffsetsSites.map((o) => s * q(o)))) * pitch / 1000;
-    const xs = [-1, 1].map((s) => reach(nativeWidth, s, (o) => o.x)), ys = [-1, 1].map((s) => reach(nativeHeight, s, (o) => o.y));
-    try { for (const x of xs) for (const y of ys) for (const wavelengthNm of [w[0]!, w[w.length - 1]!]) resolveLensSampledPsfKernel({ ...lensPsf.configuration.psf, wavelengthNm, fieldPointMm: { x, y: -y } }); } catch (error) {
+    const w = quadratureWavelengths(), points: { x: number; y: number }[] = [];
+    for (const sx of [-1, 1]) for (const sy of [-1, 1]) {
+      const at = (q: { x: number; y: number }): { x: number; y: number } => ({ x: (sx * (nativeWidth - 1) / 2 + q.x) * pitch / 1000, y: (sy * (nativeHeight - 1) / 2 + q.y) * pitch / 1000 });
+      const farthest = (score: (p: { x: number; y: number }) => number): { x: number; y: number } =>
+        queryOffsetsSites.map(at).reduce((best, p) => (score(p) > score(best) ? p : best));
+      points.push(farthest((p) => sx * p.x), farthest((p) => sy * p.y), farthest((p) => Math.hypot(p.x, p.y)));
+    }
+    try { for (const { x, y } of points) for (const wavelengthNm of [w[0]!, w[w.length - 1]!]) resolveLensSampledPsfKernel({ ...lensPsf.configuration.psf, wavelengthNm, fieldPointMm: { x, y: -y } }); } catch (error) {
       const message = (error as Error).message;
       // The field axes' text (fieldPointMm.x or .y, or in the rotational mode the field radius); not the wavelength axis's.
       fail("lens.psf: " + message + (/^(fieldPointMm\.|The field radius)/u.test(message) ? " The profile's field grid must cover the frame's sites (to " +
-        +Math.max(-xs[0]!, xs[1]!).toPrecision(6) + " mm by " + +Math.max(-ys[0]!, ys[1]!).toPrecision(6) + " mm from the axis)." : ""));
+        +Math.max(...points.map((p) => Math.abs(p.x))).toPrecision(6) + " mm by " + +Math.max(...points.map((p) => Math.abs(p.y))).toPrecision(6) + " mm from the axis)." : ""));
     }
   }
   const psf = lensPsf ?? (diffractionObjectSpace ? { kind: "not-applied" as const, evidence,
