@@ -13,9 +13,12 @@
  * #885 (2.31.0): a metered luminance above 0 and below 1e-290 cd/m² is refused by name. A uniform reflectance of 1e-305 failed after
  * validation ("exposure.standardExposureIlluminanceLux is not finite"), and so did the least flash #828 accepts on reflectance 1e-45
  * and a point of 1e-80 cd on reflectance 1e-210. The least light the #828 and #880 bounds allow on an 18 % scene meters far above it.
+ * The luminance is the one through lens.filter, which the exposure uses. A flash's first reading is over a 1 s window, so it is held
+ * to 1e-302 cd/m² × the body's longest shutter (what the resolvers need); its reading at the resolved shutter to 1e-290 cd/m². Under a
+ * strong light a mean reflectance below about 1e-301 is refused where exposure.standardExposureIlluminanceLux leaves the float range.
  */
 import { describe, expect, it } from "vitest";
-import { InvalidConfigurationError, simulateCapture, type SimulateCaptureOptions } from "../src/index.js";
+import { GENERIC_ND_FILTER_PROFILES, InvalidConfigurationError, simulateCapture, type SimulateCaptureOptions } from "../src/index.js";
 import { scaledTimeout } from "./helpers/test-timeout.js";
 
 /** A light with nearly all its power from 771 to 780 nm: the fewest lumens per watt a light on 380–780 nm can have, within a factor of about 1.3. */
@@ -95,4 +98,68 @@ describe("a metered luminance from 1e-290 cd/m² (#885)", () => {
   it("renders a reflectance of 0, 1e-288, and the least flash on an 18 % scene", async () => {
     for (const options of [uniform(0), uniform(1e-288), uniform(0.18, { illumination: leastFlash })]) expect((await simulateCapture(options)).image.samples.length).toBe(16 * 8 * 3);
   }, scaledTimeout(30_000));
+});
+
+describe("#885: through lens.filter, a flash's two readings, and a strong light", () => {
+  const value = (luminance: string): string => luminance.slice(0, 6).replace(".", "\\.") + "\\d*" + luminance.slice(luminance.indexOf("e"));
+  const floorText = (luminance: string, filter: boolean): RegExp => new RegExp("^The scene's metered luminance \\(" + value(luminance) + " cd/m²" + (filter ? ", through lens\\.filter" : "") +
+    "\\) is below 1e-290 cd/m²: raise illuminanceLux or the lights of illumination, or the scene's reflectance" + (filter ? ", or lessen lens\\.filter" : "") + "; a reflectance of 0 renders black\\.$", "u");
+  const strongText = (luminance: string): RegExp => new RegExp("^The scene's metered luminance \\(" + value(luminance) +
+    " cd/m²\\) is too low for exposure\\.standardExposureIlluminanceLux: raise the scene's reflectance; a reflectance of 0 renders black\\.$", "u");
+  const uniform = (reflectance: number, more: Partial<SimulateCaptureOptions> = {}): SimulateCaptureOptions => ({ scene: { preset: "uniform", reflectance }, subjectDistanceM: 2,
+    output: { width: 16, height: 8, whiteBalance: { kelvin: 4500 } }, ...more });
+  const renders = async (options: SimulateCaptureOptions, label: string): Promise<void> => { expect((await simulateCapture(options)).image.samples.length, label).toBe(16 * 8 * 3); };
+  const refused = async (options: SimulateCaptureOptions, text: RegExp, label: string): Promise<void> => {
+    await expect(simulateCapture(options), label).rejects.toThrow(InvalidConfigurationError);
+    await expect(simulateCapture(options), label).rejects.toThrow(text);
+  };
+  const f16 = { lens: { fNumber: 16 }, exposure: { mode: "manual", shutterSeconds: 1 / 8000, iso: 100 } } as const;
+  const exposures: [string, Partial<SimulateCaptureOptions>][] = [["default", {}], ["manual f/16 1/8000 s", f16],
+    ["manual 30 s Auto ISO", { exposure: { mode: "manual", shutterSeconds: 30, iso: "auto" } }], ["aperture priority", { exposure: { mode: "aperture-priority", iso: 100 } }],
+    ["program", { exposure: { mode: "program" } }], ["shutter priority 1/8000 s", { exposure: { mode: "shutter-priority", shutterSeconds: 1 / 8000 } }]];
+  const far = { xM: 1e6, yM: 1e6, heightM: 1e-3 }, near = { xM: 0, yM: 0, heightM: 1e-3 };
+  const leastFlash = { flash: { output: { guideNumberM: 1e-80 }, powerFraction: 1e-80, position: far } };
+
+  it("(a) reads the luminance through lens.filter", async () => {
+    // Eight 10-stop filters: 80 stops, a factor of 8.27e-25. Each refused request failed after validation before.
+    const stack = Array.from({ length: 8 }, () => GENERIC_ND_FILTER_PROFILES[10]);
+    const filtered = (reflectance: number, more: Partial<SimulateCaptureOptions> = {}): SimulateCaptureOptions => uniform(reflectance, { ...more, lens: { ...more.lens, filter: stack } });
+    await refused(filtered(1e-285), floorText("5.65598e-306", true), "1e-285, default");
+    await refused(filtered(1e-285, f16), floorText("5.65598e-306", true), "1e-285, f/16");
+    await refused(filtered(1e-280, f16), floorText("5.65598e-301", true), "1e-280, f/16");
+    await renders(filtered(1e-262), "1e-262");
+    await renders(filtered(1, { illumination: leastFlash }), "the least flash");
+    await renders({ ...filtered(0.18), illuminanceLux: 1e-80 }, "1e-80 lux");
+    await renders(filtered(0), "reflectance 0");
+  }, scaledTimeout(60_000));
+
+  it("(b) holds a flash's first reading to what the resolvers need, and its reading at the resolved shutter to 1e-290 cd/m²", async () => {
+    const flash = { flash: { output: { candelaSeconds: 1e9 }, position: { xM: 0, yM: 0, heightM: 1 } } };
+    // 3.2e-291 cd/m² over the 1 s window: refused before; at the resolved shutter it is above 1e-290.
+    await renders(uniform(1e-299, { illumination: flash }), "1e-299, default");
+    await renders(uniform(1e-299, { illumination: flash, ...f16 }), "1e-299, f/16");
+    await refused(uniform(1e-299, { illumination: flash, exposure: { mode: "manual", shutterSeconds: 30, iso: "auto" } }), floorText("1.06103e-292", false), "1e-299, 30 s");
+    // The reading at 1/125 s, not the 1 s reading (3.1831e-295).
+    await refused(uniform(1e-303, { illumination: flash }), floorText("3.97887e-293", false), "1e-303, default");
+    for (const [label, more] of exposures.filter(([label]) => label !== "default" && label !== "manual f/16 1/8000 s" && label !== "manual 30 s Auto ISO"))
+      await expect(simulateCapture(uniform(1e-45, { illumination: leastFlash, ...more })), label).rejects.toThrow(/^The scene's metered luminance \(.* is below 1e-290 cd\/m²/u);
+    await renders(uniform(0, { illumination: flash }), "reflectance 0");
+  }, scaledTimeout(60_000));
+
+  it("(c) refuses a mean reflectance the standard exposure cannot hold under a strong light, and renders the same lights on 1e-290", async () => {
+    const closeFlash = { flash: { output: { candelaSeconds: 1e9 }, position: near } };
+    const points = { points: Array.from({ length: 8 }, () => ({ illuminant: "cie-a" as const, position: near, intensity: { candela: 1e9 } })) };
+    // Each failed after validation before ("exposure.standardExposureIlluminanceLux is not finite").
+    await refused(uniform(1e-302, { illumination: closeFlash, ...f16 }), strongText("9.40981e-285"), "flash, 1e-302");
+    await refused(uniform(1e-304, { illumination: closeFlash, ...f16 }), strongText("9.40981e-287"), "flash, 1e-304");
+    await expect(simulateCapture(uniform(1e-304, { illumination: points, exposure: { mode: "shutter-priority", shutterSeconds: 1 / 8000 } }))).rejects.toThrow(
+      /^The scene's metered luminance \(.* cd\/m²\) is too low for exposure\.standardExposureIlluminanceLux/u);
+    await expect(simulateCapture(uniform(1e-303, { illumination: points, lens: { ideal: { focalLengthMm: 50 }, fNumber: 128 }, exposure: { mode: "manual", shutterSeconds: 1 / 8000, iso: 100 } })))
+      .rejects.toThrow(/^The scene's metered luminance \(.* cd\/m²\) is too low for exposure\.standardExposureIlluminanceLux/u);
+    for (const [label, more] of exposures) for (const lights of [closeFlash, points]) {
+      await renders(uniform(1e-290, { illumination: lights, ...more }), label);
+      // Reflectance 0 under these lights is refused ("Exposure could not be resolved") by the other four exposures, as on the parent commit.
+      if (label === "default" || more === f16) await renders(uniform(0, { illumination: lights, ...more }), label + ", reflectance 0");
+    }
+  }, scaledTimeout(120_000));
 });

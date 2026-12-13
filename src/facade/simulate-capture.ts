@@ -1038,12 +1038,20 @@ function standardExposureDeviationStops(fNumber: number, shutterSeconds: number,
  * has no standard exposure: null.
  */
 function standardExposureIlluminanceLux(fNumber: number, shutterSeconds: number, iso: number, meteredLuminance: number, illuminanceLux: number,
-  radianceScalesWithIlluminance: boolean): number | null {
+  radianceScalesWithIlluminance: boolean, filtered: unknown): number | null {
   if (!radianceScalesWithIlluminance || !(meteredLuminance > 0)) return null;
   const lux = illuminanceLux * sosReferenceLuminance(fNumber, shutterSeconds, iso) / meteredLuminance;
-  if (!Number.isFinite(lux)) throw new InvalidScientificResultError("exposure.standardExposureIlluminanceLux is not finite (metered scene luminance " +
-    meteredLuminance + " cd/m²).");
+  // #885: E·L_ref/L = π·L_ref/ρ for a mean reflectance ρ: under any light, a ρ below about 1e-301 leaves the float range.
+  if (!Number.isFinite(lux)) refuseDimScene(meteredLuminance, filtered, "too low for exposure.standardExposureIlluminanceLux", "");
   return lux;
+}
+/**
+ * #885: a metered luminance above 0 that the exposure cannot hold is refused by name (it failed after validation; 0 renders black).
+ * Through lens.filter when the request has one.
+ */
+function refuseDimScene(luminance: number, filtered: unknown, cause: string, lights: string): never {
+  return fail("The scene's metered luminance (" + luminance + " cd/m²" + (filtered ? ", through lens.filter" : "") + ") is " + cause + ": raise " + lights + "the scene's reflectance" +
+    (filtered ? ", or lessen lens.filter" : "") + "; a reflectance of 0 renders black.");
 }
 /**
  * 2.14: deviation, in stops, of the settings from the standard exposure of an 18 % Lambertian grey card under illuminance E:
@@ -2837,12 +2845,14 @@ export async function runCapture(options: SimulateCaptureOptions, run: CaptureRu
     return [luminanceSum / (zones * zones), filteredLuminanceSum / (zones * zones), through];
   };
   // #885: a metered luminance above 0 and below 1e-290 cd/m² failed after validation (the exposure left the float range); 0 renders black.
-  const metered = (reading: [number, number, number[]]): [number, number, number[]] => {
-    if (reading[0] > 0 && reading[0] < 1e-290)
-      fail("The scene's metered luminance (" + reading[0] + " cd/m²) is below 1e-290 cd/m²: raise illuminanceLux or the lights of illumination, or the scene's reflectance; a reflectance of 0 renders black.");
+  // The reading through lens.filter is the one the exposure uses. The flash's first reading is over a 1 s window: at the resolved shutter
+  // it is up to 1/(the shortest shutter) higher. The resolvers between the two readings need L >= 3.8e-305 cd/m² at every shutter they
+  // try, so the first is held to 1e-302 × the body's longest shutter (s), and the reading at the resolved shutter to 1e-290.
+  const metered = (reading: [number, number, number[]], least: number): [number, number, number[]] => {
+    if (reading[1] > 0 && reading[1] < least) refuseDimScene(reading[1], lensFilter, "below 1e-290 cd/m²", "illuminanceLux or the lights of illumination, or ");
     return reading;
   };
-  const meter = metered(meterZones(provider)), through = meter[2];
+  const meter = metered(meterZones(provider), flash ? 1e-302 * capabilities.shutter.maximumSeconds : 1e-290), through = meter[2];
   let [meteredLuminance, filteredMean] = meter;
   for (let j = 0; j < zones; j++) for (let i = 0; i < zones; i++) zoneSamples.push({ sampleId: "zone-" + i + "-" + j, positionOrientedCaptureUv: { u: (i + 0.5) / zones, v: (j + 0.5) / zones },
     relativeLinearSignal: meterProfile.target.targetRelativeSignal * through[j * zones + i]! / referenceLuminance, areaWeight: 1 });
@@ -3015,7 +3025,7 @@ export async function runCapture(options: SimulateCaptureOptions, run: CaptureRu
     illuminanceLux = mixed.center.illuminanceLux;
     sceneProvider = provider = buildProvider(illuminant, irradianceScale, mixed);
     if (materialEvaluator) markInternalSceneRadianceEvaluator(provider.evaluateRadiance);
-    [meteredLuminance, filteredMean] = metered(meterZones(provider));
+    [meteredLuminance, filteredMean] = metered(meterZones(provider), 1e-290);
     loadedKit(optInKit)[OK_REBIND_FLASH_ASSUMPTIONS](assumptions, mixed);
   }
   // #551: motion.subject's fast method: with the default count and a still camera, one midpoint per site of the streak, plus one.
@@ -3041,7 +3051,7 @@ export async function runCapture(options: SimulateCaptureOptions, run: CaptureRu
   const sceneAverageThrough = lensFilter ? filteredMean : meteredLuminance;
   const exposureDeviationStops = standardExposureDeviationStops(fNumber, shutterSeconds, resolvedIso, sceneAverageThrough);
   const exposureIlluminanceLux = standardExposureIlluminanceLux(fNumber, shutterSeconds, resolvedIso, sceneAverageThrough, illuminanceLux,
-    callerScene?.kind !== "radiance-function");
+    callerScene?.kind !== "radiance-function", lensFilter);
   const exposureGreyCardDeviationStops = callerScene?.kind === "radiance-function" ? null : greyCardDeviationStops(fNumber, shutterSeconds, resolvedIso, illuminanceLux * cardTransmission());
   // #549: the catalogue lens's character at the resolved f-number and focus: focus scatter, the defocus disc folded into its PSF, then
   // its distortion and vignetting profiles over the field the PSF and the queries reach, and its PSF profile.
