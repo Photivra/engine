@@ -103,7 +103,7 @@ describe("#825: exact kernels with query offsets", () => {
     expect(input.queryOffsets).toBeUndefined();
     const plain = createCatalogueLensSignal({ ...input, exactKernels: true });
     const shifted = createCatalogueLensSignal({ ...input, exactKernels: true, queryOffsets: [{ x: 2, y: 0, weight: 0.25 }, { x: 0, y: -2, weight: 0.75 }] });
-    // A one-spot filter: one offset, not the site centre, is honored too.
+    // A one-spot filter: one offset, not the site center, is honored too.
     const one = createCatalogueLensSignal({ ...input, exactKernels: true, queryOffsets: [{ x: 2, y: 0, weight: 1 }] });
     for (const [x, y] of [[10, 10], [47, 30], [80, 50]] as const) {
       const want = 0.25 * plain.site(x + 2, y) + 0.75 * plain.site(x, y - 2);

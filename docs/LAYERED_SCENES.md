@@ -73,10 +73,12 @@ const focused = await simulateCapture({ ...options, lens: { ...options.lens, foc
 the request's lens with the engine's own mapping (the one the view's pilot reads) and returns the same record, or null where the
 pixel sees no scene (90° and beyond, or outside a fisheye's image circle). For a catalogue lens or a lens record, call
 `calculateLayeredChartSurfaceAtPixelWithCatalogueLens` (2.30.0, [#811](https://github.com/Photivra/engine/issues/811)) with the
-same input and `lens: { catalogue, focusDistanceM? }` (an id, `{ kind, breathing? }` or `{ record, breathing? }`), `sensor:
+same input and `lens: { catalogue, focusDistanceM? }` (an id, or a capture's whole `lens.catalogue` record), `sensor:
 { pixelPitchMicrometers?, profile? }`. It resolves them as a capture does: the lens on the frame or on the profile's whole sensor,
-with its projection, distortion, image circle and, with `breathing: true`, its focus breathing. Of a capture's `lens.catalogue`
-record it takes only `kind`, `record` and `breathing`. It is a separate function so that an application using only
+with its projection, distortion, image circle and, with `breathing: true`, its focus breathing. From 2.31.0
+([#838](https://github.com/Photivra/engine/issues/838)) it takes a capture's whole `lens.catalogue`, read and refused as a capture
+reads it: `values.distortionMagnitude` and, with `breathing: true`, `values.breathingFraction` move the frame point as in the
+render; `fast`, `flare`, `bokeh` and the other values are checked and ignored. It is a separate function so that an application using only
 `calculateLayeredChartSurfaceAtPixel` bundles no lens catalogue.
 
 ## The scene
@@ -202,7 +204,22 @@ Spectral lattice tiles (`spectral-lattice-tiles.ts`, 32 × 32 points) hold, per 
 point's spectral radiance L_k at the nodes, and per lattice group the sum S at the nodes. Nothing holds a channel response
 summed over the spectrum, and nothing is keyed by material or level. Every value depends only on its lattice point, so
 regions and parts equal the whole view bit for bit, and tiles dropped and recomputed have the same bits. The store is
-bounded (64 MiB by default).
+bounded: 64 MiB by default, half for the surfaces' radiance with its row sums and half for S. The 16 surface tiles summed last
+stay in memory after the store drops them, up to 16 tiles more (2.9 MiB at 20 spectral nodes).
+
+The layered sum reads each surface in bands of 32 lattice rows, or point by point where the store keeps every point's kernel
+but not the block's tiles (2.31.0, [#888](https://github.com/Photivra/engine/issues/888)). In a band, the kernel rows that fall
+in one band of 32 lattice rows are summed for every point of a row of S before the next band, so the store needs one band of
+one surface at a time, at most ⌈(2R + 32)/32⌉ + 1 tiles for a kernel radius of R sites: 34 tiles at the 512-site bound, where
+the default store holds 177 tiles at 20 spectral nodes (a 20 nm step). At a spectral step so fine that the store cannot hold
+one band, the surface tiles hold the nodes in chunks (107 nodes at a 512-site radius), and each chunk's fill computes the
+point's whole spectrum. A capture fills the rows of S that the sites below in its band of 32 rows will read, where the store
+keeps the band's tiles of S. Before 2.31.0 the sum read point by point and needed one point's whole disc (about 900 tiles at
+512 sites); a disc larger than the store was filled again for each lattice point. Measured on a 12 × 8 capture of a card at
+1 m in front of a back plane at 100 m, 20 nm step (4 CPUs, load 5.5 to 7.8, one or two runs each): radius 300 sites 21.3 s
+before and 1.8 to 2.1 s after, radius 512 66.1 s and 4.8 to 5.1 s, radius 150 0.53 s and 0.58 s; the same bits. What
+remains: each row of S fills the tiles of its reach again when the surfaces' tiles over that reach are more than the store
+holds.
 
 ### The capture
 
@@ -375,10 +392,11 @@ surface's radius before rendering.
 **The bound (#807).** A CPU render of a layered view whose estimated cost is above 600 CPU seconds
 (`LAYERED_VIEW_CPU_SECONDS_BOUND`) is refused when it opens its first window, before any site is computed, with a message naming
 the estimate, the f-number and the largest kernel's radius. `estimateDisplayViewRender(prepared, view).cpuSeconds` returns the
-estimate without rendering (null for other scenes). A region is estimated at its share of the frame's sites, so a region of a
-refused view can render (the cost itself is concentrated at card edges with large kernels: sixteen 96 × 64 regions that tile the
-#807 frame's 384 × 256 view at f/8, each estimated at 15.8 s, took 2.0 to 58.9 CPU s (Apple M5 Pro, four at a time, under
-load)); temporal midpoints multiply the cost. A render on the GPU reads the signal's lattice, opens no CPU window and is not
+estimate without rendering (null for other scenes). From 2.31.0 ([#843](https://github.com/Photivra/engine/issues/843)) a
+region is estimated by the card edges inside it, each widened by its card's blur band (R_j + 1 sites), and by its own sites, so a
+region of a refused view away from the blurred edges can render; a region's render took 0.20 to 1.64 times its estimate on #807's
+frame (`docs/benchmarks/2026-12-12-layered-region-estimate.json`). Before 2.31.0 a region was estimated at its share of the
+frame's sites; temporal midpoints multiply the cost. A render on the GPU reads the signal's lattice, opens no CPU window and is not
 bounded. The estimate is per frame
 
 ```formula

@@ -265,7 +265,8 @@ have a fast method, a measured and bounded approximation of it. One flag style s
   a print under mixed lighting on the GPU (#597, `illumination/image-plane-gpu`: `gpu` `"auto"`
   lights each lattice point on WebGPU, `"off"` the CPU reference); the default spectral step (#590, `sensor.spectralStepNanometers`: 5 nm on
   exact requests under a spiky light, 20 nm on fast ones); the catalogue field grid's cells (#603, `lens.catalogue/field-grid-cells`: at
-  least 4 on fast requests, 10 on exact ones); the display view's coupled rendering steps (#593, #601: a luminance tone curve's
+  least 4 on fast requests, 10 for a fisheye (2.31.0, #839); on exact ones 10 to 2.30.0, from 2.31.0 (#855) 20 with a grid line
+  at each kink and the edge check); the display view's coupled rendering steps (#593, #601: a luminance tone curve's
   moments by an 8-point Gauss–Hermite rule in luminance fast, a composite 4 × 16-point Gauss–Legendre rule exact; the reconstruct
   blend and the desaturation by 6 Gauss–Hermite points per axis fast, 16 exact; the same rules in the GPU kernels; docs/DISPLAY_VIEW.md,
   "Coupled rendering"), and `highlightMode: "reconstruct-neighbors"` (#602: the ring's mean ratios fast, their harmonic fill exact). In
