@@ -544,7 +544,7 @@ describe("a caller camera preset's ISO descriptions must agree (#906)", () => {
     await expect(at(preset((p) => exposureIso(p, 1e-300)), { mode: "shutter-priority", shutterSeconds: 1 / 125, iso: 1e-300 })).rejects.toThrow(minimum);
   }, scaledTimeout(60_000));
 
-  describe("Auto ISO reads the ISO profile's availability and range (item 4)", () => {
+  describe("Auto ISO reads the ISO profile's availability and range (#906)", () => {
     type Profile = { autoIso: Record<string, unknown> & { standardExposureIndexRange?: { minimum: number; maximum: number } }; captureModePolicies: unknown[];
       standard: { exposureIndexRange: { maximum: number }; settingGrid: { values: number[] } } };
     const profile = (change: (iso: Profile) => void): engine.GenericEquipmentTierPreset => preset((p) => change(p.body.iso as unknown as Profile));
