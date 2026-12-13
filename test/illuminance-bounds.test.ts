@@ -4,7 +4,8 @@
  *
  * #879 (2.31.0): with `illumination`, a light close to the plane put more than 1 W on a pixel, the facade's declared photo-response
  * range, and the request failed after validation ("operatingRange must authorize a clean photon-rate-to-electrons conversion path.").
- * The declared range is 1e15 W with `illumination`; such a request renders overexposed.
+ * The declared range is 1e15 W with `illumination`; such a request renders overexposed. A caller camera preset's shortest shutter is
+ * at least 1e-9 s: the flash's intensity is its output over the shutter, and below 1 ns the model of a steady light does not hold.
  *
  * #880 (2.31.0): the top-level `illuminanceLux` is at least 1e-80 lux, the floor #828 gave the other light quantities. 1e-300 lux
  * rendered and 1e-320 lux failed after validation ("exposure.greyCardDeviationStops is not finite"); the least that rendered was about
@@ -18,7 +19,8 @@
  * strong light a mean reflectance below about 1e-301 is refused where exposure.standardExposureIlluminanceLux leaves the float range.
  */
 import { describe, expect, it } from "vitest";
-import { GENERIC_ND_FILTER_PROFILES, InvalidConfigurationError, simulateCapture, type SimulateCaptureOptions } from "../src/index.js";
+import { GENERIC_ND_FILTER_PROFILES, InvalidConfigurationError, simulateCapture, type GenericEquipmentTierPreset, type SimulateCaptureOptions } from "../src/index.js";
+import { GENERIC_TIER_ASSETS } from "../src/equipment/generic-tier-assets.js";
 import { scaledTimeout } from "./helpers/test-timeout.js";
 
 /** A light with nearly all its power from 771 to 780 nm: the fewest lumens per watt a light on 380–780 nm can have, within a factor of about 1.3. */
@@ -162,4 +164,37 @@ describe("#885: through lens.filter, a flash's two readings, and a strong light"
       if (label === "default" || more === f16) await renders(uniform(0, { illumination: lights, ...more }), label + ", reflectance 0");
     }
   }, scaledTimeout(120_000));
+});
+
+describe("a caller camera preset's shortest shutter is at least 1 ns (#879)", () => {
+  const brightest = { flash: { illuminant: DEEP_RED, output: { candelaSeconds: 1e9 }, position: AT_1_MM },
+    points: Array.from({ length: 8 }, () => ({ illuminant: DEEP_RED, position: AT_1_MM, intensity: { candela: 1e9 } })) };
+  const preset = (minimum: number): GenericEquipmentTierPreset => {
+    const copy = structuredClone(GENERIC_TIER_ASSETS.find((entry) => entry.tier === "professional")!);
+    (copy.body.exposure.shutter.durationSecondsRange.value as { minimum: number }).minimum = minimum;
+    return copy;
+  };
+  const request = (minimum: number, more: Partial<SimulateCaptureOptions>): SimulateCaptureOptions => ({ camera: preset(minimum), scene: { preset: "uniform", reflectance: 1 },
+    subjectDistanceM: 2, output: { width: 8, height: 8, format: "srgb-16", whiteBalance: { kelvin: 4500 } }, ...more });
+  const worst = { lens: { ideal: { focalLengthMm: 50 }, fNumber: 0.5 }, sensor: { pixelPitchMicrometers: 1000 } } as const;
+
+  it("renders the brightest lights at the white level with a shortest shutter of 1e-9 s", async () => {
+    // At 1 ns the flash gives about 1.25e10 W per pixel, under the declared 1e15 W.
+    for (const exposure of [{ mode: "manual", shutterSeconds: 1e-9, iso: 100 }, { mode: "program", compensationStops: 10 }] as const) {
+      // Program mode resolves the f-number, so it takes the ideal lens without one.
+      const lens = exposure.mode === "program" ? { ideal: worst.lens.ideal } : worst.lens;
+      const result = await simulateCapture(request(1e-9, { ...worst, lens, illumination: brightest, exposure }));
+      expect(Array.from(result.image.samples).every((value) => value === 65535), exposure.mode).toBe(true);
+    }
+  }, scaledTimeout(60_000));
+
+  it("refuses a shortest shutter below 1e-9 s by name, with and without illumination", async () => {
+    // On the parent commit the 1e-15 s preset with the lights failed after validation ("operatingRange must authorize ..."); the others rendered.
+    for (const minimum of [9.99e-10, 1e-15]) for (const more of [{ exposure: { mode: "manual", shutterSeconds: minimum, iso: 100 } }, { ...worst, illumination: brightest,
+      exposure: { mode: "manual", shutterSeconds: minimum, iso: 100 } }] as Partial<SimulateCaptureOptions>[]) {
+      const attempt = simulateCapture(request(minimum, more));
+      await expect(attempt).rejects.toThrow(InvalidConfigurationError);
+      await expect(attempt).rejects.toThrow("camera.body.exposure.shutter.durationSecondsRange.value.minimum must be at least 1e-9 s.");
+    }
+  }, scaledTimeout(30_000));
 });

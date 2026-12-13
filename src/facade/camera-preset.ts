@@ -73,7 +73,9 @@ export function parseCallerCameraPreset(value: unknown): GenericEquipmentTierPre
   stringList(preset.tradeoffs, "camera.tradeoffs");
 
   const body = objectWithFields(preset.body, BODY_FIELDS, "camera.body");
-  parseGenericBodyExposureCapabilityProfile(body.exposure);
+  // #879: the capture takes the light as steady over the exposure, and declares its sensor's range for a shutter of at least 1 ns.
+  if (parseGenericBodyExposureCapabilityProfile(body.exposure).shutter.durationSecondsRange.value.minimum < 1e-9)
+    throw new InvalidConfigurationError("camera.body.exposure.shutter.durationSecondsRange.value.minimum must be at least 1e-9 s.");
   parseIsoCapabilityProfile(body.iso);
   parseGenericIsoSignalChainProfile(body.signalChain);
   versionedAssetList(body.readout, "camera.body.readout", parseSensorReadoutConversionProfile);

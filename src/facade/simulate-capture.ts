@@ -3515,6 +3515,7 @@ export async function runCapture(options: SimulateCaptureOptions, run: CaptureRu
       // #879: with `illumination` a light close to the plane can put more than 1 W on a pixel; the request renders overexposed. The most
       // the tier presets allow (a flash of 1e9 cd·s and eight points of 1e9 cd, all 1 mm from a reflectance-1 plane with a 771–780 nm
       // spectrum, 1/8000 s, f/0.5, 1000 µm sites) measured between 1e4 and 1e5 W per pixel; 1e15 W is ten decades above it.
+      // A caller camera preset's shortest shutter is at least 1 ns (camera-preset.ts), where the same lights give about 1.25e10 W.
       inputRange: { kind: "wavelength-integrated-geometric-aperture-radiant-power" as const, unit: "W" as const, minimumInclusive: 0, maximumInclusive: mixed ? 1e15 : 1 },
       wavelengthApplicability: { wavelengthBasis: "vacuum" as const, minimumNanometers: range.minimum, maximumNanometers: range.maximum, containment: "requested-range-must-be-contained" as const },
       linearityCriterion: { maximumAbsoluteRelativeDeviation: 0.01 },
