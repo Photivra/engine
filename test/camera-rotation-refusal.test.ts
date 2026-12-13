@@ -67,4 +67,27 @@ describe("camera rotation past 90° is refused by the motion options (#908)", ()
     await expect(simulateCapture(turning("yaw", 0.05, { scene }))).resolves.toBeDefined();
     await expect(simulateDisplayView(turning("yaw", 0.05, { scene }), view)).resolves.toBeDefined();
   }, scaledTimeout(60_000));
+
+  it("refuses an ideal fisheye's capture and build-up at yaw 0.1, pitch 0.1 with a rolling shutter and handheld with yaw 0.1 rad/s (#908)", async () => {
+    // Each was "Planar scene query does not point toward the scene plane." (the scene-plane query, a lens field mapping with rotation).
+    const lens = (projection: string): Partial<SimulateCaptureOptions> => ({ lens: { ideal: { focalLengthMm: 8 }, projection, fNumber: 8 } } as Partial<SimulateCaptureOptions>);
+    const fisheye = lens("fisheye-equidistant"), fractions = { fractions: [0.5, 1] };
+    for (const [label, options] of [["yaw", turning("yaw", 0.1, fisheye)], ["pitch, rolling", turning("pitch", 0.1, { ...fisheye, motion: { shutter: "rolling" } })],
+      ["handheld, yaw", turning("yaw", 0.1, { ...fisheye, motion: { handheld: { seed: 7 } } })]] as const) {
+      await refused(simulateCapture(options), "capture, " + label);
+      await refused(simulateExposureBuildUp(options, fractions), "build-up, " + label);
+    }
+    for (const projection of ["fisheye-equisolid-angle", "fisheye-stereographic", "fisheye-orthographic", "equirectangular"]) await refused(simulateCapture(turning("yaw", 0.1, lens(projection))), projection);
+    for (const [label, options] of [["still", { ...base, ...fisheye }], ["yaw 0.02", turning("yaw", 0.02, fisheye)], ["handheld", { ...base, ...fisheye, motion: { handheld: { seed: 7 } } }]] as const) {
+      await expect(simulateCapture(options), "capture, " + label).resolves.toBeDefined();
+      await expect(simulateExposureBuildUp(options, fractions), "build-up, " + label).resolves.toBeDefined();
+    }
+  }, scaledTimeout(120_000));
+
+  it("refuses a 1 mm fisheye at 245 µm sites, which renders still, at yaw 0.001 rad/s over 30 s (#908)", async () => {
+    // It was "Planar scene query does not point toward the scene plane." The still frame ends inside the lens's field (1.5708 mm from the axis).
+    const options = { ...base, lens: { ideal: { focalLengthMm: 1 }, projection: "fisheye-equidistant", fNumber: 8 }, sensor: { pixelPitchMicrometers: 245 } } as SimulateCaptureOptions;
+    await expect(simulateCapture(options)).resolves.toBeDefined();
+    await refused(simulateCapture(turning("yaw", 0.001, options)), "yaw 0.001");
+  }, scaledTimeout(60_000));
 });

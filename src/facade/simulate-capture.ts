@@ -88,11 +88,11 @@ import { resolveCaptureColorModel } from "../color/capture-color.js";
 import { evaluateBt709Oetf, evaluateSrgbEncoding, resolveRgbColorSpace } from "../color/rgb-color-spaces.js";
 import type { PngColourEncoding } from "../output/png-encoder.js";
 import { parseOutputTextMetadata, type OutputTextMetadata } from "../output/text-metadata.js";
-import { LENS_PROJECTION_MODELS, type LensProjectionModel } from "../camera/lens-projection.js";
-import { prepareEnvironmentLensFieldMapping, type EnvironmentLensFieldMapping } from "../optics/sensor-environment-query.js";
+import { LENS_PROJECTION_MODELS, lensProjectionDirectionValue, type LensProjectionModel } from "../camera/lens-projection.js";
+import { prepareEnvironmentLensFieldMapping, undistortedImagePoint, type EnvironmentLensFieldMapping } from "../optics/sensor-environment-query.js";
 import type { RadialDistortionProfile } from "../optics/radial-distortion.js";
 import type { BrownConradyDistortionProfile } from "../optics/brown-conrady-distortion.js";
-import type { IlluminationVignettingProfile } from "../optics/illumination-vignetting.js";
+import { prepareIlluminationVignettingThroughput, type IlluminationVignettingProfile } from "../optics/illumination-vignetting.js";
 import type { CalculateSensorPsfIrradianceQuadratureInput } from "../optics/sensor-psf-quadrature.js";
 import type { CalculateEnvironmentSensorPhotoSignalInput } from "../sensor/environment-photo-signal.js";
 import { createRollingShutterCaptureExposureSchedule, resolveElectronicRollingShutterExposureSchedule,
@@ -140,6 +140,7 @@ import { resolveCaptureIlluminant, calculateIlluminantIrradianceScale, buildPlan
   PHOTOPIC_MAXIMUM_LUMINOUS_EFFICACY_LM_PER_W, type CaptureIlluminant, type CallerMaterialScene, type CallerRadianceScene, type CallerReflectanceScene, type ImagePlaneScene, type ResolvedCallerScene,
   planarProviderMaterialOfDirection, planarRadianceSpectrumOf, type PlanarSceneRadianceProvider, type ResolvedCallerMaterialScene, type ResolvedCaptureIlluminant, ROTATION_PAST_90 } from "./scene-radiance.js";
 
+const LENS_FIELD_HINT = " The frame reaches past what this lens projects onto the scene plane: use a longer lens.focalLengthMm or a smaller frame.";
 /** Version of how the facade builds requests. It changes whenever the same input would build a different request. */
 export const SIMULATE_CAPTURE_FACADE_VERSION = "1.0.0" as const;
 
@@ -2054,7 +2055,11 @@ export async function runCapture(options: SimulateCaptureOptions, run: CaptureRu
   try {
     return await runCaptureBody(options, run, viewOption, renderView);
   } catch (error) {
-    if (/ to or behind the reference camera plane\.$/.test((error as Error).message)) fail(ROTATION_PAST_90);
+    const message = (error as Error).message;
+    if (/ to or behind the reference camera plane\.$/.test(message)) fail(ROTATION_PAST_90);
+    // A projection lens's ray past the scene plane that the request's still check (checkLensField) passed: the rotation's, also
+    // through the lattice taps' provider. options.motion is read only here: runCapture also takes null options.
+    if (/^Planar scene .* does not point|^lens\.defocus: a lattice point's ray/.test(message) && (options.motion?.angularVelocityRadPerSec || options.motion?.handheld)) fail(ROTATION_PAST_90);
     throw error;
   }
 }
@@ -2242,7 +2247,11 @@ async function runCaptureBody(options: SimulateCaptureOptions, run: CaptureRun,
     try { prepareEnvironmentLensFieldMapping(lensFieldMapping); } catch (error) { fail("Invalid lens projection or distortion: " + (error as Error).message); }
   }
   let vignetting: IlluminationVignettingProfile | undefined;
-  if (lensOptions.vignetting !== undefined) { requireInputObject(lensOptions.vignetting, "lens.vignetting"); vignetting = lensOptions.vignetting as IlluminationVignettingProfile; }
+  if (lensOptions.vignetting !== undefined) {
+    requireInputObject(lensOptions.vignetting, "lens.vignetting"); vignetting = lensOptions.vignetting as IlluminationVignettingProfile;
+    // The whole profile, at the request, as lens.projection and lens.distortion are.
+    try { prepareIlluminationVignettingThroughput(vignetting); } catch (error) { fail("lens.vignetting: " + (error as Error).message); }
+  }
   let lensPsf: NonNullable<NonNullable<SimulateCaptureOptions["lens"]>["psf"]> | undefined;
   if (lensOptions.psf !== undefined) {
     const p = allowKeys(lensOptions.psf, "lens.psf", ["kind", "configuration"]);
@@ -2967,7 +2976,7 @@ async function runCaptureBody(options: SimulateCaptureOptions, run: CaptureRun,
     if (autoIsoOptions.isoSteps !== undefined && autoIsoOptions.isoSteps !== "whole-stop" && autoIsoOptions.isoSteps !== "third-stop")
       fail('exposure.autoIso.isoSteps must be "whole-stop" or "third-stop".');
     if (autoIsoOptions.isoSteps === "third-stop") autoIsoIsoSteps = "third-stop";
-    // Item 4: the ISO profile's Auto ISO, by the capture mode's policy when the profile has one: both descriptions must support it, and
+    // #906: the ISO profile's Auto ISO, by the capture mode's policy when the profile has one: both descriptions must support it, and
     // its range narrows the body's (never widens it).
     const policy = body.iso.captureModePolicies.findIndex((entry) => entry.captureModeId === IDS.mode), profileAuto = (body.iso.captureModePolicies[policy] ?? body.iso).autoIso;
     const autoPath = "camera.body.iso." + (policy < 0 ? "" : "captureModePolicies[" + policy + "].") + "autoIso";
@@ -3218,6 +3227,27 @@ async function runCaptureBody(options: SimulateCaptureOptions, run: CaptureRun,
   // site lattice (defocus-image-space-provider.ts). #563: the display view reads the same geometry in any focus (display-view-lens-signal.ts).
   const imageSpaceOptions = [...(lensFieldMapping ? [lensOptions.distortion !== undefined ? (lensOptions.projection !== undefined ? "lens.projection, lens.distortion" : "lens.distortion") : "lens.projection"] : []),
     ...(vignetting ? ["lens.vignetting"] : []), ...(rotating ? ["camera rotation"] : []), ...(subject ? ["motion.subject"] : [])];
+  // A still projection lens must see the scene plane at every point the frame's corner sites read: their centres, the query offsets,
+  // lens.psf's kernel taps and, with `r`, lens.diffraction's (lens.defocus has its own check). Not the display view, the ideal reference
+  // or a layered scene, which have their own; a catalogue fisheye sees nothing beyond its horizon.
+  const checkLensField = (r: number): void => {
+    if (!lensFieldMapping || lensFieldMapping.projectionModel === "rectilinear" || catalogue?.kind === "fisheye" || displayView || idealReference || layered) return;
+    const prepared = prepareEnvironmentLensFieldMapping(lensFieldMapping), mm = pitch / 1000;
+    // lens.psf's farthest tap from its destination, mm (sensorPsfSourcePoint); a malformed profile is refused where it is parsed.
+    let px = 0, py = 0;
+    try { for (const { kernel: k } of lensPsf!.configuration.psf.profile.nodes) {
+      px = Math.max(px, Math.max(k.centerSampleX, k.widthSamples - 1 - k.centerSampleX) * k.samplePitchMicrometersX / 1000);
+      py = Math.max(py, Math.max(k.centerSampleY, k.heightSamples - 1 - k.centerSampleY) * k.samplePitchMicrometersY / 1000);
+    } } catch { /* no lens.psf */ }
+    if (!(px + py < Infinity)) px = py = 0;
+    for (const sx of [-1, 1]) for (const sy of [-1, 1]) for (const q of queryOffsetsSites) {
+      const x = (sx * ((nativeWidth - 1) / 2 + r) + q.x) * mm + sx * px, y = (sy * ((nativeHeight - 1) / 2 + r) + q.y) * mm + sy * py;
+      let cause = "A ray does not point toward the scene plane.";
+      try { const { ideal } = undistortedImagePoint(prepared, { x, y: -y }); if (lensProjectionDirectionValue(lensFieldMapping.projectionModel, imageDistanceMm, ideal.x, ideal.y).z > 0) continue; } catch (error) { cause = (error as Error).message; }
+      fail(imageSpaceOptions[0] + ": " + cause + LENS_FIELD_HINT);
+    }
+  };
+  checkLensField(0);
   // #565, #588: the in-focus diffraction PSF's and a catalogue lens's PSF quadrature read each tap's source on this lattice (the two are
   // never combined). With rotation or a moving subject (#551) under a rolling shutter (each row has its own instants, so a band per
   // instant, about 1.1–1.2× the time) that is the option's exact method, and each tap's own point its fast one (lens.diffraction,
@@ -3738,6 +3768,8 @@ async function runCaptureBody(options: SimulateCaptureOptions, run: CaptureRun,
       }
     }
   }
+  // lens.diffraction's kernel taps too, once its radius is known (#908).
+  if (diffraction) checkLensField(diffraction.kernelRadiusSamples);
   const psf = lensPsf ?? (diffractionObjectSpace ? { kind: "not-applied" as const, evidence,
     limitation: "No environment PSF: lens diffraction is applied upstream by the scene provider as an object-space convolution (request.diffraction)." } : undefined) ??
     (defocusSiteKernels && defocusImageSpace ? { kind: "not-applied" as const, evidence, limitation: "No environment PSF: lens defocus" + (diffraction ? " (with lens.diffraction)" : "") +
