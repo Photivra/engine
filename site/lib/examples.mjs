@@ -8,6 +8,7 @@ import { createRequire } from "node:module";
 import { join } from "node:path";
 import { performance } from "node:perf_hooks";
 import { pathToFileURL } from "node:url";
+import { codeBlocks } from "../../scripts/lib/doc-code-blocks.mjs";
 
 export const EXAMPLE_LIMITS = Object.freeze({
   imageBytes: 400_000,
@@ -19,13 +20,11 @@ export const EXAMPLE_LIMITS = Object.freeze({
   minimumWidth: 240
 });
 
-const BLOCK = /```(?:ts|typescript|js|javascript)\n([\s\S]*?)\n```/gu;
-
 /** The `index`-th ts/js block of a Markdown file, counted as docs:check and documentation-fragments.json count them. */
 export function codeBlock(text, index) {
-  const blocks = [...text.matchAll(BLOCK)];
+  const blocks = codeBlocks(text);
   if (!blocks[index]) throw new Error(`No code block ${index} (the file has ${blocks.length})`);
-  return blocks[index][1];
+  return blocks[index].code;
 }
 
 /** Reads and checks the manifest. */
