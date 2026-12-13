@@ -5687,6 +5687,10 @@ anchor to a shorter shutter (the same N²/(t·S) at its base ISO); its line has 
 measured from that anchor, recorded under the id `"facade-generic-program-line-base-iso"` (#673). An approximation of a generic
 program, not a manufacturer's.
 
+A scene that meters 0 cd/m² (no light, or reflectance 0) gives an automatic mode or Auto ISO nothing to set the exposure
+from, so `simulateCapture()` refuses it with `InvalidConfigurationError` naming `exposure.mode` and `exposure.iso`; manual
+mode with a fixed ISO renders it black (#909).
+
 ## Program Auto and Full Auto exposure
 
 Program Auto and Full Auto exposure both need a declared, versioned **program line**: a curve that says which aperture and shutter to use at each brightness level. The engine does not invent one "correct" aperture/shutter pair.

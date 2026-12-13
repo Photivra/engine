@@ -79,7 +79,7 @@ describe("illuminanceLux from 1e-80 lux (#880)", () => {
 describe("a metered luminance from 1e-290 cd/m² (#885)", () => {
   // The luminance by its first five digits and its exponent (its last digits come from a sum of zone readings).
   const text = (luminance: string): RegExp => new RegExp("^The scene's metered luminance \\(" + luminance.slice(0, 6).replace(".", "\\.") + "\\d*" + luminance.slice(luminance.indexOf("e")) +
-    " cd/m²\\) is below 1e-290 cd/m²: raise illuminanceLux or the lights of illumination, or the scene's reflectance; a reflectance of 0 renders black\\.$", "u");
+    " cd/m²\\) is below 1e-290 cd/m²: raise illuminanceLux or the lights of illumination, or the scene's reflectance; a reflectance of 0 renders black in manual mode with a fixed ISO\\.$", "u");
   const uniform = (reflectance: number, more: Partial<SimulateCaptureOptions> = {}): SimulateCaptureOptions => ({ scene: { preset: "uniform", reflectance }, subjectDistanceM: 2,
     output: { width: 16, height: 8, whiteBalance: { kelvin: 4500 } }, ...more });
   // The weakest geometry: 1 mm above the plane, 1e6 m off the axis in x and y.
@@ -105,9 +105,9 @@ describe("a metered luminance from 1e-290 cd/m² (#885)", () => {
 describe("#885: through lens.filter, a flash's two readings, and a strong light", () => {
   const value = (luminance: string): string => luminance.slice(0, 6).replace(".", "\\.") + "\\d*" + luminance.slice(luminance.indexOf("e"));
   const floorText = (luminance: string, filter: boolean): RegExp => new RegExp("^The scene's metered luminance \\(" + value(luminance) + " cd/m²" + (filter ? ", through lens\\.filter" : "") +
-    "\\) is below 1e-290 cd/m²: raise illuminanceLux or the lights of illumination, or the scene's reflectance" + (filter ? ", or lessen lens\\.filter" : "") + "; a reflectance of 0 renders black\\.$", "u");
+    "\\) is below 1e-290 cd/m²: raise illuminanceLux or the lights of illumination, or the scene's reflectance" + (filter ? ", or lessen lens\\.filter" : "") + "; a reflectance of 0 renders black in manual mode with a fixed ISO\\.$", "u");
   const strongText = (luminance: string): RegExp => new RegExp("^The scene's metered luminance \\(" + value(luminance) +
-    " cd/m²\\) is too low for exposure\\.standardExposureIlluminanceLux: raise the scene's reflectance; a reflectance of 0 renders black\\.$", "u");
+    " cd/m²\\) is too low for exposure\\.standardExposureIlluminanceLux: raise the scene's reflectance; a reflectance of 0 renders black in manual mode with a fixed ISO\\.$", "u");
   const uniform = (reflectance: number, more: Partial<SimulateCaptureOptions> = {}): SimulateCaptureOptions => ({ scene: { preset: "uniform", reflectance }, subjectDistanceM: 2,
     output: { width: 16, height: 8, whiteBalance: { kelvin: 4500 } }, ...more });
   const renders = async (options: SimulateCaptureOptions, label: string): Promise<void> => { expect((await simulateCapture(options)).image.samples.length, label).toBe(16 * 8 * 3); };
@@ -160,7 +160,7 @@ describe("#885: through lens.filter, a flash's two readings, and a strong light"
       .rejects.toThrow(/^The scene's metered luminance \(.* cd\/m²\) is too low for exposure\.standardExposureIlluminanceLux/u);
     for (const [label, more] of exposures) for (const lights of [closeFlash, points]) {
       await renders(uniform(1e-290, { illumination: lights, ...more }), label);
-      // Reflectance 0 under these lights is refused ("Exposure could not be resolved") by the other four exposures, as on the parent commit.
+      // Reflectance 0 under these lights meters 0 cd/m² in the other four exposures, which are refused by #909's text.
       if (label === "default" || more === f16) await renders(uniform(0, { illumination: lights, ...more }), label + ", reflectance 0");
     }
   }, scaledTimeout(120_000));
@@ -196,5 +196,29 @@ describe("a caller camera preset's shortest shutter is at least 1 ns (#879)", ()
       await expect(attempt).rejects.toThrow(InvalidConfigurationError);
       await expect(attempt).rejects.toThrow("camera.body.exposure.shutter.durationSecondsRange.value.minimum must be at least 1e-9 s.");
     }
+  }, scaledTimeout(30_000));
+});
+
+describe("a scene that meters 0 cd/m² is refused with the options that decide it (#909)", () => {
+  const base: SimulateCaptureOptions = { camera: "professional", subjectDistanceM: 2, scene: { preset: "uniform", reflectance: 0 }, output: { width: 8, height: 8 } };
+  const text = (mode: string, autoIso: boolean): InvalidConfigurationError => new InvalidConfigurationError('The scene meters 0 cd/m², so exposure.mode "' + mode + '"' +
+    (autoIso ? ' with exposure.iso "auto"' : "") + " has nothing to set the exposure from: raise illuminanceLux, the lights of illumination or the scene's reflectance, " +
+    'or use exposure.mode "manual" with a fixed exposure.iso, which renders black.');
+  const flash = { flash: { output: { guideNumberM: 10 }, position: { xM: 0, yM: 0, heightM: 1 } } };
+  const maximum = (r: Awaited<ReturnType<typeof simulateCapture>>): number => Math.max(...r.image.samples);
+
+  it("refuses an automatic mode or Auto ISO on reflectance 0, naming the mode and Auto ISO", async () => {
+    // Each was refused before with "Exposure could not be resolved (blocked); the scene may have no signal."
+    for (const [exposure, mode, autoIso] of [[{ mode: "program" }, "program", false], [{ mode: "program", iso: "auto" }, "program", true],
+      [{ mode: "shutter-priority", shutterSeconds: 1 / 125 }, "shutter-priority", false], [{ mode: "aperture-priority" }, "aperture-priority", false],
+      [{ mode: "manual", shutterSeconds: 1 / 125, iso: "auto" }, "manual", true]] as const)
+      await expect(simulateCapture({ ...base, exposure }), JSON.stringify(exposure)).rejects.toThrow(text(mode, autoIso));
+    await expect(simulateCapture({ ...base, illumination: flash, exposure: { mode: "program" } })).rejects.toThrow(text("program", false));
+  }, scaledTimeout(30_000));
+
+  it("renders black in manual with a fixed ISO, and with a flash alone in aperture priority", async () => {
+    // The maximum 8-bit sample is 1 (the sensor's noise and offset), as before.
+    expect(maximum(await simulateCapture({ ...base, exposure: { mode: "manual", shutterSeconds: 1 / 125, iso: 100 } }))).toBe(1);
+    expect(maximum(await simulateCapture({ ...base, illumination: flash, exposure: { mode: "aperture-priority" } }))).toBe(1);
   }, scaledTimeout(30_000));
 });

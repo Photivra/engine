@@ -1055,7 +1055,7 @@ function standardExposureIlluminanceLux(fNumber: number, shutterSeconds: number,
  */
 function refuseDimScene(luminance: number, filtered: unknown, cause: string, lights: string): never {
   return fail("The scene's metered luminance (" + luminance + " cd/m²" + (filtered ? ", through lens.filter" : "") + ") is " + cause + ": raise " + lights + "the scene's reflectance" +
-    (filtered ? ", or lessen lens.filter" : "") + "; a reflectance of 0 renders black.");
+    (filtered ? ", or lessen lens.filter" : "") + "; a reflectance of 0 renders black in manual mode with a fixed ISO.");
 }
 /**
  * 2.14: deviation, in stops, of the settings from the standard exposure of an 18 % Lambertian grey card under illuminance E:
@@ -3046,7 +3046,11 @@ async function runCaptureBody(options: SimulateCaptureOptions, run: CaptureRun,
     resolveAt(shutterSeconds = loadedKit(optInKit)[OK_FLASH_ALONE_SHUTTER](capabilities.shutter.minimumSeconds, capabilities.shutter.maximumSeconds, assume));
   } else if (!flashAt || mode === "manual" || mode === "shutter-priority") resolveAt(shutterSeconds);
   else loadedKit(optInKit)[OK_SOLVE_FLASH_SHUTTER](resolveAt, capabilities.shutter.minimumSeconds, capabilities.shutter.maximumSeconds);
-  if (resolution.status !== "resolved" || !resolution.resolvedSettings) fail("Exposure could not be resolved (" + resolution.status + "); the scene may have no signal.");
+  // #909: a reading of exactly 0 leaves an automatic mode or Auto ISO nothing to set; the refusal names the options that decide it.
+  if (resolution.status !== "resolved" || !resolution.resolvedSettings) fail(target.status === "no-signal" ?
+    'The scene meters 0 cd/m², so exposure.mode "' + mode + '"' + (automaticIso ? ' with exposure.iso "auto"' : "") + " has nothing to set the exposure from: raise illuminanceLux, " +
+    'the lights of illumination or the scene\'s reflectance, or use exposure.mode "manual" with a fixed exposure.iso, which renders black.' :
+    "Exposure could not be resolved (" + resolution.status + ").");
   fNumber = resolution.resolvedSettings.aperture ?? fNumber;
   shutterSeconds = resolution.resolvedSettings.shutterSeconds ?? shutterSeconds;
   const resolvedIso = resolution.resolvedSettings.iso ?? iso;
