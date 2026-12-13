@@ -1301,7 +1301,8 @@ function wholeStopIsoCapabilities(capabilities: ResolvedGenericEquipmentExposure
   const from = at(values);
   if (at(whole) < 0 && from >= 0 && values.every((iso, i) => !i || Math.abs(3 * Math.log2(iso / values[i - 1]!) - 1) < .1))
     whole = values.filter((_, i) => !i || (i - from) % 3 === 0);
-  if (whole.length === values.length || whole.length === 0) return capabilities;
+  // #906: a grid with no whole-stop series through the reference ISO (a lowest ISO of 64 under 100) keeps every setting.
+  if (whole.length === values.length || at(whole) < 0) return capabilities;
   return { ...capabilities, iso: { ...capabilities.iso, settingGrid: { kind: "discrete-values", values: Object.freeze(whole) } } };
 }
 /** The white balance measured from a perfect white diffuser under the scene illuminant ("scene-illuminant"). */
@@ -3292,8 +3293,14 @@ export async function runCapture(options: SimulateCaptureOptions, run: CaptureRu
   const regimeByChannel = {} as Record<Channel, { readoutProfile: ReadoutProfile; regimeId: string }>;
   for (const channel of CHANNELS) {
     const asset = body.readout.find((a) => a.profile.channelId === channel) ?? fail("Camera readout lacks channel " + channel + ".");
-    const chain = resolveGenericIsoSignalChain({ profile: body.signalChain, isoCapability: body.iso, requestedIsoSetting: { kind: "standard", exposureIndex: resolvedIso },
-      captureModeId: IDS.mode, readoutProfile: asset.profile });
+    // #906: an ISO the body's exposure profile offers and its ISO profile, signal chain or readout does not resolve is refused by the preset's fields.
+    let chain;
+    try {
+      chain = resolveGenericIsoSignalChain({ profile: body.signalChain, isoCapability: body.iso, requestedIsoSetting: { kind: "standard", exposureIndex: resolvedIso },
+        captureModeId: IDS.mode, readoutProfile: asset.profile });
+    } catch (error) {
+      fail("camera.body.exposure.iso offers ISO " + resolvedIso + ", which camera.body.iso, camera.body.signalChain and camera.body.readout do not resolve: " + (error as Error).message);
+    }
     regimeByChannel[channel] = { readoutProfile: characterizeReadout(asset.profile, chargeScale, characteristics, tierReadNoiseScale), regimeId: chain.readout.regime.regimeId };
   }
   const capacityOf = (scale: number): number => {

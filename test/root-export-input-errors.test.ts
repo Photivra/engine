@@ -440,3 +440,75 @@ describe("a caller camera preset's ranges are checked when the request is read (
         shutterSeconds + " s, f/" + fNumber).resolves.toBeDefined();
   }, scaledTimeout(60_000));
 });
+
+describe("a caller camera preset's ISO descriptions must agree (#906)", () => {
+  type IsoPreset = { body: {
+    exposure: { iso: { range: { value: { minimum: number; maximum: number } }; settingGrid: { kind: string; values?: { value: number[] } } } };
+    iso: { standard: { exposureIndexRange: { minimum: number; maximum: number }; settingGrid: { kind: string; values?: number[] } }; autoIso: { standardExposureIndexRange: { minimum: number; maximum: number } } };
+    signalChain: { captureModeBindings: { standardRegimeBands: Record<string, unknown>[] }[] };
+    readout: { profile: { regimes: Record<string, unknown>[] } }[] } };
+  const professional = engine.resolveGenericEquipmentTierCatalog({ presetVersion: "2.1.0" })[2]!;
+  const preset = (change: (p: IsoPreset) => void): engine.GenericEquipmentTierPreset => {
+    const p = structuredClone(professional) as unknown as IsoPreset;
+    change(p);
+    return p as unknown as engine.GenericEquipmentTierPreset;
+  };
+  /** Adds `iso` below 100 or above the top to body.exposure.iso. */
+  const exposureIso = (p: IsoPreset, iso: number): void => {
+    const i = p.body.exposure.iso;
+    if (iso < 100) { i.range.value.minimum = iso; i.settingGrid.values!.value.unshift(iso); } else { i.range.value.maximum = iso; i.settingGrid.values!.value.push(iso); }
+  };
+  /** The same in body.iso. */
+  const profileIso = (p: IsoPreset, iso: number): void => {
+    const s = p.body.iso.standard, auto = p.body.iso.autoIso.standardExposureIndexRange;
+    if (iso < 100) { s.exposureIndexRange.minimum = iso; s.settingGrid.values!.unshift(iso); auto.minimum = iso; } else { s.exposureIndexRange.maximum = iso; s.settingGrid.values!.push(iso); auto.maximum = iso; }
+  };
+  /** A regime band and a readout regime for `iso`, cloned from the nearest ones. */
+  const regimes = (p: IsoPreset, iso: number): void => {
+    const bands = p.body.signalChain.captureModeBindings[0]!.standardRegimeBands, low = iso < 100;
+    const band = { ...structuredClone(low ? bands[0]! : bands[bands.length - 1]!), minimumExposureIndex: iso, maximumExposureIndex: iso, readoutRegimeId: "iso-x" };
+    if (low) bands.unshift(band); else bands.push(band);
+    for (const asset of p.body.readout) {
+      const list = asset.profile.regimes, regime = { ...structuredClone(low ? list[0]! : list[list.length - 1]!), regimeId: "iso-x" };
+      if (low) list.unshift(regime); else list.push(regime);
+    }
+  };
+  const at = (camera: engine.GenericEquipmentTierPreset, exposure: NonNullable<engine.SimulateCaptureOptions["exposure"]>, illuminanceLux?: number): Promise<engine.SimulateCaptureResult> =>
+    engine.simulateCapture({ camera, subjectDistanceM: 2, scene: { preset: "uniform" }, output: { width: 8, height: 8 }, exposure, ...(illuminanceLux === undefined ? {} : { illuminanceLux }) });
+  const manual = (iso: number): NonNullable<engine.SimulateCaptureOptions["exposure"]> => ({ mode: "manual", shutterSeconds: 1 / 125, iso });
+  const unresolved = (iso: number, cause: string): InvalidConfigurationError => new InvalidConfigurationError("camera.body.exposure.iso offers ISO " + iso +
+    ", which camera.body.iso, camera.body.signalChain and camera.body.readout do not resolve: " + cause);
+
+  it("refuses an offered ISO the preset's ISO profile, signal chain or readout cannot resolve, by those fields", async () => {
+    const unsupported = "Requested standard exposure index is not supported by the selected ISO capability/mode.";
+    for (const iso of [50, 51200]) {
+      await expect(at(preset((p) => exposureIso(p, iso)), manual(iso)), "exposure only " + iso).rejects.toThrow(unresolved(iso, unsupported));
+      await expect(at(preset((p) => { exposureIso(p, iso); profileIso(p, iso); }), manual(iso)), "and the ISO profile " + iso)
+        .rejects.toThrow(unresolved(iso, "Standard ISO setting must match exactly one signal-chain regime band."));
+      await expect(at(preset((p) => { exposureIso(p, iso); profileIso(p, iso); regimes(p, iso); }), manual(iso)), "and the regimes " + iso)
+        .rejects.toThrow(unresolved(iso, "The bound readout regime declares an ISO-gain derivation for a different exposure index."));
+    }
+    await expect(at(preset((p) => { p.body.exposure.iso.settingGrid = { kind: "continuous-within-range" }; }), manual(110))).rejects.toThrow(unresolved(110, unsupported));
+    await expect(at(preset((p) => { p.body.exposure.iso.settingGrid.values!.value.splice(1, 0, 110); }), manual(110))).rejects.toThrow(unresolved(110, unsupported));
+  }, scaledTimeout(60_000));
+
+  it("refuses a preset that does not offer ISO 100, the capture's exposure reference", async () => {
+    const text = new InvalidConfigurationError("camera.body.exposure.iso must offer ISO 100, the capture's exposure reference.");
+    const without = preset((p) => { const i = p.body.exposure.iso; i.range.value.minimum = 125; i.settingGrid.values!.value.splice(i.settingGrid.values!.value.indexOf(100), 1); });
+    await expect(at(without, manual(125))).rejects.toThrow(text);
+    await expect(at(preset((p) => { p.body.exposure.iso.settingGrid = { kind: "continuous-within-range" }; p.body.exposure.iso.range.value.minimum = 125; }), manual(125))).rejects.toThrow(text);
+    await expect(at(preset((p) => { p.body.exposure.iso.settingGrid = { kind: "continuous-within-range" }; }), manual(100))).resolves.toBeDefined();
+  }, scaledTimeout(60_000));
+
+  it("Auto ISO on a lowest ISO of 64 steps over every setting; the tiers' Auto ISO choices are unchanged", async () => {
+    // The whole stops from ISO 64 (64, 125, 250, ...) leave out ISO 100; the grid is kept whole, so Auto ISO can pick ISO 2000.
+    const result = await at(preset((p) => exposureIso(p, 64)), { mode: "manual", shutterSeconds: 1 / 125, iso: "auto" }, 1000);
+    expect(result.exposure.settings.iso).toBe(2000);
+    // Measured on the parent commit (w3/p906l-before.txt) and unchanged.
+    for (const tier of ["consumer", "prosumer", "professional"] as const) for (const [lux, settings] of [[1, { fNumber: 4, shutterSeconds: 1.024, iso: 3200 }],
+      [1000, { fNumber: 4, shutterSeconds: 0.04296159314856946, iso: 100 }], [1e6, { fNumber: 16, shutterSeconds: 0.0006873854903771105, iso: 100 }]] as const) {
+      const r = await engine.simulateCapture({ camera: tier, subjectDistanceM: 2, scene: { preset: "uniform" }, output: { width: 8, height: 8 }, illuminanceLux: lux, exposure: { mode: "program", iso: "auto" } });
+      expect({ fNumber: r.exposure.settings.fNumber, shutterSeconds: r.exposure.settings.shutterSeconds, iso: r.exposure.settings.iso }, tier + " " + lux + " lux").toEqual(settings);
+    }
+  }, scaledTimeout(60_000));
+});

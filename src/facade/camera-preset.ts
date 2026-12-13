@@ -75,11 +75,15 @@ export function parseCallerCameraPreset(value: unknown): GenericEquipmentTierPre
 
   const body = objectWithFields(preset.body, BODY_FIELDS, "camera.body");
   // #879: the capture takes the light as steady over the exposure, and declares its sensor's range for a shutter of at least 1 ns.
-  const shutterRange = parseGenericBodyExposureCapabilityProfile(body.exposure).shutter.durationSecondsRange.value;
+  const bodyExposure = parseGenericBodyExposureCapabilityProfile(body.exposure), shutterRange = bodyExposure.shutter.durationSecondsRange.value;
   if (shutterRange.minimum < 1e-9) throw new InvalidConfigurationError("camera.body.exposure.shutter.durationSecondsRange.value.minimum must be at least 1e-9 s.");
   // #906: past these ends a request passed validation and failed in the calculation. 1e12 s is the longest shutter at which the flash
   // check's least metered luminance (1e-302 cd/m² times the longest shutter) is the 1e-290 cd/m² its refusal states.
   if (shutterRange.maximum > 1e12) throw new InvalidConfigurationError("camera.body.exposure.shutter.durationSecondsRange.value.maximum must be at most 1e12 s.");
+  // #906: the capture measures exposure from ISO 100 and failed in the calculation when the preset did not offer it.
+  const isoGrid = bodyExposure.iso.settingGrid, isoRange = bodyExposure.iso.range.value;
+  if (!(isoGrid.kind === "discrete-values" ? isoGrid.values.value.includes(100) : isoRange.minimum <= 100 && isoRange.maximum >= 100))
+    throw new InvalidConfigurationError("camera.body.exposure.iso must offer ISO 100, the capture's exposure reference.");
   parseIsoCapabilityProfile(body.iso);
   parseGenericIsoSignalChainProfile(body.signalChain);
   versionedAssetList(body.readout, "camera.body.readout", parseSensorReadoutConversionProfile);
