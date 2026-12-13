@@ -99,12 +99,15 @@ Each item is described in its entry below.
   coefficients, with a kind of its own, with wrong types, a negative radius or a throughput reaching zero is refused with
   "lens.vignetting: " and the profile's message; it failed later with "Radial throughput requires a declared profile and
   coefficients." or "profile.coefficients must be an object.". A malformed `lens.psf` profile is refused with "lens.psf: " and
-  the parser's message (it failed with a TypeError or the parser's text without the option). A `lens.psf` profile whose field grid
+  the parser's message (it failed with a TypeError or the parser's text without the option); with `lens.defocus`,
+  `lens.diffraction` or `lens.pupilSampling`, in a layered scene or in the display view the request keeps that refusal whatever
+  the profile is. A `lens.psf` profile whose field grid
   does not cover the sites the capture reads (the corner sites of the frame, or of `output.region`'s native rectangle, plus each
   query offset, and the point read nearest the axis) is refused with "lens.psf: " and the resolver's message, followed, for a
   field-axis failure, by " The profile's field grid must cover the frame's sites (to <x> mm by <y> mm from the axis)."; it failed
   in the calculation with "fieldPointMm.x lies outside the declared PSF profile grid; extrapolation is not permitted." or the
-  rotational form. A catalogue lens's built profile and the ideal reference are not checked. Every request that rendered renders.
+  rotational form. The field grid of a catalogue lens's built profile is not checked, nor in the ideal reference, which refuses a
+  malformed profile the same way. Every request that rendered renders.
 - **A catalogue fisheye past 90° of rotation (#908).** A point outside the lens's image circle sees no scene at every instant,
   as for a still camera; before, its ray turned with the camera and, past 90°, read the scene. Values change at and near the
   edge of the image circle (sites within the PSF's reach of it) in the display view, its rolling-shutter form and the
