@@ -40,7 +40,7 @@ export interface GenericLensCatalogueEntry {
   summary: string;
 }
 
-/** The set baselines (owner's table, #549), each lens's starting point before its adjustments. */
+/** The set baselines (#549's table), each lens's starting point before its adjustments. */
 export const GENERIC_LENS_SET_BASELINES: Readonly<Record<GenericLensSet, Readonly<GenericLensCharacterValues>>> = /* @__PURE__ */ Object.freeze({
   professional: /* @__PURE__ */ Object.freeze({ sphericalWaves: 0.25, comaWaves: 0.35, astigmatismWaves: 0.3, fieldCurvatureWaves: 0.15, axialColorWaves: 0.15,
     lateralColorFraction: 0.00008, distortionMagnitude: 0.01, naturalVignettingStops: 0.4, opticalVignettingStops: 0.6, veilingGlareFraction: 0.005, ghostFraction: 0.002,
@@ -82,7 +82,7 @@ const PRO: readonly Row[] = [
   [800, 5.6, "standard", { distortion: 0.3, axialColor: 1.2, coma: 0.5, astigmatism: 0.5, vignetting: 0.7 }, "Super telephoto.", "Slow super telephoto; low coma"],
   [1200, 8, "standard", { distortion: 0.2, axialColor: 1.1, coma: 0.5, astigmatism: 0.5, vignetting: 0.6 }, "Slow extreme telephoto: little vignetting.", "Slow extreme telephoto; little falloff"]
 ];
-// #554: the owner's phone lenses (13, 24 and 77 mm equivalents at f/2.2, f/1.8 and f/2.8, fixed apertures); adjustments are design values.
+// #554: the phone lenses (13, 24 and 77 mm equivalents at f/2.2, f/1.8 and f/2.8, fixed apertures); adjustments are design values.
 const PHONE: readonly Row[] = [
   [13, 2.2, "standard", { distortion: -1.5, astigmatism: 1.3, fieldCurvature: 1.3, lateralColor: 1.5, vignetting: 1.2, strayLight: 1.2 },
     "Phone ultra-wide: strong barrel distortion, softer corners and lateral colour, left to the phone's software correction.", "Strong barrel distortion; soft corners"],
