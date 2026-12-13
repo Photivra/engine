@@ -222,7 +222,8 @@ describe("the app's capture-worker shape", () => {
     // decision 2026-11-21, at most 338,900 B): 338,840 B on the release tree, limit rounded up to the next 100 B.
     // 2.30.0 (the release's last merge; #658's savings, #809, #810, #820, #800, #821 and the fixes): 338,893 B on the release tree
     // (2.29.0: 338,820 B), limit lowered to the measured row.
-    expect(sum(fast)).toBeLessThanOrEqual(338_893);
+    // 2.31.0 (#844, after the size pass and #908's refusal order): 338,641 B on the integration tree, limit lowered to the measured row.
+    expect(sum(fast)).toBeLessThanOrEqual(338_641);
     // 2.26.0 (owner decision 2026-11-16, "Raise to 49,400 B"): the on-demand row measured 49,382 B on release-2.26.0 after the
     // export kit moved out (flash #639 and hand-shake #641 in the opt-in kit, the record module from #646), limit rounded up to the
     // next 100 B. The fast limit stays 338,900 B.
@@ -389,6 +390,7 @@ describe("the app's capture-worker shape", () => {
    * 2.30.0 integration tree: the layered chunk 22,795 B (167 B left it; the bundler's runtime helper is now in it), limit rounded up to
    * the next 100 B; the preset chunk 2,698 B. Raised to its measured 2,737 B after the #820 messages (the four refusals and the label
    * text use formatDistance, the refusals carry details; owner, 2026-12-06).
+   * 2.31.0 (#844): the layered chunk 22,518 B on the integration tree after the size pass, limit lowered to the measured row.
    */
   it("keeps the layered scene code and its GPU passes in their own on-demand chunks", async () => {
     const layered = await bundle([...WORKER_SHAPE, "prepareLayeredChartScenes"]);
@@ -396,7 +398,7 @@ describe("the app's capture-worker shape", () => {
     expect(scene).toHaveLength(1);
     expect(scene[0]!.isEntry).toBe(false);
     for (const id of scene[0]!.modules) expect(layered.modules.has(id), id).toBe(false);
-    expect(scene[0]!.gzip).toBeLessThanOrEqual(22_800);
+    expect(scene[0]!.gzip).toBeLessThanOrEqual(22_518);
     const preset = layered.chunks.filter((c) => c.modules.has("facade/layered-chart-preset.ts"));
     expect(preset.map((c) => [...c.modules].filter((id) => !id.endsWith("rolldown/runtime.js")))).toEqual([["facade/layered-chart-preset.ts"]]);
     expect(preset[0]!.isEntry).toBe(false);
