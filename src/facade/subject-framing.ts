@@ -7,7 +7,7 @@
  * @see docs/QUICK_START.md, "Fitting a chart to the frame" and "Chart coverage at any distance (2.5)".
  */
 
-import { resolveCatalogueLens, resolveGenericLensRecord } from "../equipment/generic-lens-catalogue-record.js";
+import { genericLensEntry, resolveCatalogueLens, resolveGenericLensRecord } from "../equipment/generic-lens-catalogue-record.js";
 import { resolveGenericLensRecordFor } from "../equipment/generic-lens-record.js";
 import { checkGenericLensRecord, mergeGenericLensValues } from "../equipment/generic-lens-record-check.js";
 import { resolveProfileFrame } from "../equipment/sensor-profile-frame.js";
@@ -77,6 +77,8 @@ const EXTENSIONS: FramingExtensions = {
   // resolveGenericLensRecordFor, an id through resolveCatalogueLens, as the layered pixel query resolves it.
   resolveLens: (given, sensor) => {
     const option = parseCatalogueLensOption(given, "catalogue");
+    // #883: an id is checked by the catalogue option's own name, as the capture checks lens.catalogue.
+    if (option[1] === undefined) genericLensEntry(option[0], option[6]);
     const [checked, values] = catalogueLensRecord(option, checkGenericLensRecord, mergeGenericLensValues, resolveGenericLensRecord, "catalogue");
     return { lens: checked ? resolveGenericLensRecordFor(checked, sensor, undefined, undefined) : resolveCatalogueLens(option[0], sensor), breathing: option[5], given: values };
   },

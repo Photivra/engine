@@ -289,6 +289,7 @@ describe("calculateLayeredChartSurfaceAtPixelWithCatalogueLens takes a capture's
     // catalogue lens's PSF (about 2 s a capture here); simulateCapture itself for every refusal and for three of the accepted inputs.
     const captured = new Set(["flare", "values", "record, flags"]);
     let accepted = 0;
+    const texts = new Map<string, string>();
     for (const [name, catalogue] of cases) {
       const request: SimulateCaptureOptions = { scene: { preset: "siemens-star" }, subjectDistanceM: 2, lens: { fNumber: 8, catalogue } as never,
         sensor: { pixelPitchMicrometers: 750, spectralStepNanometers: 80 }, output: { width: 8, height: 6 }, exposure };
@@ -298,9 +299,14 @@ describe("calculateLayeredChartSurfaceAtPixelWithCatalogueLens takes a capture's
       const query = await verdict(() => calculateLayeredChartSurfaceAtPixel({ scene, output: { width: 8, height: 6 }, pixel: { x: 0, y: 0 }, sensor: { pixelPitchMicrometers: 750 },
         lens: { catalogue: catalogue as never }, subjectDistanceM: 2 }));
       expect.soft(query, name).toBe(capture);
+      texts.set(name, capture);
       if (capture === "accepted") accepted++; else expect(capture, name).toMatch(/^InvalidConfigurationError: /);
     }
     expect(accepted).toBe(12);
+    // #883: an unknown id is refused by the caller's option (it was "lensId must be ..."), in the capture and so in the query.
+    const ids = 'must be a generic lens catalogue id (GENERIC_LENS_IDS), for example "pv-50-1.2-pro" or "pv-50-1.8".';
+    expect(texts.get("unknown id")).toBe("InvalidConfigurationError: lens.catalogue " + ids);
+    for (const name of ["unknown kind", "unknown kind, values"]) expect(texts.get(name), name).toBe("InvalidConfigurationError: lens.catalogue.kind " + ids);
   }, scaledTimeout(120_000));
 
   it("reads each field of the caller's lens.catalogue once (a getter, a Proxy), so the check and the answer see one value", () => {
