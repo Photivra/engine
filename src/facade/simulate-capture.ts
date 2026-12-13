@@ -138,7 +138,7 @@ import type { DisplayViewFocusMask } from "./focus-mask.js";
 import { resolveCaptureIlluminant, calculateIlluminantIrradianceScale, buildPlanarSceneRadianceProvider, requireCallerScene, FACADE_SPECTRAL_RANGE_NANOMETERS,
   resolveChartSizeOption, type ChartSizeOption,
   PHOTOPIC_MAXIMUM_LUMINOUS_EFFICACY_LM_PER_W, type CaptureIlluminant, type CallerMaterialScene, type CallerRadianceScene, type CallerReflectanceScene, type ImagePlaneScene, type ResolvedCallerScene,
-  planarProviderMaterialOfDirection, planarRadianceSpectrumOf, type PlanarSceneRadianceProvider, type ResolvedCallerMaterialScene, type ResolvedCaptureIlluminant } from "./scene-radiance.js";
+  planarProviderMaterialOfDirection, planarRadianceSpectrumOf, type PlanarSceneRadianceProvider, type ResolvedCallerMaterialScene, type ResolvedCaptureIlluminant, ROTATION_PAST_90 } from "./scene-radiance.js";
 
 /** Version of how the facade builds requests. It changes whenever the same input would build a different request. */
 export const SIMULATE_CAPTURE_FACADE_VERSION = "1.0.0" as const;
@@ -2052,8 +2052,7 @@ export async function runCapture(options: SimulateCaptureOptions, run: CaptureRu
   try {
     return await runCaptureBody(options, run, viewOption, renderView);
   } catch (error) {
-    if (/ to or behind the reference camera plane\.$/.test((error as Error).message))
-      fail("motion.angularVelocityRadPerSec or motion.handheld turns the camera to or past 90° from where the exposure started for part of the frame: lower the rotation or exposure.shutterSeconds.");
+    if (/ to or behind the reference camera plane\.$/.test((error as Error).message)) fail(ROTATION_PAST_90);
     throw error;
   }
 }
