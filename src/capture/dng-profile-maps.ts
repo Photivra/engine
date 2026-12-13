@@ -4,7 +4,7 @@
 /**
  * #598: the two DNG 1.6/1.7 rendering tags phones write that change the developed image: ProfileGainTableMap (52525, raw IFD) or
  * ProfileGainTableMap2 (52544, IFD 0; it supersedes the first), a spatially varying gain (a local tone map), and RGBTables (52543,
- * DNG 1.6), masked 3D colour look tables. Both act on the file's own developed values, not on sensor signals.
+ * DNG 1.6), masked 3D color look tables. Both act on the file's own developed values, not on sensor signals.
  *
  * Written from the Adobe DNG Specification 1.6/1.7 descriptions of these tags. The 1.7.1.0 PDF could not be retrieved while this was
  * written (HTTP 403); the byte layouts and the evaluation order were checked against the DNG SDK 1.7.1 source (dng_gain_map.cpp
