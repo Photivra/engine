@@ -2044,8 +2044,20 @@ type CaptureRun = "capture" | "ideal-reference" | "display-view" | "dng-from-par
 /**
  * Internal: the request path shared by {@link simulateCapture}, {@link simulateIdealReference} and the display view, whose renderer is
  * passed in; for a display view the renderer's value is returned (a result, or a prepared view with DISPLAY_VIEW_WITHOUT_VIEW).
+ * #908: a camera rotation that takes part of the frame to or past 90° from where the exposure started has no scene plane to read; the
+ * engine's rotation mapping refuses the ray, and the request is refused here by the options that set the turn.
  */
-export async function runCapture(options: SimulateCaptureOptions, run: CaptureRun,
+export async function runCapture(options: SimulateCaptureOptions, run: CaptureRun, viewOption?: unknown,
+  renderView?: (context: DisplayViewRunContext) => Promise<unknown>): Promise<unknown> {
+  try {
+    return await runCaptureBody(options, run, viewOption, renderView);
+  } catch (error) {
+    if (/ to or behind the reference camera plane\.$/.test((error as Error).message))
+      fail("motion.angularVelocityRadPerSec or motion.handheld turns the camera to or past 90° from where the exposure started for part of the frame: lower the rotation or exposure.shutterSeconds.");
+    throw error;
+  }
+}
+async function runCaptureBody(options: SimulateCaptureOptions, run: CaptureRun,
   /** The display view option, the parts, or (#534) for a capture an exposure build-up's callback, which sees each native RAW input. */
   viewOption?: unknown,
   renderView?: (context: DisplayViewRunContext) => Promise<unknown>):

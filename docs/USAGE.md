@@ -8395,6 +8395,9 @@ console.log(kernel.value.side, kernel.value.kernelRadiusSites, kernel.value.meth
 `motion.angularVelocityRadPerSec` rotates the camera during the exposure (8 time midpoints by
 default). `motion.shutter: "rolling"` derives each site's exposure window from the body's rolling
 readout, with `resolveElectronicRollingShutterExposureSchedule`. See [Motion](QUICK_START.md#motion).
+A rotation (with `motion.handheld` included) that turns part of the frame 90° or more from where the exposure started
+leaves that part no scene plane to read, and the request is refused with `InvalidConfigurationError` naming the motion
+options and `exposure.shutterSeconds` (#908).
 
 ```ts
 import { simulateCapture } from "@photivra/engine";
