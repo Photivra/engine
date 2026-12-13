@@ -206,7 +206,7 @@ interface PresetDepths { n: number; f: number; first: number; ratio: number; spa
 
 function presetDepthInput(record: Record<string, unknown>): PresetDepths {
   const first = LAYERED_CHART_PRESET_SCALES[record.scale as keyof typeof LAYERED_CHART_PRESET_SCALES];
-  if (typeof record.scale !== "string" || !Object.hasOwn(LAYERED_CHART_PRESET_SCALES, record.scale) || first === undefined)
+  if (typeof record.scale !== "string" || !Object.hasOwn(LAYERED_CHART_PRESET_SCALES, record.scale))
     fail("scale must be \"macro\", \"tabletop\" or \"large\".");
   const count = record.cards === undefined ? 5 : record.cards;
   if (typeof count !== "number" || !Number.isInteger(count) || count < 1 || count > 9) fail("cards must be an integer from 1 to 9.");
@@ -220,12 +220,13 @@ function presetDepthInput(record: Record<string, unknown>): PresetDepths {
 
 /** The preset's distances at focus distance s, unchecked (see presetDistances). */
 function presetArithmetic(s: number, input: PresetDepths): { distances: number[]; backPlaneDistanceM: number } {
-  const { n, first, ratio } = input, front = Math.floor((n - 1) / 2), behind = n - 1 - front;
+  const { n, first, ratio } = input, front = (n - 1) >> 1, behind = n - 1 - front;
   const behindDistances: number[] = [];
   let d = s, step = first;
-  for (let i = 0; i < Math.max(behind, front) + 1; i++) { d += step; behindDistances.push(d); step *= ratio; }
+  // behind = ⌈(n − 1)/2⌉ ≥ front = ⌊(n − 1)/2⌋ (n an integer from 1 to 9): the steps behind the focus plane and one for the back plane.
+  for (let i = 0; i <= behind; i++) { d += step; behindDistances.push(d); step *= ratio; }
   const distances = [...behindDistances.slice(0, front).map((b) => s * b / (2 * b - s)).reverse(), s, ...behindDistances.slice(0, behind)];
-  return { distances, backPlaneDistanceM: behindDistances[behindDistances.length - 1]! + step };
+  return { distances, backPlaneDistanceM: d + step };
 }
 
 /**
@@ -369,7 +370,7 @@ export function calculateLayeredChartPresetFocusLimit(input: PresetDepthInput & 
   const depths = presetDepthInput(record);
   const D = finite(record.nearestCardDistanceM, "nearestCardDistanceM", 0, 1e6, true);
   const at = record.focusDistanceM === undefined ? undefined : finite(record.focusDistanceM, "focusDistanceM", 0, 1e6, true);
-  const front = Math.floor((depths.n - 1) / 2);
+  const front = (depths.n - 1) >> 1;
   let S = 0, step = depths.first;
   for (let i = 0; i < front; i++) { S += step; step *= depths.ratio; }
   const root = (target: number): number => {
