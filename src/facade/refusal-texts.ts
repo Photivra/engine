@@ -17,3 +17,9 @@ export const ROTATION_PAST_90 = "motion.angularVelocityRadPerSec or motion.handh
  * kit (facade/defocus-image-space-provider.ts); the text is kept here, in the fast chunks, to keep the on-demand chunks in their size.
  */
 export const DEFOCUS_PAST_LENS_FIELD = "lens.defocus with lens.projection: the frame's edge passes the lens's field, and the disc's field variation is evaluated on the frame's edges. Use a longer lens.focalLengthMm or a smaller frame.";
+
+/**
+ * The end of the layered sum's moving-camera work refusal (`checkWork`, facade/layered-scene-setup.ts), kept in the fast chunks to keep the
+ * layered chunk in its size, as DEFOCUS_PAST_LENS_FIELD is.
+ */
+export const LAYERED_MOTION_WORK_HINT = " (2²⁴, a still camera's largest default frame). Render a region, a smaller frame, or fewer midpoints (sensor.temporalSampleCount).";

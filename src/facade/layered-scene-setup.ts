@@ -48,6 +48,7 @@
  */
 
 import { fail } from "./layered-input.js";
+import { LAYERED_MOTION_WORK_HINT } from "./refusal-texts.js";
 import { layeredCardPrint } from "./image-plane-support.js";
 import { siteKernelRuns } from "../optics/site-kernel-runs.js";
 import { createDefocusDiscSiteKernel, defocusDiscKernelRadius, defocusDiscLimitMessage } from "../optics/defocus-disc-kernel.js";
@@ -435,8 +436,7 @@ export function resolveLayeredRequest(input: { top: Record<string, unknown>; len
     const motion = mov;
     if (!motion || sites === undefined || sites * request.midpoints! <= LAYERED_MOTION_WORK_LIMIT) return;
     fail("scene.kind \"layered-chart\" with a moving camera forms one layered sum per site and temporal midpoint: this request reads " + sites + " sites × " + request.midpoints +
-      " midpoints = " + sites * request.midpoints! + ", above the bound of " + LAYERED_MOTION_WORK_LIMIT + " (2²⁴, a still camera's largest default frame). Render a region, " +
-      "a smaller frame, or fewer midpoints (sensor.temporalSampleCount).");
+      " midpoints = " + sites * request.midpoints! + ", above the bound of " + LAYERED_MOTION_WORK_LIMIT + LAYERED_MOTION_WORK_HINT);
   }
   /** #746: the signal's instants: the global shutter's midpoints, or each native row's own under a rolling shutter that scans by rows. */
   function instantsOf(): { instants?: readonly number[]; instantsOfRow?: (y: number) => readonly number[] } {
