@@ -262,3 +262,14 @@ describe("#931: lens.psf's configuration around the profile is checked when the 
     }
   }, scaledTimeout(60_000));
 });
+
+describe("size pass: the capture's integer refusals come from chart-scenes.ts's integerIn, unchanged", () => {
+  it("names the option and its range", async () => {
+    expect(await refusal(simulateCapture({ ...small, output: { width: 8, height: 8, format: "jpeg", jpegQuantizationStep: 256 } })))
+      .toBe("output.jpegQuantizationStep must be an integer from 1 to 255.");
+    expect(await refusal(simulateCapture({ ...small, sensor: { pixelAperture: { kind: "box", samplesPerAxis: 1.5 } } })))
+      .toBe("sensor.pixelAperture.samplesPerAxis must be an integer from 1 to 16.");
+    expect(await refusal(simulateCapture({ ...small, lens: { diffraction: { kind: "circular-aperture", kernelRadiusSamples: 33 } } })))
+      .toBe("lens.diffraction.kernelRadiusSamples must be an integer from 0 to 32.");
+  }, scaledTimeout(30_000));
+});
