@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 /**
  * 2.31.0 (size pass): three assumption texts of a layered capture are held in the preset's chunk (layered-chart-preset.ts) and read
- * by the layered setup once both chunks are loaded. Their texts are pinned here whole, so a move between modules cannot change them.
+ * by the layered setup once both chunks are loaded, and (release review) the end of the shaped-kernel refusal. Their texts are pinned
+ * here whole, so a move between modules cannot change them.
  */
 import { beforeAll, describe, expect, it } from "vitest";
 import { prepareLayeredChartScenes, simulateCapture, type LayeredChartScene, type SimulateCaptureOptions } from "../src/index.js";
@@ -28,4 +29,11 @@ describe("layered capture: assumption texts held in the preset's chunk", () => {
     expect(text("fast.lens.catalogue.catsEye")).toBe("Fast: the lens's bokeh leaves out its cat's eye (the pupil clipped by field position), so each surface's kernel is the axis kernel everywhere; the exact method " +
       "(fast: false, the default for DNG, JPEG and PNG) shapes it at each field zone.");
   }, scaledTimeout(120_000));
+
+  it("the shaped-kernel refusal reads as in 2.30.0", async () => {
+    // A shaped kernel of thousands of sites (layered-scene-wiring.test.ts): 0.5 µm sites at f/1.4, focused at 0.6 m, seven blades.
+    await expect(simulateCapture({ ...request, lens: { ideal: { focalLengthMm: 50 }, fNumber: 1.4, focusDistanceM: 0.6, defocus: { model: "geometric-disc", blades: { count: 7 } } } as never,
+      sensor: { pixelPitchMicrometers: 0.5, spectralStepNanometers: 40 } })).rejects.toThrow(new RegExp("^lens\\.defocus: a surface's blur needs a kernel radius of \\d+ sites; at card " +
+      "edges the layered sum takes at most 128 for a shaped kernel \\(LAYERED_CHART_LIMITS\\.maximumEdgeKernelRadiusSites\\)\\. Reduce the defocus or the f-number's aperture\\.$"));
+  }, scaledTimeout(60_000));
 });

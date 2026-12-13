@@ -6,8 +6,8 @@
  * that calls the preset carries this module; a capture worker that calls `prepareLayeredChartScenes()` loads it beside the
  * layered sum, as its own on-demand chunk, and records it with `setLayeredCardPrint` (`image-plane-support.ts`), where the
  * scene module (`layered-chart-scene.ts`) reads it when a card's print is first sampled. It imports nothing of the scene module
- * at run time. 2.31.0 (#844): that loader keeps only five items, `layeredCardOverlay` and four texts (`layeredLayersText`, the text of
- * the `scene.layers` assumption; `layeredExpectedSignalText`, `layeredDefocusText` and `layeredFastCatsEyeText`), so the worker's chunk
+ * at run time. 2.31.0 (#844): that loader keeps only six items, `layeredCardOverlay` and five texts (`layeredLayersText`, the text of
+ * the `scene.layers` assumption; `layeredExpectedSignalText`, `layeredDefocusText`, `layeredFastCatsEyeText` and `layeredShapedKernelText`), so the worker's chunk
  * carries the card prints and those texts (moved here from the layered chunk to keep that chunk under its size limit; the two chunks
  * always load together) and not the preset's own functions.
  */
@@ -168,8 +168,15 @@ export const layeredDefocusText = "A layered chart scene implies lens.defocus { 
 export const layeredFastCatsEyeText = "Fast: the lens's bokeh leaves out its cat's eye (the pupil clipped by field position), so each surface's kernel is the axis kernel everywhere; the exact method " +
   "(fast: false, the default for DNG, JPEG and PNG) shapes it at each field zone.";
 
+/**
+ * Internal (2.31.0, release review): the end of the layered sum's refusal of a shaped kernel above its edge bound (`checkShaped` in
+ * layered-scene-setup.ts), here as {@link layeredExpectedSignalText} is.
+ */
+export const layeredShapedKernelText = " for a shaped kernel (LAYERED_CHART_LIMITS.maximumEdgeKernelRadiusSites). Reduce the defocus or the f-number's aperture.";
+
 /** Internal: what the scene and setup modules read of this module once it is loaded (`setLayeredCardPrint`). */
-export type LayeredCardPrint = readonly [overlay: typeof layeredCardOverlay, layersText: typeof layeredLayersText, expectedSignalText: string, defocusText: string, fastCatsEyeText: string];
+export type LayeredCardPrint = readonly [overlay: typeof layeredCardOverlay, layersText: typeof layeredLayersText, expectedSignalText: string, defocusText: string, fastCatsEyeText: string,
+  shapedKernelText: string];
 
 // The staircase preset ----------------------------------------------------------------------------------------------------------
 

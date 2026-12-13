@@ -585,8 +585,8 @@ function defocusFail(error: unknown): never {
 /** #749: refuses a shaped kernel above the layered sum's edge bound (128 sites). */
 function checkShaped(R: number): void {
   const bound = LAYERED_CHART_LIMITS.maximumEdgeKernelRadiusSites.shaped;
-  if (R > bound) fail("lens.defocus: a surface's blur needs a kernel radius of " + R + " sites; at card edges the layered sum takes at most " + bound +
-    " for a shaped kernel (LAYERED_CHART_LIMITS.maximumEdgeKernelRadiusSites). Reduce the defocus or the f-number's aperture.");
+  // The text's end is in the preset's chunk, which loads beside this one (layeredShapedKernelText).
+  if (R > bound) fail("lens.defocus: a surface's blur needs a kernel radius of " + R + " sites; at card edges the layered sum takes at most " + bound + layeredCardPrint()[5]);
 }
 
 /** #741: the catalogue lens's bokeh options: its blades and spherical aberration, and its cat's eye on the full method (lens.catalogue/cats-eye). */
