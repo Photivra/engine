@@ -2057,7 +2057,7 @@ export async function runCapture(options: SimulateCaptureOptions, run: CaptureRu
   try {
     return await runCaptureBody(options, run, viewOption, renderView);
   } catch (error) {
-    const message = (error as Error).message;
+    const message = (error as Error | null)?.message as string;
     if (/ to or behind the reference camera plane\.$/.test(message)) fail(ROTATION_PAST_90);
     // A projection lens's ray past the scene plane that the request's still check (checkLensField) passed: the rotation's, also
     // through the lattice taps' provider. options.motion is read only here: runCapture also takes null options.
