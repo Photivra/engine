@@ -609,7 +609,13 @@ The exact contract is declared below; use the domain guide for assumptions and s
 
 ```ts
 export interface SimulateCaptureOptions {
-  /** Generic tier preset id or a full preset record (for example a modified copy of a catalog entry). Default "professional". */
+  /**
+   * Generic tier preset id or a full preset record (for example a modified copy of a catalog entry). Default "professional". A record's
+   * shortest shutter is at least 1e-9 s and its longest at most 1e12 s, its widest f-number at least 0.5 and its narrowest at most 1000,
+   * its ISO range from 1 to 1e9, and `lens.matchedReference.transmission` is a number from 0 to 1 (#879, #906). `exposure.iso: "auto"` needs
+   * both `body.exposure.iso.autoIso` and the ISO profile's Auto ISO (`body.iso.autoIso`, or its policy for the "native-still" capture mode)
+   * to be "supported", and stays inside the profile's `standardExposureIndexRange`.
+   */
   camera?: GenericEquipmentTier | GenericEquipmentTierPreset;
   lens?: {
     /** Must lie in the lens capability (the generic primes are 50 mm). Default: the lens's shortest focal length. */
@@ -772,7 +778,7 @@ export interface SimulateCaptureOptions {
   chartSize?: ChartSizeOption;
   /** Default: Planckian 6500 K (a blackbody stand-in for daylight; CIE D65 is not bundled). */
   illuminant?: CaptureIlluminant;
-  /** Illuminance on the scene plane, lux. Default about 21 481 lux (see `SIMULATE_CAPTURE_DEFAULT_ILLUMINANCE_LUX` and the assumptions). */
+  /** Illuminance on the scene plane, from 1e-80 to 1e7 lux. Default about 21 481 lux (see `SIMULATE_CAPTURE_DEFAULT_ILLUMINANCE_LUX` and the assumptions). */
   illuminanceLux?: number;
   /**
    * 2.22 (#550), opt-in mixed lighting: two or more sources blended across the chart (docs/MIXED_ILLUMINATION.md), instead of

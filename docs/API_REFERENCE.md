@@ -1090,6 +1090,15 @@ Start here to find a function by task. [Using Photivra from an agent](AGENT_GUID
 | [`GENERIC_THIRD_STOP_ISO_SETTINGS`](api/equipment-generic-iso-settings.md#generic_third_stop_iso_settings) | Runtime |
 | [`GENERIC_WHOLE_STOP_ISO_SETTINGS`](api/equipment-generic-iso-settings.md#generic_whole_stop_iso_settings) | Runtime |
 
+## equipment/generic-lens-by-id.ts
+
+[Detailed contracts](api/equipment-generic-lens-by-id.md) · [Source](https://github.com/Photivra/engine/blob/main/src/equipment/generic-lens-by-id.ts)
+
+| Export | Kind |
+| --- | --- |
+| [`resolveGenericLensById`](api/equipment-generic-lens-by-id.md#resolvegenericlensbyid) | Runtime |
+| [`ResolveGenericLensByIdInput`](api/equipment-generic-lens-by-id.md#resolvegenericlensbyidinput) | Type |
+
 ## equipment/generic-lens-catalogue-data.ts
 
 [Detailed contracts](api/equipment-generic-lens-catalogue-data.md) · [Source](https://github.com/Photivra/engine/blob/main/src/equipment/generic-lens-catalogue-data.ts)

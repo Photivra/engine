@@ -8158,6 +8158,16 @@
       "kind": "runtime"
     },
     {
+      "name": "resolveGenericLensById",
+      "source": "src/equipment/generic-lens-by-id.ts",
+      "kind": "runtime"
+    },
+    {
+      "name": "ResolveGenericLensByIdInput",
+      "source": "src/equipment/generic-lens-by-id.ts",
+      "kind": "type"
+    },
+    {
       "name": "resolveGenericLensFromRecord",
       "source": "src/equipment/generic-lens-record.ts",
       "kind": "runtime"

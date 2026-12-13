@@ -80,7 +80,7 @@ export interface ExposureFusionInput {
   contrastExponent?: number;
   saturationExponent?: number;
   wellExposednessExponent?: number;
-  /** Well-exposedness Gaussian σ; default 0.2. */
+  /** Well-exposedness Gaussian σ, 1e-150 to 10; default 0.2. */
   wellExposednessSigma?: number;
   /** Pyramid levels; default down to a 1-pixel side (at most 12). */
   pyramidLevels?: number;

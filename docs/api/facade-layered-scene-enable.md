@@ -5,7 +5,7 @@ The package and root API versions are recorded once in [Navigation](../API_REFER
 ## prepareLayeredChartScenes
 
 2.27.0 (#652): enables `{ kind: "layered-chart" }` scenes (docs/LAYERED_SCENES.md) in this JavaScript realm by loading their
-code (a lazy chunk of about 10 KB gzip). Call it once, in the worker that captures, before the first request with such a scene;
+code (lazy chunks). Call it once, in the worker that captures, before the first request with such a scene;
 later calls resolve at once. A request with a layered scene before it fails with a message saying so.
 
 ```ts

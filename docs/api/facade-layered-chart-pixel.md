@@ -4,7 +4,7 @@ The package and root API versions are recorded once in [Navigation](../API_REFER
 
 ## calculateLayeredChartSurfaceAtPixel
 
-From 2.29.0 (#747): the surface of a layered chart scene that output pixel (x, y)'s centre sees through the request's lens, or null
+From 2.29.0 (#747): the surface of a layered chart scene that output pixel (x, y)'s center sees through the request's lens, or null
 where the pixel sees no scene (at 90° and beyond, or outside a circular fisheye's image circle). The lens is the rectilinear thin lens,
 or a `projection` and `distortion` as `simulateCapture` takes them. For a catalogue lens or a lens record (`lens.catalogue`), and for
 `sensor.profile`, call `calculateLayeredChartSurfaceAtPixelWithCatalogueLens` (2.30.0, #811), a separate function so that this one
@@ -22,7 +22,7 @@ This call is synchronous; any supplied provider must follow its explicit synchro
 ## calculateLayeredChartSurfaceAtPixelWithCatalogueLens
 
 From 2.30.0 (#811): `calculateLayeredChartSurfaceAtPixel` through a catalogue lens or a lens record. The surface of a layered chart
-scene that output pixel (x, y)'s centre sees, or null where the pixel sees no scene (at 90° and beyond, or outside a circular fisheye's
+scene that output pixel (x, y)'s center sees, or null where the pixel sees no scene (at 90° and beyond, or outside a circular fisheye's
 image circle). `lens.catalogue` is resolved as `simulateCapture` resolves it: on the frame (output × pitch), or on `sensor.profile`'s
 whole sensor; its focal length, projection, distortion and image circle, and its focus breathing with `breathing: true`. So for a
 capture or view of the same request the answer is the surface the display view's pilot and metering read at that pixel (`framePoint`
@@ -32,8 +32,13 @@ A separate function from `calculateLayeredChartSurfaceAtPixel` so that a caller 
 of the input (`scene`, `output`, `pixel`, `subjectDistanceM`, `chartSize`) and its validation are the same. As in a capture,
 `lens.catalogue` is refused with `lens.focalLengthMm`, `projection` or `distortion`, a phone lens needs a phone `sensor.profile` (which
 takes only the phone lenses), and a subject or focus distance closer than the lens's minimum focus is refused
-(`InvalidConfigurationError`). Of a capture's `lens.catalogue` record only `kind`, `record` and `breathing` are taken: the others do
-not move the frame point.
+(`InvalidConfigurationError`).
+
+From 2.31.0 (#838) `lens.catalogue` is any a capture takes, read, checked and refused as a capture reads it, with the capture's texts:
+an id, or `{ kind, record, values, bokeh, fast, flare, breathing }` ({@link SimulateCaptureLensCatalogueRecord}). `values` are merged
+over the catalogue lens as in a capture, and two of them move the frame point as in the render: `values.distortionMagnitude` (the
+corner distortion) and, with `breathing: true`, `values.breathingFraction`. The rest are accepted and ignored, since they do not move
+the frame point: `fast`, `flare`, `bokeh` and the other values (each still checked as a capture checks it).
 
 ```ts
 export function calculateLayeredChartSurfaceAtPixelWithCatalogueLens(input: LayeredChartSurfaceAtPixelWithCatalogueLensInput): LayeredChartSurfaceAt | null;
@@ -50,7 +55,7 @@ export interface LayeredChartSurfaceAtPixelInput {
   scene: LayeredChartScene;
   /** The capture's output size, pixels. */
   output: { width: number; height: number };
-  /** The output pixel, from the top-left (0 to width − 1, 0 to height − 1); its centre is mapped. */
+  /** The output pixel, from the top-left (0 to width − 1, 0 to height − 1); its center is mapped. */
   pixel: { x: number; y: number };
   /** The sensor's pixel pitch (the request's `sensor.pixelPitchMicrometers`, or its camera's). */
   sensor: { pixelPitchMicrometers: number };
@@ -72,14 +77,14 @@ catalogue lens and, when it has one, its sensor profile.
 export interface LayeredChartSurfaceAtPixelWithCatalogueLensInput extends Omit<LayeredChartSurfaceAtPixelInput, "sensor" | "lens"> {
   /**
    * The sensor: the pixel pitch (the request's `sensor.pixelPitchMicrometers`, or its camera's) and the request's `sensor.profile` when it
-   * has one. With a profile the pitch is optional and defaults as in a capture (`calculateSensorProfileFrame`: the largest centred region
+   * has one. With a profile the pitch is optional and defaults as in a capture (`calculateSensorProfileFrame`: the largest centered region
    * of the output's aspect on the profile's sensor).
    */
   sensor: { pixelPitchMicrometers?: number; profile?: SensorProfile };
   /**
-   * The request's lens: its `catalogue` (an id, `{ kind, breathing? }` or `{ record, breathing? }`) and focus (default
-   * `subjectDistanceM`). The catalogue lens sets the focal length, projection and distortion, so those fields are refused.
+   * The request's lens: its `catalogue` (an id, or the capture's record {@link SimulateCaptureLensCatalogueRecord}, #838) and focus
+   * (default `subjectDistanceM`). The catalogue lens sets the focal length, projection and distortion, so those fields are refused.
    */
-  lens: { catalogue: string | { kind?: string; record?: GenericLensRecord; breathing?: boolean }; focusDistanceM?: number };
+  lens: { catalogue: string | SimulateCaptureLensCatalogueRecord; focusDistanceM?: number };
 }
 ```
