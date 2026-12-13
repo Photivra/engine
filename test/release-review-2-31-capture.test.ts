@@ -273,3 +273,24 @@ describe("size pass: the capture's integer refusals come from chart-scenes.ts's 
       .toBe("lens.diffraction.kernelRadiusSamples must be an integer from 0 to 32.");
   }, scaledTimeout(30_000));
 });
+
+describe("#933: a capture leaves the caller's lens.psf as it was", () => {
+  const ideal = (lens: object, exposure: object = { mode: "manual", shutterSeconds: 30, iso: 100 }): SimulateCaptureOptions => ({ camera: "professional", subjectDistanceM: 2,
+    scene: { preset: "slanted-edge" }, output: { width: 8, height: 8 }, exposure, lens: { ideal: { focalLengthMm: 1 }, fNumber: 8, ...lens }, sensor: { pixelPitchMicrometers: 100 } } as SimulateCaptureOptions);
+  /** Every object reachable from `value` that is frozen, by its path. */
+  const frozen = (value: unknown, path = "lens.psf", seen = new Set<unknown>()): string[] => {
+    if (value === null || typeof value !== "object" || seen.has(value)) return [];
+    seen.add(value);
+    return [...(Object.isFrozen(value) ? [path] : []), ...Object.entries(value).flatMap(([key, item]) => frozen(item, path + "." + key, seen))];
+  };
+  it("after a capture, a build-up and a refused request, nothing in it is frozen, its JSON is unchanged and it renders again", async () => {
+    const psf = structuredClone((await simulateCapture(ideal({ diffraction: { kind: "circular-aperture", kernelRadiusSamples: 2 } }))).request.diffraction!.psf) as Json;
+    const json = JSON.stringify(psf);
+    const first = await simulateCapture(ideal({ psf }));
+    await simulateExposureBuildUp(ideal({ psf }), { fractions: [0.5, 1] });
+    expect(await refusal(simulateCapture(ideal({ psf }, { mode: "manual", shutterSeconds: 1e-320, iso: 100 })))).toMatch(/^exposure\.shutterSeconds 1e-320 /);
+    expect(frozen(psf)).toEqual([]);
+    expect(JSON.stringify(psf)).toBe(json);
+    expect(Array.from((await simulateCapture(ideal({ psf }))).image.samples)).toEqual(Array.from(first.image.samples));
+  }, scaledTimeout(60_000));
+});
