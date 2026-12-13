@@ -3487,13 +3487,19 @@ export async function runCapture(options: SimulateCaptureOptions, run: CaptureRu
 
   // Shared per-site environment pieces (identical objects for every site keep the native task's shared-state fast path).
   const range = { ...FACADE_SPECTRAL_RANGE_NANOMETERS };
-  // EQE breakpoints coincide with the quadrature subintervals, so the quadrature is not split further.
-  const eqeSpacing = (range.maximum - range.minimum) / Math.ceil((range.maximum - range.minimum) / spectralStep);
-  const eqeSamples = (channel: Channel): { nm: number; value: number }[] => {
-    const out: { nm: number; value: number }[] = [];
-    for (let nm = range.minimum; nm <= range.maximum + 1e-9; nm += eqeSpacing) out.push({ nm, value: EQE_SCALE[channel] * estimateCie1931ColorMatchingFunctions(nm)[CMF_KEY[channel]] * 555 / nm * qeScale });
-    return out;
-  };
+  // EQE breakpoints are the quadrature's subintervals: ceil(400 / step) of them, one node each.
+  // #891: the running sum can end just below the range's end (by at most 1.5e-11 nm); that breakpoint is the end itself.
+  // #892: the sum rounds, so a subinterval can be wider than the step by at most 1.3e-11 nm (steps equal to 400 / N). The
+  // quadrature and the operating range get the widest subinterval as their bound; for every other step that is the step.
+  const eqeSpacing = (range.maximum - range.minimum) / Math.ceil((range.maximum - range.minimum) / spectralStep), eqeNm: number[] = [];
+  let eqeWidth = spectralStep;
+  for (let at: number = range.minimum, last = at; at <= range.maximum + 1e-9; at += eqeSpacing) {
+    const edge = at > range.maximum - 1e-9 ? range.maximum : at;   // the quadrature's boundary
+    eqeWidth = Math.max(eqeWidth, edge - last);
+    eqeNm.push(last = Math.max(at, edge));                         // the breakpoints of #891's candidate A
+  }
+  const eqeSamples = (channel: Channel): { nm: number; value: number }[] =>
+    eqeNm.map((nm) => ({ nm, value: EQE_SCALE[channel] * estimateCie1931ColorMatchingFunctions(nm)[CMF_KEY[channel]] * 555 / nm * qeScale }));
   const operatingConditions = { temperatureC: 25, incidenceAngleDegreesFromNormal: 0, polarization: "unpolarized" as const };
   // One single-channel response profile per CFA channel keeps each site's response data small.
   const spectralResponseProfiles = Object.fromEntries(CHANNELS.map((only) => [only, { schemaVersion: "0.1.0" as const, profileId: IDS.spectral, colorSamplingProfileId: IDS.cfa, evidence,
@@ -3523,7 +3529,7 @@ export async function runCapture(options: SimulateCaptureOptions, run: CaptureRu
       wavelengthApplicability: { wavelengthBasis: "vacuum" as const, minimumNanometers: range.minimum, maximumNanometers: range.maximum, containment: "requested-range-must-be-contained" as const },
       linearityCriterion: { maximumAbsoluteRelativeDeviation: 0.01 },
       spatialLinearityModel: { kind: "linear-superposition-over-geometric-aperture" as const, scientificStatus: "approximation" as const, evidence, limitation: "Declared linear superposition." },
-      spectralInputModel: { kind: "per-spectral-bin" as const, maximumBinWidthNanometers: Math.max(spectralStep, 20), scientificStatus: "approximation" as const, evidence, limitation: "Declared per-bin linearity." },
+      spectralInputModel: { kind: "per-spectral-bin" as const, maximumBinWidthNanometers: Math.max(eqeWidth, 20), scientificStatus: "approximation" as const, evidence, limitation: "Declared per-bin linearity." },
       referenceConditions: operatingConditions, referenceConditionPolicy: { kind: "exact-match-required" as const } } }])) as Record<Channel, { responseApplication: unknown; operatingRangeProfile: unknown }>;
   const localExposure = { bindingProfile, exposureWindowInput: { ...exposureWindow, nativeRaster } };
   const sceneBindings = {
@@ -3564,7 +3570,7 @@ export async function runCapture(options: SimulateCaptureOptions, run: CaptureRu
     limitation: "Caller-declared radial relative illumination applied by the capture facade; not a measured lens." } :
     { kind: "unity" as const, evidence, limitation: "No vignetting or field throughput loss applied by the facade." };
   const spectralSamplingByChannel = Object.fromEntries(CHANNELS.map((channelId) => [channelId, { channelId, wavelengthBasis: "vacuum" as const, wavelengthRangeNanometers: range,
-    maximumSubintervalWidthNanometers: spectralStep }])) as Record<Channel, unknown>;
+    maximumSubintervalWidthNanometers: eqeWidth }])) as Record<Channel, unknown>;
   // Diffraction (2.1): Airy kernels at the resolved f-number on the site pitch, one per spectral node of the sensor quadrature.
   // #741: a layered scene's lattice holds a catalogue lens's PSF (the environment declares none).
   let diffraction: DiffractionLimitedPsfProfile | undefined, diffractionPsf: typeof lensPsf | undefined, diffractionLattice = !!layered?.catalogue;
