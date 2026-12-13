@@ -3,7 +3,8 @@
  * #886 (#730 facade-05, 2.31.0; rule 12): a fixed setting outside the camera's range or setting grid is refused by its option and
  * range (InvalidConfigurationError). Before, the resolvers refused the same requests by their own fields (manualAperture,
  * manualShutterSeconds, isoControl.iso, selectedFocalLengthMm, projectionModel) with no range, as InvalidScientificInputError for
- * the four settings. The check uses the resolver's own comparisons (settingEquals), so what it accepts the resolver accepts.
+ * the four settings. The check uses the resolver's own comparisons (settingEquals; an ISO exactly, as the ISO signal chain matches it, #917),
+ * so what it accepts the resolver accepts.
  */
 import { describe, expect, it } from "vitest";
 import { GENERIC_TIER_ASSETS } from "../src/equipment/generic-tier-assets.js";

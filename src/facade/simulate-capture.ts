@@ -2865,9 +2865,11 @@ async function runCaptureBody(options: SimulateCaptureOptions, run: CaptureRun,
   // resolvers name their own fields (manualAperture, manualShutterSeconds, isoControl.iso). `offer` replaces both sentences. A caller
   // preset without the reference's aperture or shutter failed in the resolvers in every mode ("referenceExposure.aperture lies outside
   // the resolved equipment capability range."); it is refused by the preset's fields, with the resolvers' test.
-  const checkSetting = (value: number, name: string, minimum: number, maximum: number, grid: ResolvedNumericSettingGrid, range: string, offer?: string): void => {
+  // #917: an ISO matches its grid exactly (`Object.is`), as the ISO signal chain does; f-numbers and shutters within 32 ulp, as the resolvers do.
+  const checkSetting = (value: number, name: string, minimum: number, maximum: number, grid: ResolvedNumericSettingGrid, range: string, offer?: string,
+    equal: (a: number, b: number) => boolean = settingEquals): void => {
     if (value < minimum || value > maximum) fail(offer ?? name + " " + value + " is outside the " + range + ".");
-    if (grid.kind === "discrete-values" && !grid.values.some((setting) => settingEquals(setting, value)))
+    if (grid.kind === "discrete-values" && !grid.values.some((setting) => equal(setting, value)))
       fail(offer ?? name + " " + value + " is not one of the camera's settings: " + grid.values.join(", ") + ".");
   };
   checkSetting(referenceAperture, "", capabilities.aperture.widestAvailableFNumber, capabilities.aperture.narrowestAvailableFNumber, capabilities.aperture.settingGrid, "",
@@ -2961,7 +2963,7 @@ async function runCaptureBody(options: SimulateCaptureOptions, run: CaptureRun,
     shutterSeconds = NaN;
   }
   if (!automaticIso) checkSetting(iso, "exposure.iso", capabilities.iso.minimum, capabilities.iso.maximum, capabilities.iso.settingGrid,
-    "body's ISO range, ISO " + capabilities.iso.minimum + " to " + capabilities.iso.maximum);
+    "body's ISO range, ISO " + capabilities.iso.minimum + " to " + capabilities.iso.maximum, undefined, Object.is);
   // #516: the resolvers' Auto ISO policies; their baseline is the lowest selectable ISO in the body's Auto ISO range.
   const autoIsoBaseline: AutoIsoBaselinePolicy = { isoBaseline: "minimum-selectable", isoQuantizationPolicy: "nearest-log2-lower-on-tie" };
   let autoIsoAperturePriority: { slowestPreferredShutterSeconds: number; afterMaximumIso: SimulateCaptureAutoIsoAfterMaximum } | undefined;
