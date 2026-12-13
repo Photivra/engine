@@ -686,8 +686,9 @@ describe("lens.psf's profile is checked when the request is read (#908)", () => 
     { ...(projection ? { projection } : {}), diffraction: { kind: "circular-aperture", kernelRadiusSamples: 2 } }))).request.diffraction!.psf) as unknown as Psf;
   const GRID = "lens.psf: fieldPointMm.x lies outside the declared PSF profile grid; extrapolation is not permitted. The profile's field grid must cover the frame's sites (to ";
 
-  it("refuses a malformed profile by name, in the capture and the display view", async () => {
+  it("refuses a malformed profile by name in the capture and the ideal reference, after the refusals of lens.psf with another option, the display view and a layered scene", async () => {
     const psf = await source();
+    const viewRefusal = new InvalidConfigurationError("simulateDisplayView does not support lens.psf: only the engine-built diffraction kernels (lens.diffraction) are tabulated.");
     for (const [label, change, text] of [
       ["nodes 5", (p: Psf): void => { (p.configuration.psf.profile as { nodes: unknown }).nodes = 5; }, "lensPsfProfile.nodes must be an array."],
       ["no profile", (p: Psf): void => { delete (p.configuration.psf as { profile?: unknown }).profile; }, "lensPsfProfile must be an object."],
@@ -698,10 +699,21 @@ describe("lens.psf's profile is checked when the request is read (#908)", () => 
       change(bad);
       const error = new InvalidConfigurationError("lens.psf: " + text);
       await expect(engine.simulateCapture(request(100, { psf: bad })), label).rejects.toThrow(error);
-      await expect(engine.simulateDisplayView(request(100, { psf: bad }), { width: 8, height: 8 }), "view, " + label).rejects.toThrow(error);
+      await expect(engine.simulateDisplayView(request(100, { psf: bad }), { width: 8, height: 8 }), "view, " + label).rejects.toThrow(viewRefusal);
     }
-    await expect(engine.simulateDisplayView(request(100, { psf }), { width: 8, height: 8 })).rejects.toThrow(
-      new InvalidConfigurationError("simulateDisplayView does not support lens.psf: only the engine-built diffraction kernels (lens.diffraction) are tabulated."));
+    await expect(engine.simulateDisplayView(request(100, { psf }), { width: 8, height: 8 })).rejects.toThrow(viewRefusal);
+    // A refusal that holds whatever the profile is comes first: the combinations with lens.diffraction and lens.defocus, and a
+    // layered scene. The ideal reference checks the profile as the capture does.
+    const bad = structuredClone(psf);
+    delete (bad.configuration.psf as { profile?: unknown }).profile;
+    await expect(engine.simulateCapture(request(100, { psf: bad, diffraction: { kind: "circular-aperture", kernelRadiusSamples: 2 } }))).rejects.toThrow(
+      new InvalidConfigurationError("lens.diffraction cannot be combined with lens.psf: diffraction would be counted twice."));
+    await expect(engine.simulateCapture(request(100, { psf: bad, defocus: { model: "geometric-disc" } }))).rejects.toThrow(
+      new InvalidConfigurationError("lens.defocus cannot be combined with lens.psf: a caller PSF declares its own defocus, so it could be counted twice."));
+    await engine.prepareLayeredChartScenes();
+    await expect(engine.simulateCapture({ output: { width: 8, height: 8 }, scene: { kind: "layered-chart" }, lens: { psf: bad } } as unknown as engine.SimulateCaptureOptions)).rejects.toThrow(
+      new InvalidConfigurationError("scene.kind \"layered-chart\" does not support lens.psf in 2.29.0: a caller PSF declares its own defocus. Omit it, or use a single-plane scene."));
+    await expect(engine.simulateIdealReference(request(100, { psf: bad }))).rejects.toThrow(new InvalidConfigurationError("lens.psf: lensPsfProfile must be an object."));
   }, scaledTimeout(60_000));
 
   it("refuses a field grid that does not reach the frame's sites and their query offsets, 2-D and rotationally symmetric", async () => {

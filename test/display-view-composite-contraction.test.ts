@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 /**
- * The display view's composite material module under fused contraction (2.11.0, the owner's M5 Pro run of October 27, 2026), on the
+ * The display view's composite material module under fused contraction (2.11.0, an Apple M5 Pro run of October 27, 2026), on the
  * fake device's emulation (test/helpers/fake-webgpu-composite.ts): with a multiply and an add fused into one rounding wherever the
  * dataflow allows (W3C WGSL, § 15.7.5 "Reassociation and Fusion"), the probe picks the fma product path, and the Speed and Quality
  * views of the #491 fixtures (material-layers scenes, the 2.3 elements as plain charts, a fixed-size chart) render inside their

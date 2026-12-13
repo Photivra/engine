@@ -145,7 +145,7 @@ describe("flash (#639)", () => {
     expect(strong.exposure.settings.shutterSeconds).toBeLessThan(1 / 1000);
   }, testTimeout(90_000));
 
-  it("with the flash alone the automatic modes take 1/125 s (owner decision 2026-11-16)", async () => {
+  it("with the flash alone the automatic modes take 1/125 s (2026-11-16)", async () => {
     const alone = flashCard({ output: { guideNumberM: 11 } });
     const run = (exposure: NonNullable<SimulateCaptureOptions["exposure"]>, lens: NonNullable<SimulateCaptureOptions["lens"]> = {}): Promise<Awaited<ReturnType<typeof simulateCapture>>> =>
       simulateCapture({ ...alone, exposure, lens });

@@ -20,7 +20,7 @@
  * 6. The capture's provider keyed through the lens: capture and view per site within 1e-9 relative (four lattice groups), the
  *    lean lookup, refusals off the lattice, and the base provider's zero beyond a fisheye's horizon.
  * 7. `edges` keeps the last point's arrays (memoized per point).
- * 8. The fisheye refusal (owner decision): a framing whose widened raster stays under 75° off the axis passes, one just beyond
+ * 8. The fisheye refusal: a framing whose widened raster stays under 75° off the axis passes, one just beyond
  *    (or reading outside the image circle) is refused with the limit in the message; #797 (2.30.0): with a moving camera at every
  *    temporal midpoint, under a rolling shutter at each row's own. Tests 4 and 6 call the modules directly, without
  *    this check, so they also measure the rim band the wiring will refuse.
@@ -397,7 +397,7 @@ describe("#744: edges are memoized per point (test 7)", () => {
   });
 });
 
-describe("#744: the fisheye field-angle refusal (owner decision: under 75°)", () => {
+describe("#744: the fisheye field-angle refusal (under 75°)", () => {
   const l = lens(12, "fisheye-equisolid-angle", -0.02, false), reachSites = 6;
   // The raster (3:2, 375 µm sites) whose widened corner looks at `degrees` off the axis, by bisection on its width in sites.
   const angleOf = (width: number): number => {

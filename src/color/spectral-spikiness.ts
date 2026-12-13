@@ -8,7 +8,7 @@
  * {@link SPECTRAL_SPIKINESS_THRESHOLD} (a design choice: the bound allows more than 1 % error).
  */
 
-/** R(h) above this marks a spiky light (owner decision 2026-11-10: the fluorescent and LED representative sources count). */
+/** R(h) above this marks a spiky light (2026-11-10: the fluorescent and LED representative sources count). */
 export const SPECTRAL_SPIKINESS_THRESHOLD = 0.01;
 
 /** κ, nm⁻², of a spectral power distribution evaluated at 380, 381, …, 780 nm (0 for a zero spectrum). */

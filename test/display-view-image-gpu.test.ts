@@ -55,7 +55,7 @@ describe("display view Speed kernel with the image-plane module (float32 emulati
     const module = await materialModuleOf(small, fixture.input.setup);
     expect(module.bindings).toHaveLength(0);
     expect(module.bandRows!(fixture.input.setup.frameHeight / SMALL_VIEW.height)).toBeLessThan(SMALL_VIEW.height);
-    // The host builds the pixel signals 4 MiB of rows at a time, banded or whole (owner decision 2026-11-09): no write is larger.
+    // The host builds the pixel signals 4 MiB of rows at a time, banded or whole (2026-11-09): no write is larger.
     const writes: number[] = [];
     let bandBytes = 0;
     for (const runtime of [small, large]) {
@@ -101,7 +101,7 @@ describe("display view Speed kernel with the image-plane module (float32 emulati
     } finally { (await import("../src/facade/display-view-gpu.js")).setDisplayViewGpuRendererFactory(previous); }
   }, scaledTimeout(300_000));
 
-  // #581 (owner decision 2026-11-09): the Quality passes for photos: diffraction, the four-spot filter and AHD, defocus of the plane.
+  // #581 (2026-11-09): the Quality passes for photos: diffraction, the four-spot filter and AHD, defocus of the plane.
   const qualityCases = IMAGE_PLANE_GPU_QUALITY_CASES;
   it.each(qualityCases)("Quality: %s: inside the a-priori bounds, samples within one code", async (name, options, caseView) => {
     const fixture = await displayViewGpuFixture(options, caseView), runtime = await runtimeOf(createFakeGpu().gpu);
@@ -140,7 +140,7 @@ describe("display view Speed kernel with the image-plane module (float32 emulati
     }
   }, scaledTimeout(300_000));
 
-  // #597 (owner decision 2026-11-10): mixed light over the print on the device, through the print's Quality passes (Speed requests too).
+  // #597 (2026-11-10): mixed light over the print on the device, through the print's Quality passes (Speed requests too).
   it.each(IMAGE_PLANE_GPU_LIT_CASES)("mixed light: %s: inside the a-priori bounds, samples within one code", async (name, options, caseView) => {
     const fixture = await displayViewGpuFixture(options, caseView), runtime = await runtimeOf(createFakeGpu().gpu);
     expect((fixture.input.signalInput.scene as { signalAt?: unknown }).signalAt).toBeUndefined();
@@ -185,7 +185,7 @@ describe("display view Speed kernel with the image-plane module (float32 emulati
         expect(view.diagnostics.fast.execution.conformance).toMatchObject({ passed: true });
         for (let i = 0; i < reference.image.samples.length; i++) expect(Math.abs(view.image.samples[i]! - reference.image.samples[i]!)).toBeLessThanOrEqual(1);
       } finally { gpu.dispose(); cpu.dispose(); }
-      // #581 (owner decision 2026-11-09): a request that needs the Quality passes renders on the device too.
+      // #581 (2026-11-09): a request that needs the Quality passes renders on the device too.
       const quality = await prepareDisplayView({ ...options, lens: { ...lens, diffraction: "circular-aperture" } }, { gpu: "auto", gpuDevice: createFakeGpu().gpu });
       try {
         const execution = (await quality.render({ ...SMALL_VIEW, region: { x: 70, y: 40, width: 24, height: 18 } })).diagnostics.fast.execution;

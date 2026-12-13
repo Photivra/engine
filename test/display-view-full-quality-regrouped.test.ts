@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 /**
- * #670 win 1 (owner decision 2026-11-21): full-quality display views (`fast: false`, the flag batch figure renders use) take the
+ * #670 win 1 (2026-11-21): full-quality display views (`fast: false`, the flag batch figure renders use) take the
  * two exact regroupings that 2.27.0 ran only on fast requests: a chart site's kernel taps summed per tap from the pre-integrated
  * spectral radiance (#643, #653) and a wide defocus disc applied after each channel's in-focus signal, by runs (#612, #642). Both are
  * the same sums in another order; the samples of the request below are those of the per-material sums and the combined kernels,

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 /**
- * Owner decision (2026-11-09, 2.22.0): `motion.subject` (#551) with `illumination` (#550). The revealed 18 % background takes the
+ * 2.22.0 (2026-11-09): `motion.subject` (#551) with `illumination` (#550). The revealed 18 % background takes the
  * plane's irradiance at each point: the blend and the point sources, integrated from the spectrum at use. Checked on the RAW
  * against a still 18 % scene under the same lighting, in the display view, and through the exposure build-up (#534).
  */

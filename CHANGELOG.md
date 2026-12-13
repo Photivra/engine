@@ -10,11 +10,10 @@ capture's whole `lens.catalogue` in the pixel query and the framing functions, a
 #868, #882, #883, #884); layered captures back to 2.29.0's CPU time and large blurs read in bands (#848, #888), layered preset
 fixes (#830 to #834, #876, #878, #881), a region estimate by content (#843) and clearer layered refusals (#841, #889); portable
 powers (#829, #861 to #863); GPU allocation errors (#836, #887); bundles (#658, #844); and the documentation site's tables, text
-weight, search page and local preview (#835, #846, #847, #849 to #853, #859, #860, #864, #865, #869, #875). It is minor because it
-changes some outputs, refusals and result types (listed first below) and adds result fields; no root export is removed and none
-changes kind.
-
-<!-- pending: the release record link, the root export counts and the Sizes table are entered by the release preparation. -->
+weight, search page and local preview (#835, #846, #847, #849 to #853, #859, #860, #864, #865, #869, #875, #912). It is minor because it
+changes some outputs, refusals and result types (listed first below) and adds 2 root exports (2,149 → 2,151; runtime exports
+737 → 738) and result fields; no root export is removed and none changes kind. See the
+[2.31.0 release record](https://github.com/Photivra/engine/blob/main/docs/RELEASE_2_31_0.md).
 
 ### Output and behavior changes (migration)
 
@@ -99,12 +98,15 @@ Each item is described in its entry below.
   coefficients, with a kind of its own, with wrong types, a negative radius or a throughput reaching zero is refused with
   "lens.vignetting: " and the profile's message; it failed later with "Radial throughput requires a declared profile and
   coefficients." or "profile.coefficients must be an object.". A malformed `lens.psf` profile is refused with "lens.psf: " and
-  the parser's message (it failed with a TypeError or the parser's text without the option). A `lens.psf` profile whose field grid
+  the parser's message (it failed with a TypeError or the parser's text without the option); with `lens.defocus`,
+  `lens.diffraction` or `lens.pupilSampling`, in a layered scene or in the display view the request keeps that refusal whatever
+  the profile is. A `lens.psf` profile whose field grid
   does not cover the sites the capture reads (the corner sites of the frame, or of `output.region`'s native rectangle, plus each
   query offset, and the point read nearest the axis) is refused with "lens.psf: " and the resolver's message, followed, for a
   field-axis failure, by " The profile's field grid must cover the frame's sites (to <x> mm by <y> mm from the axis)."; it failed
   in the calculation with "fieldPointMm.x lies outside the declared PSF profile grid; extrapolation is not permitted." or the
-  rotational form. A catalogue lens's built profile and the ideal reference are not checked. Every request that rendered renders.
+  rotational form. The field grid of a catalogue lens's built profile is not checked, nor in the ideal reference, which refuses a
+  malformed profile the same way. Every request that rendered renders.
 - **A catalogue fisheye past 90° of rotation (#908).** A point outside the lens's image circle sees no scene at every instant,
   as for a still camera; before, its ray turned with the camera and, past 90°, read the scene. Values change at and near the
   edge of the image circle (sites within the PSF's reach of it) in the display view, its rolling-shutter form and the
@@ -117,8 +119,8 @@ Each item is described in its entry below.
   which rendered, and 1e-320 cd and 1e-320 lux, which failed after validation). The range refusals of `illumination` read
   '... must be positive, up to <max>, and at least 1e-80.' (they ended at '<max>.'). `illumination.sources[i].illuminanceLux` is
   refused by name and replaces 'Illuminance must be a positive number of lux up to 1e7.' A point's or the flash's `heightM` outside
-  1 mm to 10 km is refused with '… heightM must be at least 1 mm, up to 10 km.' (below 1 mm it read '… must be at least 1 mm.',
-  above 1e4 '… must be positive, up to 10000.'). A top-level `illuminanceLux` below 1e-80 is refused with "illuminanceLux must be at
+  1 mm to 10 km is refused with '... heightM must be at least 1 mm, up to 10 km.' (below 1 mm it read '... must be at least 1 mm.',
+  above 1e4 '... must be positive, up to 10000.'). A top-level `illuminanceLux` below 1e-80 is refused with "illuminanceLux must be at
   least 1e-80 lux." (1e-320 failed after validation; 1e-300 rendered). With `illumination` the capture declares its sensor's linear
   response up to 1e15 W per pixel (1 W without), so a light close to the plane renders overexposed where it failed after validation
   with a message about the sensor's operating range.
@@ -226,7 +228,7 @@ Each item is described in its entry below.
   ISO profile's `camera.body.iso.autoIso` (or, where the profile has a policy for the capture's mode, "native-still",
   `camera.body.iso.captureModePolicies[i].autoIso`). Auto ISO now needs both to be "supported"; a profile that states
   "unsupported" or "unknown" is refused with 'exposure.iso "auto" needs a body with Auto ISO; camera.body.iso.autoIso.availability
-  is "unsupported".' or '… is "unknown".' (with the policy's path where one applies). The Auto ISO range is the body's ISO range intersected with the
+  is "unsupported".' or '... is "unknown".' (with the policy's path where one applies). The Auto ISO range is the body's ISO range intersected with the
   profile's `standardExposureIndexRange`: it narrows, never widens, and `exposure.autoIso.limits` outside it are refused by the
   existing limits text. A range that holds none of the body's settings is refused with
   "camera.body.iso.autoIso.standardExposureIndexRange (ISO 101 to 120) holds none of camera.body.exposure.iso's settings." In whole
@@ -234,7 +236,7 @@ Each item is described in its entry below.
   gives ISO 125 or 160). Migration: a caller preset whose ISO profile declares a narrower Auto ISO range, or no Auto ISO, now gets
   what it declares; before, Auto ISO used the whole `body.exposure.iso` range (a profile Auto ISO of 100 to 800 gave ISO 25600 in
   the dark, now 800; 150 to 900 gives ISO 200 to 800). With a continuous `body.exposure.iso` grid and a profile Auto ISO of 150 to 900, Auto ISO picks ISO 150, ISO
-  900 or an ISO between them, none of which the profile's discrete grid holds, and is refused by #906's text
+  900 or an ISO between them; a pick that is not one of the ISOs of the profile's discrete grid is refused by #906's text
   ("camera.body.exposure.iso offers ISO 150, which ... do not resolve"); before, such a preset rendered Auto ISO only when the
   pick was ISO 100 or 25600. A fixed ISO on the profile's grid renders on each of these presets, and the tier presets and the
   sensor profiles give the same results.
@@ -249,12 +251,38 @@ Each item is described in its entry below.
   `catalogue` (#838, #884).
 - `resolveGenericLensById` and `ResolveGenericLensByIdInput` (#854): a catalogue lens by id, with the same result as
   `resolveGenericLens({ lensId, ... })`, without the lens record check (a bundle that calls only it is 5,713 B gzip).
-  <!-- pending: 5,713 B is measured through the root export on the size branch; confirm it on the release tree after the size merge. -->
-  <!-- pending (#854): not yet a root export in src/index.ts on release-2.31.0; export it, or move this item out of "New API". -->
 
 ### Sizes
 
-<!-- pending: the size pass measures the rows on the release tree and sets the limits; enter its table here. -->
+Measured on the capture worker's shape (`test/capture-bundle.test.ts`) and the bundles of `test/framing-bundle.test.ts`,
+`test/typical-processing-bundle.test.ts` and `test/calculation-bundles.test.ts` with rolldown 1.2.14, Node 24.22.3, gzip level 9,
+on the integration tree; the 2.30.0 column is measured again on the tag `v2.30.0` with the same bundles. No limit is raised; the
+fast-worker and layered limits are lowered to the measured rows (#844). Three rows are new, each limited at its measured size: the
+exact catalogue grid (#855), an on-demand chunk loaded only on exact catalogue requests and no longer counted in the fast worker,
+`resolveGenericLensById` (#854), and a bundle of the layered preset's exports (#844).
+
+| Row | 2.30.0 | 2.31.0 | Limit |
+| --- | --- | --- | --- |
+| fast worker | 338,893 B | **338,641 B** | 338,641 B (was 338,893 B) |
+| exact catalogue grid (#855, new) | — | **1,765 B** | 1,765 B |
+| on demand | 51,980 B | **51,967 B** | 51,980 B (#658's budget) |
+| export kit | 10,395 B | **10,354 B** | 10,400 B |
+| lens passes | 9,778 B | **9,784 B** | 10,200 B |
+| false-color body; entry delta | 5,094 B; 374 B | **5,094 B; 376 B** | 5,100 B; 400 B |
+| false-color noise | 3,572 B | **3,572 B** | 3,600 B |
+| layered chunk | 22,788 B | **22,518 B** | 22,518 B (was 22,800 B) |
+| layered preset | 2,737 B | **2,621 B** | 2,737 B |
+| the layered preset's exports (#844, new) | 2,253 B | **2,835 B** | 2,835 B |
+| layered GPU chunk | 8,301 B | **8,218 B** | 8,400 B |
+| typical processing: body; entry delta | 17,891 B; 1,360 B | **17,894 B; 1,353 B** | 17,900 B; 1,400 B |
+| `calculateProgramLine` | 14,500 B | **14,548 B** | 14,600 B |
+| `calculateIdealLensDetailLimit`; `calculateDetailLimit` | 4,956 B; 10,292 B | **4,956 B; 9,947 B** | 5,000 B; 10,300 B |
+| framing: thin lens; full | 5,930 B; 13,413 B | **4,232 B; 12,410 B** | 6,500 B; 13,500 B |
+| `resolveGenericLensById` (#854, new) | — | **5,713 B** | 5,713 B |
+| display view added to a capture bundle: minified; gzip | 45,333 B; 17,222 B | **45,309 B; 18,402 B** | 46,500 B; 18,550 B |
+
+The display view's row is the difference of two bundles' eager gzip: it rose because the capture bundle alone shrank more
+(264,297 B → 263,049 B) than the same bundle with the view (281,519 B → 281,451 B); neither grew.
 
 ### Layered chart scenes
 
@@ -316,7 +344,7 @@ Each item is described in its entry below.
   curve's last breakpoint is now 780 nm, and the quadrature and the sensor's operating range take the widest subinterval as their
   bound (the step itself for every other step), so a subinterval wider than the step by up to 1.3e-11 nm is no longer split in
   two: 176 of the 208 working steps of the form 400/N were affected, with up to 1.997 × the nodes. 298 working steps were compared
-  before and after: the channel responses, in float64, and the outputs are bit-identical. For 23 counts (400/29, 400/31, …) the
+  before and after: the channel responses, in float64, and the outputs are bit-identical. For 23 counts (400/29, 400/31, ...) the
   double 400/N is below the quotient and ⌈400/step⌉ is N + 1, as before. Tests: `test/spectral-step-range.test.ts`.
 - **Portable powers (#861, #863).** Powers with an integer exponent of 3 or more differ between Node 22 and Node 24 in about 10 %
   of results. The 22 such uses in `src/`, and the radial power of the Zernike polynomials, now take fixed products, `portablePow`
@@ -368,13 +396,19 @@ Each item is described in its entry below.
 - **Formula blocks (#835).** Displayed equations in the guides are formula blocks: on the site each is set one equation per line,
   aligned at "=", with a list of its variables where the text does not define them; on GitHub it shows as a code block. Packed
   documents changed: `docs/QUICK_START.md` and `docs/USAGE.md`.
+- **Indented code fences (#912).** The docs checks, the packed-consumer check and the site's example reader read an indented code
+  fence to its own closing fence. Before, the indented example at `docs/SENSOR_PROFILES.md:102` ran on to the next unindented
+  fence, and `npm run release:consumer-check` type-checked the prose between as code. No packed document changes.
 - **Docs (#846).** `THIRD_PARTY.md` and the other public docs state licence, source and evidence facts only: the review-process
   narration, the legal and patent disclaimers and the patent analysis are removed, the Adobe DNG patent licence notice stays,
   process steps name the maintainer, and the docs no longer call people "humans". `scripts/accept-display-view-gpu.mjs` records
   what each difference image compares and its largest difference and share of identical pixels, and states that it does not test
-  the images for structured difference at 1:1; the committed display-view acceptance records follow.
+  the images for structured difference at 1:1; the committed display-view acceptance records follow. The code comments, test titles, workflow and
+  script comments and four guide lines that recorded who decided now give the fact, the issue and the date, or name the machine
+  (an Apple M5 Pro) or the issue's case (`docs/DISPLAY_VIEW.md`, `docs/PHOTOGRAPHIC_EXPORT.md`). Packed document changed:
+  `docs/QUICK_START.md`.
 - **The lens catalogue's 33 lenses (#869).** The guides state the catalogue's 33 lenses, the three phone lenses included. Packed
-  documents changed: `docs/QUICK_START.md`, `docs/USAGE.md` and `docs/AGENT_GUIDE.md`.
+  documents changed: `docs/QUICK_START.md`, `docs/USAGE.md`, `docs/AGENT_GUIDE.md` and `llms.txt`.
 - The catalogue PSF window's cut-off light is documented as reported, not refused (#870).
 
 ## 2.30.0 — published December 6, 2026

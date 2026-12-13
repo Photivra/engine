@@ -122,18 +122,26 @@ describe("a caller camera preset's discrete aperture and shutter grids (#886)", 
     }
   }, scaledTimeout(60_000));
 
-  it("renders the tiers, each sensor profile, lens.ideal from f/0.5 to f/128, lens.prime and a catalogue lens without f/8, which keep their reference", async () => {
+  // The renders that take under a second each are one test. PV 800 9 has one test per mode: each of its 64 × 64 captures is one call
+  // (64 to 75 s under coverage on a 4-CPU Xeon) and cannot be divided. The three timeouts sum to the single test's 120 s.
+  it("renders the tiers, each sensor profile, lens.ideal from f/0.5 to f/128, the narrowed lens.ideal and lens.prime, which keep their reference", async () => {
     for (const camera of CAMERAS) for (const mode of ["manual", "aperture-priority", "shutter-priority", "program"] as const)
       await expect(simulateCapture(request({ exposure: { mode } }, camera)), camera + " " + mode).resolves.toBeDefined();
     for (const id of SENSOR_PROFILE_IDS) for (const mode of ["manual", "program"] as const)
       await expect(simulateCapture(request({ sensor: { profile: resolveSensorProfile(id) }, exposure: { mode } })), id + " " + mode).resolves.toBeDefined();
     for (const fNumber of [0.5, 128]) for (const mode of ["manual", "aperture-priority"] as const)
       await expect(simulateCapture(request({ lens: { ideal: { focalLengthMm: 50 }, fNumber }, exposure: { mode } })), "ideal f/" + fNumber + " " + mode).resolves.toBeDefined();
-    // lens.ideal narrowed to f/1.4–f/2 and the catalogue's PV 800 9 (f/9–f/32) exclude f/8: the reference moves inside their range (#569).
-    // PV 800 9's vignetting is defined out to 1.468 half-diagonals, past its PSF reach on 64 × 64 sites but not on 8 × 8.
-    for (const lens of [{ ideal: { focalLengthMm: 50, widestFNumber: 1.4, narrowestFNumber: 2 } }, { prime: 35 }, { catalogue: "pv-800-9" }])
-      for (const mode of ["shutter-priority", "program"] as const) await expect(simulateCapture(request({ lens, exposure: { mode }, ...("catalogue" in lens ? { output: { width: 64, height: 64 } } : {}) })), JSON.stringify(lens) + " " + mode).resolves.toBeDefined();
-  }, scaledTimeout(120_000));
+    // lens.ideal narrowed to f/1.4–f/2 excludes f/8: the reference moves inside its range (#569).
+    for (const lens of [{ ideal: { focalLengthMm: 50, widestFNumber: 1.4, narrowestFNumber: 2 } }, { prime: 35 }])
+      for (const mode of ["shutter-priority", "program"] as const) await expect(simulateCapture(request({ lens, exposure: { mode } })), JSON.stringify(lens) + " " + mode).resolves.toBeDefined();
+  }, scaledTimeout(10_000));
+
+  // The catalogue's PV 800 9 (f/9–f/32) excludes f/8 too. Its vignetting is defined out to 1.468 half-diagonals, past its PSF reach on
+  // 64 × 64 sites but not on 8 × 8.
+  for (const mode of ["shutter-priority", "program"] as const)
+    it(`renders the catalogue's PV 800 9, without f/8, in ${mode}, which keeps its reference`, async () => {
+      await expect(simulateCapture(request({ lens: { catalogue: "pv-800-9" }, exposure: { mode }, output: { width: 64, height: 64 } })), mode).resolves.toBeDefined();
+    }, scaledTimeout(55_000));
 });
 
 describe("what the check accepts, the resolver accepts (#886)", () => {

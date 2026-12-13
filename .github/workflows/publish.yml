@@ -162,14 +162,14 @@ jobs:
     name: coverage shard (${{ matrix.shard }}/10)
     runs-on: ubuntu-latest
     # CI's shards took 7 to 13.5 minutes each before they were balanced by time. 30 minutes, as ci.yml's coverage shards
-    # (owner decision 2026-12-06: the hosted runners' speed varies about 2x).
+    # (2026-12-06: the hosted runners' speed varies about 2x).
     timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
-        # Ten since 2.23.0 (owner decision 2026-11-12): on 2.23.0's pull request (#608) #605's emulation files took up to
+        # Ten since 2.23.0 (2026-11-12): on 2.23.0's pull request (#608) #605's emulation files took up to
         # 1,045 s each under coverage and two of eight shards reached the 20-minute limit.
-        # Eight since 2.22.0 (owner decision; six since 2.21.0, four before): on 2.22.0's pull request (#606) single files
+        # Eight since 2.22.0 (six since 2.21.0, four before): on 2.22.0's pull request (#606) single files
         # took 9-15 minutes under coverage and one or two of six shards reached the 20-minute limit on every run. Six since
         # 2.21.0: the suite grew about 28 % (CI test legs 2,612 -> 3,350 s) and three of four shards reached the limit (#596).
         shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]

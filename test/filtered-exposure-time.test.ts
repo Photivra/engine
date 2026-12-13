@@ -147,7 +147,7 @@ describe("calculateFilteredExposureTime (#578)", () => {
   });
 });
 
-describe("generic ND filter presets (#578, owner decision 2026-11-09)", () => {
+describe("generic ND filter presets (#578)", () => {
   it("are exactly 2^-N for 3, 6 and 10 stops, spectrally flat, idealized and unbranded", () => {
     expect(GENERIC_ND_FILTER_STOPS).toEqual([3, 6, 10]);
     const expected = { 3: 1 / 8, 6: 1 / 64, 10: 1 / 1024 } as const;

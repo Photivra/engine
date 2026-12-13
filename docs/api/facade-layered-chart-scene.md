@@ -61,8 +61,9 @@ before any site is computed (when it opens its first window; a render the GPU co
 estimate, the aperture and the largest kernel. The estimate (`estimateDisplayViewRender`'s `cpuSeconds`) is
 fitted to seven whole-frame renders of the preset (#822's sweep scenes, 6000 × 4000 sites, 384 px, f/2 to f/8, largest kernel radius 8 to
 136 sites; Apple M5 Pro under load), within 21 %: per frame 1.76·10⁻⁸·G·E·R + 1.39·R + 15.1 s, for the largest kernel radius R, G
-lattice groups (query offsets) and E point rows in the card edges' bands; a region is estimated at its share of the frame's sites, times the
-temporal midpoints. The second and third terms are per site of the fitted frame (÷ 24·10⁶), so a smaller sensor's frame costs less:
+lattice groups (query offsets) and E point rows in the card edges' bands; a region is estimated by the card edges inside it, each
+widened by its card's blur band, and by its own sites (#843, 2.31.0; before, at its share of the frame's sites), times the temporal
+midpoints. The second and third terms are per site of the fitted frame (÷ 24·10⁶), so a smaller sensor's frame costs less:
 measured on a 600 × 400 frame (96 px, fast, under load) 18.7 s at f/8 and 64.9 s at f/4 against estimates of 17 and 123 s (the edge
 term is high where bands of neighboring cards overlap). Paths the fit did not measure (a lens map, a catalogue lens, a moving camera,
 `fast: false`) can cost more.
@@ -101,7 +102,9 @@ export interface LayeredChartCard {
   /**
    * Prints the card's distance in its top-right corner, in the style of seven-segment digits, dark on a light plate. Default false.
    * From 2.30.0 (#813) with its unit: whole millimeters and "mm" under 1 m (tenths under 10 mm), meters and "m" from 1 m with three
-   * significant figures, and more decimals (up to three) where the scene's labeled cards would otherwise print the same text.
+   * significant figures, and more decimals (up to three; from 2.31.0, #878, up to five) where the scene's labeled cards would otherwise
+   * print the same text. From 2.31.0 (#832) labels under 1 m likewise gain tenths, then hundredths, of a millimeter where they would
+   * print the same text.
    */
   depthLabel?: boolean;
   /**
@@ -174,6 +177,11 @@ export interface LayeredChartPointLights {
   jitter?: number;
   /** Luminous intensity of each light, candela, (0, 1e7]. */
   luminousIntensityCandela: number;
+  /**
+   * From 2.31.0 (#830), derived, on the preset's lights when their intensity is held at `LAYERED_CHART_LIMITS.maximumCandela`: the
+   * intensity the preset's rule gives before the hold, candela. A scene ignores it.
+   */
+  uncappedLuminousIntensityCandela?: number;
   /** Relative spectrum of the lights. Default CIE illuminant A. */
   spectrum?: CaptureIlluminant;
 }

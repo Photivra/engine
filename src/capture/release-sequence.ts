@@ -349,7 +349,7 @@ function onGrid(
     );
 }
 
-/** #680 (owner decision 2026-11-21): the largest distance, in stops, from an exact bracket setting to the grid value taken. */
+/** #680 (2026-11-21): the largest distance, in stops, from an exact bracket setting to the grid value taken. */
 const BRACKET_GRID_SNAP_STOPS = 1 / 12;
 
 /**

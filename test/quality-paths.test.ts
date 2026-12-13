@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 /**
- * #594 (owner, 2026-11-10): `prepareQualityPaths()` loads the on-demand full-quality code ahead of time (single flight, idempotent,
+ * #594 (2026-11-10): `prepareQualityPaths()` loads the on-demand full-quality code ahead of time (single flight, idempotent,
  * retried after a failed load), and a GPU Quality render whose code does not load runs the CPU reference, labelled
  * `quality-code-unavailable`, with the CPU's bytes; the next render loads the code and runs on the GPU. The loader is replaced
  * through the renderer's test hook so a load can fail deterministically.

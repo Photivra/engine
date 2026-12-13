@@ -2,7 +2,7 @@
 
 /**
  * #598: JPEG XL (DNG Compression 52546, DNG 1.7.0.0) strips and tiles. The engine has no JPEG XL decoder and no runtime
- * dependency: the caller passes one (`importDngRawImage`'s `jpegXlDecoder`), which returns each tile as a PNG. The owner chose the
+ * dependency: the caller passes one (`importDngRawImage`'s `jpegXlDecoder`), which returns each tile as a PNG. #598 takes the
  * prebuilt jxl-oxide WebAssembly package (npm `jxl-oxide-wasm`, MIT OR Apache-2.0); `createJxlOxideDngDecoder` adapts it without
  * importing it, so the decoder is loaded only by an application that opens such a file (THIRD_PARTY.md, "JPEG XL").
  *

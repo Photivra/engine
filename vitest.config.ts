@@ -10,7 +10,7 @@ import { wgslMinifyPlugin } from "./scripts/lib/wgsl-minify.mjs";
  * 16-21 s under coverage). Coverage runs therefore scale every timeout by the same factor;
  * test files with an explicit timeout use test/helpers/test-timeout.ts. No assertion, test
  * workload or coverage threshold changes.
- * #668 (owner decision 2026-11-21): plain runs on CI (GitHub Actions sets CI=true) scale by 3.
+ * #668 (2026-11-21): plain runs on CI (GitHub Actions sets CI=true) scale by 3.
  * The hosted runners differ by about 1.7 times from one job to the next and the job's Vitest
  * workers share 4 vCPUs; on run 44533609809 GPU-emulation tests took up to 140 s against a
  * 120 s limit and 395 s against 300 s. Local runs keep a factor of 1, so a real slowdown

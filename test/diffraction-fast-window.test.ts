@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 /**
- * #732 (owner decision 2026-11-21): with `lens.diffraction` and no `kernelRadiusSamples`, a request that resolves to fast takes the
+ * #732 (2026-11-21): with `lens.diffraction` and no `kernelRadiusSamples`, a request that resolves to fast takes the
  * Airy kernel window to the second dark ring at the longest spectral node (j₁,₂ = 7.0156, NIST DLMF Table 10.21.1); an exact request
  * (fast: false, "dng", "jpeg", "png") keeps the third ring, and an explicit radius always wins. The a-priori bound of the change at a
  * site, as a share of the scene contrast its CFA colour sees, is B = max over nodes of (T_fast − T_exact) / (1 − T_exact), T the

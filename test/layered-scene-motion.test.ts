@@ -157,7 +157,7 @@ describe("#746: a global shutter against the mean of still renders (test 3)", ()
     for (let i = y0 * f.W; i < y1 * f.W; i++) streak = Math.max(streak, Math.abs(middle[i]! - reference[i]!) / Math.max(middle[i]!, reference[i]!));
     expect(streak).toBeGreaterThan(0.05);
     // Measured 0.95 % (8 midpoints 2.3 %, 32 midpoints 0.79 %): the temporal quadrature of an in-focus card's point-sampled material
-    // edges (ρ = 0.8), the same midpoints as the single-plane path takes; above the plan's 0.5 % (reported for the owner).
+    // edges (ρ = 0.8), the same midpoints as the single-plane path takes; above the plan's 0.5 % (reported).
     expect(worst).toBeLessThan(0.01);
   }, scaledTimeout(120_000));
 });
@@ -168,7 +168,7 @@ const rowInstants = (H: number, T: number, skew: number) => (y: number): readonl
 const encode8 = (l: number): number => 255 * (l <= 0.0031308 ? l * 12.92 : 1.055 * Math.min(1, Math.max(0, l)) ** (1 / 2.4) - 0.055);
 
 describe("#746: a rolling shutter, row bands against every row (test 4)", () => {
-  // Layered scenes take every row at its own instants (owner decision, 2.29.0); this measures the row bands they do not take
+  // Layered scenes take every row at its own instants (2.29.0); this measures the row bands they do not take
   // (each row read at its band's middle row's instants), the evidence for that decision.
   it("bands that read their middle row's instants, against every row at its own: the measured error in display codes", () => {
     const f = fixture(40, 32), l = movingLens(f, { pitch: 0.1, yaw: 0.5, roll: 0.3 }), instantsOfRow = rowInstants(f.H, 8, 1.5e-3);
@@ -186,7 +186,7 @@ describe("#746: a rolling shutter, row bands against every row (test 4)", () => 
     // In display codes (each channel's brightest site at 0.9): measured 0.18 code RMS and 1.6 codes at most on this edge-dense frame
     // with an in-focus card. The 1/128-site shift moves point-sampled material and card edges across lattice points (aliasing, as #651
     // found on the Siemens star), so the error does not shrink with the band; above the single-plane path's 0.1 code RMS on defocused
-    // charts (reported for the owner). A guard against growth only.
+    // charts (reported). A guard against growth only.
     const top = [0, 1, 2].map((c) => Math.max(...Array.from(full).filter((_, i) => bayer(i % f.W, Math.floor(i / f.W)) === c)));
     let squares = 0, largest = 0;
     for (let i = 0; i < full.length; i++) {

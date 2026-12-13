@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 /**
- * The registry of every speed-versus-accuracy choice (#395, owner rule of 2.20.0): one entry per choice that has a fast and an
+ * The registry of every speed-versus-accuracy choice (#395, a rule since 2.20.0): one entry per choice that has a fast and an
  * exact (full) method, and per option record that accepts `fast` without a fast method yet. Every entry resolves through
  * `resolveFast` and `fastFormatDefault` (fast-resolution.ts): an option record's `fast`, else the top-level `fast`, else the
  * format default (fast for "srgb-8", "srgb-16" and the display view; exact for "dng", "jpeg", "png" and `simulateIdealReference`).

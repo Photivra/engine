@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 /**
- * 2.14 (owner's round 5, item 8): third-stop exposure grids.
+ * 2.14 (round 5, item 8): third-stop exposure grids.
  * - The generic tier presets 2.1.0 list third-stop ISO settings; 2.0.0 stays resolvable and unchanged (its manifest pin).
  * - Auto ISO keeps whole stops unless `exposure.autoIso.isoSteps: "third-stop"`, so its default choices are 2.13's.
  * - `GENERIC_THIRD_STOP_SHUTTER_SECONDS` is the standard third-stop shutter series.

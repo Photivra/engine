@@ -4,9 +4,10 @@
  * #861: the integer powers of src/ with an exponent of 3 or more take fixed products, `portablePow` or exact forms, so their results
  * have the same float64 bits on every Node line. Each pin goes through a public function and was chosen where Node 22.23.5 and
  * Node 24.22.3 gave different bits before the change (the old values of both lines are in the commit that added this file); the
- * Seidel W311 case and the warp opcode are pinned where the new form changed the result, because no input among those tried
- * differed between the two lines before. The exact sites have exact assertions: the TIFF and DNG rational denominators, 25⁷ and
- * the RGBTables sample count.
+ * warp opcode is pinned where the new form changed the result, because no input among those tried differed between the two
+ * lines before. The exact sites have exact assertions: the TIFF and DNG rational denominators, 25⁷ and the RGBTables sample
+ * count. The two lens-record sites are pinned in test/generic-lens-record.test.ts; the singularity guard's product in
+ * colorimetry-math.ts has no pin.
  */
 import { describe, expect, it } from "vitest";
 import {

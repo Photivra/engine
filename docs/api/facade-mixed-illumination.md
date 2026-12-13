@@ -79,7 +79,7 @@ One light source of a mixed illumination: an illuminant (as `simulateCapture` `i
 ```ts
 export interface MixedIlluminationSource {
   illuminant: CaptureIlluminant;
-  /** Illuminance this source alone gives where its weight is 1, lux, (0, 1e7]. */
+  /** Illuminance this source alone gives where its weight is 1, lux, [1e-80, 1e7] (#880). */
   illuminanceLux: number;
 }
 ```

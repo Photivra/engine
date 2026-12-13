@@ -17,7 +17,7 @@ import type { ImportedDngRaw } from "./dng-import.js";
 import { requireImportedDngRaw } from "./dng-raw-measurements.js";
 
 export interface DevelopDngStageImageOptions {
-  /** The output the development is for ("srgb-8" or "srgb-16" on screen; "dng", "jpeg" or "png" exports). Default "srgb-8" (fast; owner, 2026-11-11). */
+  /** The output the development is for ("srgb-8" or "srgb-16" on screen; "dng", "jpeg" or "png" exports). Default "srgb-8" (fast; 2026-11-11). */
   format?: "srgb-8" | "srgb-16" | "dng" | "jpeg" | "png";
   /** The speed-versus-accuracy choice (WarpRectilinear resampling); default from `format` (fast on screen, full for exports). */
   fast?: boolean;

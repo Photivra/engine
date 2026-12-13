@@ -31,7 +31,8 @@ import { describe, expect, it } from "vitest";
  * 2^53; the others are candidates for the portable helpers. The two of #803 (the sunny-16 aperture and the Durand-Dorsey last pass),
  * the three of the exposure fusion's weight (#829), and the Zernike radial power `rho ** (n - 2 * k)` are no longer here. The 22
  * integer powers with an exponent of 3 or more that the check passed until #861 are converted to products, portablePow or exact
- * forms and are not recorded (test/portable-integer-powers.test.ts pins their bits).
+ * forms and are not recorded (test/portable-integer-powers.test.ts pins their bits, test/generic-lens-record.test.ts the two
+ * lens-record sites; the singularity guard's product in colorimetry-math.ts has no pin).
  */
 const RECORDED = [
   "src/capture/dng-development.ts: 2 ** (baseline + push)",

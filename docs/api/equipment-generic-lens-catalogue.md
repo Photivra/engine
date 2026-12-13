@@ -8,7 +8,8 @@ Resolves a catalogue lens (or, #809, a lens record) for a sensor: its focal leng
 range, close focus and projection, and its character (aberrations, colour, distortion, vignetting, flare, breathing and focus scatter)
 at the given f-number and focus distance. Every value is a labelled approximation of a generic lens, not a measured product. A
 catalogue id is resolved through its record (`resolveGenericLensRecord`), so an id and its record give the same lens; a caller's
-record differs only in `evidence` and the first `limitations` line, which say the values are the caller's.
+record differs only in `evidence` and the first `limitations` line, which say the values are the caller's. A bundle that calls this
+carries the record check even when it passes ids only; `resolveGenericLensById` (#854) resolves an id without it.
 
 ```ts
 export function resolveGenericLens(input: ResolveGenericLensInput): ResolvedGenericLens;

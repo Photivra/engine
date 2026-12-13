@@ -13,7 +13,7 @@
 /** 8-bit sRGB code value (continuous, not rounded) of a linear display value clamped to [0, 1] (IEC 61966-2-1 transfer). */
 export const srgbCode8 = (linear) => { const v = Math.min(1, Math.max(0, linear)); return 255 * (v <= 0.0031308 ? v * 12.92 : 1.055 * v ** (1 / 2.4) - 0.055); };
 
-/** The default thresholds (#473, pending the owner's confirmation in #483). */
+/** The default thresholds (#473; #483 tracks their confirmation). */
 export const DEFAULT_THRESHOLDS = Object.freeze({ withinDeltaE: 1, withinFraction: 0.99, maximumDeltaE: 2.3, maximumSigma: 1 });
 
 /**

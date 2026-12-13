@@ -83,7 +83,7 @@ describe("exposure.greyCardDeviationStops (2.14)", { timeout: 60_000 }, () => {
 });
 
 /**
- * 2.14 (owner decision): exposure.metering "grey-card" makes the automatic modes meter the 18 % grey card under the
+ * 2.14: exposure.metering "grey-card" makes the automatic modes meter the 18 % grey card under the
  * scene's illuminance, so they land on greyCardDeviationStops = 0 up to their steps and limits. The default stays the
  * scene-average meter.
  */

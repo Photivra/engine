@@ -1,6 +1,6 @@
 {
-  "packageVersion": "2.30.0",
-  "engineApiVersion": "2.30.0",
+  "packageVersion": "2.31.0",
+  "engineApiVersion": "2.31.0",
   "exports": [
     {
       "name": "AbsoluteUncertaintyEstimate",
@@ -8156,6 +8156,16 @@
       "name": "resolveGenericLens",
       "source": "src/equipment/generic-lens-catalogue.ts",
       "kind": "runtime"
+    },
+    {
+      "name": "resolveGenericLensById",
+      "source": "src/equipment/generic-lens-by-id.ts",
+      "kind": "runtime"
+    },
+    {
+      "name": "ResolveGenericLensByIdInput",
+      "source": "src/equipment/generic-lens-by-id.ts",
+      "kind": "type"
     },
     {
       "name": "resolveGenericLensFromRecord",

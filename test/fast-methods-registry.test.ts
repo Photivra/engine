@@ -9,9 +9,9 @@ import { createFakeGpu } from "./helpers/fake-webgpu.js";
 import { compareDisplayViews, displayViewGpuFixture, renderOnGpu, runtimeOf } from "./helpers/display-view-gpu-fixture.js";
 
 /*
- * 2.20.0 (owner): the speed-versus-accuracy rule is enforced, not only followed. Every choice is in the registry
+ * 2.20.0: the speed-versus-accuracy rule is enforced, not only followed. Every choice is in the registry
  * (src/facade/fast-methods.ts), resolves through the one resolver (record fast > top-level fast > format default) and is
- * reported; the format defaults are the owner's: fast for srgb-8/16 and the display view, exact for dng, jpeg, png and the ideal reference.
+ * reported; the format defaults: fast for srgb-8/16 and the display view, exact for dng, jpeg, png and the ideal reference.
  */
 const source = (file: string): string => readFileSync(file, "utf8");
 const facade = readdirSync("src/facade").filter((f) => f.endsWith(".ts")).map((f) => "src/facade/" + f);
@@ -57,7 +57,7 @@ describe("the fast-method registry (2.20.0)", () => {
     expect(resolveFast(true, false)).toBe(true);
   });
 
-  it("defaults each format as the owner's rule says", () => {
+  it("defaults each format as the rule says", () => {
     for (const [format, fast] of [["srgb-8", true], ["srgb-16", true], ["dng", false], ["jpeg", false], ["png", false]] as const) expect(fastFormatDefault(format, "capture"), format).toBe(fast);
     expect(fastFormatDefault("srgb-8", "display-view")).toBe(true);
     expect(fastFormatDefault("srgb-8", "ideal-reference")).toBe(false);

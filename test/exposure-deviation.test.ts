@@ -41,7 +41,7 @@ describe("exposure.standardExposureDeviationStops (#515)", { timeout: 60_000 }, 
     expect(expected).toBeGreaterThan(9);
   });
 
-  it("notes that manual mode with a fixed ISO keeps its settings under a compensation (#730 facade-04, owner decision 2026-11-23)", async () => {
+  it("notes that manual mode with a fixed ISO keeps its settings under a compensation (#730 facade-04, 2026-11-23)", async () => {
     const [plain, compensated, auto] = await Promise.all([simulateCapture(small), simulateCapture({ ...small, exposure: { compensationStops: 3 } }),
       simulateCapture({ ...small, exposure: { iso: "auto", compensationStops: 3 } })]);
     // Accepted (not refused): the same settings, samples and deviation, and an assumption that says so.

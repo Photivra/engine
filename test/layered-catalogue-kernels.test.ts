@@ -10,7 +10,7 @@
  *    for every catalogue lens that error is 4 % to 7 % of the level per site of its spherical aberration's ray term b.
  * 2. Accuracy of the model (each surface's kernel, then the lens's PSF with its axial colour) against the lens's defocused wave
  *    PSF computed directly (test/helpers/layered-catalogue-wave-psf.ts) at the frame's centre and corner: edge positions per
- *    spectral node. Owner decision 4's go/no-go for a per-wavelength signed blur used the same reference (not taken; see the
+ *    spectral node. #741's go/no-go for a per-wavelength signed blur used the same reference (not taken; see the
  *    module comment).
  * 3. Occlusion with the nominal ray map σ·c/2 against a brute-force aperture integration of the kernel's own cubic ray map
  *    (σ·c/2 − b/2 + b·ρ²)·P: the nominal radius is within 6 % of the local swing and closer than the linear part (σ·c − b)/2.
@@ -141,7 +141,7 @@ describe("a catalogue lens's layered kernels (#741)", () => {
   }, scaledTimeout(60_000));
 });
 
-describe("the model against the lens's defocused wave PSF (#741, owner decision 4)", () => {
+describe("the model against the lens's defocused wave PSF (#741)", () => {
   it("edge positions per node: within 0.2 site at the centre, 0.35 at the corner; L1 within 1.5", () => {
     const lens = lensOf("pv-85-1.8"), N = lens.character.fNumber, f = lens.focalLengthMm, options = optionsOf(lens, false);
     const psf = createGenericLensPsfProfile({ lens, focusDistanceM: FOCUS, sitePitchMicrometers: PITCH, fieldHalfExtentMm: { x: 18, y: 12 }, frameHalfMm: { x: 18, y: 12 }, evidence: EVIDENCE });

@@ -25,7 +25,7 @@
  * bytes, with no unpaired UTF-16 surrogate (so it encodes to valid UTF-8 without replacement), no NUL or other
  * C0/C1 control character except line feed, and no U+FFFE/U+FFFF (not XML 1.0 characters). Line breaks are a
  * single line feed, as the PNG text chunks require.
- * 2.26.0 (owner decision 2026-11-16, "Move export code out"): the JPEG and PNG writers live in `text-metadata-writers.ts`, so the
+ * 2.26.0 (2026-11-16, "Move export code out"): the JPEG and PNG writers live in `text-metadata-writers.ts`, so the
  * capture worker loads them with the export kit (`src/facade/export-kit.ts`) only for JPEG or PNG output; the parser and the XMP
  * packet stay here (the DNG writer uses them).
  * Root exports (#388): `addJpegTextMetadata` and `addPngTextMetadata` add the text to a JPEG or PNG that the caller

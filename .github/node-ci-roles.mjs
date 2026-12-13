@@ -8,7 +8,7 @@
 // documentation and package gates; its required check keeps the name `verify (lts/*)`) and the
 // tooling major (`toolingNodeMajor`: typings and `publish.yml`). A `test` leg that resolves to
 // the primary leg's major skips its test work (`--same-as-primary` in node-lts-lookahead.mjs);
-// its required `verify` check still runs (owner decision for 2.20.0, #231; by major, not patch,
+// its required `verify` check still runs (2.20.0, #231; by major, not patch,
 // since 2.28.0: ci-08 in #703).
 //
 // The alias resolution here is a model of setup-node's aliases over the reviewed snapshot,
@@ -18,7 +18,7 @@
 // it; the policy guard in every CI job catches that one at run time.
 //
 // `node .github/node-ci-roles.mjs` checks the repository's files for today: drift fails, and
-// the findings that need an owner decision (two legs on one major, a primary leg off the
+// the findings that need a decision (two legs on one major, a primary leg off the
 // tooling major, a maintained line tested only at its exact minimum) print as notices.
 import assert from "node:assert/strict";
 import { error, log } from "node:console";
@@ -211,7 +211,7 @@ export function ciNodeRoles(enginesNode, at = new Date()) {
 }
 
 // Compares the files with the roles. `errors` is drift (the check fails); `notices` are
-// findings for an owner decision (the check passes and reports them).
+// findings for a decision (the check passes and reports them).
 export function matrixDrift({ ciText, publishText, supportText, enginesNode }, at = new Date()) {
   const errors = [];
   const notices = [];
@@ -265,7 +265,7 @@ export function matrixDrift({ ciText, publishText, supportText, enginesNode }, a
   for (const major of required)
     if (!resolved.some((leg) => leg.major === major)) errors.push(`Supported Node ${major} has no CI leg.`);
 
-  // Owner-decision findings: they cost runner time or leave a role open, but change nothing.
+  // Findings for a decision: they cost runner time or leave a role open, but change nothing.
   const moving = resolved.filter(({ leg, major }) => major !== undefined && !exactVersion.test(leg));
   for (const major of new Set(moving.map((leg) => leg.major))) {
     // Legs on the primary's release skip their test work (above), so they do not run it twice.

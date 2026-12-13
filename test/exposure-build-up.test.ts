@@ -23,7 +23,7 @@ const covariance = (a: Float64Array, b: Float64Array): number => {
 };
 
 describe("simulateExposureBuildUp (#534)", () => {
-  it("makes the last fraction byte-identical to the ordinary capture (owner decision)", async () => {
+  it("makes the last fraction byte-identical to the ordinary capture", async () => {
     const stripes = (p: { u: number }): number => (p.u > 0 ? 0.6 : 0.1);
     for (const options of [
       request(),
@@ -107,7 +107,7 @@ describe("simulateExposureBuildUp (#534)", () => {
     expect(green(build.frames[1]!.result)).toEqual(green(build.frames[2]!.result));
   }, scaledTimeout(60_000));
 
-  // Owner decision (2026-11-09): time-varying signals are supported. Each fraction's expected signal is its own capture's at f·t.
+  // 2026-11-09: time-varying signals are supported. Each fraction's expected signal is its own capture's at f·t.
   const moving: [string, Partial<SimulateCaptureOptions>][] = [
     ["a rotating camera", { motion: { angularVelocityRadPerSec: { yaw: 3 } }, scene: { preset: "slanted-edge" } }],
     ["a moving subject", { motion: { subject: { velocityMPerSec: { x: 40 }, region: { centerXM: -0.6, centerYM: 0, widthM: 0.8, heightM: 2 } } },

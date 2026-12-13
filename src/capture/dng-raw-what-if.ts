@@ -17,7 +17,7 @@
  * Validated on engine captures of known truth (#607, docs/research/photo-feasibility.md, section 1): two stops darker, 27 of 28
  * channel × level variances within the 95 % interval of a real two-stop-shorter capture; ISO ×4 and ×8 within one gain mode, the
  * same as with the real target ISO's noise model (97 of 101 within). Across a dual-gain switch the photo's own profile gives up to
- * 2.0× too much shadow variance, so an ISO change that crosses the switch is refused (owner decision, 2026-11-11).
+ * 2.0× too much shadow variance, so an ISO change that crosses the switch is refused (2026-11-11).
  */
 
 import { InvalidScientificInputError } from "../core/validation.js";
@@ -30,8 +30,8 @@ import { DNG_GAIN_SWITCH_CATALOG, findDngGainSwitch, type DngGainSwitchEntry } f
 /** The stream id of the what-if's per-site Gaussian draws ("WHIF"), distinct from the capture's charge and read-noise streams. */
 const WHAT_IF_STREAM_ID = 0x57484946;
 /**
- * A measured σ below this fraction of the NoiseProfile's means the file's noise was reduced after capture (design threshold, owner
- * decision 2026-11-11; #607 phone RAW: 0.084). 32 engine RAWs of smooth and textured scenes at ISO 100–12800 measure 0.95 or more on
+ * A measured σ below this fraction of the NoiseProfile's means the file's noise was reduced after capture (design threshold,
+ * 2026-11-11; #607 phone RAW: 0.084). 32 engine RAWs of smooth and textured scenes at ISO 100–12800 measure 0.95 or more on
  * the green plane (test/dng-raw-analysis.test.ts), so none is refused.
  */
 export const DNG_WHAT_IF_MINIMUM_MEASURED_TO_PROFILE = 0.85;
@@ -164,7 +164,7 @@ function check(raw: ImportedDngRaw, p: Parsed, name: string): { refusals: DngRaw
   if (p.verify && refusals.every((r) => REQUEST_REASONS.has(r.reason))) {
     const noise = estimateDngRawNoise(raw), green = noise.planes.find((q) => q.color === "green") ?? noise.planes[0]!;
     measured = green.measuredToProfile;
-    // #719 (owner decision 2026-11-21, option b): no measurement (too few smooth blocks, or no positive fitted variance) is allowed and labeled.
+    // #719 (2026-11-21, option b): no measurement (too few smooth blocks, or no positive fitted variance) is allowed and labeled.
     unmeasured = measured === null;
     if (measured !== null && measured < DNG_WHAT_IF_MINIMUM_MEASURED_TO_PROFILE)
       refuse("noise-profile-mismatch", "The measured noise is " + Math.round(measured * 100) + " % of the NoiseProfile's: the data was denoised or merged after capture, so the profile does not describe these pixels.");

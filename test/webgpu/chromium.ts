@@ -165,7 +165,7 @@ export interface BrowserCleanupOptions {
 }
 /**
  * Ends a browser launched by `openBrowserPage`: SIGKILL, then waits for the process to exit (Chromium's helper processes may still
- * be writing to the profile when SIGKILL returns; macOS reported `ENOTEMPTY` from removing it at once in the owner's M5 Pro run of
+ * be writing to the profile when SIGKILL returns; macOS reported `ENOTEMPTY` from removing it at once in an Apple M5 Pro run of
  * October 27, 2026), closes the server, and removes the profile with retries. It never throws: a failure is logged, so a cleanup
  * problem cannot turn a test case's or a harness case's result into an error.
  */

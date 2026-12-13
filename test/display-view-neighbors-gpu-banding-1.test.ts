@@ -2,7 +2,7 @@
 /**
  * #605 (2.23.0): banding never changes a byte with `highlightMode: "reconstruct-neighbors"` (the second dispatch per band) on the
  * Speed kernel's float32 emulation: band 1 of 2 of the whole view (rows 0–67). The check is split into two bands of whole rows, one
- * per file, so that each CI job fits its 20-minute limit (owner decision 2026-11-12); a region render equals the whole view
+ * per file, so that each CI job fits its 20-minute limit (2026-11-12); a region render equals the whole view
  * (test/display-view-neighbors-gpu.test.ts), so the two bands check the same pixels. The other band:
  * test/display-view-neighbors-gpu-banding-2.test.ts.
  */

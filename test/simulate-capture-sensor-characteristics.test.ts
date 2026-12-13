@@ -72,7 +72,7 @@ describe("sensor characteristics (#555)", () => {
 
   it("refuse a high-gain read noise on a single-gain sensor and report the low gain as resolved (#753 sensor-03, sensor-04)", async () => {
     const fsi = { profile: resolveSensorProfile("full-frame-24mp-fsi-2010s") }, at = (iso: number): Partial<SimulateCaptureOptions> => ({ exposure: { mode: "manual", iso } });
-    // sensor-03 (owner decision 2026-11-23): refused, where it was accepted and listed as applied with no effect.
+    // sensor-03 (2026-11-23): refused, where it was accepted and listed as applied with no effect.
     await expect(uniform({ ...fsi, readNoise: { highGainElectrons: 0.5 } }, at(6400))).rejects.toThrow("sensor.readNoise.highGainElectrons needs highGainFromIso: this sensor has one conversion gain.");
     const plain = await uniform(fsi, at(6400)), switched = await uniform({ ...fsi, readNoise: { highGainElectrons: 0.5, highGainFromIso: 400 } }, at(6400));
     expect(plain.sensor.readNoise).toEqual({ lowGainElectrons: 4, highGainElectrons: 4, highGainFromIso: null });

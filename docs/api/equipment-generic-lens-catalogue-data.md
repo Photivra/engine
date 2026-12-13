@@ -21,7 +21,7 @@ GENERIC_LENS_IDS: readonly string[] = Object.freeze(GENERIC_LENS_CATALOGUE.map((
 
 ## GENERIC_LENS_SET_BASELINES
 
-The set baselines (owner's table, #549), each lens's starting point before its adjustments.
+The set baselines (#549's table), each lens's starting point before its adjustments.
 
 ```ts
 GENERIC_LENS_SET_BASELINES: Readonly<Record<GenericLensSet, Readonly<GenericLensCharacterValues>>> = Object.freeze({

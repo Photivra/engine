@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 /**
- * 2.24.0 (owner decision 2026-11-12): two sample counts follow the speed-versus-accuracy flag. The box pixel aperture's default
+ * 2.24.0 (2026-11-12): two sample counts follow the speed-versus-accuracy flag. The box pixel aperture's default
  * samples per axis are 4 on fast requests and 8 on exact ones (the exports, the ideal reference, `fast: false`, the box record's own
  * `fast: false`); the default temporal midpoints under camera rotation or subject motion are 8 fast and 16 exact. An explicit value
  * always wins and adds no `diagnostics.fast.applied` key; the fast defaults report `true` there.

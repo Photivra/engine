@@ -46,33 +46,7 @@ function exactRequest(lensId: string, fNumber: number, W: number, scene: Simulat
 /** Native columns 560 to 612 and rows 100 to 140 of a 768 × 512 frame: the lines where the 2.30.0 grid's largest differences lay. */
 const PARTS_768: SitePart[] = [{ x0: 560, y0: 0, x1: 613, y1: 1 << 20 }, { x0: 0, y0: 100, x1: 1 << 20, y1: 141 }];
 
-/** The capture's own grid (20 cells) and, with the exact-grid chunk the capture passes on an exact request, the grid with the kink lines. */
-async function bound(name: string, options: SimulateCaptureOptions, parts: SitePart[]): Promise<void> {
-  const input = await catalogueSignalInput(options), sites = partSites(parts, input.nativeWidth, input.nativeHeight), exact = exactValues(input, sites);
-  for (const [grid, change] of [["", {}], [", kink lines", { exactGrid: catalogueExactGrid }]] as const) {
-    const d = gridDifference(input, sites, exact, 0.2, change);
-    console.log(describeDifference(name + grid, d));
-    expect(d.ofPeak, name + grid).toBeLessThanOrEqual(1e-3);
-    expect(d.relative, name + grid).toBeLessThanOrEqual(0.005);
-  }
-  // C0.3: no case of the bound is over the edge check's tolerance.
-  const check = createCatalogueLensSignal({ ...input, exactGrid: catalogueExactGrid }).grid.exact!;
-  expect(check.over, name).toBe(false);
-  expect(check.value.edgeDifference, name).toBeLessThanOrEqual(CATALOGUE_EXACT_GRID_TOLERANCE);
-}
-
-describe("#855: the exact requests' field grid holds 1e-3 of the peak at every site of the stated parts", () => {
-  for (const fNumber of [1.8, 4]) it(`PV 50 1.8 at f/${fNumber}, lateralColorFraction 0.0008, 0.0009 and 0.001, both charts`, async () => {
-    for (const value of [0.0008, 0.0009, 0.001]) for (const [scene, chart] of Object.entries(SCENES))
-      await bound(`pv-50-1.8 f/${fNumber} lateralColorFraction ${value} ${scene}`, exactRequest("pv-50-1.8", fNumber, 768, chart, { lateralColorFraction: value }), PARTS_768);
-  }, scaledTimeout(300_000));
-
-  it("PV 800 9 at f/9 and PV 20 2 at f/2, their own values, both charts", async () => {
-    for (const [lensId, fNumber, distance] of [["pv-800-9", 9, 20], ["pv-20-2", 2, 3]] as const) for (const [scene, chart] of Object.entries(SCENES))
-      await bound(`${lensId} f/${fNumber} own values ${scene}`, exactRequest(lensId, fNumber, 768, chart, undefined, distance), PARTS_768);
-  }, scaledTimeout(300_000));
-});
-
+// The bound at every site of the stated parts ("holds 1e-3 of the peak") is in test/simulate-capture-lens-catalogue-exact-grid-bound.test.ts.
 describe("#855: grid lines at the kinks (catalogue-lens-grid-exact.ts)", () => {
   it("puts a line at each kink predicted for PV 50 1.8 at lateralColorFraction 0.001, keeps every regular line, and adds none without spectral nodes", async () => {
     const input = await catalogueSignalInput(exactRequest("pv-50-1.8", 1.8, 768, SCENES.fine, { lateralColorFraction: 0.001 }));

@@ -49,7 +49,7 @@ export function newestStableRelease(releases) {
 }
 
 // True when a leg's runtime is on the primary leg's major (#231: it then skips its test work). Decided by major, not
-// by patch (owner decision 2026-11-21, ci-08 in #703): during an image roll-out the hosted runners of one run hold two
+// by patch (2026-11-21, ci-08 in #703): during an image roll-out the hosted runners of one run hold two
 // patches of a major, so a patch comparison made one part of a leg skip and another run in full, and the newest patch
 // in the release index was not the one most of the primary leg ran.
 export function sameRelease(runtimeVersion, primaryMajor = primaryNodeMajor) {

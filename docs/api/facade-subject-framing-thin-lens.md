@@ -161,13 +161,16 @@ export interface SubjectFraming {
 
 ## SubjectFramingCatalogueLens
 
-#631: a catalogue lens id (`GENERIC_LENS_IDS`), or `{ kind, breathing? }` as `simulateCapture`'s `lens.catalogue`; #809: or
-`{ record, breathing? }` with a lens record (`GenericLensRecord`, checked by `parseGenericLensRecord`) in place of the id. The lens is
-resolved on `sensor`; a fisheye frames through its equisolid projection and distortion, and `breathing: true` (#632) includes its focus
-breathing, as a capture with `lens.catalogue.breathing` renders it.
+#631: a catalogue lens id (`GENERIC_LENS_IDS`); #884: or a capture's whole `lens.catalogue` record
+(`SimulateCaptureLensCatalogueRecord`: `kind` or, #809, `record`, with `values`, `bokeh`, `fast`, `flare` and `breathing`), read and
+refused by the capture's own parser under the name `catalogue`. The lens is resolved on `sensor`; a fisheye frames through its
+equisolid projection and distortion, and `breathing: true` (#632) includes its focus breathing, as a capture with
+`lens.catalogue.breathing` renders it. `values.breathingFraction` with `breathing: true` scales the field as in a capture;
+`values.distortionMagnitude` changes a fisheye's framing; a rectilinear lens's framing does not include its distortion (as before).
+`fast`, `flare`, `bokeh` and the other values are checked as a capture checks them and ignored.
 
 ```ts
-export type SubjectFramingCatalogueLens = string | { kind: string; breathing?: boolean } | { record: GenericLensRecord; breathing?: boolean };
+export type SubjectFramingCatalogueLens = string | SimulateCaptureLensCatalogueRecord;
 ```
 
 ## SubjectFramingFit

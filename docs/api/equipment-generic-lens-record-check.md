@@ -45,7 +45,9 @@ The lens record checked strictly (#809): every field present, no unknown field, 
 ({@link GENERIC_LENS_RECORD_RANGES}), a whole blade count, the widest f-number no larger than the narrowest, `kind` "fisheye" and a
 `fisheyeImage` exactly with the fisheye projection, at most 2.5 stops of vignetting in all, and a cat's eye only on a rectilinear lens with
 at most 1.35 stops of optical vignetting.
-Refusals are `InvalidConfigurationError`s naming the field. Returns the record.
+Refusals are `InvalidConfigurationError`s naming the field. A field that is inherited or not enumerable is treated as missing (#882).
+Returns a plain-data copy of the record it checked, frozen all the way down (#683): each field of the caller's record is read once
+(#842), so a getter or a Proxy cannot give the check one value and the resolution another.
 
 ```ts
 export function parseGenericLensRecord(value: unknown, path = "record"): GenericLensRecord;

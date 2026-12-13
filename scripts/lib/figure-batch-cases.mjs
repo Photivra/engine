@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 /**
- * The batch-figure benchmark set of #670 (owner decision 2026-11-21: the plan's 17 cases and the five it named to add), shared by
+ * The batch-figure benchmark set of #670 (2026-11-21: the plan's 17 cases and the five it named to add), shared by
  * `scripts/benchmark-figure-batch.mjs` (timings, informational) and `test/figure-batch-hash-locks.test.mjs` (the hash locks of the
  * same requests at small parts). Public options only.
  *
@@ -95,7 +95,7 @@ export const FIGURE_CASES = Object.freeze([
     lock: LOCK_DETAIL, scale: 1 },
   { id: "detail-star-f22", topic: "diffraction: Siemens star, f/22", kind: "capture", request: () => req(prime(22), { scene: { preset: "siemens-star" }, exposure: AP, output: { region: DETAIL } }),
     lock: LOCK_DETAIL, scale: 1 },
-  // The five added by the owner's decision of 2026-11-21 (#670 plan, "To add in the build").
+  // The five added on 2026-11-21 (#670 plan, "To add in the build").
   { id: "layered-tabletop", topic: "layered scene: tabletop cards, f/2 focused at 1 m", kind: "view", added: true,
     request: async (engine) => {
       await engine.prepareLayeredChartScenes();

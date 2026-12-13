@@ -63,7 +63,7 @@ describe("lens.catalogue resolves chart-boundary ties as the lattice does (#588)
 });
 
 /*
- * #588, owner decision: with camera rotation under `motion.shutter: "rolling"` every row has its own instants, so reading the lattice
+ * #588: with camera rotation under `motion.shutter: "rolling"` every row has its own instants, so reading the lattice
  * costs a band per instant. There the per-tap points are `lens.catalogue`'s fast choice (the field-grid method never runs with
  * rotation) and the lattice reading its full method: the record's `fast`, else the top-level `fast`, else fast except for a DNG, JPEG
  * or PNG. `diagnostics.fast.applied["lens.catalogue"]` is true where the per-tap points ran, with the `fast.lens.catalogue` assumption.

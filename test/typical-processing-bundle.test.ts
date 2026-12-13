@@ -9,7 +9,7 @@ import { scaledTimeout as testTimeout } from "./helpers/test-timeout.js";
 import { wgslMinifyPlugin } from "../scripts/lib/wgsl-minify.mjs";
 
 /*
- * #740 (2.29.0 plan, owner decision 3): `simulateTypicalProcessing`'s body is its own on-demand chunk with a measured row ("typical
+ * #740 (2.29.0 plan, item 3): `simulateTypicalProcessing`'s body is its own on-demand chunk with a measured row ("typical
  * processing", limit its measurement rounded up to the next 100 B), and the stub's added first-load bytes are a second row. Measured
  * like test/capture-bundle.test.ts (rolldown 1.2.14, minified ESM, the shipped WGSL minifier, gzip level 9), with the app's
  * capture-worker shape and the root export.
