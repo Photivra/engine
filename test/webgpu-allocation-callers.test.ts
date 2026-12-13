@@ -111,7 +111,7 @@ function onRuntime<T>(run: (runtime: Awaited<ReturnType<typeof runtimeOf>>) => P
   };
 }
 
-describe("every caller reports a buffer the device could not allocate as out-of-memory (#836, #792)", () => {
+describe("each caller below reports a buffer the device could not allocate as out-of-memory (#836, #792)", () => {
   it("chart composite through the accelerator (the accelerator's scene records; #887: recovers on the same accelerator)", async () => {
     const input = compositeBatchInput(singleElementComposite("fiducial"), viewPoints(FIXTURE_ASPECT, VIEW_SIZES.coarse, 8), "radiance");
     expect((await sweepCache(cachedOnAccelerator((a) => a.evaluateChartRadiance(input)))).length).toBeGreaterThan(5);

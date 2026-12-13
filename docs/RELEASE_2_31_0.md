@@ -20,13 +20,15 @@
     #834, #876, #878, #881), a region estimate by content (#843), clearer refusals (#841, #889);
   - portable powers (#829, #861 to #863), GPU allocation errors (#836, #887), bundles (#658, #844), tests (#837, #866, #877, #912);
   - the documentation site's tables, text weight, search page, local preview and equations, and documents that state facts
-    (#835, #846, #847, #849 to #853, #859, #860, #864, #865, #869, #875).
+    (#835, #846, #847, #849 to #853, #859, #860, #864, #865, #869, #875);
+  - the fixes of the release review, each with a test (#913 to #933; [Release review](#release-review)).
 - **Why a minor version:**
   - Some outputs, refusals and result types change ([Default and output changes](#default-and-output-changes)).
   - 2 new root exports, 2,149 → 2,151 (runtime exports 737 → 738), and new result fields. Nothing is removed from the root, no
     export changes kind.
-- **Capture-worker sizes:** fast worker 338,641 B, on demand 51,967 B; the fast-worker and layered limits are lowered to their
-  measured rows, no limit is raised ([Sizes](#sizes)). The on-demand row is within #658's budget of 51,980 B.
+- **Capture-worker sizes:** fast worker 338,436 B, on demand 51,970 B; the fast-worker and layered limits were lowered to the rows
+  measured before the release review and stay there, no limit is raised ([Sizes](#sizes)). The on-demand row is within #658's
+  budget of 51,980 B.
 
 ## Scope
 
@@ -66,7 +68,14 @@ branch); a group not in the plan's group table has no wave in this table.
 | 3 | Presets' ISO range and exposure reference, rotation, projection-lens fields, `lens.vignetting`, `lens.psf` and `lens.defocus` at the request, Auto ISO from the ISO profile | #906, #908, #885 | `3943a5f`, `4496c1b`, `83c8463`, `eb57283`, `1772336` |
 | 4 | Integration: CHANGELOG, migration notes, guide texts | — | `1f46d4d`, `399dbce` |
 | 4 | Size pass: every row within its limit; the `resolveGenericLensById` root export | #854 | `dde8bce` |
-| 4 | Final integration: #908's refusal order, the limits, the long tests split, shard weights, comments, this record | #908, #844 | this branch |
+| 4 | Final integration: #908's refusal order, the limits, the long tests split, shard weights, comments, this record | #908, #844 | `0bb9a104` |
+| — | Release review fixes: size saving S1 | — | `193910c8` |
+| — | Release review fixes: the preview's HTML cache, #887 on the public path | #930, #887 | `6afda6c9` |
+| — | Release review fixes: capture and request parsing, size saving S2 | #913 to #917, #919 to #921, #923, #924, #927 to #929, #931 | `8f0c00c7` |
+| — | Release review fixes: layered scenes, savings T1 and P1 to P5 | #918, #922 to #926, #932 | `4ddcc674` |
+| — | Release review fixes: #933's test | #933 | `10d66e72` |
+| — | Release review fixes: the flash exports first, #919 in a layered scene, saving T2 | #919 | `c60967d0` |
+| — | Release review: CHANGELOG, this record, shard weights | — | this branch |
 
 The entry is in [CHANGELOG.md](../CHANGELOG.md) under 2.31.0, by area, with the migration list first. The changes are
 documented in [LENS_CATALOGUE.md](LENS_CATALOGUE.md), [LAYERED_SCENES.md](LAYERED_SCENES.md), [DISPLAY_VIEW.md](DISPLAY_VIEW.md),
@@ -97,38 +106,51 @@ requests (#839) and the fast method with the anti-aliasing filter (#825, #826); 
 #834, #841, #843, #876, #878, #881, #888, #889); exposure fusion (#829, #862); integer powers (#861); the ND filter and lens
 texts (#846); `calculateCameraChannelResponse`'s nodes (#891); Auto ISO from the ISO profile (#906). Locks re-recorded, each
 named there: the `assumptions` digests of PV 24 1.8 fast and PV 100 2.8 Macro Pro close in
-`test/lens-catalogue-optics-pins.test.ts` (#855), and the `lens.catalogue.character` assumption digest of one program-line lock
-and the internals digests of the catalogue-768 and catalogue-corrected figure locks (#861).
+`test/lens-catalogue-optics-pins.test.ts` (#855), and a second time for #839's text; the `samples` and `codes` of "PV 8 3.5
+Fisheye Pro fast, chart size" in the same file (#839); and the `lens.catalogue.character` assumption digest of one program-line
+lock and the internals digests of the catalogue-768 and catalogue-corrected figure locks (#861).
+
+The release review's fixes add to that list: a `lens.vignetting` that does not cover the points the capture reads (#919), with
+fields other than its own (#928); `lens.psf.configuration` around the profile (#931); subject and focus distances above 1e7 m
+(#923, #926); pixel pitches outside 0.5 to 1000 µm in the layered pixel queries and with catalogue and prime lenses (#924, #925);
+caller presets in program mode without the program line's ends (#916); a fixed ISO near a setting (#917); the texts of the
+camera-rotation refusal (#929), the caller preset's profile refusals (#927), the light-level refusals of a radiance-function
+scene (#921) and the layered preset's macro refusals (#932); the layered digest of tabulated spectra and daylight lights (#922).
 
 ## Sizes
 
 Measured on the capture worker's shape (`test/capture-bundle.test.ts`) and the bundles of `test/framing-bundle.test.ts`,
 `test/typical-processing-bundle.test.ts` and `test/calculation-bundles.test.ts`, with rolldown 1.2.14, Node 24.22.3, gzip level
-9, on the final integration tree. No limit is raised; the fast-worker and layered limits are lowered to the measured rows (#844).
-Three rows are new, each limited at its measured size.
+9, on this branch's tree (its `src` is that of `c60967d0`). No limit is raised. The fast-worker and layered limits were lowered
+to the rows measured on the final integration tree (#844), 338,641 B and 22,518 B, and stay there after the release review's
+fixes. Three rows are new, each limited at its size measured then.
 
 | Row | 2.30.0 | 2.31.0 | Limit |
 | --- | --- | --- | --- |
-| fast worker | 338,893 B | **338,641 B** | 338,641 B (was 338,893 B) |
+| fast worker | 338,893 B | **338,436 B** | 338,641 B (was 338,893 B) |
 | exact catalogue grid (#855, new) | — | **1,765 B** | 1,765 B |
-| on demand | 51,980 B | **51,967 B** | 51,980 B (#658's budget) |
+| on demand | 51,980 B | **51,970 B** | 51,980 B (#658's budget) |
 | export kit | 10,395 B | **10,354 B** | 10,400 B |
 | lens passes | 9,778 B | **9,784 B** | 10,200 B |
-| false-color body; entry delta | 5,094 B; 374 B | **5,094 B; 376 B** | 5,100 B; 400 B |
+| false-color body; entry delta | 5,094 B; 374 B | **5,094 B; 374 B** | 5,100 B; 400 B |
 | false-color noise | 3,572 B | **3,572 B** | 3,600 B |
-| layered chunk | 22,788 B | **22,518 B** | 22,518 B (was 22,800 B) |
-| layered preset | 2,737 B | **2,621 B** | 2,737 B |
-| the layered preset's exports (#844, new) | 2,253 B | **2,835 B** | 2,835 B |
-| layered GPU chunk | 8,301 B | **8,218 B** | 8,400 B |
-| typical processing: body; entry delta | 17,891 B; 1,360 B | **17,894 B; 1,353 B** | 17,900 B; 1,400 B |
-| `calculateProgramLine` | 14,500 B | **14,548 B** | 14,600 B |
+| layered chunk | 22,788 B | **22,489 B** | 22,518 B (was 22,800 B) |
+| layered preset | 2,737 B | **2,699 B** | 2,737 B |
+| the layered preset's exports (#844, new) | 2,253 B | **2,825 B** | 2,835 B |
+| layered GPU chunk | 8,301 B | **8,209 B** | 8,400 B |
+| typical processing: body; entry delta | 17,891 B; 1,360 B | **17,893 B; 1,369 B** | 17,900 B; 1,400 B |
+| `calculateProgramLine` | 14,500 B | **14,551 B** | 14,600 B |
 | `calculateIdealLensDetailLimit`; `calculateDetailLimit` | 4,956 B; 10,292 B | **4,956 B; 9,947 B** | 5,000 B; 10,300 B |
-| framing: thin lens; full | 5,930 B; 13,413 B | **4,232 B; 12,410 B** | 6,500 B; 13,500 B |
+| framing: thin lens; full | 5,930 B; 13,413 B | **4,243 B; 12,429 B** | 6,500 B; 13,500 B |
 | `resolveGenericLensById` (#854, new) | — | **5,713 B** | 5,713 B |
-| display view added to a capture bundle: minified; gzip | 45,333 B; 17,222 B | **45,309 B; 18,402 B** | 46,500 B; 18,550 B |
+| display view added to a capture bundle: minified; gzip | 45,333 B; 17,222 B | **45,333 B; 18,434 B** | 46,500 B; 18,550 B |
 
-The display view's row is the difference of two bundles' eager gzip: it rose because the capture bundle alone shrank more
-(264,297 B → 263,049 B) than the same bundle with the view (281,519 B → 281,451 B). The row has 148 B left under its limit.
+The display view's row is the difference of two bundles' eager gzip: it rose because the capture bundle alone shrank (264,297 B
+→ 263,325 B) and the same bundle with the view grew (281,519 B → 281,759 B). The row has 116 B left under its limit.
+
+The room left: fast worker 205 B, typical-processing stub 31 B, layered 29 B, on demand 10 B, typical body 7 B, preset exports
+10 B. Of the fast worker's and the stub's savings, 406 B and 47 B come from exporting `./exposure/flash.js` first in
+`src/index.ts`: an order effect of the minified names, not less code, which a later change can undo.
 
 ## Benchmarks
 
@@ -147,7 +169,8 @@ The display view's row is the difference of two bundles' eager gzip: it rose bec
 
 Times are host-dependent; the benchmarks are informational and not run by CI.
 
-<!-- pending: the quiet-machine timings: #848's paired regions again on an idle machine, and the capture timing ratio of #861's portable powers. -->
+The planned repeat of #848's paired regions and of #861's capture timing ratio on a quiet machine was not run: it tests no fix. The December 10 figures above were taken with other
+work running on the machine, as each record states; #861's ratio rests on its call-count bound.
 
 ## The anti-aliasing filter: go/no-go per path (#825, #826)
 
@@ -181,6 +204,44 @@ A 192 × 128 fast request with the four-spot filter (PV 50 1.8 at f/1.8, Siemens
 - **Large blurs (#888):** a row of S still fills the tiles of its reach again when they are more than the surface tile store
   holds (`docs/LAYERED_SCENES.md`, "Caches").
 
+## Release review
+
+Six read-only passes reviewed the diff from `v2.30.0` to `release-2.31.0` at `0bb9a104`, each with small probes (one test
+process at a time): A, request parsing; B, catalogue lenses; C, layered scenes; D, numbers; E, GPU; F, tooling, site and
+package. Each bug found was filed in the 2.31.0 milestone and fixed with a test that fails without the fix (AGENTS.md rule 5).
+
+| Pass | Bugs found | Fixed by |
+| --- | --- | --- |
+| A, request parsing | 7: a callback that throws `null` or `undefined` (#915), program mode with a preset short of the program line (#916), a fixed ISO near a setting (#917), a point light's `heightM` read four times (#918), a `lens.vignetting` short of the frame (#919), `lens.psf` and a caller preset read again after their check (#920), the light-level refusals of a radiance-function scene (#921) | `8f0c00c7`, `4ddcc674` (#918), `c60967d0` (#919 in a layered scene) |
+| B, catalogue lenses | 2: a cyclic or deeply nested lens record (#913), a failed load of the exact grid's chunk (#914) | `8f0c00c7` |
+| C, layered scenes | 1: the layered digest of tabulated spectra (#922) | `4ddcc674` |
+| D, numbers | none | — |
+| E, GPU | none | — |
+| F, tooling, site and package | none | — |
+
+The passes' probes and the fixes' own probes found more, each filed and fixed in the same way: distances near the double limit
+(#923), a tiny pixel pitch with a catalogue lens (#924), the layered pixel query's pitches (#925), the framing functions' bound
+not stated (#926), a caller preset's profile refusals not naming the option (#927), unknown `lens.vignetting` fields (#928), the
+camera-rotation text (#929), the site preview's HTML cache (#930, pass F), `lens.psf.configuration` around the profile (#931),
+the layered preset's macro refusals (#932) and a capture that froze the caller's `lens.psf` (#933, fixed by #920's copy; its
+test is `10d66e72`'s). The CHANGELOG lists each under 2.31.0.
+
+Decisions:
+- **Pass E, finding 1, is not a bug:** a synchronous throw between `pushErrorScope` and `popErrorScope`
+  (`src/gpu/webgpu-runtime.ts`, lines of 2.30.0) would leave error scopes open, but no input reaches it: every buffer size is a
+  product of validated integer counts and the workgroup counts are bounded.
+- **The camera-rotation check stays a check of the capture's sampled instants (#929):** each instant read sees the scene plane,
+  so a turn past 90° between them renders correctly; the refusal's text now says that it checks the sampled instants.
+- The fixes keep every size limit. Their bytes are paid for by savings in the same branches (S1, S2, T1, T2, P1 to P5) and by
+  exporting `./exposure/flash.js` first in `src/index.ts` ([Sizes](#sizes)).
+
+Corrections to this release's documents from the passes: #885's entry covers any scene's metered mean; #908's rotation entry
+states the sampled instants; #892 also changes steps 1 or 2 ulp above 400/N; #839's re-recorded lock is named; the coverage
+shards' time limit (20 and 25 minutes to 30, `ci.yml` and `publish.yml`) is in the CHANGELOG; `docs/LAYERED_SCENES.md` gives
+both band sizes (34 tiles at most, 33 for a capture's tile-aligned blocks); `docs/QUICK_START.md` states that 39 integer steps
+were refused until 2.31.0 (#891). `THIRD_PARTY.md`'s ScanCode allowlist change (`2c964244`) is checked by the pull request's
+whole-tree scan only.
+
 ## Local runs on the integration branch
 
 On one shared Linux machine (4-CPU Intel Xeon at 2.10 GHz, Node 24.22.3), one heavy process at a time, December 13, 2026. The
@@ -195,7 +256,7 @@ section was filled in; the later split of `test/setting-refusals.test.ts` added 
 | `npm run coverage` (the whole suite, one process, default timeouts) | 551 files passed, 1 skipped; 5,728 tests passed, 4 skipped; statements 96.36 %, branches 93.1 %, functions 98.57 %, lines 97.96 % (thresholds 90/80/90/90) | 6,125 s |
 | `npm run test:webgpu` (SwiftShader, Chromium headless) | 213 of 213 in 9 files | 3,511 s |
 | `npm run release:consumer-check` | passed: 188 typed doc snippets and the packed consumers | — |
-| The site: its tests, build, a second build, the static checks, the browser pass and Lighthouse | 65 of 65 tests; 488 pages and 2 examples; the second build byte-identical; requests, links, meta, budgets, fonts, HTML and identity passed; 488 pages loaded and 40 axe runs passed; Lighthouse passed on 20 pages | 76 s (browser), 403 s (Lighthouse) |
+| The site: its tests, build, a second build, the static checks, the browser pass and Lighthouse | 65 of 65 tests; 488 pages and 2 examples; the second build byte-identical; requests, links, meta, budgets, fonts, HTML and identity passed; 488 pages loaded and 40 axe runs passed; Lighthouse passed on 20 pages | 75 s (browser), 403 s (Lighthouse) |
 | `node --test .github/test-ci-tools.mjs` | 16 of 16 passed | — |
 | `node --test scripts/test-gates.mjs` | 10 of 10 passed | — |
 
@@ -206,6 +267,31 @@ combination refusal; the order was fixed and the test passes unchanged. The firs
 were split into parts (the catalogue anti-aliasing and exact-grid bounds, the lean planner, `test/setting-refusals.test.ts`'s
 renders without f/8); three remain over it, each one call that cannot be divided: the lean planner's whole-frame comparison
 (94 s, one comparison of two captures) and PV 800 9's two 64 × 64 captures in `test/setting-refusals.test.ts` (64 to 75 s each).
+
+### Runs after the release review's fixes
+
+After the fixes, only these ran: each fix's own test, failing first on the
+tree before it and passing with it (the size savings' proof tests pass on both); the size-bundle tests (`test/capture-bundle.test.ts`,
+`test/typical-processing-bundle.test.ts`, `test/framing-bundle.test.ts`) where `src` changed; `tsc` and eslint on the touched
+files. Each ran on its group's head: `058c211d` (S1), `38b1de9d` (#930, #887), `602bb095` (the layered fixes), `8f4fcb7e` (the
+capture fixes), `60d15db2` (#933's test), `c04b566e` (the flash exports first, #919 in a layered scene, T2). The site's tests
+(66 of 66) and static checks ran on `38b1de9d` for #930. The size rows were measured again on this branch, whose `src` is
+`c60967d0`'s ([Sizes](#sizes)), and equal those measured on that merge.
+
+Not repeated after the fixes: the whole suite under coverage (the row above is of `a5f2051`'s
+tree), `test:webgpu` (no file in `src/gpu` changed after `a5f2051`), the browser pass and Lighthouse (#930 changes the preview's
+header only; the checks' server keeps `max-age=600`, which its test pins), and `npm run release:consumer-check`. The pull
+request's CI runs the whole suite under coverage, the WebGPU conformance run and the consumer check (in three jobs) on the final
+tree, and the publish workflow runs the consumer check again.
+
+The release review's test, `test/public-surface-2-31-review.test.ts` (hostile and boundary input through the root exports,
+17 tests), ran once on `e231-rr` at `fe4f1216`: 17 of 17 passed. Its shard weight is its coverage time on `efdacc19`, 27.0 s
+(`--maxWorkers=1`), times 1.5.
+
+On this branch: the six test files changed or added by the fixes under coverage, once, for their shard weights
+(`--maxWorkers=2`; 6 of 6 files passed); `test/weighted-shard-sequencer.test.ts` (10 of 10 passed);
+`scripts/generate-api-reference.mjs` (2,151 root symbols, no change); `npm run docs:check` (passed: 426 Markdown files, 4,769
+links, 188 complete importing examples, 28 fragments).
 
 ## Release gates
 
@@ -219,9 +305,11 @@ count only when its head tree is `main`'s tree after the squash.
 
 <!-- pending: the items below, each recorded here with its result when it has run. -->
 
-- [ ] The quiet-machine timings: #848's paired regions and the capture timing ratio of #861's portable powers.
+Not run: the quiet-machine timings (they test no fix;
+[Benchmarks](#benchmarks)) and a local run of the consumer check on the final commit (the pull request's CI and the publish
+workflow run it).
+
 - [ ] The hardware GPU run, recorded in [WEBGPU_DEVICES.md](WEBGPU_DEVICES.md), and the Safari screenshots (Mac).
 - [ ] The site preview and the accessibility pass (`docs/design/engine-site.md`, section 10).
-- [ ] `test/public-surface-2-31-review.test.ts`, the release review's test of hostile and boundary input through the root exports.
 - [ ] The pull request's CI run and the WebGPU conformance run on the release commit, with their run numbers.
 - [ ] The owner's approval to tag `v2.31.0` (AGENTS.md rule 3), and publication.

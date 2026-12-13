@@ -10,7 +10,9 @@ capture's whole `lens.catalogue` in the pixel query and the framing functions, a
 #868, #882, #883, #884); layered captures back to 2.29.0's CPU time and large blurs read in bands (#848, #888), layered preset
 fixes (#830 to #834, #876, #878, #881), a region estimate by content (#843) and clearer layered refusals (#841, #889); portable
 powers (#829, #861 to #863); GPU allocation errors (#836, #887); bundles (#658, #844); and the documentation site's tables, text
-weight, search page and local preview (#835, #846, #847, #849 to #853, #859, #860, #864, #865, #869, #875, #912). It is minor because it
+weight, search page and local preview (#835, #846, #847, #849 to #853, #859, #860, #864, #865, #869, #875, #912); and the fixes of
+the release review: refusals by name for hostile or out-of-range input, requests read once, the layered digest and texts (#913 to
+#933). It is minor because it
 changes some outputs, refusals and result types (listed first below) and adds 2 root exports (2,149 → 2,151; runtime exports
 737 → 738) and result fields; no root export is removed and none changes kind. See the
 [2.31.0 release record](https://github.com/Photivra/engine/blob/main/docs/RELEASE_2_31_0.md).
@@ -20,11 +22,12 @@ changes some outputs, refusals and result types (listed first below) and adds 2 
 Each item is described in its entry below.
 
 - **Steps of 400/N nm use N spectral nodes (#892).** When `sensor.spectralStepNanometers` equals 400/N and is not exact in
-  binary, some of the N subintervals were split in two: 1.6 nm used 499 nodes per channel instead of 250, and 3.2 nm 207 instead
-  of 125. Every step now has ⌈400/step⌉ nodes. Output changes for the 176 steps of this kind that ran before (1.6 nm and 3.2 nm
-  are the only ones that are multiples of 0.001 nm): for the ideal reference of a uniform gray, 0 16-bit codes below 2 nm, at most
-  3 below 20 nm and at most 29 (of about 41,740) at 44.4 nm. Accuracy against a 1 nm step is not better or worse on the whole.
-  Integer steps, the default steps and every other step that was not split give the same bytes.
+  binary, or is 1 or 2 ulp above 400/N, some of the N subintervals were split in two: 1.6 nm used 499 nodes per channel instead of
+  250, and 3.2 nm 207 instead of 125. Every step now has ⌈400/step⌉ nodes. Output changes for the 176 steps equal to 400/N that ran
+  before (1.6 nm and 3.2 nm are the only ones that are multiples of 0.001 nm), and for the steps 1 or 2 ulp above 400/N (for
+  example 1.6000000000000003 or 44.44444444444445, reached only by arithmetic): for the ideal reference of a uniform gray, 0 16-bit
+  codes below 2 nm, at most 3 below 20 nm and at most 29 (of about 41,740) at 44.4 nm. Accuracy against a 1 nm step is not better
+  or worse on the whole. Integer steps, the default steps and every other step that was not split give the same bytes.
 - **Spectral steps that were refused now run (#891).** 39 of the 100 integer steps and 191 of the 397 subinterval counts were
   refused with "Requested wavelength range must remain inside the usable spectral-response range"; every step from 1 to 100 nm
   now runs. Steps that ran before give the same bytes.
@@ -32,7 +35,7 @@ Each item is described in its entry below.
   ⌈400/step⌉ + 1 spectral nodes and printed that count; it now takes ⌈400/step⌉, the nodes the quadrature uses. Requests whose
   real count is at most 100,000 queries per site, refused before (at 20 nm, real counts from 95,239 to 100,000), now render, and
   the printed factors are one node lower. No working request and no digest moves.
-- **Uniform scenes that meter above 0 and below 1e-290 cd/m² are refused (#885).** After the first meter reading, and after the
+- **Scenes that meter above 0 and below 1e-290 cd/m² are refused (#885).** After the first meter reading, and after the
   flash's second, a metered luminance above 0 and below 1e-290 cd/m² is refused with InvalidConfigurationError: "The scene's
   metered luminance (<L> cd/m²) is below 1e-290 cd/m²: raise illuminanceLux or the lights of illumination, or the scene's
   reflectance; a reflectance of 0 renders black in manual mode with a fixed ISO." (with ", through lens.filter" and ", or lessen
@@ -41,11 +44,17 @@ Each item is described in its entry below.
   (reflectance 1e-295 to 1e-303 at the default light, luminance 6.8e-292 to 6.8e-300); below them, at reflectance 1e-305 to
   1e-315, 13 of 15 requests failed late (two at 1e-305 rendered) and all are now refused. The least flash #828 accepts is refused
   on reflectance 1e-40 (it rendered) and 1e-45 (it failed late); a point of 1e-80 cd is refused on reflectance 1e-190 and 1e-200
-  (rendered) and 1e-210 (failed late). A luminance of 0 (a black scene) is not refused.
+  (rendered) and 1e-210 (failed late). The check is on any scene's metered mean, not only a uniform one: a caller
+  `radiance-function` scene returning 1e-300 or 1e-295 rendered on 2.30.0 in manual mode, program mode and manual mode with Auto
+  ISO, and is refused. For a `radiance-function` scene the text reads "raise the scene's radiance; a radiance of 0 renders black
+  ..." (#921, below). A luminance of 0
+  (a black scene) is not refused.
 - **A scene that meters 0 cd/m² in an automatic mode or with Auto ISO (#909)** is refused with 'The scene meters 0 cd/m², so
   exposure.mode "program" with exposure.iso "auto" has nothing to set the exposure from: raise illuminanceLux, the lights of
   illumination or the scene's reflectance, or use exposure.mode "manual" with a fixed exposure.iso, which renders black.' (the mode
-  and the Auto ISO clause as requested). It read "Exposure could not be resolved (blocked); the scene may have no signal."
+  and the Auto ISO clause as requested). It read "Exposure could not be resolved (blocked); the scene may have no signal." For a
+  `radiance-function` scene it says "raise the scene's radiance" in place of the light and the reflectance, which do not change
+  its reading (#921).
 - **Caller camera presets: ranges checked when the request is read (#879, #906).** A caller camera preset is refused by the
   field's name when its shortest shutter is below 1 ns ("camera.body.exposure.shutter.durationSecondsRange.value.minimum must be at
   least 1e-9 s."), its longest shutter above 1e12 s ("... .maximum must be at most 1e12 s."), its widest f-number below f/0.5, its
@@ -67,12 +76,18 @@ Each item is described in its entry below.
   camera's settings: <list>." The class is InvalidConfigurationError (it was InvalidScientificInputError, with the resolvers'
   field names and no range). `lens.focalLengthMm` outside the camera's own lens and `lens.projection` are refused by name, and
   `calculateSensorFigures` names its own `iso` option. No request that rendered changes.
-- **Camera rotation past 90° (#908).** A rotation that turns the camera to or past 90° from where the exposure started is refused
-  with InvalidConfigurationError: "motion.angularVelocityRadPerSec or motion.handheld turns the camera to or past 90° from where the
-  exposure started for part of the frame: lower the rotation or exposure.shutterSeconds." It failed with InvalidScientificInputError
-  ("Inverse camera rotation maps ..." or a `lens.defocus` text). The layered display view and prepared render refuse it the same
-  way, and so do `simulateDisplayView` and a prepared view's `render()` with `lens.projection` when the ray at a corner the view
-  reads points toward the scene at the exposure's start and not at a later instant (before, they read "simulateDisplayView with
+- **Camera rotation past 90° (#908, #929).** A rotation that turns part of the frame to or past 90° from where the exposure
+  started, at one of the capture's sampled instants, is refused with InvalidConfigurationError: "motion.angularVelocityRadPerSec or
+  motion.handheld turns part of the frame to or past 90° from where the exposure started at one of its sampled instants
+  (sensor.temporalSampleCount): lower the rotation or exposure.shutterSeconds." The sampled instants are the temporal midpoints
+  (i + 1/2)/N of the exposure, per row under a rolling shutter, so a turn to or past 90° between them renders: a turn of exactly
+  90° over the exposure renders, with 8 samples the refusal starts between 95° and 97°, and a yaw of 92.7° over 30 s renders with
+  the default samples and is refused with `sensor.temporalSampleCount: 64`. Each instant read sees the scene plane, so those
+  renders are correct; the text states the sampled instants since #929. Before, such a rotation failed with
+  InvalidScientificInputError ("Inverse camera rotation maps ..." or a `lens.defocus` text). The layered display view and
+  prepared render refuse it the same way, and so do `simulateDisplayView` and a prepared view's `render()` with
+  `lens.projection` when the ray at a corner the view reads points toward the scene at the exposure's start and not at a later
+  instant (before, they read "simulateDisplayView with
   lens.projection, camera rotation reads the scene through the lens ... its ray does not point toward the scene plane."). In a
   capture with rotation, "Planar scene query does not point toward the scene plane." and "lens.defocus: a lattice point's ray does
   not point toward the scene plane." become the same text.
@@ -94,19 +109,40 @@ Each item is described in its entry below.
   Before, it failed with InvalidScientificInputError "subjectDistanceM must be a finite number greater than zero." or the
   projection's own text (for example a 1 mm equidistant fisheye on 8 × 8 sites of 224 to 245 µm at focus 3 m). Requests that rendered render
   with the same field variation, bit for bit. Rendering this band is #911.
-- **`lens.vignetting` and `lens.psf` are checked when the request is read (#908).** A `lens.vignetting` profile without
-  coefficients, with a kind of its own, with wrong types, a negative radius or a throughput reaching zero is refused with
+- **`lens.vignetting` and `lens.psf` are checked when the request is read (#908, #919, #928, #920, #931).** A `lens.vignetting`
+  profile without coefficients, with wrong types, a negative radius or a throughput reaching zero is refused with
   "lens.vignetting: " and the profile's message; it failed later with "Radial throughput requires a declared profile and
-  coefficients." or "profile.coefficients must be an object.". A malformed `lens.psf` profile is refused with "lens.psf: " and
-  the parser's message (it failed with a TypeError or the parser's text without the option); with `lens.defocus`,
-  `lens.diffraction` or `lens.pupilSampling`, in a layered scene or in the display view the request keeps that refusal whatever
-  the profile is. A `lens.psf` profile whose field grid
+  coefficients." or "profile.coefficients must be an object.". A field other than `normalizationRadiusMm`,
+  `maximumNormalizedRadius` and `coefficients`, a `kind` among them, and a coefficient other than `r2`, `r4` and `r6` are refused
+  by name ("Unknown lens.vignetting field: foo.", "Unknown lens.vignetting.coefficients field: r8."); they were ignored, so a
+  `kind` with coefficients rendered (#928). The profile and `lens.psf` are read once, as plain-data copies, when the request is
+  read; a value that changed after its check (an accessor) could reach the render (#928, #920). A malformed `lens.psf` profile is
+  refused with "lens.psf: " and the parser's message (it failed with a TypeError or the parser's text without the option);
+  with `lens.defocus`, `lens.diffraction` or `lens.pupilSampling`, in a layered scene or in the display view the request keeps
+  that refusal whatever the profile is. The rest of `lens.psf.configuration` is checked too (#931): unknown fields of the
+  configuration and of its `psf`, the spatial model's kind and limitation (`spatialModel` null or missing included), its
+  evidence, the wavelength basis ("vacuum") and its evidence, and the kernels' taps at a finite distance are refused under their
+  `lens.psf.configuration` path; they failed in the calculation without naming `lens.psf` ("PSF execution requires explicit
+  pre-PSF light ...", "calculateSensorPsfIrradianceQuadrature input has unknown field ...", "Invalid native scene binding.",
+  "sourcePointNativeSensorMm.x must be finite." and others). An unknown field inside `spatialModel` or `psfWavelengthBasis` is
+  still ignored. A `lens.psf` profile whose field grid
   does not cover the sites the capture reads (the corner sites of the frame, or of `output.region`'s native rectangle, plus each
   query offset, and the point read nearest the axis) is refused with "lens.psf: " and the resolver's message, followed, for a
   field-axis failure, by " The profile's field grid must cover the frame's sites (to <x> mm by <y> mm from the axis)."; it failed
   in the calculation with "fieldPointMm.x lies outside the declared PSF profile grid; extrapolation is not permitted." or the
   rotational form. The field grid of a catalogue lens's built profile is not checked, nor in the ideal reference, which refuses a
-  malformed profile the same way. Every request that rendered renders.
+  malformed profile the same way. A caller `lens.vignetting` must cover the points the capture reads (#919): the outer sites,
+  their query offsets and `lens.psf`'s or `lens.diffraction`'s taps, in any projection, in the capture and the build-up; a
+  profile short of them is refused with "lens.vignetting covers R mm from the axis (normalizationRadiusMm ×
+  maximumNormalizedRadius), and the capture reads the lens r mm from the axis: extend the profile, or narrow the frame
+  (output.width, output.height, sensor.pixelPitchMicrometers or output.region)." In a layered scene and the layered display
+  view, whose lattice reads the lens further out (its kernels' reach beyond the frame), the same text refuses the first point
+  read outside the profile, when the lattice is filled; with a caller fisheye such a profile is refused by `lens.vignetting`,
+  where the 75° fisheye text refused it. Before, these requests failed with "imagePointMm lies outside the illumination
+  vignetting profile maximumNormalizedRadius." (InvalidScientificInputError); the bug was also in 2.30.0. The single-plane
+  display view keeps its own refusal, and the ideal reference does not apply the profile. Every request that rendered renders,
+  except one with a `lens.vignetting` field or coefficient other than those named above (#928). Migration: remove the other
+  fields; extend a short profile or narrow the frame.
 - **A catalogue fisheye past 90° of rotation (#908).** A point outside the lens's image circle sees no scene at every instant,
   as for a still camera; before, its ray turned with the camera and, past 90°, read the scene. Values change at and near the
   edge of the image circle (sites within the PSF's reach of it) in the display view, its rolling-shutter form and the
@@ -133,7 +169,9 @@ Each item is described in its entry below.
 - **PV 8 3.5 Fisheye Pro on fast requests (#839).** A lens with the fisheye projection, by id or by record, gets 10 grid cells per
   field interval on fast requests (it had 4 unless its id was listed): its fast frames take a 41 × 41 grid in place of 17 × 17;
   7.6 to 11.3 % of sRGB 16-bit codes differ, by at most 593, at 1.05 to 1.10 times the time (Siemens star, f/3.5, 192 × 128 to
-  768 × 512).
+  768 × 512). Re-recorded in `test/lens-catalogue-optics-pins.test.ts`: the `samples` and `codes` of "PV 8 3.5 Fisheye Pro fast,
+  chart size", and the `assumptions` digests of PV 24 1.8 fast and PV 100 2.8 Macro Pro close a second time (the
+  `fast.lens.catalogue` explanation reads "10 for a fisheye").
 - **Catalogue lenses with the anti-aliasing filter (#825, #826).** In 2.31.0 only fast requests change: with
   `sensor.antiAliasing`, `lens.catalogue` takes the fast method, with the filter's spots as query offsets (it took the exact
   method); an exact request with the filter keeps the exact method. `lens.catalogue.flare` is accepted with the filter, and the
@@ -175,7 +213,10 @@ Each item is described in its entry below.
   - Every layered scene's `scene.sourceSha256` changes once: it is taken from the resolved scene, not the caller's object, so the
     preset's derived `depthLabelText`, `starCenter` and `uncappedLuminousIntensityCandela`, defaults written out, and the key order
     and label of the lights' spectrum no longer change it, and `spectrum: null` is CIE A as an omitted spectrum is (it threw a
-    TypeError) (#833).
+    TypeError) (#833). A tabulated spectrum (a card's or the back plane's reflectance, a point light's caller spectrum) and a
+    daylight point light's spectrum enter the digest as their (wavelength, value) pairs, as for a flat chart, so scenes whose
+    spectra differ only between whole nanometers get different digests; a function spectrum enters as its values at 1 nm (#922;
+    #833's resolved form gave such scenes one digest, and 2.30.0 two). This is the digest's final form in 2.31.0.
   - `calculateLayeredChartPresetFocusLimit` returns `minimumFocusDistanceM` with `depthRange: null` and `refusal: { message,
     details }` when the given `focusDistanceM` is one the preset refuses (it threw) (#834), and throws the preset's refusal when its
     answer is a focus distance the preset refuses, also when `focusDistanceM` is given (it returned that answer) (#881).
@@ -201,9 +242,22 @@ Each item is described in its entry below.
     calculation refused. `calculateLayeredChartPresetFocusLimit` reports the same refusal for a given `focusDistanceM` (#876).
   - The layered fisheye refusal names its cause: where the camera's motion turns a frame that is within 75° at the start of the
     exposure past it, the message gives both angles and suggests less camera motion or a shorter exposure first; an
-    equirectangular projection is "a non-rectilinear lens" (#841). A `lens.catalogue` fisheye's refusal suggests "a lens with a
-    longer focal length or less defocus", in place of a longer focal length or a smaller frame, which a catalogue lens cannot take
+    equirectangular projection is "a non-rectilinear lens" (#841). For a moving camera the check also reads the start of the
+    exposure (t = 0), so a frame at or past 75° at the start is refused even where every sampled instant is inside; the release
+    review found no request where this differs from 2.30.0. A `lens.catalogue` fisheye's refusal suggests "a lens with a longer
+    focal length or less defocus", in place of a longer focal length or a smaller frame, which a catalogue lens cannot take
     (#889).
+  - The preset's three refusals without `spacing` (the nearest card within the focal length, the back plane beyond 1e6 m, two
+    depth labels alike) offer "or use a smaller scale" for tabletop and large only; for macro, the smallest scale, they end at the
+    focus option ("focus farther." or "focus closer.") (#932).
+  - The layered pixel queries (`calculateLayeredChartSurfaceAtPixel` and its catalogue form) refuse `subjectDistanceM` or
+    `lens.focusDistanceM` above 1e7 m, and any value that is not a positive finite number, with "<option> must be a positive
+    finite number, at most 1e7." (the capture's text, #923); near the double limit they failed with a raw non-finite result
+    error. They check `sensor.pixelPitchMicrometers` as the capture does (a positive finite number, then 0.5 to 1000 µm, with its
+    texts), the catalogue form before the lens is resolved, where a pitch near 0 failed with a raw crop-factor error (#925,
+    #924). Migration: a distance above 1e7 m or a pitch outside 0.5 to 1000 µm is refused, as the capture refuses it.
+  - A point light's `position.heightM` is read once, checked and used; a getter that changed after the check passed NaN or a
+    string to the render (#918).
   - A display-view region of a layered scene is estimated by the card edges it holds, not by its share of the frame, so a region
     away from the blurred edges renders where the whole view is refused (#843).
   - `diagnostics.providerEvaluationCount` of a layered capture moves with the surface tile fills (#888): on #848's request
@@ -240,6 +294,40 @@ Each item is described in its entry below.
   ("camera.body.exposure.iso offers ISO 150, which ... do not resolve"); before, such a preset rendered Auto ISO only when the
   pick was ISO 100 or 25600. A fixed ISO on the profile's grid renders on each of these presets, and the tier presets and the
   sensor profiles give the same results.
+- **Release review fixes (#913 to #917, #920, #923, #924, #926, #927, #933).** Each was found by the release review of 2.31.0.
+  - `subjectDistanceM` and `lens.focusDistanceM` are at most 1e7 m, the bound of the framing functions; above it, and for any
+    value that is not positive and finite, the capture refuses with "subjectDistanceM must be a positive finite number, at most
+    1e7." (likewise `lens.focusDistanceM`). Near the double limit they failed with an InvalidScientificResultError
+    ("non-finite number at value.imageDistanceMm"; 1e300 rendered, 1e308 did not), older than 2.31.0 (#923). The framing
+    functions' refusal of a value above 1e7 states the bound with the same text (#926). Migration: a distance above 1e7 m,
+    which rendered, is refused; use at most 1e7 m.
+  - `sensor.pixelPitchMicrometers` outside 0.5 to 1000 µm is refused by its own text, "sensor.pixelPitchMicrometers must be
+    0.5-1000.", with `lens.catalogue` and `lens.prime` too; a tiny pitch with a catalogue lens failed in the lens's resolution
+    with a raw "non-finite ... cropFactor35Mm" error (#924).
+  - A caller camera preset whose lens range or shutter range leaves out an end of the program line (f/4, f/16, 1/2000 s,
+    1.024 s) is refused in program mode by its fields: 'exposure.mode "program" needs camera.lens.exposure.aperture to offer f/4
+    to f/16 and camera.body.exposure.shutter 1/2000 s to 1.024 s, the program line's ends; use another exposure.mode.' It failed
+    in the resolver with an InvalidScientificInputError (#916; also in 2.30.0). Migration: use another `exposure.mode` with such
+    a preset.
+  - A fixed `exposure.iso` that is within 32 ulp of one of the camera's ISO settings but not equal to it is refused by
+    `exposure.iso` with the camera's settings ("exposure.iso <n> is not one of the camera's settings: ..."); it was refused
+    with the camera preset's text, which does not name `exposure.iso` and is false for a tier (#917).
+  - A caller camera preset's profile refusals start with the option's path (`camera.body.exposure: ...`,
+    `camera.body.readout[0].profile: ...`, `camera.lens.exposure: ...`) for each of its 13 profiles; they started with the
+    parser's type name (`genericBodyExposureCapabilityProfile...`). The error's class is kept; the texts changed (#927).
+  - A caller camera preset is read once, as a plain-data copy, when the request is read: a value that changed after its check
+    (an accessor) could reach the resolvers: a shutter minimum that read 1/8000 s at #879's check and 1e-320 s later failed with
+    "Exposure target residual must remain finite." A cyclic preset or `lens.psf` is refused by its parser with
+    InvalidConfigurationError (#920; the preset also in 2.30.0).
+  - A capture, a build-up or a refused request no longer freezes the objects of the caller's `lens.psf`, so the same object can
+    be changed and passed again (#933; also in 2.30.0).
+  - A cyclic or deeply nested `lens.catalogue` `record`, `values` or `bokeh` is refused by name (InvalidConfigurationError) in
+    the capture, the framing functions and the catalogue pixel query; it gave a RangeError (#913; the framing functions and the
+    pixel query since 2.31.0, the capture's cyclic case also in 2.30.0).
+  - A caller callback (`onProgress`, a scene's `evaluate`) that throws `null` or `undefined` makes the request reject with that
+    value again, not a TypeError (#915; since 2.31.0's rotation wrapper).
+  - When the exact catalogue grid's code does not load, the capture rejects with ImageKernelExecutionError
+    `quality-code-unavailable`, as documented, not the raw import error (#914; since 2.31.0).
 
 ### New API
 
@@ -256,33 +344,34 @@ Each item is described in its entry below.
 
 Measured on the capture worker's shape (`test/capture-bundle.test.ts`) and the bundles of `test/framing-bundle.test.ts`,
 `test/typical-processing-bundle.test.ts` and `test/calculation-bundles.test.ts` with rolldown 1.2.14, Node 24.22.3, gzip level 9,
-on the integration tree; the 2.30.0 column is measured again on the tag `v2.30.0` with the same bundles. No limit is raised; the
-fast-worker and layered limits are lowered to the measured rows (#844). Three rows are new, each limited at its measured size: the
-exact catalogue grid (#855), an on-demand chunk loaded only on exact catalogue requests and no longer counted in the fast worker,
-`resolveGenericLensById` (#854), and a bundle of the layered preset's exports (#844).
+on the tree with the release review's fixes; the 2.30.0 column is measured again on the tag `v2.30.0` with the same bundles. No
+limit is raised. The fast-worker and layered limits were lowered to the rows measured before the release review (#844), and
+stay there. Three rows are new, each limited at its size measured then: the exact catalogue grid (#855), an on-demand chunk
+loaded only on exact catalogue requests and no longer counted in the fast worker, `resolveGenericLensById` (#854), and a bundle
+of the layered preset's exports (#844).
 
 | Row | 2.30.0 | 2.31.0 | Limit |
 | --- | --- | --- | --- |
-| fast worker | 338,893 B | **338,641 B** | 338,641 B (was 338,893 B) |
+| fast worker | 338,893 B | **338,436 B** | 338,641 B (was 338,893 B) |
 | exact catalogue grid (#855, new) | — | **1,765 B** | 1,765 B |
-| on demand | 51,980 B | **51,967 B** | 51,980 B (#658's budget) |
+| on demand | 51,980 B | **51,970 B** | 51,980 B (#658's budget) |
 | export kit | 10,395 B | **10,354 B** | 10,400 B |
 | lens passes | 9,778 B | **9,784 B** | 10,200 B |
-| false-color body; entry delta | 5,094 B; 374 B | **5,094 B; 376 B** | 5,100 B; 400 B |
+| false-color body; entry delta | 5,094 B; 374 B | **5,094 B; 374 B** | 5,100 B; 400 B |
 | false-color noise | 3,572 B | **3,572 B** | 3,600 B |
-| layered chunk | 22,788 B | **22,518 B** | 22,518 B (was 22,800 B) |
-| layered preset | 2,737 B | **2,621 B** | 2,737 B |
-| the layered preset's exports (#844, new) | 2,253 B | **2,835 B** | 2,835 B |
-| layered GPU chunk | 8,301 B | **8,218 B** | 8,400 B |
-| typical processing: body; entry delta | 17,891 B; 1,360 B | **17,894 B; 1,353 B** | 17,900 B; 1,400 B |
-| `calculateProgramLine` | 14,500 B | **14,548 B** | 14,600 B |
+| layered chunk | 22,788 B | **22,489 B** | 22,518 B (was 22,800 B) |
+| layered preset | 2,737 B | **2,699 B** | 2,737 B |
+| the layered preset's exports (#844, new) | 2,253 B | **2,825 B** | 2,835 B |
+| layered GPU chunk | 8,301 B | **8,209 B** | 8,400 B |
+| typical processing: body; entry delta | 17,891 B; 1,360 B | **17,893 B; 1,369 B** | 17,900 B; 1,400 B |
+| `calculateProgramLine` | 14,500 B | **14,551 B** | 14,600 B |
 | `calculateIdealLensDetailLimit`; `calculateDetailLimit` | 4,956 B; 10,292 B | **4,956 B; 9,947 B** | 5,000 B; 10,300 B |
-| framing: thin lens; full | 5,930 B; 13,413 B | **4,232 B; 12,410 B** | 6,500 B; 13,500 B |
+| framing: thin lens; full | 5,930 B; 13,413 B | **4,243 B; 12,429 B** | 6,500 B; 13,500 B |
 | `resolveGenericLensById` (#854, new) | — | **5,713 B** | 5,713 B |
-| display view added to a capture bundle: minified; gzip | 45,333 B; 17,222 B | **45,309 B; 18,402 B** | 46,500 B; 18,550 B |
+| display view added to a capture bundle: minified; gzip | 45,333 B; 17,222 B | **45,333 B; 18,434 B** | 46,500 B; 18,550 B |
 
-The display view's row is the difference of two bundles' eager gzip: it rose because the capture bundle alone shrank more
-(264,297 B → 263,049 B) than the same bundle with the view (281,519 B → 281,451 B); neither grew.
+The display view's row is the difference of two bundles' eager gzip: it rose because the capture bundle alone shrank (264,297 B
+→ 263,325 B) and the same bundle with the view grew (281,519 B → 281,759 B).
 
 ### Layered chart scenes
 
@@ -309,7 +398,9 @@ The display view's row is the difference of two bundles' eager gzip: it rose bec
   regions: 25 at f/8, the whole view among them, three at f/2 and two at f/2.8;
   `docs/benchmarks/2026-12-12-layered-region-estimate.json`).
 - The preset items (#830 to #834, #876, #878, #881), the digest (#833) and the refusals (#841, #889) are listed under "Output and
-  behavior changes". The `scene.layers` assumption text loads in the preset chunk; no output changes (#844).
+  behavior changes". The preset chunk's loader keeps six items, the card overlay and five texts that load in the preset chunk:
+  the `scene.layers`, `raw.expectedSignal`, `lens.defocus` and `fast.lens.catalogue.catsEye` texts, and the end of the shaped
+  kernel's refusal; the texts are unchanged and no output changes (#844).
 
 ### Catalogue lenses
 
@@ -361,10 +452,21 @@ The display view's row is the difference of two bundles' eager gzip: it rose bec
   of a cache it binds, could not be allocated; before, a failed allocation of another operation on the same device was enough.
   Scene records and photo signals kept on the device are uploaded again after an allocation the device could not make; before,
   every later operation on that scene reported out-of-memory until the entry left the cache, and a large photo rendered in bands
-  could resolve with wrong rows after a band the device could not allocate.
+  could resolve with wrong rows after a band the device could not allocate. A test pins #887 on the public path
+  (`test/display-view-gpu-option.test.ts`): after a cached upload the device could not allocate, one render of a prepared
+  display view falls back (`gpu: "auto"`) or throws (`"require"`) with out-of-memory, and the next renders of the same view run
+  on the GPU.
 - **Tests.** The two lateral color assertions of the catalogue PSF builder test derive their tolerance from the centroid alignment
   (#837); the kernel radius sweep test of the layered chart no longer passes its timeout under load (#866); the 2.30.0 review test
-  expects #868's refusal of a record with an own `__proto__` key (#877).
+  expects #868's refusal of a record with an own `__proto__` key (#877). `test/layered-capture-sum-tiles.test.ts` compares #888's
+  band reads with point reads bit for bit through a fisheye lens map, a cat's eye, a moving camera and a catalogue lens, as well
+  as the planar still scene.
+- **Release review.** `test/public-surface-2-31-review.test.ts`: hostile and boundary input through the root exports (lens records
+  read once, `resolveGenericLensById`, `lens.catalogue` in the pixel query and the framing functions, the layered preset's focus
+  limit, `focusMask()` options, caller camera presets, light levels and spectral steps, `lens.psf` and `lens.vignetting`, camera
+  rotation at its sampled instants, and the review's fixes #916, #919 and #923 to #929).
+- **CI.** The coverage shards' time limit is 30 minutes in `ci.yml` (it was 20) and in `publish.yml` (it was 25): the same shard
+  files took 9 to 18 minutes on one run and up to 20 on the next (runs 47710491350 and 47715603947).
 
 ### Bundles
 
@@ -372,6 +474,13 @@ The display view's row is the difference of two bundles' eager gzip: it rose bec
   and the layered sum's modules share one copy of their input checks. The generic exposure-capability ranges and the
   front-of-lens filter ranges share one range parser, each with its own number check, so the refusal texts are unchanged. GPU bind
   groups are built from buffer lists by one helper. No output changes.
+- **Room for the release review's fixes.** The dark-current and accumulated-charge compositions share one photo-signal-only
+  check (fast chunks −578 B gzip); results, refusal texts and the order of field reads are unchanged. The capture uses
+  `chart-scenes.ts`'s integer check (−38 B). The end of the shaped-kernel refusal loads in the layered preset's chunk (layered
+  −44 B) and the end of the layered motion-work refusal is in the fast chunks' refusal texts (layered −41 B); both texts are
+  unchanged. The preset's depth arithmetic is shorter with the same values (preset exports −26 B). `./exposure/flash.js` is
+  exported first in `src/index.ts`, which changes the order of the minified names: fast −406 B, the typical-processing stub
+  −47 B (an order effect, not less code).
 
 ### Site and docs
 
@@ -392,7 +501,9 @@ The display view's row is the difference of two bundles' eager gzip: it rose bec
   deployment after a publish does. It never publishes, and the served pages are the build's files unchanged. It installs tools
   when the installed lockfile differs from `package-lock.json`, and runs no install through a linked `node_modules` (#859).
   Documented in `docs/DEVELOPERS.md` and `CONTRIBUTING.md`. The site checks' server reports a port that is in use in one line and
-  exits with status 1 (#860), and answers a request it cannot serve with 400, 404 or 500 and keeps running (#864).
+  exits with status 1 (#860), and answers a request it cannot serve with 400, 404 or 500 and keeps running (#864). The
+  preview sends its pages with `cache-control: no-cache`, so a page opened again after a rebuild shows the new build; it sent
+  `max-age=600` (#930). The checks' server keeps `max-age=600`.
 - **Formula blocks (#835).** Displayed equations in the guides are formula blocks: on the site each is set one equation per line,
   aligned at "=", with a list of its variables where the text does not define them; on GitHub it shows as a code block. Packed
   documents changed: `docs/QUICK_START.md` and `docs/USAGE.md`.
@@ -410,6 +521,9 @@ The display view's row is the difference of two bundles' eager gzip: it rose bec
 - **The lens catalogue's 33 lenses (#869).** The guides state the catalogue's 33 lenses, the three phone lenses included. Packed
   documents changed: `docs/QUICK_START.md`, `docs/USAGE.md`, `docs/AGENT_GUIDE.md` and `llms.txt`.
 - The catalogue PSF window's cut-off light is documented as reported, not refused (#870).
+- `docs/QUICK_START.md` states that 39 integer spectral steps were refused until 2.31.0 (#891), and `docs/LAYERED_SCENES.md`
+  gives the tiles of a capture's tile-aligned blocks, 33 at the 512-site bound, beside the 34 of any band. Packed document
+  changed: `docs/QUICK_START.md`.
 
 ## 2.30.0 — published December 6, 2026
 
