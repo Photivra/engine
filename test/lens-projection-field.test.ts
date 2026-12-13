@@ -41,6 +41,15 @@ describe("a still projection lens whose field ends inside what the frame reads i
       "lens.projection, lens.distortion: A ray does not point toward the scene plane." + HINT, "brown-conrady, 205 µm");
   }, scaledTimeout(60_000));
 
+  it("checks the sites output.region renders, not the whole frame", async () => {
+    // Region (3, 3) 2 × 2 of 8 × 8 reads native sites 2 to 6 (the demosaic margin, its start rounded down to even): its farthest centre
+    // is 3.54 sites from the axis, so the field (1.5708 mm) ends there at 444 µm.
+    const region = (pitch: number): SimulateCaptureOptions => ({ ...at(pitch), output: { width: 8, height: 8, region: { x: 3, y: 3, width: 2, height: 2 } } });
+    await renders(simulateCapture(region(300)), "region, 300 µm");
+    await renders(simulateCapture(region(440)), "region, 440 µm");
+    await refused(simulateCapture(region(450)), RAY, "region, 450 µm");
+  }, scaledTimeout(60_000));
+
   it("refuses at the field's edge, with the query offsets of the anti-aliasing filter and the pixel aperture", async () => {
     for (const [label, sensor, inside, outside] of [["site centres", {}, 245, 250],
       ["four-spot, 2×2 box", { antiAliasing: { kind: "four-spot" }, pixelAperture: { kind: "box", samplesPerAxis: 2 } }, 210, 212],
