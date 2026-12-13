@@ -309,9 +309,9 @@ Each item is described in its entry below.
     to f/16 and camera.body.exposure.shutter 1/2000 s to 1.024 s, the program line's ends; use another exposure.mode.' It failed
     in the resolver with an InvalidScientificInputError (#916; also in 2.30.0). Migration: use another `exposure.mode` with such
     a preset.
-  - A fixed `exposure.iso` within 32 ulp of one of the camera's ISO settings is refused by `exposure.iso` with the camera's
-    settings ("exposure.iso <n> is not one of the camera's settings: ..."); it was refused with the camera preset's text, which
-    does not name `exposure.iso` and is false for a tier (#917).
+  - A fixed `exposure.iso` that is within 32 ulp of one of the camera's ISO settings but not equal to it is refused by
+    `exposure.iso` with the camera's settings ("exposure.iso <n> is not one of the camera's settings: ..."); it was refused
+    with the camera preset's text, which does not name `exposure.iso` and is false for a tier (#917).
   - A caller camera preset's profile refusals start with the option's path (`camera.body.exposure: ...`,
     `camera.body.readout[0].profile: ...`, `camera.lens.exposure: ...`) for each of its 13 profiles; they started with the
     parser's type name (`genericBodyExposureCapabilityProfile...`). The error's class is kept; the texts changed (#927).

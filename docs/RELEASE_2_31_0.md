@@ -169,9 +169,8 @@ The room left: fast worker 205 B, typical-processing stub 31 B, layered 29 B, on
 
 Times are host-dependent; the benchmarks are informational and not run by CI.
 
-The planned repeat of #848's paired regions and of #861's capture timing ratio on a quiet machine was not run, under the owner's
-rule of December 13, 2026 to run only essential testing: it tests no fix. The December 10 figures above were taken with other
-work running on the machine, as each record states; #861 is accepted on its call-count bound.
+The planned repeat of #848's paired regions and of #861's capture timing ratio on a quiet machine was not run: it tests no fix. The December 10 figures above were taken with other
+work running on the machine, as each record states; #861's ratio rests on its call-count bound.
 
 ## The anti-aliasing filter: go/no-go per path (#825, #826)
 
@@ -271,7 +270,7 @@ renders without f/8); three remain over it, each one call that cannot be divided
 
 ### Runs after the release review's fixes
 
-By the owner's rule of December 13, 2026, only essential testing ran after the fixes: each fix's own test, failing first on the
+After the fixes, only these ran: each fix's own test, failing first on the
 tree before it and passing with it (the size savings' proof tests pass on both); the size-bundle tests (`test/capture-bundle.test.ts`,
 `test/typical-processing-bundle.test.ts`, `test/framing-bundle.test.ts`) where `src` changed; `tsc` and eslint on the touched
 files. Each ran on its group's head: `058c211d` (S1), `38b1de9d` (#930, #887), `602bb095` (the layered fixes), `8f4fcb7e` (the
@@ -279,7 +278,7 @@ capture fixes), `60d15db2` (#933's test), `c04b566e` (the flash exports first, #
 (66 of 66) and static checks ran on `38b1de9d` for #930. The size rows were measured again on this branch, whose `src` is
 `c60967d0`'s ([Sizes](#sizes)), and equal those measured on that merge.
 
-Not repeated after the fixes, by the owner's instruction: the whole suite under coverage (the row above is of `a5f2051`'s
+Not repeated after the fixes: the whole suite under coverage (the row above is of `a5f2051`'s
 tree), `test:webgpu` (no file in `src/gpu` changed after `a5f2051`), the browser pass and Lighthouse (#930 changes the preview's
 header only; the checks' server keeps `max-age=600`, which its test pins), and `npm run release:consumer-check`. The pull
 request's CI runs the whole suite under coverage, the WebGPU conformance run and the consumer check (in three jobs) on the final
@@ -306,7 +305,7 @@ count only when its head tree is `main`'s tree after the squash.
 
 <!-- pending: the items below, each recorded here with its result when it has run. -->
 
-Dropped under the owner's rule of December 13, 2026 to run only essential testing: the quiet-machine timings (they test no fix;
+Not run: the quiet-machine timings (they test no fix;
 [Benchmarks](#benchmarks)) and a local run of the consumer check on the final commit (the pull request's CI and the publish
 workflow run it).
 
