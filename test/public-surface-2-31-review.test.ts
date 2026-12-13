@@ -20,11 +20,15 @@
  *   at both ends of 1 to 100 nm, two of the 23 counts whose ⌈400/step⌉ is N + 1, and one ulp outside.
  * - `lens.psf` and `lens.vignetting` (#908): a profile that changes after the check is refused by name; the refusal that holds whatever
  *   the profile is comes first.
- * - Camera rotation (#908): past 90° by yaw and pitch together, with a rolling shutter, `lens.defocus`, a projection lens, a catalogue
- *   lens and a layered scene; rates at their ends.
+ * - Camera rotation (#908, #929): past 90° by yaw and pitch together, with a rolling shutter, `lens.defocus`, a projection lens, a
+ *   catalogue lens and a layered scene; rates at their ends; the refusal is at the sampled instants, so a turn of exactly 90° over the
+ *   exposure renders and the first refused rate depends on `sensor.temporalSampleCount`.
+ * - The release review's fixes (#916, #919, #923 to #928): program mode on a preset without the program line's ends, a
+ *   `lens.vignetting` that does not cover the frame or has unknown fields, distances above 1e7 m, pitches outside 0.5 to 1000 µm in
+ *   the pixel query, and a caller preset's profile refusals under `camera.…`.
  */
 import { beforeAll, describe, expect, it } from "vitest";
-import { calculateChartFraming, calculateLayeredChartPresetFocusLimit, calculateLayeredChartSurfaceAt, calculateLayeredChartSurfaceAtPixelWithCatalogueLens,
+import { calculateChartFraming, calculateLayeredChartPresetFocusLimit, calculateLayeredChartSurfaceAt, calculateLayeredChartSurfaceAtPixel, calculateLayeredChartSurfaceAtPixelWithCatalogueLens,
   calculateSubjectDistanceForFraming, GENERIC_LENS_IDS, InvalidConfigurationError, InvalidScientificInputError, parseGenericLensRecord, prepareDisplayView,
   prepareLayeredChartScenes, resolveGenericEquipmentTierCatalog, resolveGenericLens, resolveGenericLensById, resolveGenericLensFromRecord, resolveGenericLensRecord,
   resolveLayeredChartPreset, simulateCapture, simulateDisplayView, simulateExposureBuildUp, simulateGenericLensFocusError, simulateIdealReference,
@@ -307,9 +311,83 @@ describe("2.31.0 release review: caller camera presets (#879, #886, #906)", () =
         [{ ...exposure, iso: up(25600) }, {}, "exposure.iso 25600.000000000004 is outside the body's ISO range, ISO 100 to 25600."],
         [{ ...exposure, shutterSeconds: -0 }, {}, "exposure.shutterSeconds must be a positive finite number."], [{ ...exposure, iso: -0 }, {}, "exposure.iso must be a positive finite number."]] as const)
         expect(await refusal(() => at(camera, given, more)), label).toBe(text);
-      expect(await refusal(() => at(camera, { ...exposure, iso: up(100) })), label).toMatch(/^camera\.body\.exposure\.iso offers ISO 100\.00000000000001, which camera\.body\.iso, /u);
+      // #917: a fixed ISO matches the body's settings exactly.
+      expect(await refusal(() => at(camera, { ...exposure, iso: up(100) })), label).toMatch(/^exposure\.iso 100\.00000000000001 is not one of the camera's settings: 100, 125, /u);
     }
   }, scaledTimeout(60_000));
+});
+
+describe("2.31.0 release review: the review's fixes to caller camera presets (#916, #927)", () => {
+  const professional = resolveGenericEquipmentTierCatalog({ presetVersion: "2.1.0" })[2]!;
+  type Loose = { body: Record<string, Record<string, Record<string, Record<string, unknown>>>>; lens: { exposure: { aperture: { widestAvailableFNumber: { fNumber: { value: number } };
+    narrowestAvailableFNumber: { value: number } } } } };
+  const preset = (change: (p: Loose) => void): GenericEquipmentTierPreset => { const p = structuredClone(professional) as unknown as Loose; change(p); return p as unknown as GenericEquipmentTierPreset; };
+  const at = (camera: GenericEquipmentTierPreset, given: object = exposure): Promise<unknown> => simulateCapture({ camera, subjectDistanceM: 2, scene: { preset: "uniform" }, output: { width: 8, height: 8 }, exposure: given as never });
+  const shutterRange = (p: Loose): { minimum: number; maximum: number } => p.body["exposure"]!["shutter"]!["durationSecondsRange"]!["value"] as { minimum: number; maximum: number };
+
+  it("refuses program mode by the preset's ranges when they leave out an end of the program line, and refuses malformed profiles under camera.…", async () => {
+    const program = 'exposure.mode "program" needs camera.lens.exposure.aperture to offer f/4 to f/16 and camera.body.exposure.shutter 1/2000 s to 1.024 s, the program line\'s ends; use another exposure.mode.';
+    for (const minimum of [1 / 1000, 1 / 100]) {
+      const camera = preset((p) => { shutterRange(p).minimum = minimum; });
+      for (const iso of [100, "auto"]) expect(await refusal(() => at(camera, { mode: "program", iso })), `${minimum} ${iso}`).toBe(program);
+      expect(await refusal(() => at(camera, { mode: "manual", shutterSeconds: 0.01, iso: 100 })), String(minimum)).toBe("accepted");
+    }
+    expect(await refusal(() => at(preset((p) => { shutterRange(p).minimum = 1 / 2000; }), { mode: "program", iso: 100 }))).toBe("accepted");
+    expect(await refusal(() => at(preset((p) => { shutterRange(p).maximum = 0.5; }), { mode: "program", iso: 100 }))).toBe(program);
+    expect(await refusal(() => at(preset((p) => { p.lens.exposure.aperture.narrowestAvailableFNumber.value = 11; }), { mode: "program", iso: 100 }))).toBe(program);
+    const body = "camera.body.exposure: genericBodyExposureCapabilityProfile.", lens = "camera.lens.exposure: genericLensExposureCapabilityProfile.";
+    for (const [change, text] of [[(p: Loose): void => { p.body["exposure"]!["shutter"]!["durationSecondsRange"]!["value"] = { minimum: 31, maximum: 30 }; }, body + "shutter.durationSecondsRange.value.minimum must be less than or equal to maximum."],
+      [(p: Loose): void => { shutterRange(p).minimum = -0; }, body + "shutter.durationSecondsRange.value.minimum must be finite and greater than zero."],
+      [(p: Loose): void => { p.body["exposure"]!["iso"]!["range"]!["value"] = { minimum: 200, maximum: 150 }; }, body + "iso.range.value.minimum must be less than or equal to maximum."],
+      [(p: Loose): void => { (p.body["exposure"]!["iso"]!["settingGrid"]!["values"] as { value: number[] }).value.push(51200); }, body + "iso.settingGrid.values.value values must lie inside the declared capability range."],
+      [(p: Loose): void => { p.body["exposure"]!["shutter"]!["foo"] = {}; }, body + 'shutter has unknown field "foo".'],
+      [(p: Loose): void => { p.lens.exposure.aperture.widestAvailableFNumber.fNumber.value = 20; }, lens + "aperture.widestAvailableFNumber.fNumber must not exceed narrowestAvailableFNumber."],
+      [(p: Loose): void => { p.lens.exposure.aperture.widestAvailableFNumber.fNumber.value = NaN; }, lens + "aperture.widestAvailableFNumber.fNumber.value must be finite and greater than zero."],
+      [(p: Loose): void => { (p.body["iso"]!["standard"]!["exposureIndexRange"] as { minimum: number }).minimum = -1; }, "camera.body.iso: isoCapabilityProfile.standard.exposureIndexRange.minimum must be finite and greater than zero."]] as const)
+      expect(await refusal(() => at(preset(change))), text).toBe(text);
+    // A Proxy whose ISO grid gives 1e-300 after its first read: the grid is read once.
+    const proxied = preset((p) => {
+      const values = p.body["exposure"]!["iso"]!["settingGrid"]!["values"] as { value: number[] }, grid = values.value;
+      let reads = 0;
+      values.value = new Proxy(grid, { get: (target, key, receiver): unknown => (key === "0" && reads++ > 0 ? 1e-300 : Reflect.get(target, key, receiver)) });
+    });
+    expect(await refusal(() => at(proxied))).toBe("accepted");
+  }, scaledTimeout(60_000));
+});
+
+describe("2.31.0 release review: distances and pixel pitches at their ends (#923 to #926)", () => {
+  const plainPixel = (more: object): unknown => calculateLayeredChartSurfaceAtPixel({ scene, output: { width: 8, height: 8 }, pixel: { x: 4, y: 4 }, sensor: { pixelPitchMicrometers: 1000 },
+    lens: { focalLengthMm: 50 }, subjectDistanceM: 2, ...more } as never);
+  const cataloguePixel = (lens: object, more: object = {}): unknown => calculateLayeredChartSurfaceAtPixelWithCatalogueLens({ scene, output: { width: 8, height: 8 }, pixel: { x: 4, y: 4 },
+    sensor: { pixelPitchMicrometers: 1000 }, lens: { catalogue: "pv-50-1.8", ...lens }, subjectDistanceM: 2, ...more } as never);
+
+  it("takes distances up to 1e7 m and pitches of 0.5 to 1000 µm in the capture, the pixel query and the framing functions, and refuses one ulp past them by name", async () => {
+    const plain = (more: object): Promise<unknown> => simulateCapture({ scene: { preset: "uniform" }, output: { width: 8, height: 8 }, ...more });
+    const subjectText = "subjectDistanceM must be a positive finite number, at most 1e7.", focusText = "lens.focusDistanceM must be a positive finite number, at most 1e7.";
+    expect(await refusal(() => plain({ subjectDistanceM: 1e7 }))).toBe("accepted");
+    for (const subjectDistanceM of [up(1e7), 1e308]) {
+      expect(await refusal(() => plain({ subjectDistanceM })), String(subjectDistanceM)).toBe(subjectText);
+      expect(await refusal(() => plainPixel({ subjectDistanceM })), String(subjectDistanceM)).toBe(subjectText);
+      expect(await refusal(() => cataloguePixel({}, { subjectDistanceM })), String(subjectDistanceM)).toBe(subjectText);
+      expect(await refusal(() => plain({ lens: { focusDistanceM: subjectDistanceM } })), String(subjectDistanceM)).toBe(focusText);
+      expect(await refusal(() => cataloguePixel({ focusDistanceM: subjectDistanceM })), String(subjectDistanceM)).toBe(focusText);
+      expect(await refusal(() => calculateChartFraming({ sensor: FULL, catalogue: "pv-50-1.8", chart: { widthM: 1 }, subjectDistanceM } as never))).toBe(subjectText);
+    }
+    expect(await refusal(() => plainPixel({ subjectDistanceM: 1e7 }))).toBe("accepted");
+    expect(await refusal(() => calculateChartFraming({ sensor: FULL, catalogue: "pv-50-1.8", chart: { widthM: 1 }, subjectDistanceM: 1e7 } as never))).toBe("accepted");
+    expect(await refusal(() => calculateSubjectDistanceForFraming({ sensor: FULL, catalogue: "pv-50-1.8", chart: { widthM: 1e308 }, fit: "width" } as never)))
+      .toBe("chart.widthM must be a positive finite number, at most 1e7.");
+    const pitchText = "sensor.pixelPitchMicrometers must be 0.5-1000.";
+    for (const pixelPitchMicrometers of [0.5, 1000]) {
+      expect(await refusal(() => plainPixel({ sensor: { pixelPitchMicrometers } }))).toBe("accepted");
+      expect(await refusal(() => cataloguePixel({}, { sensor: { pixelPitchMicrometers } }))).toBe("accepted");
+    }
+    for (const pixelPitchMicrometers of [down(0.5), up(1000), 1e-320]) {
+      expect(await refusal(() => plainPixel({ sensor: { pixelPitchMicrometers } })), String(pixelPitchMicrometers)).toBe(pitchText);
+      expect(await refusal(() => cataloguePixel({}, { sensor: { pixelPitchMicrometers } })), String(pixelPitchMicrometers)).toBe(pitchText);
+    }
+    expect(await refusal(() => simulateCapture(small({ catalogue: "pv-50-1.8" }, { sensor: { pixelPitchMicrometers: 1e-320 } })))).toBe(pitchText);
+  }, scaledTimeout(30_000));
 });
 
 describe("2.31.0 release review: light levels and spectral steps (#828, #880, #885, #891, #892, #909)", () => {
@@ -362,13 +440,13 @@ describe("2.31.0 release review: lens.psf and lens.vignetting at the request (#9
     return copy;
   };
 
-  it("refuses a lens.psf profile that changes after the check by name, and keeps the refusals that hold whatever the profile is first", async () => {
+  it("reads a lens.psf profile once (#920), refuses a malformed one by name, and keeps the refusals that hold whatever the profile is first", async () => {
     const psf = structuredClone((await simulateCapture(request({ diffraction: { kind: "circular-aperture", kernelRadiusSamples: 2 } }))).request.diffraction!.psf) as unknown as Psf;
-    expect(await refusal(() => simulateCapture(request({ psf })))).toBe("accepted");
+    const reference = Array.from((await simulateCapture(request({ psf }))).image.samples);
     const grid = "lens.psf: lensPsfProfile.nodes must contain exactly one node for every regular-grid coordinate.";
-    for (const later of [5, []]) expect(await refusal(() => simulateCapture(request({ psf: changing(psf, (p) => p.configuration.psf.profile, "nodes", later) }))), JSON.stringify(later)).toBe(grid);
-    expect(await refusal(() => simulateCapture(request({ psf: changing(psf, (p) => p.configuration.psf.profile.nodes[0]!.kernel, "samplePitchMicrometersX", NaN) }))))
-      .toBe("lens.psf: lensPsfProfile.nodes[0].kernel.samplePitchMicrometersX must be finite.");
+    // A value that changes after the first read: the first value is used, so the capture is the plain profile's.
+    for (const later of [5, []]) expect(Array.from((await simulateCapture(request({ psf: changing(psf, (p) => p.configuration.psf.profile, "nodes", later) }))).image.samples), JSON.stringify(later)).toEqual(reference);
+    expect(Array.from((await simulateCapture(request({ psf: changing(psf, (p) => p.configuration.psf.profile.nodes[0]!.kernel, "samplePitchMicrometersX", NaN) }))).image.samples)).toEqual(reference);
     const empty = structuredClone(psf);
     empty.configuration.psf.profile.nodes = [];
     expect(await refusal(() => simulateCapture(request({ psf: empty })))).toBe(grid);
@@ -392,13 +470,24 @@ describe("2.31.0 release review: lens.psf and lens.vignetting at the request (#9
       .toBe("lens.defocus cannot be combined with lens.psf: a caller PSF declares its own defocus, so it could be counted twice.");
   }, scaledTimeout(60_000));
 
-  it("refuses a lens.vignetting profile that changes after the check, and malformed profiles, by name in the capture, the ideal reference, the build-up and a layered scene", async () => {
+  it("reads a lens.vignetting profile once (#928), refuses unknown fields (#928), a profile short of the frame (#919) and malformed profiles by name", async () => {
     const valid = { normalizationRadiusMm: 21.6, maximumNormalizedRadius: 1.2, coefficients: { r2: -0.2, r4: 0, r6: 0 } };
     const at = (vignetting: unknown, more: Partial<SimulateCaptureOptions> = {}): SimulateCaptureOptions => ({ camera: "professional", subjectDistanceM: 2, output: { width: 8, height: 8 },
       scene: { preset: "slanted-edge" }, exposure, lens: { vignetting } as never, ...more });
-    expect(await refusal(() => simulateCapture(at(changing(valid, (v) => v.coefficients, "r2", -5)))))
-      .toBe("lens.vignetting: Illumination vignetting profile must keep relative linear throughput strictly greater than zero over maximumNormalizedRadius.");
-    expect(await refusal(() => simulateCapture(at(changing(valid, (v) => v as unknown as Record<string, unknown>, "coefficients", "x"))))).toBe("lens.vignetting: profile.coefficients.r2 must be finite.");
+    const reference = Array.from((await simulateCapture(at(valid))).image.samples);
+    expect(Array.from((await simulateCapture(at(changing(valid, (v) => v.coefficients, "r2", -5)))).image.samples)).toEqual(reference);
+    expect(Array.from((await simulateCapture(at(changing(valid, (v) => v as unknown as Record<string, unknown>, "coefficients", "x")))).image.samples)).toEqual(reference);
+    for (const [vignetting, text] of [[{ ...valid, foo: 1 }, "Unknown lens.vignetting field: foo."], [{ ...valid, kind: "cos4" }, "Unknown lens.vignetting field: kind."],
+      [{ ...valid, coefficients: { ...valid.coefficients, r8: -100 } }, "Unknown lens.vignetting.coefficients field: r8."],
+      [{ ...valid, coefficients: JSON.parse('{"r2":-0.2,"r4":0,"r6":0,"__proto__":{"r8":1}}') as object }, "Unknown lens.vignetting.coefficients field: __proto__."],
+      [JSON.parse(JSON.stringify(valid).replace("{", '{"__proto__":{"x":1},')) as object, "Unknown lens.vignetting field: __proto__."]] as const)
+      expect(await refusal(() => simulateCapture(at(vignetting))), text).toBe(text);
+    for (const [normalizationRadiusMm, covers] of [[0.01, "0.012"], [0.001, "0.0012"], [1e-320, "1.2e-320"]] as const) {
+      const text = "lens.vignetting covers " + covers + " mm from the axis (normalizationRadiusMm × maximumNormalizedRadius), and the capture reads the lens 0.0382 mm from the axis: " +
+        "extend the profile, or narrow the frame (output.width, output.height, sensor.pixelPitchMicrometers or output.region).";
+      expect(await refusal(() => simulateCapture(at({ ...valid, normalizationRadiusMm }))), String(normalizationRadiusMm)).toBe(text);
+      expect(await refusal(() => simulateExposureBuildUp(at({ ...valid, normalizationRadiusMm }), { fractions: [0.5, 1] })), String(normalizationRadiusMm)).toBe(text);
+    }
     for (const vignetting of [null, []]) expect(await refusal(() => simulateCapture(at(vignetting)))).toBe("lens.vignetting must be an object.");
     for (const [vignetting, text] of [[{ ...valid, normalizationRadiusMm: -0 }, "profile.normalizationRadiusMm must be a finite number greater than zero."],
       [{ ...valid, maximumNormalizedRadius: 1e308 }, "Illumination vignetting profile must keep relative linear throughput strictly greater than zero over maximumNormalizedRadius."],
@@ -414,8 +503,9 @@ describe("2.31.0 release review: lens.psf and lens.vignetting at the request (#9
 });
 
 describe("2.31.0 release review: camera rotation past 90° (#908)", () => {
-  const TEXT = "motion.angularVelocityRadPerSec or motion.handheld turns the camera to or past 90° from where the exposure started for part of the frame: " +
-    "lower the rotation or exposure.shutterSeconds.";
+  // #929: the refusal states the sampled instants it checks.
+  const TEXT = "motion.angularVelocityRadPerSec or motion.handheld turns part of the frame to or past 90° from where the exposure started at one of its sampled instants " +
+    "(sensor.temporalSampleCount): lower the rotation or exposure.shutterSeconds.";
   const base = (more: Partial<SimulateCaptureOptions> = {}): SimulateCaptureOptions => ({ camera: "professional", subjectDistanceM: 2, scene: { preset: "slanted-edge" },
     output: { width: 8, height: 8 }, exposure: { mode: "manual", shutterSeconds: 1, iso: 100 }, ...more });
   const turning = (angularVelocityRadPerSec: object, more: Partial<SimulateCaptureOptions> = {}): SimulateCaptureOptions =>
@@ -431,5 +521,16 @@ describe("2.31.0 release review: camera rotation past 90° (#908)", () => {
       ["lens.catalogue", { camera: undefined, lens: { catalogue: "pv-50-1.8" }, sensor: { pixelPitchMicrometers: 1000 } }], ["layered scene", { scene }]] as [string, Partial<SimulateCaptureOptions>][])
       expect(await refusal(() => simulateCapture(turning({ yaw: 3 }, more))), label).toBe(TEXT);
     for (const yaw of [1e308, NaN, up(100)]) expect(await refusal(() => simulateCapture(turning({ yaw }))), String(yaw)).toBe("motion.angularVelocityRadPerSec.yaw must be a finite number within ±100 rad/s.");
+  }, scaledTimeout(60_000));
+
+  it("renders a turn of exactly 90° over the exposure, and refuses from the first rate whose sampled instants reach 90° (#929)", async () => {
+    for (const yaw of [down(Math.PI / 2), Math.PI / 2, up(Math.PI / 2)]) expect(await refusal(() => simulateCapture(turning({ yaw }))), String(yaw)).toBe("accepted");
+    // The last rendered and the first refused yaw over 1 s on this 8 × 8 frame, by bisection on 0bb9a104 and again after the fixes
+    // (adjacent doubles): about 180°, 120°, 96° and 93° for 1, 2, 8 (the default) and 16 samples.
+    for (const [samples, rendered] of [[1, 3.140539653687091], [2, 2.0936931024580607], [8, 1.6749544819664486], [16, 1.6209236922255954]] as const) {
+      const more: Partial<SimulateCaptureOptions> = samples === 8 ? {} : { sensor: { temporalSampleCount: samples } };
+      expect(await refusal(() => simulateCapture(turning({ yaw: rendered }, more))), samples + " samples").toBe("accepted");
+      expect(await refusal(() => simulateCapture(turning({ yaw: up(rendered) }, more))), samples + " samples").toBe(TEXT);
+    }
   }, scaledTimeout(60_000));
 });
