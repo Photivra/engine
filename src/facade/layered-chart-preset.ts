@@ -229,8 +229,10 @@ function presetArithmetic(s: number, input: PresetDepths): { distances: number[]
  */
 function presetDistances(s: number, input: PresetDepths): { distances: number[]; backPlaneDistanceM: number } {
   const { f, spaced } = input, { distances, backPlaneDistanceM } = presetArithmetic(s, input);
-  if (distances[0]! <= 1.01 * f) fail("The nearest card (" + formatDistance(distances[0]!) + ") is within the lens's focal length; focus farther or use a smaller " +
-    (spaced ? "spacing.firstStepM or spacing.stepRatio." : "scale."), { option: "nearestCardDistanceM", valueM: distances[0]!, limitM: 1.01 * f });
+  // #932: a smaller scale is offered only where there is one (not for macro, the smallest; without spacing, `first` is the scale's step).
+  const scale = input.first > 1e-3 ? " or use a smaller scale." : ".";
+  if (distances[0]! <= 1.01 * f) fail("The nearest card (" + formatDistance(distances[0]!) + ") is within the lens's focal length; focus farther" +
+    (spaced ? " or use a smaller spacing.firstStepM or spacing.stepRatio." : scale), { option: "nearestCardDistanceM", valueM: distances[0]!, limitM: 1.01 * f });
   if (spaced) {
     const all = [...distances, backPlaneDistanceM];
     for (let k = 1; k < all.length; k++) if (!(all[k]! > all[k - 1]!))
@@ -239,12 +241,12 @@ function presetDistances(s: number, input: PresetDepths): { distances: number[];
   }
   // #876: with or without spacing; the scene takes no surface beyond 1e6 m.
   if (!(backPlaneDistanceM <= 1e6)) fail((spaced ? "spacing" : "focusDistanceM") + " puts the preset's back plane beyond 1000000 m (" + formatDistance(backPlaneDistanceM) + "); " +
-    (spaced ? "use a smaller spacing.firstStepM or spacing.stepRatio." : "focus closer or use a smaller scale."),
+    (spaced ? "use a smaller spacing.firstStepM or spacing.stepRatio." : "focus closer" + scale),
     { option: "backPlaneDistanceM", valueM: backPlaneDistanceM, limitM: 1e6 });
   // #832, #878: no two cards print one depth label (labels differ to hundredths of a millimeter at most).
   const texts = layeredDepthLabelTexts(distances), k = texts.findIndex((t, i) => texts.indexOf(t) < i);
   if (k >= 0) fail((spaced ? "spacing.firstStepM is too small" : "focusDistanceM is too close") + " for the depth labels: two cards near " + formatDistance(distances[k]!) +
-    " print the same label at hundredths of a millimeter" + (spaced ? "." : "; focus farther or use a smaller scale."),
+    " print the same label at hundredths of a millimeter" + (spaced ? "." : "; focus farther" + scale),
     { option: spaced ? "spacing.firstStepM" : "focusDistanceM", valueM: distances[k]! });
   return { distances, backPlaneDistanceM };
 }

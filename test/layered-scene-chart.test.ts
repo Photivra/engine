@@ -316,7 +316,8 @@ describe("layered chart preset: every scene it returns is one the scene validati
       expect(preset.backPlane!.pointLights!.luminousIntensityCandela).toBe(LAYERED_CHART_LIMITS.maximumCandela);
       let error: { message: string; details?: { option: string; valueM: number; limitM: number } } | undefined;
       try { resolveLayeredChartPreset({ scale, cards, lens, focusDistanceM: refused, aspect: frame }); } catch (thrown) { error = thrown as typeof error; }
-      expect(error!.message).toMatch(/^focusDistanceM puts the preset's back plane beyond 1000000 m \(1000000 m\); focus closer or use a smaller scale\.$/);
+      // #932: macro, the smallest scale, is offered no smaller one.
+      expect(error!.message).toBe("focusDistanceM puts the preset's back plane beyond 1000000 m (1000000 m); focus closer" + (scale === "macro" ? "." : " or use a smaller scale."));
       expect(error).toBeInstanceOf(InvalidConfigurationError);
       expect(error!.details).toMatchObject({ option: "backPlaneDistanceM", limitM: 1e6 });
       expect(error!.details!.valueM).toBeGreaterThan(1e6);
@@ -329,7 +330,8 @@ describe("layered chart preset: every scene it returns is one the scene validati
 
   it("refuses focusDistanceM 1e6 m without spacing at every scale, naming focusDistanceM, and the focus limit reports it (#876)", () => {
     for (const scale of ["macro", "tabletop", "large"] as const) for (const cards of [1, 2, 9])
-      expect(() => resolveLayeredChartPreset({ scale, cards, lens, focusDistanceM: 1e6 })).toThrow(/^focusDistanceM puts the preset's back plane beyond 1000000 m \(\d+ m\); focus closer or use a smaller scale\.$/);
+      expect(() => resolveLayeredChartPreset({ scale, cards, lens, focusDistanceM: 1e6 })).toThrow(new RegExp("^focusDistanceM puts the preset's back plane beyond 1000000 m \\(\\d+ m\\); focus closer" +
+        (scale === "macro" ? "\\." : " or use a smaller scale\\.") + "$"));
     const large = calculateLayeredChartPresetFocusLimit({ scale: "large", cards: 9, lens, nearestCardDistanceM: 0.3, focusDistanceM: 1e6 });
     expect(large.depthRange).toBeNull();
     expect(large.refusal).toEqual({ message: "focusDistanceM puts the preset's back plane beyond 1000000 m (1000005 m); focus closer or use a smaller scale.",
@@ -444,7 +446,7 @@ describe("layered chart preset: the closest focus distance for a nearest card (#
     // Without spacing an answer the preset refuses names nearestCardDistanceM: here its back plane is beyond 1e6 m (#876).
     const far = { scale: "macro" as const, cards: 1, lens, nearestCardDistanceM: 1e6 - 1e-3 };
     expect(() => calculateLayeredChartPresetFocusLimit(far)).toThrow(new RegExp("^nearestCardDistanceM 1000000 m needs a focus distance \\(1000000 m\\) that the preset refuses: " +
-      "focusDistanceM puts the preset's back plane beyond 1000000 m \\(1000000 m\\); focus closer or use a smaller scale\\.$"));
+      "focusDistanceM puts the preset's back plane beyond 1000000 m \\(1000000 m\\); focus closer\\.$")); // #932: macro has no smaller scale
     expect(thrown(() => calculateLayeredChartPresetFocusLimit({ ...far, focusDistanceM: 1 })).details).toEqual({ option: "nearestCardDistanceM", valueM: 1e6 - 1e-3 });
     expect(() => calculateLayeredChartPresetFocusLimit({ ...far, nearestCardDistanceM: 1e6 - 3e-3 })).not.toThrow();
     // A refusal for labels at the given distance, whose answer the preset accepts, is reported through refusal (#834), naming focusDistanceM.

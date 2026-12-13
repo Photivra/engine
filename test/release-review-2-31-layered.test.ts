@@ -4,7 +4,7 @@
  */
 import { beforeAll, describe, expect, it } from "vitest";
 import { calculateChartFraming, calculateLayeredChartSurfaceAtPixel, calculateLayeredChartSurfaceAtPixelWithCatalogueLens, calculateSubjectDistanceForFraming,
-  calculateThinLensChartFraming, InvalidConfigurationError, prepareDisplayView, prepareLayeredChartScenes,
+  calculateThinLensChartFraming, resolveLayeredChartPreset, InvalidConfigurationError, prepareDisplayView, prepareLayeredChartScenes,
   type LayeredChartScene, type SimulateCaptureOptions } from "../src/index.js";
 import { preparedDisplayViewParts } from "../src/facade/simulate-display-view.js";
 import { resolveMixedIllumination } from "../src/facade/mixed-illumination.js";
@@ -115,5 +115,26 @@ describe("#918: a point light's heightM is read once", () => {
       expect(irradiance(lit(changing(later))), String(later)).toBe(plain);
       expect(lit(changing(later)).sources[0]!.report, String(later)).toEqual(lit({ xM: 0.3, yM: 0.2, heightM: 1 }).sources[0]!.report);
     }
+  });
+});
+
+describe("#932: the preset offers a smaller scale only where there is one", () => {
+  const thrown = (input: Parameters<typeof resolveLayeredChartPreset>[0]): string => refusal(() => resolveLayeredChartPreset(input)).message;
+  it("names no smaller scale for macro, the smallest, and keeps it for the others", () => {
+    // The nearest card within the focal length, the back plane beyond 1e6 m, two labels alike: macro, then tabletop.
+    const cases: [Parameters<typeof resolveLayeredChartPreset>[0], string][] = [
+      [{ scale: "macro", cards: 5, focusDistanceM: 0.05, lens: { focalLengthMm: 50 } }, "The nearest card (48 mm) is within the lens's focal length; focus farther."],
+      [{ scale: "macro", cards: 5, focusDistanceM: 1e6, lens: { focalLengthMm: 50 } }, "focusDistanceM puts the preset's back plane beyond 1000000 m (1000000 m); focus closer."],
+      [{ scale: "macro", cards: 9, focusDistanceM: 1e-4, lens: { focalLengthMm: 0.01 } },
+        "focusDistanceM is too close for the depth labels: two cards near 0.1 mm print the same label at hundredths of a millimeter; focus farther."],
+      [{ scale: "tabletop", cards: 5, focusDistanceM: 0.06, lens: { focalLengthMm: 50 } }, "The nearest card (46 mm) is within the lens's focal length; focus farther or use a smaller scale."],
+      [{ scale: "tabletop", cards: 5, focusDistanceM: 1e6, lens: { focalLengthMm: 50 } },
+        "focusDistanceM puts the preset's back plane beyond 1000000 m (1000000 m); focus closer or use a smaller scale."],
+      [{ scale: "large", cards: 9, focusDistanceM: 0.005, lens: { focalLengthMm: 2 } },
+        "focusDistanceM is too close for the depth labels: two cards near 2.5 mm print the same label at hundredths of a millimeter; focus farther or use a smaller scale."]];
+    for (const [input, message] of cases) expect(thrown(input), JSON.stringify(input)).toBe(message);
+    // With spacing the texts name spacing, as before.
+    expect(thrown({ scale: "macro", cards: 5, focusDistanceM: 0.05, lens: { focalLengthMm: 50 }, spacing: { firstStepM: 0.001 } }))
+      .toBe("The nearest card (48 mm) is within the lens's focal length; focus farther or use a smaller spacing.firstStepM or spacing.stepRatio.");
   });
 });
