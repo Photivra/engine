@@ -27,7 +27,7 @@ function idealNdProfile(stops: GenericNdFilterStops): FrontOfLensFilterProfile {
     sourceOrigin: "photivra",
     sourceReference: "photivra:generic-nd-filter-presets:578",
     reuseStatus: "photivra-owned",
-    note: `Idealized: transmittance exactly 2^-${stops} by the definition of a ${stops}-stop filter (owner decision 2026-11-09); not measured, not modelled on any product.`
+    note: `Idealized: transmittance exactly 2^-${stops} by the definition of a ${stops}-stop filter; not measured, not modelled on any product.`
   }];
   return {
     schemaVersion: "0.1.0",

@@ -63,7 +63,7 @@ modelling choices (such as "no lens PSF") as `kind: "model"`.
 
 | Option | Default | Notes |
 | --- | --- | --- |
-| `camera` | `"professional"` | A generic tier id (`"consumer"`, `"prosumer"`, `"professional"`) or a full `GenericEquipmentTierPreset` record. A record must have exactly the preset shape (unknown fields at the top level, in `body`, `lens` or `lens.matchedReference` are rejected) and each profile is re-checked by its own parser. Tier values are synthetic educational designs, not real cameras. |
+| `camera` | `"professional"` | A generic tier id (`"consumer"`, `"prosumer"`, `"professional"`) or a full `GenericEquipmentTierPreset` record. A record must have exactly the preset shape (unknown fields at the top level, in `body`, `lens` or `lens.matchedReference` are rejected) and each profile is re-checked by its own parser. Tier values are synthetic educational designs, not real cameras. From 2.31.0 a record's ranges are checked when the request is read (#879, #906): a preset's shortest shutter is at least 1 ns and its longest at most 1e12 s, its widest f-number at least f/0.5 and its narrowest at most f/1000, `lens.matchedReference.transmission` from 0 to 1, and its ISO range from 1 to 1e9; it must offer ISO 100, f/8 and 1/125 s, the capture's exposure reference. Each is refused by the field's name. |
 | `lens.focalLengthMm` | 50 | Must lie in the lens capability; the generic primes are 50 mm. |
 | `lens.prime` | off | 2.3: a generic prime by full-frame-equivalent focal length (see [Generic prime lenses](#generic-prime-lenses-23)). |
 | `lens.catalogue` | off | #549: a generic catalogue lens by id, or (#809) a whole lens as `{ record }` (docs/LENS_CATALOGUE.md, "Lens records"), with its rendered character (see [Generic lens catalogue](#generic-lens-catalogue-549)). |
@@ -87,7 +87,7 @@ modelling choices (such as "no lens PSF") as `kind: "model"`.
 | `subjectDistanceM` | 5 | Distance of the scene plane. |
 | `chartSize` | fill the frame | 2.3: `{ widthM, heightM?, surroundReflectance? }` places the chart at its physical size (see [Fixed-size chart](#fixed-size-chart-23)). |
 | `illuminant` | Planckian 6500 K | Also `"cie-a"`, `{ kind: "planckian", temperatureKelvin }`, `{ kind: "daylight", correlatedColorTemperatureKelvin, basis }` or `{ kind: "spectrum", spectrum }`. |
-| `illuminanceLux` | 21 481 (π·80 000/11.7) | See [Exposure](#exposure). |
+| `illuminanceLux` | 21 481 (π·80 000/11.7) | From 1e-80 to 1e7 lux (below 1e-80 refused from 2.31.0, #880; not checked with `illumination`, whose lights have their own bounds). See [Exposure](#exposure). |
 | `illumination` | off | 2.22 (#550): mixed lighting, two to eight sources (`{ illuminant, illuminanceLux }`) blended across the chart by a linear gradient, a radial falloff or regions, and point sources (`points`) with inverse-square falloff, instead of `illuminant` and `illuminanceLux`. The frame center's light sets the grey card and its strongest source the `"scene-illuminant"` white balance (see [Mixed lighting](https://github.com/Photivra/engine/blob/main/docs/MIXED_ILLUMINATION.md)). |
 | `output.width`, `output.height` | 64 × 64 | Output pixels, 1–4094 each. The sensor has one extra site on each side for demosaicing (see `output.borderHandling`). |
 | `output.maximumPixels` | off | Opt-in large images (2.2): the most native sensor sites the capture may allocate, up to `NATIVE_RAW_LIMITS.ceilingPixels` (2^27). Sides may then reach 16 384 sites including the margin (see [Large images](#large-images)). |

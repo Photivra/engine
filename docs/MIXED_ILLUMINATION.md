@@ -155,6 +155,13 @@ a message about its operating range), an intensity had no least value (1e-300 cd
 with a non-finite grey-card deviation), and a blend source's `illuminanceLux` was refused as `Illuminance must be a positive number of
 lux up to 1e7.` without its name, with no least value (1e-320 lux failed after validation).
 
+A light close to the plane can overexpose every site; the request renders and `exposure.greyCardDeviationStops` reports it
+(2.31.0, [#879](https://github.com/Photivra/engine/issues/879)). With `illumination` the capture declares its sensor's linear
+response up to 1e15 W per pixel (1 W without). The most the tier presets allow (a flash of 1e9 cd·s and eight points of 1e9 cd,
+1 mm from a white plane, at 1/8000 s, f/0.5 and 1000 µm sites) failed with that figure set to 1e4 W and rendered with 1e5 W. A
+caller camera preset's shortest shutter is at least 1 ns, at which the brightest accepted lights give about 1.25e10 W per pixel.
+Before 2.31.0 a light that put more than 1 W on a pixel failed after validation with a message about the sensor's operating range.
+
 **How 1e-80 was chosen.** The least light these bounds allow is a flash of guide number 1e-80 m at power fraction 1e-80:
 Q = 1e-160 · 10π/11.7 · 1e-80 ≈ 2.7e-240 cd·s (a point source: 1e-80 cd). The guide-number form reaches lower outputs than
 `candelaSeconds`, whose least is 1e-80 · 1e-80 = 1e-160 cd·s. The weakest geometry the options allow is a light 1 mm

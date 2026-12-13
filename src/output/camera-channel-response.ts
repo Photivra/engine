@@ -41,7 +41,10 @@ export interface CalculateCameraChannelResponseInput {
 }
 
 export interface CameraChannelResponse {
-  /** The capture's midpoint nodes, nm, increasing. */
+  /**
+   * The capture's midpoint nodes, nm, increasing: the midpoints of 380 + kΔ nm. For a step whose spacing Δ is not exact in binary
+   * the capture places its breakpoints by a running sum of Δ, so its nodes equal these to within 1.5e-11 nm (#891).
+   */
   wavelengthsNm: number[];
   /** Electrons per joule of incident light at each node, per channel: EQE_c(λ)·λ/(h·c). */
   red: number[];
