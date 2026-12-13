@@ -658,12 +658,13 @@ describe("lens.vignetting's profile is checked when the request is read (#908)",
       scene: { preset: "slanted-edge" }, exposure: { mode: "manual", shutterSeconds: 1 / 125, iso: 100 }, lens: { vignetting } } as engine.SimulateCaptureOptions);
     for (const [label, vignetting, text] of [
       ["{}", {}, "profile.coefficients must be an object."],
-      ["kind cos4", { kind: "cos4" }, "profile.coefficients must be an object."],
-      ["coefficients a string", { ...valid, coefficients: "r2" }, "profile.coefficients must be an object."],
+      // #928: the profile's fields only, by name (before, a kind was refused only for its missing coefficients).
+      ["kind cos4", { kind: "cos4" }, "Unknown lens.vignetting field: kind."],
+      ["coefficients a string", { ...valid, coefficients: "r2" }, "lens.vignetting.coefficients must be an object."],
       ["r2 a string", { ...valid, coefficients: { r2: "-0.2", r4: 0, r6: 0 } }, "profile.coefficients.r2 must be finite."],
       ["throughput reaching zero", { ...valid, coefficients: { r2: -1, r4: 0, r6: 0 } },
         "Illumination vignetting profile must keep relative linear throughput strictly greater than zero over maximumNormalizedRadius."]] as const) {
-      const error = new InvalidConfigurationError("lens.vignetting: " + text);
+      const error = new InvalidConfigurationError(/lens\.vignetting/.test(text) ? text : "lens.vignetting: " + text);
       await expect(engine.simulateCapture(request(vignetting)), label).rejects.toThrow(error);
       await expect(engine.simulateDisplayView(request(vignetting), { width: 8, height: 8 }), "view, " + label).rejects.toThrow(error);
     }

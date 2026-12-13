@@ -12,7 +12,7 @@ import { InvalidConfigurationError, prepareDisplayView, prepareLayeredChartScene
   type SimulateCaptureOptions } from "../src/index.js";
 import { scaledTimeout } from "./helpers/test-timeout.js";
 
-const TEXT = "motion.angularVelocityRadPerSec or motion.handheld turns the camera to or past 90° from where the exposure started for part of the frame: " +
+const TEXT = "motion.angularVelocityRadPerSec or motion.handheld turns part of the frame to or past 90° from where the exposure started at one of its sampled instants (sensor.temporalSampleCount): " +
   "lower the rotation or exposure.shutterSeconds.";
 const base: SimulateCaptureOptions = { camera: "professional", subjectDistanceM: 2, scene: { preset: "slanted-edge" }, output: { width: 8, height: 8 },
   exposure: { mode: "manual", shutterSeconds: 30, iso: 100 } };
@@ -31,6 +31,15 @@ describe("camera rotation past 90° is refused by the motion options (#908)", ()
     await refused(simulateDisplayView(turning("yaw", 0.1), { width: 8, height: 8 }), "simulateDisplayView");
     await refused(prepareDisplayView(turning("yaw", 0.1)), "prepareDisplayView");
     await refused(simulateExposureBuildUp(turning("yaw", 0.1), { fractions: [0.5, 1] }), "simulateExposureBuildUp");
+  }, scaledTimeout(60_000));
+
+  // #929: the check reads the capture's sampled instants, the temporal midpoints (i + ½)/N of the exposure: a turn of exactly 90° over the
+  // exposure renders, and with 8 instants the last one, at 15/16, turns the frame's corner past 90° between a total of 95° and 97°.
+  it("renders a yaw of exactly 90° over the exposure, and with 8 temporal samples 95°; refuses 97° (#929)", async () => {
+    const degrees = (total: number): number => total * Math.PI / 180 / 30;
+    await expect(simulateCapture(turning("yaw", degrees(90)))).resolves.toBeDefined();
+    await expect(simulateCapture(turning("yaw", degrees(95), { sensor: { temporalSampleCount: 8 } }))).resolves.toBeDefined();
+    await refused(simulateCapture(turning("yaw", degrees(97), { sensor: { temporalSampleCount: 8 } })), "97° with 8 instants");
   }, scaledTimeout(60_000));
 
   it("renders yaw 0.05 rad/s and roll 1 rad/s over 30 s", async () => {
