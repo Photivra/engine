@@ -85,3 +85,28 @@ describe("a still projection lens whose field ends inside what the frame reads i
       exposure: { mode: "manual", shutterSeconds: 30, iso: 100 }, lens: { catalogue: "pv-15-2.8-fisheye-pro", fNumber: 8 } }), "catalogue fisheye");
   }, scaledTimeout(120_000));
 });
+
+describe("lens.defocus's field variation on a projection lens whose field ends inside the frame's edge is refused (#908)", () => {
+  // The field variation's 9 × 9 grid reaches the raster's edges, half a site past the outer sites' centres. Before, where its ray passed 90°
+  // the capture failed with InvalidScientificInputError "subjectDistanceM must be a finite number greater than zero." (from 224 to 247 µm here).
+  const FIELD = "lens.defocus with lens.projection: the frame's edge passes the lens's field, and the disc's field variation is evaluated on the frame's edges. " +
+    "Use a longer lens.focalLengthMm or a smaller frame.";
+  const ROTATION = "motion.angularVelocityRadPerSec or motion.handheld turns the camera to or past 90° from where the exposure started for part of the frame: " +
+    "lower the rotation or exposure.shutterSeconds.";
+  const defocus = (pitch: number, more: Partial<SimulateCaptureOptions> = {}): SimulateCaptureOptions => at(pitch, { lens: lens(undefined, { focusDistanceM: 3,
+    defocus: { model: "geometric-disc" } }), exposure: { mode: "manual", shutterSeconds: 1 / 125, iso: 100 }, ...more });
+  const yaw = { exposure: { mode: "manual", shutterSeconds: 30, iso: 100 }, motion: { angularVelocityRadPerSec: { yaw: 0.001 } } } as Partial<SimulateCaptureOptions>;
+
+  it("renders inside the field with the same bound, refuses by name from where the grid leaves it, and names a rotation's turn", async () => {
+    const inside = await simulateCapture(defocus(220));
+    expect(inside.assumptions.find((a) => a.id === "lens.defocus")!.value).toMatchObject({ fieldVariation: { gridPointsPerSide: 9, rotationMaximumDiameterChangeSites: null,
+      distortionMaximumLocalScaleDeviation: null, projectionMaximumDiameterChangeSites: 0.00009129209529971835 } });
+    for (const pitch of [225, 245]) await refused(simulateCapture(defocus(pitch)), FIELD, pitch + " µm");
+    await refused(simulateExposureBuildUp(defocus(225), { fractions: [0.5, 1] }), FIELD, "build-up, 225 µm");
+    await refused(simulateDisplayView(defocus(225), { width: 8, height: 8 }), FIELD, "view, 225 µm");
+    await refused(simulateCapture(defocus(250)), RAY, "250 µm");
+    // The still grid is inside the field at 220 µm; the turn carries its edge past 90°.
+    await refused(simulateCapture(defocus(220, yaw)), ROTATION, "yaw, 220 µm");
+    await refused(simulateCapture(defocus(225, yaw)), FIELD, "yaw, 225 µm");
+  }, scaledTimeout(120_000));
+});
