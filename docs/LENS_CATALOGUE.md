@@ -208,8 +208,17 @@ byte-identical to 2.25.0 before #632 (`test/lens-catalogue-optics-pins.test.ts`)
   every n-th site per axis, n = ⌈√(W·H / 65,536)⌉ (registry entry `lens.catalogue/flare-veil-mean`; on a 96 × 64 test frame a
   step of 3 changes the mean by under 1 %). A capture with flare renders through the per-site signal: the field-grid method on a
   fast request (#568), and each site's exact kernels on an exact one (the exact method's sum, checked against the chain at one site
-  per CFA phase), so it needs a still camera and a chart or material scene under uniform light, without `sensor.antiAliasing` or
-  `sensor.pixelAperture` (else it is refused). Region renders and joined parts take the whole frame's mean, so they match the whole
+  per CFA phase), so it needs a still camera and a chart or material scene under uniform light, without `sensor.pixelAperture` (else
+  it is refused). With `sensor.antiAliasing` (2.31.0, #826) each site's electrons are the filter's spots summed (the field grid with
+  the spots as query offsets, #825; on an exact request each spot's own kernels and tap points), and the frame mean reads each lattice
+  point through the spots (the four-spot filter: the mean of four points half a site from the site's centre each way). A brute-force
+  reference on a 48 × 32 frame (one signal per spot, no mixed lattice point, summed with the spots' weights) agrees within 8.13e-16
+  at every site. The spots' frame mean differs from the point lattice's by 6.4e-6 (768 × 512, check64) to 6.8 % (48 × 32,
+  Siemens star), per spectral node; against a mean over 16 × 16 points per site, the point lattice's is 4.8e-6 to 4.1 % off and the
+  spots' 3.3e-7 to 2.4 % (48 and 192 wide, three lenses, check64 and the Siemens star): neither is closer in every case, and both are
+  the sampling approximation of Ē the step above already makes. The site value moves by g times that share of Ē. Fast against exact
+  with the veil, every site (whole 192 × 128 frames of three lenses and the 768 × 512 parts, as for #825): exact requests at most
+  8.34e-4 of the peak and 0.240 % from 0.2 × P, fast requests 8.34e-4 and 0.459 % from P/15 (`test/simulate-capture-lens-catalogue-anti-aliasing.test.ts`). Region renders and joined parts take the whole frame's mean, so they match the whole
   render. Measured (*PV 16 2.8*, g = 2.4 %, checkerboard 1 % / 90 %): the frame's mean RAW is kept within 0.3 % and the dark squares
   rise by g·(Ē − E) within 10 % on both paths; the display view's lift agrees within 15 %. **Ghosts are not rendered**: the catalogue
   gives a ghost's peak power, but not its position, size, shape or color, and those would have to be invented.

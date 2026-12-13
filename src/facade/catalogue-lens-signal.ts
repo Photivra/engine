@@ -130,7 +130,7 @@ export interface CatalogueLensSignalInput {
   queryOffsets?: readonly { x: number; y: number; weight: number }[];
   /**
    * Resolve every site's kernels exactly instead of blending the grid: the exact method's sum, in another order (within 1e-9 of the
-   * chain without the box pixel aperture; with it, each site's centre kernel on the box-folded scene). #632: `lens.catalogue.flare` on an exact request renders this way; otherwise a test hook.
+   * chain; #825: with query offsets, each offset's own kernels and tap points). #632: `lens.catalogue.flare` on an exact request renders this way; otherwise a test hook.
    */
   exactKernels?: boolean;
   /**
@@ -421,6 +421,7 @@ export function createCatalogueLensSignal(given: CatalogueLensSignalInput): Cata
     return fx === 0 ? s0 : (1 - fx) * s0 + fx * s1;
   };
   // #632: the veil's frame mean, from the lattice (no PSF: the kernels keep the energy, so only light spread across the frame's edge differs).
+  // #826: with query offsets a lattice point is the offsets' folded spectrum (a mixed one at index M and up, so `all`, not `spectra`).
   let veilMean: { radiance: Float64Array; samples: number } | undefined;
   const veilKey = input.veil?.key;
   if (veilKey !== undefined && veilKey === lastVeil?.key) veilMean = lastVeil.mean;
@@ -430,7 +431,7 @@ export function createCatalogueLensSignal(given: CatalogueLensSignalInput): Cata
     for (let q = step >> 1; q < H; q += step) for (let p = step >> 1; p < W; p += step, samples++) {
       lattice(p, q);
       if (lf === 0) continue;
-      const L = spectra[lm]!;
+      const L = all[lm]!;
       for (let n = 0; n < nodes; n++) radiance[n] = radiance[n]! + lf * L[n]!;
     }
     for (let n = 0; n < nodes; n++) radiance[n] = radiance[n]! / samples;
