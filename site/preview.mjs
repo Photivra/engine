@@ -170,7 +170,7 @@ export function openBrowser(url) {
  * Runs the preview. Every outside effect can be injected for the tests: `write` (one line of output), `input` (the
  * stream Return is read from), `interactive` (default: `input.isTTY`), `opener` (opens the browser), `buildCommand`
  * (the build's [command, ...arguments] for an output folder), `npm` ([command, ...leading arguments] of the three npm
- * runs), `listen` (starts the server: site/checks/serve.mjs), `ports` ([first, last] tried without --port), `prepare` (false skips the Node, tool and engine steps),
+ * runs), `listen` (starts the server: site/checks/serve.mjs, with HTML sent as no-cache), `ports` ([first, last] tried without --port), `prepare` (false skips the Node, tool and engine steps),
  * `out` and `next` (the served folder and the folder a build writes into), `signals` (true: SIGINT and SIGTERM stop the
  * preview, from its first step, and exit the process with status 0; the command line sets it).
  * Resolves to a handle { status, origin, rebuild(), stop() }; `status` is 1 when nothing is served.
@@ -357,7 +357,8 @@ export async function preview({
   }
   if (stopping) return pending;
   try {
-    server = await listen(out, port);
+    // HTML with no-cache: a page opened again after a rebuild comes from the new build, not the browser's cache.
+    server = await listen(out, port, { htmlCacheControl: "no-cache" });
   } catch (error) {
     // The port was free when it was checked and taken before the server listened.
     return refuse(`${error.message} Start the preview again.`);
