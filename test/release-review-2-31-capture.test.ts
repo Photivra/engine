@@ -3,7 +3,8 @@
  * 2.31.0 release review, the capture request (rule 12: a refusal names the caller's option and the way out). One describe per issue.
  */
 import { describe, expect, it } from "vitest";
-import { GENERIC_ND_FILTER_PROFILES, InvalidConfigurationError, prepareLayeredChartScenes, resolveGenericEquipmentTierCatalog, simulateCapture, simulateDisplayView,
+import { calculateChartFraming, calculateLayeredChartSurfaceAtPixelWithCatalogueLens, calculateSubjectDistanceForFraming, GENERIC_ND_FILTER_PROFILES,
+  InvalidConfigurationError, prepareLayeredChartScenes, resolveGenericEquipmentTierCatalog, resolveGenericLensRecord, simulateCapture, simulateDisplayView,
   simulateExposureBuildUp, simulateIdealReference, type SimulateCaptureOptions } from "../src/index.js";
 import type { Json } from "./helpers/rejection-table.js";
 import { scaledTimeout } from "./helpers/test-timeout.js";
@@ -126,4 +127,27 @@ describe("#928: lens.vignetting refuses unknown fields and is read once", () => 
     await expect(simulateCapture({ ...small, lens: { vignetting: { ...valid, coefficients } } })).resolves.toBeDefined();
     expect(reads).toBe(1);
   }, scaledTimeout(30_000));
+});
+
+describe("#913: a cyclic or deeply nested lens.catalogue record, values or bokeh is refused by name", () => {
+  const deep = (n: number): unknown => JSON.parse('{"values":'.repeat(n) + "1" + "}".repeat(n));
+  const deepArray = (n: number): unknown => JSON.parse("[".repeat(n) + "1" + "]".repeat(n));
+  it("in the capture, both framing functions and the pixel query", async () => {
+    const record = JSON.parse(JSON.stringify(resolveGenericLensRecord("pv-50-1.8"))) as Record<string, unknown>;
+    const cyclic: Record<string, unknown> = { ...record }; cyclic.values = cyclic;
+    const loop: Record<string, unknown> = {}; loop.self = loop;
+    const options: [string, Record<string, unknown>][] = [["cyclic record", { record: cyclic }], ["record.values 10,000 deep", { record: { ...record, values: deep(10_000) } }],
+      ["values cyclic", { kind: "pv-50-1.8", values: loop }], ["values 10,000 deep", { kind: "pv-50-1.8", values: deep(10_000) }],
+      ["bokeh cyclic", { kind: "pv-50-1.8", bokeh: loop }], ["bokeh.blades 10,000 arrays deep", { kind: "pv-50-1.8", bokeh: { blades: deepArray(10_000) } }]];
+    for (const [label, catalogue] of options) {
+      await expect(simulateCapture({ scene: { preset: "siemens-star" }, output: { width: 8, height: 8 }, lens: { catalogue } } as SimulateCaptureOptions), label + ", capture")
+        .rejects.toThrow(InvalidConfigurationError);
+      expect(() => calculateChartFraming({ chart: { widthM: 1, heightM: 1 }, sensor: { widthMm: 36, heightMm: 24 }, subjectDistanceM: 3, catalogue } as never), label + ", chart framing")
+        .toThrow(InvalidConfigurationError);
+      expect(() => calculateSubjectDistanceForFraming({ chart: { widthM: 1 }, sensor: { widthMm: 36, heightMm: 24 }, catalogue } as never), label + ", subject framing")
+        .toThrow(InvalidConfigurationError);
+      expect(() => calculateLayeredChartSurfaceAtPixelWithCatalogueLens({ scene: {}, output: { width: 8, height: 8 }, pixel: { x: 1, y: 1 }, subjectDistanceM: 3,
+        sensor: { pixelPitchMicrometers: 6 }, lens: { catalogue } } as never), label + ", pixel query").toThrow(InvalidConfigurationError);
+    }
+  }, scaledTimeout(60_000));
 });
