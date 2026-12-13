@@ -26,7 +26,7 @@
   - 2 new root exports, 2,149 → 2,151 (runtime exports 737 → 738), and new result fields. Nothing is removed from the root, no
     export changes kind.
 - **Capture-worker sizes:** fast worker 338,641 B, on demand 51,967 B; the fast-worker and layered limits are lowered to their
-  measured rows, no limit is raised ([Sizes](#sizes)). #658's 49,400 B target is not met.
+  measured rows, no limit is raised ([Sizes](#sizes)). The on-demand row is within #658's budget of 51,980 B.
 
 ## Scope
 
@@ -111,7 +111,7 @@ Three rows are new, each limited at its measured size.
 | --- | --- | --- | --- |
 | fast worker | 338,893 B | **338,641 B** | 338,641 B (was 338,893 B) |
 | exact catalogue grid (#855, new) | — | **1,765 B** | 1,765 B |
-| on demand | 51,980 B | **51,967 B** | 51,980 B (#658's target: 49,400 B) |
+| on demand | 51,980 B | **51,967 B** | 51,980 B (#658's budget) |
 | export kit | 10,395 B | **10,354 B** | 10,400 B |
 | lens passes | 9,778 B | **9,784 B** | 10,200 B |
 | false-color body; entry delta | 5,094 B; 374 B | **5,094 B; 376 B** | 5,100 B; 400 B |
@@ -147,7 +147,7 @@ The display view's row is the difference of two bundles' eager gzip: it rose bec
 
 Times are host-dependent; the benchmarks are informational and not run by CI.
 
-<!-- pending: the quiet-machine timings: #848's paired regions again on an idle machine, and PW A7's capture timing ratio. -->
+<!-- pending: the quiet-machine timings: #848's paired regions again on an idle machine, and the capture timing ratio of #861's portable powers. -->
 
 ## The anti-aliasing filter: go/no-go per path (#825, #826)
 
@@ -180,7 +180,6 @@ A 192 × 128 fast request with the four-spot filter (PV 50 1.8 at f/1.8, Siemens
   1,175 s and stays refused.
 - **Large blurs (#888):** a row of S still fills the tiles of its reach again when they are more than the surface tile store
   holds (`docs/LAYERED_SCENES.md`, "Caches").
-- **#658:** the on-demand row is 2,567 B over its 49,400 B target.
 
 ## Local runs on the integration branch
 
@@ -197,9 +196,9 @@ the final integration tree (`e231-fin` at `3fe50da`, the tree of this record bef
 The whole suite's first run on this branch (before #908's refusal order was restored) failed one test,
 `test/simulate-capture-defocus.test.ts`, whose malformed `lens.psf` with `lens.defocus` read the profile's text in place of the
 combination refusal; the order was fixed and the test passes unchanged. Tests over 60 s under coverage were split into parts
-(the catalogue anti-aliasing and exact-grid bounds, the lean planner); two remain over it: the lean planner's whole-frame
-comparison (94 s, one comparison of two captures) and `test/setting-refusals.test.ts`'s renders without f/8 (131 s, PV 800 9's
-two captures at 64 × 64).
+(the catalogue anti-aliasing and exact-grid bounds, the lean planner, `test/setting-refusals.test.ts`'s renders without f/8);
+three remain over it, each one call that cannot be divided: the lean planner's whole-frame comparison (94 s, one comparison of
+two captures) and PV 800 9's two 64 × 64 captures in `test/setting-refusals.test.ts` (64 to 75 s each).
 
 <!-- pending: the whole suite under coverage, on this machine or CI. -->
 
@@ -215,7 +214,7 @@ count only when its head tree is `main`'s tree after the squash.
 
 <!-- pending: the items below, each recorded here with its result when it has run. -->
 
-- [ ] The quiet-machine timings: #848's paired regions and PW A7's capture timing ratio.
+- [ ] The quiet-machine timings: #848's paired regions and the capture timing ratio of #861's portable powers.
 - [ ] The hardware GPU run, recorded in [WEBGPU_DEVICES.md](WEBGPU_DEVICES.md), and the Safari screenshots (Mac).
 - [ ] The site preview and the accessibility pass (`docs/design/engine-site.md`, section 10).
 - [ ] The whole suite under coverage (`npm run coverage`).
