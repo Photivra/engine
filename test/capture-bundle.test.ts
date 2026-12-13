@@ -424,3 +424,14 @@ describe("resolve a catalogue lens by id", () => {
     expect(byId.totalGzip).toBeLessThanOrEqual(5_713);
   }, testTimeout(120_000));
 });
+
+// #844: a bundle that calls the layered preset's exports ("the layered preset's exports", a row of its own) carries the staircase
+// preset's functions with the card prints and the scene.layers assumption text of their module, which prepareLayeredChartScenes()
+// loads as its own chunk. Measured with rolldown 1.2.14 through the root exports: 2,253 B gzip on 2.30.0 and 2,835 B on the 2.31.0
+// integration tree; limit its measured size.
+describe("the layered preset's exports", () => {
+  it("stays within its measured size", async () => {
+    const preset = await bundle(["resolveLayeredChartPreset", "calculateLayeredChartPresetFocusLimit"]);
+    expect(preset.totalGzip).toBeLessThanOrEqual(2_835);
+  }, testTimeout(120_000));
+});
