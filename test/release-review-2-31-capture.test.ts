@@ -3,7 +3,7 @@
  * 2.31.0 release review, the capture request (rule 12: a refusal names the caller's option and the way out). One describe per issue.
  */
 import { describe, expect, it } from "vitest";
-import { InvalidConfigurationError, simulateCapture, simulateDisplayView, type SimulateCaptureOptions } from "../src/index.js";
+import { GENERIC_ND_FILTER_PROFILES, InvalidConfigurationError, simulateCapture, simulateDisplayView, type SimulateCaptureOptions } from "../src/index.js";
 import { scaledTimeout } from "./helpers/test-timeout.js";
 
 const small: SimulateCaptureOptions = { scene: { preset: "uniform" }, output: { width: 8, height: 8 } };
@@ -36,5 +36,22 @@ describe("#917: a fixed ISO is one of the body's settings exactly, or refused na
       expect(text, String(iso)).toMatch(new RegExp("^exposure\\.iso " + String(iso).replace(".", "\\.") + " is not one of the camera's settings: [0-9, ]*\\b" + setting + "\\b"));
     }
     for (const iso of [100, 125, 200, 25600]) await expect(simulateCapture(manual(iso)), String(iso)).resolves.toBeDefined();
+  }, scaledTimeout(30_000));
+});
+
+describe("#921: the light-level refusals of a radiance-function scene name the scene's radiance", () => {
+  const radiance = (value: number): SimulateCaptureOptions["scene"] => ({ kind: "radiance-function", sceneId: "rr-921", evaluate: () => value });
+  it("the dim scene (#885) with and without illuminanceLux, and the scene that meters 0 (#909) in program mode", async () => {
+    for (const more of [{}, { illuminanceLux: 1e7 }]) {
+      const text = await refusal(simulateCapture({ ...small, scene: radiance(1e-295), ...more }));
+      expect(text).toMatch(/^The scene's metered luminance \([^)]* cd\/m²\) is below 1e-290 cd\/m²: raise the scene's radiance; a radiance of 0 renders black in manual mode with a fixed ISO\.$/);
+    }
+    const filtered = await refusal(simulateCapture({ ...small, scene: radiance(1e-295), lens: { filter: GENERIC_ND_FILTER_PROFILES[10] } }));
+    expect(filtered).toMatch(/^The scene's metered luminance \([^)]* cd\/m², through lens\.filter\) is below 1e-290 cd\/m²: raise the scene's radiance, or lessen lens\.filter; a radiance of 0/);
+    expect(await refusal(simulateCapture({ ...small, scene: radiance(0), exposure: { mode: "program" } }))).toBe('The scene meters 0 cd/m², so exposure.mode "program" ' +
+      'has nothing to set the exposure from: raise the scene\'s radiance, or use exposure.mode "manual" with a fixed exposure.iso, which renders black.');
+    expect(await refusal(simulateCapture({ ...small, scene: radiance(0), exposure: { mode: "manual", shutterSeconds: 1 / 125, iso: "auto" } })))
+      .toBe('The scene meters 0 cd/m², so exposure.mode "manual" with exposure.iso "auto" has nothing to set the exposure from: raise the scene\'s radiance, ' +
+        'or use exposure.mode "manual" with a fixed exposure.iso, which renders black.');
   }, scaledTimeout(30_000));
 });

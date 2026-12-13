@@ -1056,11 +1056,11 @@ function standardExposureIlluminanceLux(fNumber: number, shutterSeconds: number,
 }
 /**
  * #885: a metered luminance above 0 that the exposure cannot hold is refused by name (it failed after validation; 0 renders black).
- * Through lens.filter when the request has one.
+ * Through lens.filter when the request has one. #921: `word` is "radiance" for a radiance-function scene, which the light does not change.
  */
-function refuseDimScene(luminance: number, filtered: unknown, cause: string, lights: string): never {
-  return fail("The scene's metered luminance (" + luminance + " cd/m²" + (filtered ? ", through lens.filter" : "") + ") is " + cause + ": raise " + lights + "the scene's reflectance" +
-    (filtered ? ", or lessen lens.filter" : "") + "; a reflectance of 0 renders black in manual mode with a fixed ISO.");
+function refuseDimScene(luminance: number, filtered: unknown, cause: string, lights: string, word = "reflectance"): never {
+  return fail("The scene's metered luminance (" + luminance + " cd/m²" + (filtered ? ", through lens.filter" : "") + ") is " + cause + ": raise " + lights + "the scene's " + word +
+    (filtered ? ", or lessen lens.filter" : "") + "; a " + word + " of 0 renders black in manual mode with a fixed ISO.");
 }
 /**
  * 2.14: deviation, in stops, of the settings from the standard exposure of an 18 % Lambertian grey card under illuminance E:
@@ -2902,7 +2902,9 @@ async function runCaptureBody(options: SimulateCaptureOptions, run: CaptureRun,
   // it is up to 1/(the shortest shutter) higher. The resolvers between the two readings need L >= 3.8e-305 cd/m² at every shutter they
   // try, so the first is held to 1e-302 × the body's longest shutter (s), and the reading at the resolved shutter to 1e-290.
   const metered = (reading: [number, number, number[]], least: number): [number, number, number[]] => {
-    if (reading[1] > 0 && reading[1] < least) refuseDimScene(reading[1], lensFilter, "below 1e-290 cd/m²", "illuminanceLux or the lights of illumination, or ");
+    const radiance = callerScene?.kind === "radiance-function";
+    if (reading[1] > 0 && reading[1] < least) refuseDimScene(reading[1], lensFilter, "below 1e-290 cd/m²", radiance ? "" : "illuminanceLux or the lights of illumination, or ",
+      radiance ? "radiance" : undefined);
     return reading;
   };
   const meter = metered(meterZones(provider), flash ? 1e-302 * capabilities.shutter.maximumSeconds : 1e-290), through = meter[2];
@@ -3080,10 +3082,12 @@ async function runCaptureBody(options: SimulateCaptureOptions, run: CaptureRun,
     resolveAt(shutterSeconds = loadedKit(optInKit)[OK_FLASH_ALONE_SHUTTER](capabilities.shutter.minimumSeconds, capabilities.shutter.maximumSeconds, assume));
   } else if (!flashAt || mode === "manual" || mode === "shutter-priority") resolveAt(shutterSeconds);
   else loadedKit(optInKit)[OK_SOLVE_FLASH_SHUTTER](resolveAt, capabilities.shutter.minimumSeconds, capabilities.shutter.maximumSeconds);
-  // #909: a reading of exactly 0 leaves an automatic mode or Auto ISO nothing to set; the refusal names the options that decide it.
+  // #909: a reading of exactly 0 leaves an automatic mode or Auto ISO nothing to set; the refusal names the options that decide it
+  // (#921: a radiance-function scene's own radiance, which the light does not change).
   if (resolution.status !== "resolved" || !resolution.resolvedSettings) fail(target.status === "no-signal" ?
-    'The scene meters 0 cd/m², so exposure.mode "' + mode + '"' + (automaticIso ? ' with exposure.iso "auto"' : "") + " has nothing to set the exposure from: raise illuminanceLux, " +
-    'the lights of illumination or the scene\'s reflectance, or use exposure.mode "manual" with a fixed exposure.iso, which renders black.' :
+    'The scene meters 0 cd/m², so exposure.mode "' + mode + '"' + (automaticIso ? ' with exposure.iso "auto"' : "") + " has nothing to set the exposure from: raise " +
+    (callerScene?.kind === "radiance-function" ? "the scene's radiance" : "illuminanceLux, the lights of illumination or the scene's reflectance") +
+    ', or use exposure.mode "manual" with a fixed exposure.iso, which renders black.' :
     "Exposure could not be resolved (" + resolution.status + ").");
   fNumber = resolution.resolvedSettings.aperture ?? fNumber;
   shutterSeconds = resolution.resolvedSettings.shutterSeconds ?? shutterSeconds;
