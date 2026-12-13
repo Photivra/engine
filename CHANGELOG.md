@@ -37,7 +37,8 @@ Each item is described in its entry below.
   flash's second, a metered luminance above 0 and below 1e-290 cd/m² is refused with InvalidConfigurationError: "The scene's
   metered luminance (<L> cd/m²) is below 1e-290 cd/m²: raise illuminanceLux or the lights of illumination, or the scene's
   reflectance; a reflectance of 0 renders black in manual mode with a fixed ISO." (with ", through lens.filter" and ", or lessen
-  lens.filter" when a filter is in the path). Uniform scenes of about 6.8e-300 to 1e-290 cd/m², which rendered, are now refused
+  lens.filter" when a filter is in the path). Uniform scenes of about 6.8e-300 to 1e-290 cd/m², which rendered (one request, at reflectance 1e-303 with f/16 and 1/8000 s,
+  failed late), are now refused
   (reflectance 1e-295 to 1e-303 at the default light, luminance 6.8e-292 to 6.8e-300); below them, at reflectance 1e-305 to
   1e-315, 13 of 15 requests failed late (two at 1e-305 rendered) and all are now refused. The least flash #828 accepts is refused
   on reflectance 1e-40 (it rendered) and 1e-45 (it failed late); a point of 1e-80 cd is refused on reflectance 1e-190 and 1e-200
@@ -62,7 +63,7 @@ Each item is described in its entry below.
   requests on a preset whose lowest ISO is 1 are refused by name.
 - **Fixed settings outside the camera's range are refused by their option (#886).** A fixed `lens.fNumber`,
   `exposure.shutterSeconds` or `exposure.iso` outside the camera's range reads, for example, "lens.fNumber 2.8 is outside the
-  camera's lens range f/4-f/16.", "exposure.shutterSeconds 60 is outside the body's shutter range, 0.000125 s to 30 s." or
+  camera's lens range f/4–f/16.", "exposure.shutterSeconds 60 is outside the body's shutter range, 0.000125 s to 30 s." or
   "exposure.iso 50 is outside the body's ISO range, ISO 100 to 25600.", and a value off a discrete grid "... is not one of the
   camera's settings: <list>." The class is InvalidConfigurationError (it was InvalidScientificInputError, with the resolvers'
   field names and no range). `lens.focalLengthMm` outside the camera's own lens and `lens.projection` are refused by name, and
@@ -178,6 +179,11 @@ Each item is described in its entry below.
 - **Integer powers (#861).** Results through the powers listed under "Portable powers" below can differ from 2.30.0 in the last
   bits, and by more where terms cancel or a fit is ill-conditioned. Re-recorded: the `lens.catalogue.character` assumption digest
   of one program-line lock, and the internals digests of the catalogue-768 and catalogue-corrected figure locks.
+- **Texts of the ND filter presets and two catalogue lenses (#846).** The evidence note of the `generic-nd-<n>-stop` filter
+  presets reads "Idealized: transmittance exactly 2^-<n> by the definition of a <n>-stop filter; not measured, not modelled on any
+  product." (it had "(owner decision 2026-11-09)" before the semicolon), and it reaches a capture's provenance with the filter.
+  The `note` of `pv-50-1.8` reads "A simple, well-corrected normal design: quite good for its set." and that of `pv-600-6.3`
+  "Soft at the edges and wide open." (each ended with "(owner's example)"). No other value changes.
 - **`calculateCameraChannelResponse`'s nodes (#891).** Its `wavelengthsNm` are the midpoints of 380 + kΔ nm; for a step not exact
   in binary the capture's own nodes equal them to within 1.5e-11 nm (arithmetic). Its values are unchanged.
 <!-- pending (W2, Auto ISO reads the ISO profile; not yet on release-2.31.0): Auto ISO needs both
@@ -198,6 +204,7 @@ migration item when the commit is on release-2.31.0. -->
   `catalogue` (#838, #884).
 - `resolveGenericLensById` and `ResolveGenericLensByIdInput` (#854): a catalogue lens by id, with the same result as
   `resolveGenericLens({ lensId, ... })`, without the lens record check (a bundle that calls only it is 7,298 B gzip).
+  <!-- pending: 7,298 B was measured through a temporary export; measure it again through the root export after the size pass. -->
   <!-- pending (#854): not yet a root export in src/index.ts on release-2.31.0; export it, or move this item out of "New API". -->
 
 ### Sizes
