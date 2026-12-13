@@ -3230,9 +3230,12 @@ async function runCaptureBody(options: SimulateCaptureOptions, run: CaptureRun,
   // site lattice (defocus-image-space-provider.ts). #563: the display view reads the same geometry in any focus (display-view-lens-signal.ts).
   const imageSpaceOptions = [...(lensFieldMapping ? [lensOptions.distortion !== undefined ? (lensOptions.projection !== undefined ? "lens.projection, lens.distortion" : "lens.distortion") : "lens.projection"] : []),
     ...(vignetting ? ["lens.vignetting"] : []), ...(rotating ? ["camera rotation"] : []), ...(subject ? ["motion.subject"] : [])];
-  // A still projection lens must see the scene plane at every point the frame's corner sites read: their centres, the query offsets,
+  // A still projection lens must see the scene plane at every point the corner sites rendered read: their centres, the query offsets,
   // lens.psf's kernel taps and, with `r`, lens.diffraction's (lens.defocus has its own check). Not the display view, the ideal reference
   // or a layered scene, which have their own; a catalogue fisheye sees nothing beyond its horizon.
+  // The sites rendered: the frame's native raster, or output.region's native rectangle (site indices; centres at i − c sites).
+  const readX0 = regionNative ? regionNative.x : 0, readX1 = regionNative ? readX0 + regionNative.width - 1 : nativeWidth - 1, readCx = (nativeWidth - 1) / 2;
+  const readY0 = regionNative ? regionNative.y : 0, readY1 = regionNative ? readY0 + regionNative.height - 1 : nativeHeight - 1, readCy = (nativeHeight - 1) / 2;
   const checkLensField = (r: number): void => {
     if (!lensFieldMapping || lensFieldMapping.projectionModel === "rectilinear" || catalogue?.kind === "fisheye" || displayView || idealReference || layered) return;
     const prepared = prepareEnvironmentLensFieldMapping(lensFieldMapping), mm = pitch / 1000;
@@ -3243,7 +3246,7 @@ async function runCaptureBody(options: SimulateCaptureOptions, run: CaptureRun,
       py = Math.max(py, Math.max(k.centerSampleY, k.heightSamples - 1 - k.centerSampleY) * k.samplePitchMicrometersY / 1000);
     }
     for (const sx of [-1, 1]) for (const sy of [-1, 1]) for (const q of queryOffsetsSites) {
-      const x = (sx * ((nativeWidth - 1) / 2 + r) + q.x) * mm + sx * px, y = (sy * ((nativeHeight - 1) / 2 + r) + q.y) * mm + sy * py;
+      const x = ((sx < 0 ? readX0 : readX1) - readCx + sx * r + q.x) * mm + sx * px, y = ((sy < 0 ? readY0 : readY1) - readCy + sy * r + q.y) * mm + sy * py;
       let cause = "A ray does not point toward the scene plane.";
       try { const { ideal } = undistortedImagePoint(prepared, { x, y: -y }); if (lensProjectionDirectionValue(lensFieldMapping.projectionModel, imageDistanceMm, ideal.x, ideal.y).z > 0) continue; } catch (error) { cause = (error as Error).message; }
       fail(imageSpaceOptions[0] + ": " + cause + LENS_FIELD_HINT);
@@ -3772,7 +3775,7 @@ async function runCaptureBody(options: SimulateCaptureOptions, run: CaptureRun,
   }
   // lens.diffraction's kernel taps too, once its radius is known (#908).
   if (diffraction) checkLensField(diffraction.kernelRadiusSamples);
-  // A caller lens.psf's kernel is resolved at each site's query points (the centre plus the query offsets): at each corner site, the points
+  // A caller lens.psf's kernel is resolved at each rendered site's query points (the centre plus the query offsets): at each corner site, the points
   // it reads farthest along x, along y and from the axis (the 2-D grid brackets each axis alone, the rotational mode the radius), and the
   // point read nearest the axis, for the first and last spectral node. The resolver keeps the rotational and wavelength rules. Not for the ideal reference (no lens PSF) or a
   // catalogue lens, whose built 5 × 5 grid spans the native raster plus its kernel radius, the query reach and a site (above), so it
@@ -3780,15 +3783,15 @@ async function runCaptureBody(options: SimulateCaptureOptions, run: CaptureRun,
   if (lensPsf && !catalogue && !idealReference) {
     const w = quadratureWavelengths(), points: { x: number; y: number }[] = [];
     for (const sx of [-1, 1]) for (const sy of [-1, 1]) {
-      const at = (q: { x: number; y: number }): { x: number; y: number } => ({ x: (sx * (nativeWidth - 1) / 2 + q.x) * pitch / 1000, y: (sy * (nativeHeight - 1) / 2 + q.y) * pitch / 1000 });
+      const at = (q: { x: number; y: number }): { x: number; y: number } => ({ x: ((sx < 0 ? readX0 : readX1) - readCx + q.x) * pitch / 1000, y: ((sy < 0 ? readY0 : readY1) - readCy + q.y) * pitch / 1000 });
       const farthest = (score: (p: { x: number; y: number }) => number): { x: number; y: number } =>
         queryOffsetsSites.map(at).reduce((best, p) => (score(p) > score(best) ? p : best));
       points.push(farthest((p) => sx * p.x), farthest((p) => sy * p.y), farthest((p) => Math.hypot(p.x, p.y)));
     }
     // The read point nearest the axis (a rotational profile's radii may start above zero): for each offset, the site whose centre is nearest
-    // its negative along each axis (centres at i − (n − 1)/2 sites); the nearest over the offsets.
-    const nearest = (n: number, v: number): number => (Math.min(n - 1, Math.max(0, Math.round((n - 1) / 2 - v))) - (n - 1) / 2 + v) * pitch / 1000;
-    points.push(queryOffsetsSites.map((q) => ({ x: nearest(nativeWidth, q.x), y: nearest(nativeHeight, q.y) }))
+    // its negative along each axis (centres at i − (n − 1)/2 sites, i within the rendered rectangle); the nearest over the offsets.
+    const nearest = (lo: number, hi: number, c: number, v: number): number => (Math.min(hi, Math.max(lo, Math.round(c - v))) - c + v) * pitch / 1000;
+    points.push(queryOffsetsSites.map((q) => ({ x: nearest(readX0, readX1, readCx, q.x), y: nearest(readY0, readY1, readCy, q.y) }))
       .reduce((best, p) => (Math.hypot(p.x, p.y) < Math.hypot(best.x, best.y) ? p : best)));
     try { for (const { x, y } of points) for (const wavelengthNm of [w[0]!, w[w.length - 1]!]) resolveLensSampledPsfKernel({ ...lensPsf.configuration.psf, wavelengthNm, fieldPointMm: { x, y: -y } }); } catch (error) {
       const message = (error as Error).message;

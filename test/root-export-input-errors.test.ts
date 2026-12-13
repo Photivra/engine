@@ -786,5 +786,27 @@ describe("lens.psf's profile is checked when the request is read (#908)", () => 
     for (const [size, innerMm] of [[8, 0.08], [8, 0.1], [8, 0.2], [9, 0.05], [9, 0.2]] as const) {
       await expect(engine.simulateCapture(filtered(rotational(0.9, innerMm), [], size)), size + " × " + size + ", from " + innerMm + " mm").rejects.toThrow(RADIUS);
     }
+    // The nearest point uses every offset, the nearest over them, the nearest site by rounding, clamped to the raster (rows from the rule):
+    // 9 × 9, (150, 150) and (250, 150) µm: 0.0707 mm; 9 × 9, (150, 150) and (100, 100) µm: the second reads the axis; 2 × 2 (4 × 4 native),
+    // (400, 400) and (380, 390) µm: 0.3324 mm; 9 × 9, (60, 0) and (60, 60) µm: 0.04 mm.
+    for (const [label, size, offsets, renders, refused] of [
+      ["offsets", 9, [[150, 150], [250, 150]], 0.06, 0.08], ["nearest offset", 9, [[150, 150], [100, 100]], 0, 0.05],
+      ["clamp", 2, [[400, 400], [380, 390]], 0.33, 0.335], ["rounding", 9, [[60, 0], [60, 60]], 0.03, 0.05]] as const) {
+      if (renders > 0) await expect(engine.simulateCapture(filtered(rotational(1.2, renders), offsets, size)), label + ", from " + renders + " mm").resolves.toBeDefined();
+      await expect(engine.simulateCapture(filtered(rotational(1.2, refused), offsets, size)), label + ", from " + refused + " mm").rejects.toThrow(RADIUS);
+    }
+    // output.region reads only its native rectangle: region (0, 0) 2 × 2 of 8 × 8 reads sites 0 to 3 on each axis (the demosaic margin),
+    // centres 0.45 to 0.15 mm from the axis on each side, so its nearest point is 0.2121 mm from the axis and its x at most −0.15 mm.
+    const corner = (p: Psf): engine.SimulateCaptureOptions => ({ ...filtered(p, []), output: { width: 8, height: 8, region: { x: 0, y: 0, width: 2, height: 2 } } }) as engine.SimulateCaptureOptions;
+    await expect(engine.simulateCapture(corner(rotational(0.9, 0.21))), "region, from 0.21 mm").resolves.toBeDefined();
+    await expect(engine.simulateCapture(corner(rotational(0.9, 0.215))), "region, from 0.215 mm").rejects.toThrow(RADIUS);
+    const xs = (x1: number): Psf => {
+      const p = grid(0.9, 0.9), profile = p.configuration.psf.profile, top = Math.max(...profile.axes.fieldXmm);
+      profile.axes.fieldXmm = profile.axes.fieldXmm.map((v) => (v === top ? x1 : v));
+      for (const node of profile.nodes) if (node.coordinate.fieldXmm === top) node.coordinate.fieldXmm = x1;
+      return p;
+    };
+    await expect(engine.simulateCapture(corner(xs(-0.149))), "region, x to −0.149 mm").resolves.toBeDefined();
+    await expect(engine.simulateCapture(corner(xs(-0.151))), "region, x to −0.151 mm").rejects.toThrow(/^lens\.psf: fieldPointMm\.x lies outside the declared PSF profile grid/u);
   }, scaledTimeout(120_000));
 });
