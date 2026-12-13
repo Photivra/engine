@@ -176,7 +176,7 @@ The time grows with the site count and the kernel: the kernel grows with the abe
 
 The capture renders a fisheye through its equisolid projection, so a chart's image is smaller than the thin-lens framing
 (m = v/d) says, and the more so the wider it is. `calculateSubjectDistanceForFraming` and `calculateChartFraming` take
-`catalogue` (a lens id, or `{ kind, breathing? }`) instead of `focalLengthMm` or `equivalentFocalLengthMm`, resolve the lens on
+`catalogue` (a lens id, or a capture's whole `lens.catalogue` record, #884) instead of `focalLengthMm` or `equivalentFocalLengthMm`, resolve the lens on
 `sensor`, and frame through the mapping the capture uses: a plane point at radius R and distance d is seen at θ = atan(R/d),
 imaged at r_i = 2v·sin(θ/2) (v the thin-lens image distance at the focus distance, the scale the environment query uses) and
 displaced by the lens's distortion r = r_i·(1 + k1·(r_i/ρ_n)²). Coverage is the chart's image along the frame's axes through the
@@ -457,7 +457,7 @@ whether the lens has the catalogue's cat's eye, rectilinear lenses only), plus `
   `InvalidConfigurationError` that names the field (and its range); an unknown field is refused as `record has unknown field "x".`
   Only the record's own enumerable fields are read; an inherited field counts as missing ([#882](https://github.com/Photivra/engine/issues/882)).
 - `resolveGenericLens` and `simulateGenericLensFocusError` take `record` in place of `lensId` (exactly one of them), and the framing
-  functions take `catalogue: { record, breathing? }` in place of `{ kind, breathing? }`. `resolveGenericLensFromRecord` resolves a record
+  functions take the same `catalogue` as a capture's `lens.catalogue`, with `record` in place of `kind`. `resolveGenericLensFromRecord` resolves a record
   without the catalogue's data: a bundle that calls only it does not carry the 33 entries or the set baselines.
 - `simulateCapture`, `simulateDisplayView`, `prepareDisplayView` and `simulateIdealReference` take `lens.catalogue: { record, fast?,
   flare?, breathing? }` in place of `{ kind, ... }` (exactly one of `kind` and `record`). The record is copied when the request is read
