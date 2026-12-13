@@ -6,9 +6,10 @@
  * that calls the preset carries this module; a capture worker that calls `prepareLayeredChartScenes()` loads it beside the
  * layered sum, as its own on-demand chunk, and records it with `setLayeredCardPrint` (`image-plane-support.ts`), where the
  * scene module (`layered-chart-scene.ts`) reads it when a card's print is first sampled. It imports nothing of the scene module
- * at run time. 2.31.0 (#844): that loader keeps only `layeredCardOverlay` and `layeredLayersText`, so the worker's chunk carries the
- * card prints and the text of the `scene.layers` assumption (moved here from the layered chunk to keep that chunk under its size
- * limit; the two chunks always load together) and not the preset's own functions.
+ * at run time. 2.31.0 (#844): that loader keeps only five items, `layeredCardOverlay` and four texts (`layeredLayersText`, the text of
+ * the `scene.layers` assumption; `layeredExpectedSignalText`, `layeredDefocusText` and `layeredFastCatsEyeText`), so the worker's chunk
+ * carries the card prints and those texts (moved here from the layered chunk to keep that chunk under its size limit; the two chunks
+ * always load together) and not the preset's own functions.
  */
 
 import { InvalidConfigurationError } from "../core/configuration-error.js";
