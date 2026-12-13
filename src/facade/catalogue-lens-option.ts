@@ -3,8 +3,9 @@
 /**
  * #838 (2.31.0): a request's `lens.catalogue`, read in one place for `simulateCapture` and the layered pixel query, so that the two
  * accept and refuse the same inputs with the same texts: an id, or `{ kind, record, values, bokeh, fast, flare, breathing }` (the
- * `SimulateCaptureLensCatalogueRecord` of `simulateCapture`). `calculateLayeredChartSurfaceAtPixelWithCatalogueLens` reads it here;
- * `simulateCapture` reads the same keys and values (`simulate-capture.ts`, the `lens.catalogue` record).
+ * `SimulateCaptureLensCatalogueRecord` of `simulateCapture`). `calculateLayeredChartSurfaceAtPixelWithCatalogueLens` and
+ * `simulateCapture` both read it here. The capture's refusal helpers (`fail`, `allowKeys`, `fastOverride`) are defined here too, one
+ * copy for both.
  *
  * The module imports no lens catalogue, record check or merge: {@link catalogueLensRecord} takes them as arguments, so that the capture
  * can pass the ones of its on-demand kits.
@@ -12,10 +13,25 @@
 
 import { InvalidConfigurationError } from "../core/configuration-error.js";
 import { requireInputObject } from "../core/record-validation.js";
+import type { DistanceErrorDetails } from "../core/distance-text.js";
 import type { GenericLensRecord } from "../equipment/generic-lens-record.js";
 import type { checkGenericLensRecord, mergeGenericLensValues } from "../equipment/generic-lens-record-check.js";
 
-const fail = (message: string): never => { throw new InvalidConfigurationError(message); };
+/** Throws the facade's InvalidConfigurationError; #820: with `details` when the message states a distance. */
+export function fail(message: string, details?: DistanceErrorDetails): never { throw Object.assign(new InvalidConfigurationError(message), details && { details }); }
+/** An option record with only the named keys (an absent one is `{}`). */
+export function allowKeys(value: unknown, name: string, keys: readonly string[]): Record<string, unknown> {
+  if (value === undefined) return {};
+  requireInputObject(value, name);
+  for (const key of Object.keys(value as object)) if (!keys.includes(key)) fail("Unknown " + name + " field: " + key + ".");
+  return value as Record<string, unknown>;
+}
+/** #395: the `fast` override of an option record (undefined when absent), which must be a Boolean. */
+export function fastOverride(record: Record<string, unknown>, path: string): boolean | undefined {
+  const value = record.fast;
+  if (value !== undefined && typeof value !== "boolean") fail(path + ".fast must be true or false.");
+  return value as boolean | undefined;
+}
 
 /**
  * A private plain-data copy of a caller's value: arrays and objects copied level by level (own enumerable fields, each read once, an own
@@ -43,17 +59,14 @@ export type CatalogueLensOption = readonly [kind: unknown, record: unknown, over
  */
 export function parseCatalogueLensOption(value: unknown, path = "lens.catalogue"): CatalogueLensOption {
   if (typeof value !== "object" || value === null) return [value, undefined, undefined, undefined, false, false, path];
-  requireInputObject(value, path);
-  for (const key of Object.keys(value)) if (!["kind", "record", "values", "bokeh", "fast", "flare", "breathing"].includes(key)) fail("Unknown " + path + " field: " + key + ".");
-  const option = value as Record<string, unknown>, given = option.record, values = option.values, bokeh = option.bokeh, id = option.kind;
+  const option = allowKeys(value, path, ["kind", "record", "values", "bokeh", "fast", "flare", "breathing"]), given = option.record, values = option.values, bokeh = option.bokeh, id = option.kind;
   const record = callerDataCopy(given), over = values !== undefined || bokeh !== undefined ? [callerDataCopy(values), callerDataCopy(bokeh)] as const : undefined;
   if (record !== undefined && over) fail(path + ".values and .bokeh change a catalogue lens (kind); a record gives its own.");
   if (record !== undefined ? id !== undefined : typeof id !== "string")
     fail(record !== undefined ? path + " takes kind or record, not both." : path + ".kind must be a catalogue lens id (GENERIC_LENS_IDS).");
-  const fast = option.fast, flags = [option.flare, option.breathing];
-  if (fast !== undefined && typeof fast !== "boolean") fail(path + ".fast must be true or false.");
+  const fast = fastOverride(option, path), flags = [option.flare, option.breathing];
   ["flare", "breathing"].forEach((key, i) => { if (flags[i] !== undefined && typeof flags[i] !== "boolean") fail(path + "." + key + " must be a boolean."); });
-  return [id, record, over, fast as boolean | undefined, flags[0] === true, flags[1] === true, path + ".kind"];
+  return [id, record, over, fast, flags[0] === true, flags[1] === true, path + ".kind"];
 }
 
 /**

@@ -32,7 +32,7 @@
 
 import { markInternalNativeTileReader, markInternalSceneRadianceEvaluator, registerInternalRadianceAccess } from "../core/internal-radiance-evaluator.js";
 import { InvalidConfigurationError } from "../core/configuration-error.js";
-import { formatDistance, type DistanceErrorDetails } from "../core/distance-text.js";
+import { formatDistance } from "../core/distance-text.js";
 import { InvalidScientificResultError } from "../core/validation.js";
 import { requireInputObject } from "../core/record-validation.js";
 import { ENGINE_API_VERSION } from "../core/version.js";
@@ -125,6 +125,8 @@ import { sumFixedPatternSites } from "../sensor/fixed-pattern-noise.js";
 import { sensorProfileFrame } from "../equipment/sensor-profile-frame.js";
 import type { SimulateCaptureSubjectMotion, SubjectMotion } from "../motion/subject-motion.js";
 import type { HandShakeOptions } from "../motion/hand-shake.js";
+import { allowKeys, catalogueLensRecord, fail, fastOverride, parseCatalogueLensOption } from "./catalogue-lens-option.js";
+export { allowKeys, fail };
 import { exportKit, kitLoader, loadedKit, OK_CATALOGUE_OPTICS_ASSUMPTIONS, OK_CREATE_SUBJECT_MOTION_PROVIDER, OK_FLASH_ALONE_SHUTTER, OK_HAND_SHAKE_ASSUMPTION, OK_HAND_SHAKE_QUADRUPLES, OK_MERGE_LENS_VALUES, OK_METER_FLASH, OK_PARSE_LENS_RECORD, OK_PARSE_SENSOR_PROFILE, OK_REBIND_FLASH_ASSUMPTIONS, OK_REQUIRE_FLASH_ROWS, OK_RESOLVE_HAND_SHAKE, OK_RESOLVE_LENS_FILTER, OK_RESOLVE_MIXED_ILLUMINATION, OK_SENSOR_PROFILE_BODY, OK_SENSOR_PROFILE_SATURATION_ISO, OK_SOLVE_FLASH_SHUTTER, OK_SUBJECT_TRAVEL_M, optInKit, QK_CALCULATE_DEFOCUS_FIELD_VARIATION, QK_CREATE_AHD_DEMOSAIC_TASK, QK_CREATE_DEFOCUS_BOKEH_SITE_KERNEL, QK_CREATE_DEFOCUS_IMAGE_SPACE_PROVIDER, QK_CREATE_DIFFRACTION_LIMITED_PSF_PROFILE, QK_CREATE_OFFSET_EXPANSION, QK_NEIGHBOR_HIGHLIGHT_RING, QK_NEIGHBOR_HIGHLIGHT_THRESHOLD, QK_PLAN_DEFOCUS_BOKEH_ZONES, QK_PREPARE_DEFOCUS_IMAGE_SPACE_GEOMETRY, QK_RECONSTRUCT_HIGHLIGHTS_FROM_NEIGHBORS, QK_REGISTER_DIFFRACTION_PSF_KEY, QK_RESOLVE_DEFOCUS_BOKEH_OPTIONS, QK_RESOLVE_LENS_PSF_KERNELS_AT, QK_SITE_DIFFRACTION_KERNEL, qualityKit, LK_APPLY_DEVELOPED_LENS_CORRECTION, LK_CATALOGUE_FAST_ASSUMPTIONS, LK_CATALOGUE_FAST_GRID_SUBDIVISIONS, LK_CATALOGUE_FAST_VERIFICATION_TOLERANCE, LK_CHANNEL_EFFECTIVE_DISPERSION, LK_CREATE_CATALOGUE_LENS_SIGNAL, LK_CREATE_DISPLAY_VIEW_LENS_CORRECTION, LK_CREATE_DNG_LENS_CORRECTION_OPCODES, LK_CREATE_GENERIC_LENS_PSF_PROFILE, LK_DEVELOPED_LENS_CORRECTION_SOURCE_RECT, LK_FISHEYE_CHART_IMAGE_MM, LK_GENERIC_LENS_BOKEH_KERNEL, LK_GENERIC_LENS_BREATHING_SCALE, LK_GENERIC_LENS_DISTORTION_PROFILE, LK_GENERIC_LENS_EVIDENCE, LK_GENERIC_LENS_FOCUS_ERROR_FOR, LK_GENERIC_LENS_PSF_KERNEL_RADIUS, LK_GENERIC_LENS_PSF_MAXIMUM_COMBINED_RADIUS_SITES, LK_GENERIC_LENS_RESOLVER, LK_GENERIC_LENS_VEIL_STEP, LK_GENERIC_LENS_VIGNETTING_PROFILE, LK_PREPARE_DEVELOPED_LENS_CORRECTION, LK_PUPIL_GEOMETRY, LK_RESOLVE_GENERIC_LENS_RECORD, type LensKit } from "./on-demand-kits.js";
 import { characterizeReadout, parseSensorCharacteristics, sensorReport, SENSOR_CHARACTERISTIC_KEYS, type SimulateCaptureSensorCharacteristics, type SimulateCaptureSensorReport } from "../sensor/sensor-characteristics.js";
 import { resolveChartScene, chartMaterialInputs, CHART_SCENE_PRESETS, type ChartScene, type ResolvedChartScene } from "./chart-scenes.js";
@@ -1113,14 +1115,6 @@ function plainDataCopy<T>(value: T): T {
   for (const key of Object.keys(value)) copy[key] = plainDataCopy((value as Record<string, unknown>)[key]);
   return copy as T;
 }
-/**
- * #868: a copy of a caller's lens record, values or bokeh (records, arrays, primitives) with its fields defined, not assigned, so an own
- * "__proto__" key stays an own field, refused as unknown by the check, instead of becoming the copy's prototype. The ordinary
- * prototype and the key order are kept. Its own function: defining the fields is slower than plainDataCopy's assignment on the large
- * diffraction profiles that one copies.
- */
-const callerDataCopy = (value: unknown): unknown => Array.isArray(value) ? value.map(callerDataCopy) : value === null || typeof value !== "object" ? value :
-  Object.fromEntries(Object.keys(value).map((key) => [key, callerDataCopy((value as Record<string, unknown>)[key])]));
 /** The profile of `input` (a pure function of the input record): a copy of the kept one when the same input was built before. */
 function cachedDiffractionProfile(input: Parameters<typeof createDiffractionLimitedPsfProfile>[0]): DiffractionLimitedPsfProfile {
   const key = JSON.stringify(input);
@@ -1142,12 +1136,6 @@ function cachedDiffractionProfile(input: Parameters<typeof createDiffractionLimi
 const AA_DEFAULT_SEPARATION_SITES = 1;
 interface ParsedAntiAliasing { kind: SimulateCaptureSensorAntiAliasing["kind"]; separationSites?: number; axis?: "horizontal" | "vertical";
   components: AntiAliasingPointSplitComponent[] }
-/** #395: the `fast` override of an option record (undefined when absent), which must be a Boolean. */
-function fastOverride(record: Record<string, unknown>, path: string): boolean | undefined {
-  const value = record.fast;
-  if (value !== undefined && typeof value !== "boolean") fail(path + ".fast must be true or false.");
-  return value as boolean | undefined;
-}
 /** Parses `sensor.antiAliasing` into engine point-splitting components (offsets in µm, +x right, +y down). */
 function parseAntiAliasing(value: unknown, pitch: number): ParsedAntiAliasing {
   requireInputObject(value, "sensor.antiAliasing");
@@ -1220,8 +1208,6 @@ const XYZ_TO_CAMERA = [[EQE_SCALE.red / EQE_SCALE.green, 0, 0], [0, 1, 0], [0, 0
 export const DARK_CURRENT_ELECTRONS_PER_SECOND = 1;
 const OPERATING_TEMPERATURE_C = 20;
 
-/** Throws the facade's InvalidConfigurationError; #820: with `details` when the message states a distance. */
-export function fail(message: string, details?: DistanceErrorDetails): never { throw Object.assign(new InvalidConfigurationError(message), details && { details }); }
 /** Where `output.metadata` goes in each file format (reported in the `output.metadata` assumption). */
 const TEXT_METADATA_LAYOUT = /* @__PURE__ */ Object.freeze({
   jpeg: "XMP packet in APP1 (dc:description, xmp:CreatorTool, dc:rights, exif:UserComment), plus a COM segment holding the comment",
@@ -1238,12 +1224,6 @@ function positive(value: unknown, name: string): number {
 function integerIn(value: unknown, name: string, minimum: number, maximum: number): number {
   if (typeof value !== "number" || !Number.isSafeInteger(value) || value < minimum || value > maximum) fail(name + " must be an integer from " + minimum + " to " + maximum + ".");
   return value as number;
-}
-export function allowKeys(value: unknown, name: string, keys: readonly string[]): Record<string, unknown> {
-  if (value === undefined) return {};
-  requireInputObject(value, name);
-  for (const key of Object.keys(value as object)) if (!keys.includes(key)) fail("Unknown " + name + " field: " + key + ".");
-  return value as Record<string, unknown>;
 }
 function sampled(values: readonly { nm: number; value: number }[]): { wavelengthUnit: "nm"; wavelengthBasis: "vacuum"; interpolation: "piecewise-linear";
   outsideRangeBehavior: "fail-closed"; evidence: readonly EvidenceProvenance[]; samples: { wavelengthNanometers: number; value: number }[] } {
@@ -2148,33 +2128,21 @@ export async function runCapture(options: SimulateCaptureOptions, run: CaptureRu
   // Generic lens catalogue (#549): resolved on the simulated frame like the prime; its character is built once the f-number is known.
   let catalogue: ResolvedGenericLens | undefined, catalogueFrame: { widthMm: number; heightMm: number } | undefined;
   let lensKit: LensKit | undefined, resolveCatalogue: ReturnType<LensKit[typeof LK_GENERIC_LENS_RESOLVER]> | undefined;
-  // #568: the shorthand id or the record { kind: <id>, fast }; #809: or { record: <lens record> }, copied here (before any await, so a
+  // #568: the shorthand id or the record { kind: <id>, fast }; #809: or { record: <lens record> }, copied (before any await, so a
   // caller's later change cannot reach it) and checked once by the opt-in kit's parser; #810: or { kind, values, bokeh }, copied likewise,
-  // merged over the id's record and checked once by the kit.
-  let catalogueId: string | undefined, catalogueRecord: unknown, catalogueFast: boolean | undefined, catalogueFlare = false, catalogueBreathing = false;
-  let catalogueOver: [values: unknown, bokeh: unknown] | undefined, catalogueGiven: readonly string[] | undefined;
-  if (lensOptions.catalogue !== undefined && typeof lensOptions.catalogue === "object" && lensOptions.catalogue !== null) {
-    const record = allowKeys(lensOptions.catalogue, "lens.catalogue", ["kind", "record", "values", "bokeh", "fast", "flare", "breathing"]);
-    catalogueRecord = callerDataCopy(record.record);
-    if (record.values !== undefined || record.bokeh !== undefined) catalogueOver = [callerDataCopy(record.values), callerDataCopy(record.bokeh)];
-    if (catalogueRecord !== undefined && catalogueOver) fail("lens.catalogue.values and .bokeh change a catalogue lens (kind); a record gives its own.");
-    if (catalogueRecord !== undefined ? record.kind !== undefined : typeof record.kind !== "string")
-      fail(catalogueRecord !== undefined ? "lens.catalogue takes kind or record, not both." : "lens.catalogue.kind must be a catalogue lens id (GENERIC_LENS_IDS).");
-    catalogueId = record.kind as string | undefined; catalogueFast = fastOverride(record, "lens.catalogue");
-    for (const key of ["flare", "breathing"]) if (record[key] !== undefined && typeof record[key] !== "boolean") fail("lens.catalogue." + key + " must be a boolean.");
-    catalogueFlare = record.flare === true; catalogueBreathing = record.breathing === true;
-  } else if (lensOptions.catalogue !== undefined) catalogueId = lensOptions.catalogue as string;
+  // merged over the id's record and checked once by the kit. #838: read by the parser the layered pixel query uses (catalogue-lens-option.ts).
+  const catalogueOption = parseCatalogueLensOption(lensOptions.catalogue), catalogueId = catalogueOption[0], catalogueFast = catalogueOption[3], catalogueFlare = catalogueOption[4], catalogueBreathing = catalogueOption[5];
+  let catalogueRecord: GenericLensRecord | undefined, catalogueGiven: readonly string[] | undefined;
   if (lensOptions.catalogue !== undefined) {
     for (const key of ["prime", "focalLengthMm", "projection", "distortion", "vignetting", "psf", "diffraction", "pupilSampling"])
       if (lensOptions[key] !== undefined) fail("lens.catalogue cannot be combined with lens." + key + ": the catalogue lens sets its own optics.");
     // #554: with a sensor profile, the lens is resolved on the profile's sensor (sensor.profileView), the capture being its centred frame.
     catalogueFrame = profileSensor ?? frameMm();
-    if (catalogueRecord !== undefined) catalogueRecord = (await optInKit.load())[OK_PARSE_LENS_RECORD](catalogueRecord, "lens.catalogue.record");
+    const kit = catalogueOption[1] !== undefined || catalogueOption[2] ? await optInKit.load() : undefined;
     // #730 facade-18: through the kit loader, so a failed load is ImageKernelExecutionError "quality-code-unavailable" as documented.
     lensKit = await kitLoader("catalogue lens", () => import("./generic-lens-capture.js").then((kit) => kit.LENS_KIT)).load();
-    if (catalogueOver)
-      ({ record: catalogueRecord, given: catalogueGiven } = (await optInKit.load())[OK_MERGE_LENS_VALUES](lensKit[LK_RESOLVE_GENERIC_LENS_RECORD](catalogueId as string), ...catalogueOver, "lens.catalogue", true));
-    resolveCatalogue = lensKit[LK_GENERIC_LENS_RESOLVER](catalogueId, catalogueRecord as GenericLensRecord | undefined, catalogueGiven);
+    if (kit) [catalogueRecord, catalogueGiven] = catalogueLensRecord(catalogueOption, kit[OK_PARSE_LENS_RECORD], kit[OK_MERGE_LENS_VALUES], lensKit[LK_RESOLVE_GENERIC_LENS_RECORD]);
+    resolveCatalogue = lensKit[LK_GENERIC_LENS_RESOLVER](catalogueId, catalogueRecord, catalogueGiven);
     catalogue = resolveCatalogue(catalogueFrame);
     // #554: the phone lenses are fixed to a phone sensor profile, and it takes only them.
     if ((catalogue.set === "phone") !== (profile?.fixedLenses === "phone")) fail("lens.catalogue: the phone lenses go only with a phone sensor.profile (fixedLenses \"phone\"), which takes only them.");
