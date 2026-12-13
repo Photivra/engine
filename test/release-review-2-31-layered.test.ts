@@ -7,6 +7,8 @@ import { calculateChartFraming, calculateLayeredChartSurfaceAtPixel, calculateLa
   calculateThinLensChartFraming, InvalidConfigurationError, prepareDisplayView, prepareLayeredChartScenes,
   type LayeredChartScene, type SimulateCaptureOptions } from "../src/index.js";
 import { preparedDisplayViewParts } from "../src/facade/simulate-display-view.js";
+import { resolveMixedIllumination } from "../src/facade/mixed-illumination.js";
+import { resolveCaptureIlluminant } from "../src/facade/scene-radiance.js";
 import { scaledTimeout } from "./helpers/test-timeout.js";
 
 // #922: the digest of a layered scene, read from a prepared display view (it forms the digest as simulateCapture does).
@@ -94,5 +96,24 @@ describe("#926: the framing functions' refusal states the bound", () => {
     // The same text below the range.
     expect(() => calculateChartFraming({ sensor, catalogue: "pv-50-1.8", chart: { widthM: 1 }, subjectDistanceM: 0 } as never))
       .toThrow(new InvalidConfigurationError("subjectDistanceM must be a positive finite number, at most 1e7."));
+  });
+});
+
+describe("#918: a point light's heightM is read once", () => {
+  const lit = (position: unknown): ReturnType<typeof resolveMixedIllumination> =>
+    resolveMixedIllumination({ points: [{ illuminant: "cie-a", position, intensity: { candela: 900 } }] }, resolveCaptureIlluminant);
+  const irradiance = (light: ReturnType<typeof resolveMixedIllumination>): number => light.irradianceAt(0, 0, 0.1, 0.2, 550);
+  it("reads it once, and uses the value it checked", () => {
+    let reads = 0;
+    const counted = { xM: 0.3, yM: 0.2, get heightM(): number { reads++; return 1; } };
+    const plain = irradiance(lit({ xM: 0.3, yM: 0.2, heightM: 1 }));
+    expect(irradiance(lit(counted))).toBe(plain);
+    expect(reads).toBe(1);
+    // A getter that changes after its first read: the first, checked value is used (it was NaN or the string "1").
+    const changing = (later: unknown): unknown => { let n = 0; return { xM: 0.3, yM: 0.2, get heightM(): unknown { return n++ === 0 ? 1 : later; } }; };
+    for (const later of [NaN, "1"]) {
+      expect(irradiance(lit(changing(later))), String(later)).toBe(plain);
+      expect(lit(changing(later)).sources[0]!.report, String(later)).toEqual(lit({ xM: 0.3, yM: 0.2, heightM: 1 }).sources[0]!.report);
+    }
   });
 });
