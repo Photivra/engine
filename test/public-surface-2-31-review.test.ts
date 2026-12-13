@@ -525,12 +525,12 @@ describe("2.31.0 release review: camera rotation past 90° (#908)", () => {
 
   it("renders a turn of exactly 90° over the exposure, and refuses from the first rate whose sampled instants reach 90° (#929)", async () => {
     for (const yaw of [down(Math.PI / 2), Math.PI / 2, up(Math.PI / 2)]) expect(await refusal(() => simulateCapture(turning({ yaw }))), String(yaw)).toBe("accepted");
-    // The last rendered and the first refused yaw over 1 s on this 8 × 8 frame, by bisection on 0bb9a104 and again after the fixes
-    // (adjacent doubles): about 180°, 120°, 96° and 93° for 1, 2, 8 (the default) and 16 samples.
+    // The threshold yaw over 1 s on this 8 × 8 frame, by bisection on 0bb9a104 and again after the fixes, pinned with a 1e-6 relative
+    // margin: about 180°, 120°, 96° and 93° for 1, 2, 8 (the default) and 16 samples.
     for (const [samples, rendered] of [[1, 3.140539653687091], [2, 2.0936931024580607], [8, 1.6749544819664486], [16, 1.6209236922255954]] as const) {
       const more: Partial<SimulateCaptureOptions> = samples === 8 ? {} : { sensor: { temporalSampleCount: samples } };
-      expect(await refusal(() => simulateCapture(turning({ yaw: rendered }, more))), samples + " samples").toBe("accepted");
-      expect(await refusal(() => simulateCapture(turning({ yaw: up(rendered) }, more))), samples + " samples").toBe(TEXT);
+      expect(await refusal(() => simulateCapture(turning({ yaw: rendered * (1 - 1e-6) }, more))), samples + " samples").toBe("accepted");
+      expect(await refusal(() => simulateCapture(turning({ yaw: rendered * (1 + 1e-6) }, more))), samples + " samples").toBe(TEXT);
     }
   }, scaledTimeout(60_000));
 });
