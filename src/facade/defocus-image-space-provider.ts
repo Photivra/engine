@@ -147,7 +147,8 @@ export function prepareDefocusImageSpaceGeometry(geometry: DefocusImageSpaceGeom
         if (!(reference.z > 0)) throw new InvalidConfigurationError("lens.defocus: a lattice point's ray points to or behind the reference camera plane.");
         lx = pd * (reference.x / reference.z); ly = pd * (reference.y / reference.z); lz = pd;
       } else {
-        const reference = toReference(backward && !insideRadialImageCircle(model, pd, Math.hypot(ix, iy)) ? { x: 0, y: 0, z: -1 } : lensProjectionDirectionValue(model, pd, ix, iy), t);
+        // Outside the image circle the ray looks straight back whatever the camera's rotation: such a point sees no scene at any instant.
+        const reference = backward && !insideRadialImageCircle(model, pd, Math.hypot(ix, iy)) ? { x: 0, y: 0, z: -1 } : toReference(lensProjectionDirectionValue(model, pd, ix, iy), t);
         lx = reference.x; ly = reference.y; lz = reference.z;
       }
       const length = hypot3(lx, ly, lz);
