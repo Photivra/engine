@@ -2130,10 +2130,16 @@ async function runCaptureBody(options: SimulateCaptureOptions, run: CaptureRun,
   const lensFilter = lensOptions.filter === undefined ? undefined : (await optInKit.load())[OK_RESOLVE_LENS_FILTER](lensOptions.filter, FACADE_SPECTRAL_RANGE_NANOMETERS);
   // Generic prime (2.3): resolved on the simulated frame's size, which the output and sensor sections validate again below.
   let prime: GenericPrimeLens | undefined;
+  // The pixel pitch's check, where the frame is first resolved (a catalogue lens or a prime on the frame, #924) and again below.
+  const pitchOf = (value: unknown): number => {
+    const p = positive(value, "sensor.pixelPitchMicrometers");
+    if (p < 0.5 || p > SIMULATE_CAPTURE_PIXEL_PITCH_MAXIMUM_MICROMETERS) fail("sensor.pixelPitchMicrometers must be 0.5-" + SIMULATE_CAPTURE_PIXEL_PITCH_MAXIMUM_MICROMETERS + ".");
+    return p;
+  };
   // The simulated frame in mm (output width × height × pixel pitch), validated again below.
   const frameMm = (): { widthMm: number; heightMm: number } => {
     const o = (typeof top.output === "object" && top.output !== null ? top.output : {}) as Record<string, unknown>, sn = (typeof top.sensor === "object" && top.sensor !== null ? top.sensor : {}) as Record<string, unknown>;
-    const frameW = positive(o.width ?? DEFAULTS.width, "output.width"), frameH = positive(o.height ?? DEFAULTS.height, "output.height"), framePitch = positive(sn.pixelPitchMicrometers ?? profilePitch, "sensor.pixelPitchMicrometers");
+    const frameW = positive(o.width ?? DEFAULTS.width, "output.width"), frameH = positive(o.height ?? DEFAULTS.height, "output.height"), framePitch = pitchOf(sn.pixelPitchMicrometers ?? profilePitch);
     return { widthMm: frameW * framePitch / 1000, heightMm: frameH * framePitch / 1000 };
   };
   if (lensOptions.prime !== undefined) {
@@ -2451,10 +2457,9 @@ async function runCaptureBody(options: SimulateCaptureOptions, run: CaptureRun,
     "Constant JPEG quantization step 1 (not a manufacturer quality scale)."), "output.jpegQuantizationStep", 1, 255) : undefined;
   if (format !== "jpeg" && outputOptions.jpegQuantizationStep !== undefined) fail("output.jpegQuantizationStep applies only to output.format \"jpeg\".");
   const sensorOptions = allowKeys(top.sensor, "sensor", ["pixelPitchMicrometers", "spectralStepNanometers", "temporalSampleCount", "noiseSeed", "antiAliasing", "pixelAperture", "profile", ...SENSOR_CHARACTERISTIC_KEYS]);
-  const pitch = positive(pick(sensorOptions, "pixelPitchMicrometers", "sensor.pixelPitchMicrometers", profilePitch,
+  const pitch = pitchOf(pick(sensorOptions, "pixelPitchMicrometers", "sensor.pixelPitchMicrometers", profilePitch,
     (profileSensor ? "The profile's sensor across the output (sensor.profileView)" : profile ? "The profile's pitch" : "6 µm pixels (about a 24 MP full-frame sensor)") +
-    ". The simulated sensor is width × pitch wide, so small images are a central crop of a large sensor, not a downscaled full frame."), "sensor.pixelPitchMicrometers");
-  if (pitch < 0.5 || pitch > SIMULATE_CAPTURE_PIXEL_PITCH_MAXIMUM_MICROMETERS) fail("sensor.pixelPitchMicrometers must be 0.5-" + SIMULATE_CAPTURE_PIXEL_PITCH_MAXIMUM_MICROMETERS + ".");
+    ". The simulated sensor is width × pitch wide, so small images are a central crop of a large sensor, not a downscaled full frame."));
   // #395: exact or fast per option: the option record's `fast`, else the top-level one, else (2.20.0) the format's default: fast for
   // sRGB samples and the display view, exact for the exports (DNG, JPEG, PNG) and the ideal reference. Fast methods report true when they run.
   if (top.fast !== undefined && typeof top.fast !== "boolean") fail("fast must be true or false.");

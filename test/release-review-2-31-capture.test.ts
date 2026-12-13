@@ -182,3 +182,11 @@ describe("#920: lens.psf and a caller camera preset are read once, when the requ
     await expect(simulateCapture({ ...small, camera: cyclic as never })).rejects.toThrow(InvalidConfigurationError);
   }, scaledTimeout(60_000));
 });
+
+describe("#924: the pixel pitch is checked before a catalogue lens or a prime is resolved on the frame", () => {
+  it("refuses 1e-320, 0.4 and 2000 µm with the pitch's own text, with lens.catalogue, with lens.prime and without a lens option", async () => {
+    for (const pixelPitchMicrometers of [1e-320, 0.4, 2000]) for (const lens of [{ catalogue: "pv-50-1.8" }, { prime: 50 }, {}])
+      expect(await refusal(simulateCapture({ scene: { preset: "siemens-star" }, output: { width: 8, height: 8 }, sensor: { pixelPitchMicrometers }, lens } as SimulateCaptureOptions)),
+        pixelPitchMicrometers + " " + JSON.stringify(lens)).toBe("sensor.pixelPitchMicrometers must be 0.5-1000.");
+  }, scaledTimeout(30_000));
+});
