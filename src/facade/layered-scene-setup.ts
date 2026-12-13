@@ -256,8 +256,9 @@ export function resolveLayeredRequest(input: { top: Record<string, unknown>; len
   // #761: chart units per frame unit (1 without chartSize): the scene is resolved in chart units (u = ±1 at the chart's left and right
   // edges), and each surface is read at frame point (u, v) as chart point (c·u, c·v); its rectangle in frame units is divided by c.
   const c = chartSize ? input.metresPerFrameUnit! / (chartSize.widthM / 2) : 1;
-  const scene = top.scene as LayeredChartScene, surfaceForms: unknown[] = [],
-    resolved = resolveLayeredChartScene({ scene, aspect: chartSize ? chartSize.heightM / chartSize.widthM : input.aspect }, surfaceForms);
+  // #922: `inputs`, each material's caller input in material order, for the digest.
+  const scene = top.scene as LayeredChartScene, surfaceForms: unknown[] = [], inputs: unknown[] = [],
+    resolved = resolveLayeredChartScene({ scene, aspect: chartSize ? chartSize.heightM / chartSize.widthM : input.aspect }, surfaceForms, inputs);
   const surfaces = c === 1 ? resolved.surfaces : resolved.surfaces.map((s): ResolvedLayeredSurface => ({ ...s, rect: s.rect && { u0: s.rect.u0 / c, v0: s.rect.v0 / c, u1: s.rect.u1 / c, v1: s.rect.v1 / c },
     materialAt: (u, v) => s.materialAt(u * c, v * c) }));
   const fisheye = lens.projection !== undefined && lens.projection !== "rectilinear";
@@ -282,12 +283,13 @@ export function resolveLayeredRequest(input: { top: Record<string, unknown>; len
   // as the resolver collects it: one entry per surface, a card's [distanceM, centerU, centerV, width, height, its chart's preset and
   // resolved parameters, depthLabel, border], then the back plane's [distanceM] or [distanceM, its lights' [seed, columns, rows, jitter,
   // luminousIntensityCandela, illuminant]], the illuminant as resolved: its id ("cie-a" however written, null or omitted included;
-  // "planckian-…K"), or for daylight and a caller spectrum [id, its values at 1 nm over 380–780 nm]. Fields the scene ignores (the preset's derived depthLabelText, starCenter
-  // and uncappedLuminousIntensityCandela) and defaults written out do not change it. The materials (the back plane's reflectance among
-  // them) enter the digest as data beside it (simulate-capture.ts).
+  // "planckian-…K"), or for daylight and a caller spectrum [id, its data: a tabulated spectrum's pairs (2.31.0, #922), else its values at 1 nm
+  // over 380–780 nm]. Fields the scene ignores (the preset's derived depthLabelText, starCenter and uncappedLuminousIntensityCandela) and
+  // defaults written out do not change it. The materials (the back plane's reflectance among them) enter the digest as data beside it
+  // (simulate-capture.ts), each caller spectrum from its input (#922: a tabulated one as its pairs).
   const digestForm = { kind: "layered-chart", surfaces: surfaceForms };
   const callerScene = Object.freeze({ kind: "material-function" as const, sceneId: "layered-chart", materialAt, materials: Object.freeze(materials),
-    materialInputs: Object.freeze(materials.map(() => ({}))), digestForm }) as unknown as ResolvedCallerMaterialScene;
+    materialInputs: inputs, digestForm }) as unknown as ResolvedCallerMaterialScene;
   let kernels: SurfaceKernel[] | undefined, depths: LayeredChartDepth[] | undefined;
   const request: LayeredRequest = {
     multi: !resolved.singlePlane, resolved,
@@ -583,8 +585,8 @@ function defocusFail(error: unknown): never {
 /** #749: refuses a shaped kernel above the layered sum's edge bound (128 sites). */
 function checkShaped(R: number): void {
   const bound = LAYERED_CHART_LIMITS.maximumEdgeKernelRadiusSites.shaped;
-  if (R > bound) fail("lens.defocus: a surface's blur needs a kernel radius of " + R + " sites; at card edges the layered sum takes at most " + bound +
-    " for a shaped kernel (LAYERED_CHART_LIMITS.maximumEdgeKernelRadiusSites). Reduce the defocus or the f-number's aperture.");
+  // The text's end is in the preset's chunk, which loads beside this one (layeredShapedKernelText).
+  if (R > bound) fail("lens.defocus: a surface's blur needs a kernel radius of " + R + " sites; at card edges the layered sum takes at most " + bound + layeredCardPrint()[5]);
 }
 
 /** #741: the catalogue lens's bokeh options: its blades and spherical aberration, and its cat's eye on the full method (lens.catalogue/cats-eye). */

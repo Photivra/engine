@@ -153,11 +153,11 @@ const positive = (x: unknown, name: string, maximum: number): number => (typeof 
 const list = (value: unknown, name: string, what: string): unknown[] => (value === undefined ? [] : Array.isArray(value) && value.length >= 1 && value.length <= MIXED_ILLUMINATION_MAX_SOURCES ? value :
   fail("." + name + " must list 1 to " + MIXED_ILLUMINATION_MAX_SOURCES + " " + what + "."));
 const place = (value: unknown, at: string): { xM: number; yM: number; heightM: number } => {
-  const q = fields(value, at, ["xM", "yM", "heightM"]);
+  const q = fields(value, at, ["xM", "yM", "heightM"]), h = q.heightM;
   // #790: at least 1 mm. A height near 0 (1e-300 m) passed and failed late, when the metered luminance (∝ h/d³) left the float range.
-  // #828: one refusal for both ends, so that above 10 km it states no other floor than 1 mm.
+  // #828: one refusal for both ends, so that above 10 km it states no other floor than 1 mm. 2.31.0 (#918): read once.
   return { xM: finite(q.xM, at + ".xM"), yM: finite(q.yM, at + ".yM"),
-    heightM: typeof q.heightM === "number" && q.heightM >= 1e-3 && q.heightM <= 1e4 ? q.heightM : fail(at + ".heightM must be at least 1 mm, up to 10 km.") };
+    heightM: typeof h === "number" && h >= 1e-3 && h <= 1e4 ? h : fail(at + ".heightM must be at least 1 mm, up to 10 km.") };
 };
 const point = (value: unknown, name: string): MixedIlluminationPoint => {
   const r = fields(value, ".blend." + name, ["u", "v"]);
