@@ -3,7 +3,8 @@
  * 2.31.0 release review, the capture request (rule 12: a refusal names the caller's option and the way out). One describe per issue.
  */
 import { describe, expect, it } from "vitest";
-import { GENERIC_ND_FILTER_PROFILES, InvalidConfigurationError, resolveGenericEquipmentTierCatalog, simulateCapture, simulateDisplayView, simulateExposureBuildUp, type SimulateCaptureOptions } from "../src/index.js";
+import { GENERIC_ND_FILTER_PROFILES, InvalidConfigurationError, prepareLayeredChartScenes, resolveGenericEquipmentTierCatalog, simulateCapture, simulateDisplayView,
+  simulateExposureBuildUp, simulateIdealReference, type SimulateCaptureOptions } from "../src/index.js";
 import type { Json } from "./helpers/rejection-table.js";
 import { scaledTimeout } from "./helpers/test-timeout.js";
 
@@ -95,5 +96,34 @@ describe("#919: lens.vignetting must cover the image points the capture reads", 
   it("renders a profile 2^-39 beyond the reach (the check takes 2^-40), and a region inside a profile short of the frame", async () => {
     await expect(simulateCapture({ ...small, lens: { vignetting: profile(reach * (1 + 2 ** -39), 1) } })).resolves.toBeDefined();
     await expect(simulateCapture({ ...small, output: { width: 8, height: 8, region: { x: 2, y: 2, width: 4, height: 4 } }, lens: { vignetting: profile(0.02) } })).resolves.toBeDefined();
+  }, scaledTimeout(30_000));
+});
+
+describe("#928: lens.vignetting refuses unknown fields and is read once", () => {
+  const valid = { normalizationRadiusMm: 20, maximumNormalizedRadius: 1.2, coefficients: { r2: -0.2, r4: 0, r6: 0 } };
+  const layered = { kind: "layered-chart", cards: [{ distanceM: 1.6, centerU: -0.45, centerV: -0.05, width: 1.0, height: 0.5, scene: { preset: "slanted-edge" } }],
+    backPlane: { distanceM: 3, reflectance: 0.5 } } as SimulateCaptureOptions["scene"];
+  const cases: [unknown, string][] = [
+    [{ ...valid, foo: 1 }, "Unknown lens.vignetting field: foo."],
+    [{ ...valid, kind: "cos4" }, "Unknown lens.vignetting field: kind."],
+    [{ ...valid, coefficients: { ...valid.coefficients, r8: -100 } }, "Unknown lens.vignetting.coefficients field: r8."],
+    [JSON.parse('{"normalizationRadiusMm":20,"maximumNormalizedRadius":1.2,"coefficients":{"r2":-0.2,"r4":0,"r6":0},"__proto__":{"x":1}}'), "Unknown lens.vignetting field: __proto__."],
+    [JSON.parse('{"normalizationRadiusMm":20,"maximumNormalizedRadius":1.2,"coefficients":{"r2":-0.2,"r4":0,"r6":0,"__proto__":{"r8":1}}}'), "Unknown lens.vignetting.coefficients field: __proto__."]];
+  it("refuses foo, kind, coefficients.r8 and an own __proto__ by name in the capture, the ideal reference, the build-up and a layered scene", async () => {
+    await prepareLayeredChartScenes();
+    for (const [vignetting, text] of cases) {
+      const options = { ...small, lens: { vignetting } } as SimulateCaptureOptions;
+      expect(await refusal(simulateCapture(options)), text).toBe(text);
+      expect(await refusal(simulateIdealReference(options)), text + " ideal").toBe(text);
+      expect(await refusal(simulateExposureBuildUp(options, { fractions: [0.5, 1] })), text + " build-up").toBe(text);
+      expect(await refusal(simulateCapture({ ...options, scene: layered })), text + " layered").toBe(text);
+    }
+    await expect(simulateCapture({ ...small, lens: { vignetting: valid } })).resolves.toBeDefined();
+  }, scaledTimeout(60_000));
+  it("reads each field once: a coefficient that changes after its first read is not seen again", async () => {
+    let reads = 0;
+    const coefficients = { r4: 0, r6: 0, get r2(): number { reads++; return reads === 1 ? -0.2 : Number.NaN; } };
+    await expect(simulateCapture({ ...small, lens: { vignetting: { ...valid, coefficients } } })).resolves.toBeDefined();
+    expect(reads).toBe(1);
   }, scaledTimeout(30_000));
 });
