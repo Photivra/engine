@@ -603,35 +603,18 @@ function parseReconstructionStages(
   return stages;
 }
 
-function parseDependencies(
-  value: unknown,
-  path: string
-): readonly CaptureModeDependency[] {
-  if (!Array.isArray(value)) {
-    throw new InvalidConfigurationError(
-      path + " must be an array."
-    );
-  }
-
-  const dependencies = value.map((entry, index) => {
-    if (
-      typeof entry !== "string" ||
-      !DEPENDENCIES.has(entry as CaptureModeDependency)
-    ) {
-      throw new InvalidConfigurationError(
-        path + "[" + index + "] is invalid."
-      );
-    }
-    return entry as CaptureModeDependency;
+/**
+ * @internal An array of distinct members of `allowed`: `<path> must be an array.` (with `nonEmpty`, `<path> must be a non-empty array.`),
+ * `<path>[<index>] is invalid.`, `<path> must not contain duplicates.`
+ */
+export function parseEnumList<T extends string>(value: unknown, path: string, allowed: ReadonlySet<T>, nonEmpty?: boolean): readonly T[] {
+  if (!Array.isArray(value) || nonEmpty && value.length === 0) throw new InvalidConfigurationError(path + (nonEmpty ? " must be a non-empty array." : " must be an array."));
+  const parsed = value.map((entry, index) => {
+    if (typeof entry !== "string" || !allowed.has(entry as T)) throw new InvalidConfigurationError(path + "[" + index + "] is invalid.");
+    return entry as T;
   });
-
-  if (new Set(dependencies).size !== dependencies.length) {
-    throw new InvalidConfigurationError(
-      path + " must not contain duplicates."
-    );
-  }
-
-  return dependencies;
+  if (new Set(parsed).size !== parsed.length) throw new InvalidConfigurationError(path + " must not contain duplicates.");
+  return parsed;
 }
 
 function parseModeDefinition(
@@ -705,9 +688,10 @@ function parseModeDefinition(
     dependencies:
       record.dependencies === undefined
         ? []
-        : parseDependencies(
+        : parseEnumList(
             record.dependencies,
-            path + ".dependencies"
+            path + ".dependencies",
+            DEPENDENCIES
           )
   };
 }

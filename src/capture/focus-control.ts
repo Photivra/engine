@@ -23,6 +23,7 @@ import {
   type FocusPlane
 } from "../optics/focus-state.js";
 import { requireInputObject, requireInputKeys, requireConfigRecord as requireRecord, requireTrimmedConfigString as requireNonEmptyString, requireTrimmedConfigString as requireScientificNonEmptyString, requireInputNonNegativeFinite as requireScientificNonNegativeFinite, requireInputPositiveFinite as requireScientificPositiveFinite, parseConfigLimitations as parseLimitations } from "../core/record-validation.js";
+import { parseEnumList as parseUniqueEnumList } from "../sensor/capture-mode.js";
 import { deepFreeze, cloneJson } from "../core/shared-helpers.js";
 
 export const FOCUS_CONTROL_PROFILE_SCHEMA_VERSION =
@@ -263,48 +264,6 @@ const TARGET_LOSS_REASONS =
     "outside-focus-area"
   ]);
 
-function parseUniqueEnumList<T extends string>(
-  value: unknown,
-  path: string,
-  allowed: ReadonlySet<T>
-): readonly T[] {
-  if (
-    !Array.isArray(value) ||
-    value.length === 0
-  ) {
-    throw new InvalidConfigurationError(
-      path +
-        " must be a non-empty array."
-    );
-  }
-  const parsed =
-    value.map((entry, index) => {
-      if (
-        typeof entry !==
-          "string" ||
-        !allowed.has(entry as T)
-      ) {
-        throw new InvalidConfigurationError(
-          path +
-            "[" +
-            index +
-            "] is invalid."
-        );
-      }
-      return entry as T;
-    });
-  if (
-    new Set(parsed).size !==
-    parsed.length
-  ) {
-    throw new InvalidConfigurationError(
-      path +
-        " must not contain duplicates."
-    );
-  }
-  return parsed;
-}
-
 /**
  * Validates an untrusted focus-control profile and returns it normalized. Unknown enum values,
  * missing required fields and inconsistent scientific data are rejected.
@@ -387,7 +346,8 @@ export function parseFocusControlProfile(
       parseUniqueEnumList(
         record.supportedModes,
         "focusControlProfile.supportedModes",
-        FOCUS_MODES
+        FOCUS_MODES,
+        true
       ),
     actuator: {
       kind:
@@ -405,7 +365,8 @@ export function parseFocusControlProfile(
         record
           .supportedReleasePriorities,
         "focusControlProfile.supportedReleasePriorities",
-        RELEASE_PRIORITIES
+        RELEASE_PRIORITIES,
+        true
       ),
     evidence:
       parseEvidenceList(

@@ -36,7 +36,7 @@ import { type SpectralWavelengthBasis } from "../core/spectral.js";
 import { InvalidScientificInputError } from "../core/validation.js";
 import { composeFrontOfLensFilterTransmission, type FrontOfLensFilterProfile, parseRange, parseResolvedBasis, prepareFrontOfLensFilterProfile } from "./front-of-lens-filter.js";
 import type { IlluminationVignetting } from "./illumination-vignetting.js";
-import { calculateThinLensImageDistance } from "./thin-lens.js";
+import { thinLensMagnification } from "./thin-lens.js";
 import {
   parseSceneRadianceEvaluationRequest,
   parseSceneRadianceEvaluationResult,
@@ -766,7 +766,7 @@ function ensureWithin(
  * factor 1/(1 + m)² from it, so the two cannot drift apart.
  */
 export function thinLensWorkingFNumberFactor(focalLengthMm: number, objectDistanceM: number): number {
-  return 1 + calculateThinLensImageDistance({ focalLengthMm, objectDistanceM }).value.magnification;
+  return 1 + thinLensMagnification(focalLengthMm, objectDistanceM);
 }
 
 function workingFNumber(

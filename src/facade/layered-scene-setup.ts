@@ -299,7 +299,7 @@ export function resolveLayeredRequest(input: { top: Record<string, unknown>; len
       depths = layeredChartDepths(resolved, { focalLengthMm, aperture: fNumber, focusDistanceM, circleOfConfusionMm, pixelPitchMicrometers: pitch });
       // The single-plane route resolves lens.defocus itself (a "model" record); only the layered sum records the implied default.
       if (lens.defocus === undefined && request.multi) context.assume("lens.defocus", "default", { model: "geometric-disc" },
-        "A layered chart scene implies lens.defocus { model: \"geometric-disc\" }: each surface is blurred by the thin-lens disc of its own distance.");
+        layeredCardPrint()[3]);
       // #741, #748: the catalogue lens's kernel radius (the PSF profile's centre sample), its fast method and the breathing scale (the facade's framed width over the plane's).
       const listed = request.catalogue, m = request.motion, profile = listed?.[1]?.configuration.psf as { profile: { nodes: { kernel: { centerSampleX: number } }[] } } | undefined;
       cat = listed && { lens: listed[0], psf: profile, radius: profile ? profile.profile.nodes[0]!.kernel.centerSampleX : 0,
@@ -314,8 +314,7 @@ export function resolveLayeredRequest(input: { top: Record<string, unknown>; len
       request.midpoints = T;
       const zoneSites = cat && cat.psf !== undefined ? lensPsfOf(context, cat).zoneSites : undefined;
       if (cat?.fast && cat.lens.character.bokeh.catsEye && request.multi) context.assume("fast.lens.catalogue.catsEye", "model", { method: "bokeh-without-cats-eye" },
-        "Fast: the lens's bokeh leaves out its cat's eye (the pupil clipped by field position), so each surface's kernel is the axis kernel everywhere; the exact method " +
-        "(fast: false, the default for DNG, JPEG and PNG) shapes it at each field zone.");
+        layeredCardPrint()[4]);
       context.assume("scene.layers", "model", { surfaces: depths.length, circleOfConfusionMm, execution: request.multi ? "layered-sum" : "single-plane",
         ...(request.multi ? { occlusionSamples: samples, fast, kernelRadiusSites: kernels!.map((k) => (k.kernel ? k.kernel.radius : 0)), catsEye: kernels!.some((k) => k.zones !== undefined),
           ...(mapped ? { lensMap: true } : {}), ...(lit ? { illumination: "blend-at-each-frame-point" } : {}),
@@ -323,7 +322,7 @@ export function resolveLayeredRequest(input: { top: Record<string, unknown>; len
             breathingScale: cat.breathingScale } } : {}),
           ...(motion ? { motion: { temporalMidpoints: T, shutter: motion.timesAt ? "rolling-every-row" : "global", maximumWork: LAYERED_MOTION_WORK_LIMIT } } : {}) } : {}),
         ...(c === 1 ? {} : { chartUnitsPerFrameUnit: c }) },
-      layeredCardPrint().layeredLayersText(request.multi, surfaces[surfaces.length - 1]!.kind === "back-plane", samples, fast && LAYERED_OCCLUSION_SAMPLES.full, mapped, lit,
+      layeredCardPrint()[1](request.multi, surfaces[surfaces.length - 1]!.kind === "back-plane", samples, fast && LAYERED_OCCLUSION_SAMPLES.full, mapped, lit,
         cat && cat.breathingScale, motion && T, !!motion?.timesAt, c !== 1));
       request.scene = { layers: depths };
     },
@@ -348,10 +347,7 @@ export function resolveLayeredRequest(input: { top: Record<string, unknown>; len
     },
     noteElectrons(context) {
       context.assume("raw.expectedSignal", "model", { method: "per-site-integrated-electrons", scene: "layered-sum", verificationSites: 4, tolerance: 1e-9 },
-        "#751: each native site's expected photo electrons are the layered sum the provider answers the environment with, integrated per site against the site's channel " +
-        "response over its query offsets, spectral nodes and temporal midpoints when the site is read: the same terms as the environment chain, formed in another order, so they " +
-        "can differ in the last bits. The sensor stage is the native one with each site's own seeds. One site of each CFA phase ran the full chain: its readout was " +
-        "reproduced bit for bit and its electrons agreed within the tolerance.");
+        layeredCardPrint()[2]);
     },
     reference(context) {
       const wavelengths = context.axisChannelResponse("simulateIdealReference").wavelengths, n = context.boxSamples;

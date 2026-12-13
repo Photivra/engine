@@ -139,7 +139,8 @@ import type { DisplayViewFocusMask } from "./focus-mask.js";
 import { resolveCaptureIlluminant, calculateIlluminantIrradianceScale, buildPlanarSceneRadianceProvider, requireCallerScene, FACADE_SPECTRAL_RANGE_NANOMETERS,
   resolveChartSizeOption, type ChartSizeOption,
   PHOTOPIC_MAXIMUM_LUMINOUS_EFFICACY_LM_PER_W, type CaptureIlluminant, type CallerMaterialScene, type CallerRadianceScene, type CallerReflectanceScene, type ImagePlaneScene, type ResolvedCallerScene,
-  planarProviderMaterialOfDirection, planarRadianceSpectrumOf, type PlanarSceneRadianceProvider, type ResolvedCallerMaterialScene, type ResolvedCaptureIlluminant, ROTATION_PAST_90 } from "./scene-radiance.js";
+  planarProviderMaterialOfDirection, planarRadianceSpectrumOf, type PlanarSceneRadianceProvider, type ResolvedCallerMaterialScene, type ResolvedCaptureIlluminant } from "./scene-radiance.js";
+import { ROTATION_PAST_90 } from "./refusal-texts.js";
 
 const LENS_FIELD_HINT = " The frame reaches past what this lens projects onto the scene plane: use a longer lens.focalLengthMm or a smaller frame.";
 /** Version of how the facade builds requests. It changes whenever the same input would build a different request. */

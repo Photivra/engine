@@ -153,11 +153,22 @@ export function layeredLayersText(multi: boolean, backPlane: boolean, samples: n
       " scene.layers reports each surface's distance, blur diameter and whether it lies within the depth of field at the circle of confusion of the frame's diagonal / 1500.";
 }
 
+/**
+ * Internal (2.31.0, size pass): the text of a layered capture's `raw.expectedSignal` assumption (`noteElectrons` in
+ * layered-scene-setup.ts), in this module for the reason of {@link layeredLayersText}: it loads beside the layered sum, in the preset's chunk.
+ */
+export const layeredExpectedSignalText = "#751: each native site's expected photo electrons are the layered sum the provider answers the environment with, integrated per site against the site's channel " +
+  "response over its query offsets, spectral nodes and temporal midpoints when the site is read: the same terms as the environment chain, formed in another order, so they " +
+  "can differ in the last bits. The sensor stage is the native one with each site's own seeds. One site of each CFA phase ran the full chain: its readout was " +
+  "reproduced bit for bit and its electrons agreed within the tolerance.";
+
+/** Internal (2.31.0, size pass): the texts of the layered sum's implied `lens.defocus` and of `fast.lens.catalogue.catsEye` (layered-scene-setup.ts), here as {@link layeredExpectedSignalText} is. */
+export const layeredDefocusText = "A layered chart scene implies lens.defocus { model: \"geometric-disc\" }: each surface is blurred by the thin-lens disc of its own distance.";
+export const layeredFastCatsEyeText = "Fast: the lens's bokeh leaves out its cat's eye (the pupil clipped by field position), so each surface's kernel is the axis kernel everywhere; the exact method " +
+  "(fast: false, the default for DNG, JPEG and PNG) shapes it at each field zone.";
+
 /** Internal: what the scene and setup modules read of this module once it is loaded (`setLayeredCardPrint`). */
-export interface LayeredCardPrint {
-  layeredCardOverlay: typeof layeredCardOverlay;
-  layeredLayersText: typeof layeredLayersText;
-}
+export type LayeredCardPrint = readonly [overlay: typeof layeredCardOverlay, layersText: typeof layeredLayersText, expectedSignalText: string, defocusText: string, fastCatsEyeText: string];
 
 // The staircase preset ----------------------------------------------------------------------------------------------------------
 

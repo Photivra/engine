@@ -8,6 +8,43 @@
  * @see docs/DEVELOPERS.md for equations, coordinate/unit conventions, blockers and support limits.
  */
 
+// Code size (2.31.0): with this export before them the fast row measures 840 B gzip less (338,174 B against 339,014 B) with the
+// same 24 chunks: an effect of the order of the minified names, not of less code, so a later change can undo it.
+export {
+  VIDEO_FRAME_SEED_STREAM_ID,
+  VIDEO_FRAME_SEQUENCE_MAXIMUM_FRAMES,
+  VIDEO_FRAME_SEQUENCE_VERSION,
+  assessShutterAngleRule,
+  calculateShutterAngleExposureSeconds,
+  calculateShutterAngleFromExposureSeconds,
+  resolveVideoFrameSequence,
+  type ResolveVideoFrameSequenceInput,
+  type ShutterAngleRuleAssessment,
+  type VideoFrameSequence
+} from "./motion/video-sequence.js";
+
+// Code size (2.31.0): these two exports come first so that the bundler keeps the RAW readout and its fixed-pattern noise in the capture
+// worker's entry chunk instead of a chunk of their own (1,390 to 1,514 B gzip less in the fast row; test/capture-bundle.test.ts checks it).
+// The order of the exports changes nothing else.
+export {
+  parseNativeEffectiveRasterColorSamplingBindingProfile,
+  resolveCaptureModeColorSamplingContributors,
+  resolveNativeEffectiveRasterColorSamplingBinding,
+  type CaptureModeFullFrameSampleIndex,
+  type ColorSamplingChannelComposition,
+  type ColorSamplingChannelSiteCount,
+  type ColorSamplingSiteGridDimensions,
+  type ColorSamplingSiteRect,
+  type GroupedCaptureModeSamplingAnchorDeclaration,
+  type NativeEffectiveRasterColorSamplingBindingProfile,
+  type NativeEffectiveSampleRect,
+  type ResolveCaptureModeColorSamplingContributorsInput,
+  type ResolvedCaptureModeColorSamplingContributors,
+  type ResolvedNativeEffectiveRasterColorSamplingBinding
+} from "./sensor/capture-color-sampling-binding.js";
+
+export { calculateSensorFigures, type CalculateSensorFiguresInput, type SensorFigures } from "./facade/sensor-figures.js";
+
 export { GENERIC_EQUIPMENT_TIER_PRESET_VERSION, GENERIC_EQUIPMENT_TIER_PRESET_VERSIONS, GENERIC_EQUIPMENT_TIERS, resolveGenericEquipmentTierCatalog,
   createGenericEquipmentTierSelection, parseGenericEquipmentTierSelection, resolveGenericEquipmentTierLensProfiles,
   type GenericEquipmentTierProfileReference, type GenericEquipmentTierSelection, type ResolvedGenericTierLensProfiles } from "./equipment/generic-tier-presets.js";
@@ -539,23 +576,6 @@ export {
   type SensorColorSamplingLayout,
   type SensorColorSamplingProfile
 } from "./sensor/color-sampling.js";
-
-export {
-  parseNativeEffectiveRasterColorSamplingBindingProfile,
-  resolveCaptureModeColorSamplingContributors,
-  resolveNativeEffectiveRasterColorSamplingBinding,
-  type CaptureModeFullFrameSampleIndex,
-  type ColorSamplingChannelComposition,
-  type ColorSamplingChannelSiteCount,
-  type ColorSamplingSiteGridDimensions,
-  type ColorSamplingSiteRect,
-  type GroupedCaptureModeSamplingAnchorDeclaration,
-  type NativeEffectiveRasterColorSamplingBindingProfile,
-  type NativeEffectiveSampleRect,
-  type ResolveCaptureModeColorSamplingContributorsInput,
-  type ResolvedCaptureModeColorSamplingContributors,
-  type ResolvedNativeEffectiveRasterColorSamplingBinding
-} from "./sensor/capture-color-sampling-binding.js";
 
 export {
   parseSensorOpticalStackProfile,
@@ -1200,8 +1220,6 @@ export {
   type ProgramLineNode,
   type ProgramLineSelection
 } from "./facade/program-line-for-lens.js";
-export { calculateSensorFigures, type CalculateSensorFiguresInput, type SensorFigures } from "./facade/sensor-figures.js";
-
 export {
   calculateIlluminationVignetting,
   type CalculateIlluminationVignettingInput,
@@ -1629,19 +1647,6 @@ export {
 } from "./capture/release-sequence.js";
 
 export {
-  VIDEO_FRAME_SEED_STREAM_ID,
-  VIDEO_FRAME_SEQUENCE_MAXIMUM_FRAMES,
-  VIDEO_FRAME_SEQUENCE_VERSION,
-  assessShutterAngleRule,
-  calculateShutterAngleExposureSeconds,
-  calculateShutterAngleFromExposureSeconds,
-  resolveVideoFrameSequence,
-  type ResolveVideoFrameSequenceInput,
-  type ShutterAngleRuleAssessment,
-  type VideoFrameSequence
-} from "./motion/video-sequence.js";
-
-export {
   GENERIC_BODY_METERING_CAPABILITY_SCHEMA_VERSION,
   assessExposureMeteringProfileCompatibility,
   parseGenericBodyMeteringCapabilityProfile,
@@ -1927,7 +1932,9 @@ export { GENERIC_LENS_CATALOGUE, GENERIC_LENS_IDS, GENERIC_LENS_SET_BASELINES, r
   GENERIC_LENS_RECORD_RANGES, parseGenericLensRecord, resolveGenericLensRecord, resolveGenericLensFromRecord, type GenericLensRecord,
   type ResolveGenericLensFromRecordInput,
   // 2.30.0 (#810): a request's values merged over the lens's own record.
-  type GenericLensValues } from "./equipment/generic-lens-catalogue.js";
+  type GenericLensValues,
+  // 2.31.0 (#854): a catalogue lens resolved by its id alone, without the lens record check.
+  resolveGenericLensById, type ResolveGenericLensByIdInput } from "./equipment/generic-lens-catalogue.js";
 export { calculateCameraChannelResponse, type CalculateCameraChannelResponseInput, type CameraChannelResponse } from "./output/camera-channel-response.js";
 export { calculateChannelEffectiveDispersion, createGenericLensCorrectionProfile, GENERIC_LENS_CORRECTION_CHANNEL_WAVELENGTHS_NM, type CalculateChannelEffectiveDispersionInput, type ChannelDispersion,
   type CreateGenericLensCorrectionProfileInput } from "./output/generic-lens-corrections.js";

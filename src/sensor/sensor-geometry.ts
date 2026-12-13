@@ -12,6 +12,7 @@
  */
 
 import {
+  assertFiniteNumbers,
   calculatedResult,
   type CalculationResult
 } from "../core/calculation-result.js";
@@ -119,6 +120,21 @@ export interface SensorGeometryMetrics {
     /** Horizontal sampling pitch divided by vertical sampling pitch. */
     pitchAspectRatio: number;
   };
+}
+
+/**
+ * @internal The 35 mm crop factor of {@link calculateImagingAreaMetrics} for a width and height in millimetres, with that function's
+ * checks and refusals (each side, then a non-finite diagonal, aspect ratio or crop factor) and without its result envelope, so that a
+ * bundle with only this leaves the envelope's code out. `calculateEquivalentFocalLength35Mm` at a focal length of 1 mm gives the same
+ * number and the same refusals (test/imaging-area-crop-factor.test.ts).
+ */
+export function imagingAreaCropFactor35Mm(widthMm: number, heightMm: number): number {
+  requirePositiveFinite("imagingArea.widthMm", widthMm);
+  requirePositiveFinite("imagingArea.heightMm", heightMm);
+  const diagonalMm = portableHypot(widthMm, heightMm);
+  const value = { diagonalMm, aspectRatio: widthMm / heightMm, cropFactor35Mm: diagonalCropFactor35Mm(widthMm, heightMm, diagonalMm) };
+  assertFiniteNumbers(value, "value", new WeakSet<object>());
+  return value.cropFactor35Mm;
 }
 
 /**

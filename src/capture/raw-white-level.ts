@@ -25,7 +25,7 @@
 import { InvalidConfigurationError } from "../core/configuration-error.js";
 import { parseEvidenceList } from "../core/evidence-provenance.js";
 import { rejectUnknownFields, requireInputKeys, requireInputObject } from "../core/record-validation.js";
-import type { SensorReadoutConversionProfile } from "../sensor/raw-readout.js";
+import { interpolateInlKnots, type SensorReadoutConversionProfile } from "../sensor/raw-readout.js";
 
 /** Readout fields the white level depends on; a `SensorRawCodeSample` satisfies this shape. */
 export interface EffectiveSaturationReadout {
@@ -46,12 +46,7 @@ function inlOffset(inl: EffectiveSaturationReadout["integralNonLinearity"], code
   if (inl === undefined) return 0;
   const knots = inl.knots, first = knots[0], last = knots[knots.length-1];
   if (!first || !last) throw new InvalidConfigurationError("ADC integral non-linearity requires knots.");
-  if (code <= first.code) return first.offsetCodes;
-  if (code >= last.code) return last.offsetCodes;
-  let low = 0, high = knots.length-1;
-  while (high-low > 1) { const middle = (low+high) >> 1; if (knots[middle]!.code <= code) low = middle; else high = middle; }
-  const a = knots[low]!, b = knots[high]!;
-  return a.offsetCodes+(code-a.code)/(b.code-a.code)*(b.offsetCodes-a.offsetCodes);
+  return interpolateInlKnots(knots, first, last, code);
 }
 
 /** Fields of `EffectiveSaturationReadout`. */

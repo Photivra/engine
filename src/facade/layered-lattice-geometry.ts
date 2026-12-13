@@ -71,7 +71,7 @@
  */
 
 import { fail } from "./layered-input.js";
-import { ROTATION_PAST_90 } from "./scene-radiance.js";
+import { ROTATION_PAST_90 } from "./refusal-texts.js";
 import { applyPhysicalCameraRotation, shakenAngularVelocity, type CameraAngularVelocityRadPerSec } from "../motion/camera-rotation.js";
 
 /**

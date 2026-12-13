@@ -18,6 +18,7 @@ import {
 } from "../core/evidence-provenance.js";
 import type { GenericCapabilityAvailability } from "./exposure-capabilities.js";
 import { requireConfigRecord as requireRecord, requireTrimmedConfigString as requireNonEmptyString, requireConfigPositiveFinite as requirePositiveFinite, requireConfigPositiveSafeInteger as requirePositiveSafeInteger, requireConfigNonNegativeFinite as requireNonNegativeFinite, parseConfigAvailability as parseAvailability } from "../core/record-validation.js";
+import { parseEnumList } from "../sensor/capture-mode.js";
 
 
 export const GENERIC_RELEASE_CAPABILITY_SCHEMA_VERSION =
@@ -120,86 +121,6 @@ function parseFact<T>(
   };
 }
 
-function parseDriveModes(
-  value: unknown,
-  path: string
-): readonly GenericReleaseDriveMode[] {
-  if (
-    !Array.isArray(value) ||
-    value.length === 0
-  ) {
-    throw new InvalidConfigurationError(
-      path +
-        " must be a non-empty array."
-    );
-  }
-  const parsed =
-    value.map((entry, index) => {
-      if (
-        typeof entry !== "string" ||
-        !DRIVE_MODES.has(
-          entry as GenericReleaseDriveMode
-        )
-      ) {
-        throw new InvalidConfigurationError(
-          path +
-            "[" +
-            index +
-            "] is invalid."
-        );
-      }
-      return entry as GenericReleaseDriveMode;
-    });
-  if (
-    new Set(parsed).size !==
-    parsed.length
-  ) {
-    throw new InvalidConfigurationError(
-      path +
-        " must not contain duplicates."
-    );
-  }
-  return parsed;
-}
-
-function parseBracketAxes(
-  value: unknown,
-  path: string
-): readonly GenericExposureBracketAxis[] {
-  if (!Array.isArray(value)) {
-    throw new InvalidConfigurationError(
-      path + " must be an array."
-    );
-  }
-  const parsed =
-    value.map((entry, index) => {
-      if (
-        typeof entry !== "string" ||
-        !BRACKET_AXES.has(
-          entry as GenericExposureBracketAxis
-        )
-      ) {
-        throw new InvalidConfigurationError(
-          path +
-            "[" +
-            index +
-            "] is invalid."
-        );
-      }
-      return entry as GenericExposureBracketAxis;
-    });
-  if (
-    new Set(parsed).size !==
-    parsed.length
-  ) {
-    throw new InvalidConfigurationError(
-      path +
-        " must not contain duplicates."
-    );
-  }
-  return parsed;
-}
-
 /**
  * Parses generic logical-release/drive capabilities.
  *
@@ -261,9 +182,10 @@ export function parseGenericReleaseCapabilityProfile(
       parseAvailability
     );
   const axes =
-    parseBracketAxes(
+    parseEnumList(
       exposureBracketing.supportedAxes,
-      "genericReleaseCapabilityProfile.exposureBracketing.supportedAxes"
+      "genericReleaseCapabilityProfile.exposureBracketing.supportedAxes",
+      BRACKET_AXES
     );
 
   if (
@@ -300,7 +222,7 @@ export function parseGenericReleaseCapabilityProfile(
       parseFact(
         record.supportedDriveModes,
         "genericReleaseCapabilityProfile.supportedDriveModes",
-        parseDriveModes
+        (value, path) => parseEnumList(value, path, DRIVE_MODES, true)
       ),
     maximumLogicalFramesPerSequence:
       parseFact(

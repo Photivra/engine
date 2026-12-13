@@ -11,6 +11,7 @@
  */
 
 import {
+  assertFiniteNumbers,
   calculatedResult,
   type CalculationResult
 } from "../core/calculation-result.js";
@@ -82,4 +83,19 @@ export function calculateThinLensImageDistance(
       "Real-lens focus breathing and pupil magnification are not modeled"
     ]
   );
+}
+
+/**
+ * @internal The magnification of {@link calculateThinLensImageDistance} for a focal length (mm) and object distance (m), with that
+ * function's checks and refusals and without its result envelope (test/imaging-area-crop-factor.test.ts compares the two).
+ */
+export function thinLensMagnification(focalLengthMm: number, objectDistanceM: number): number {
+  requirePositiveFinite("focalLengthMm", focalLengthMm);
+  requirePositiveFinite("objectDistanceM", objectDistanceM);
+  const objectDistanceMm = objectDistanceM * 1000;
+  if (objectDistanceMm <= focalLengthMm) throw new InvalidScientificInputError("objectDistanceM must place the object plane beyond the focal length.");
+  const imageDistanceMm = (focalLengthMm * objectDistanceMm) / (objectDistanceMm - focalLengthMm);
+  const value = { imageDistanceMm, magnification: imageDistanceMm / objectDistanceMm, infinityProjectionScale: imageDistanceMm / focalLengthMm };
+  assertFiniteNumbers(value, "value", new WeakSet<object>());
+  return value.magnification;
 }

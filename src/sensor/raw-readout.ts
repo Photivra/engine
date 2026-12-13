@@ -2230,8 +2230,19 @@ function integralNonLinearityOffset(
     return 0;
   }
   const knots = inl.knots;
-  const first = knots[0]!;
-  const last = knots[knots.length - 1]!;
+  return interpolateInlKnots(knots, knots[0]!, knots[knots.length - 1]!, code);
+}
+
+/**
+ * @internal The piecewise-linear INL offset at the continuous input code `code` between the knots, constant beyond `first` and
+ * `last` (the caller reads them from `knots`, once). Shared with capture/raw-white-level.ts.
+ */
+export function interpolateInlKnots(
+  knots: readonly { code: number; offsetCodes: number }[],
+  first: { code: number; offsetCodes: number },
+  last: { code: number; offsetCodes: number },
+  code: number
+): number {
   if (code <= first.code) {
     return first.offsetCodes;
   }

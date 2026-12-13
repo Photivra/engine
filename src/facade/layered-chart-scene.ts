@@ -202,7 +202,7 @@ export function resolveLayeredChartScene(input: { scene: LayeredChartScene; aspe
     const materialAt = (u: number, v: number): number => {
       const cu = (u - centerU) / half, cv = (v - centerV) / half;
       if (label || border) {
-        const k = (overlay ??= layeredCardPrint().layeredCardOverlay({ cardAspect, labeledDistancesM: labeled, distanceM, border }))(cu, cv);
+        const k = (overlay ??= layeredCardPrint()[0]({ cardAspect, labeledDistancesM: labeled, distanceM, border }))(cu, cv);
         if (k >= 0) return base + k;
       }
       return chart.materialAt(cu, cv);

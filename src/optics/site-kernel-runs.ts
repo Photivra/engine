@@ -57,6 +57,8 @@ export const SITE_KERNEL_RUNS_MAXIMUM_READS = 129 * 129;
 /** Shortest run summed by prefix differences; shorter runs are read tap by tap (fewer reads). */
 const MINIMUM_RUN = 3;
 const MAXIMUM_SAMPLE = 2 ** 100;
+/** @internal The refusal of an irradiance sample that is not finite, is negative or is above 2^100 (shared with the Quality kit's defocus provider). */
+export const IRRADIANCE_SAMPLE_REFUSAL = "Irradiance samples must be finite, non-negative and within the declared magnitude.";
 
 /** A site kernel as weighted runs (prefix differences) and single taps, in a fixed order. */
 export interface SiteKernelRuns {
@@ -140,7 +142,7 @@ export function convolveSiteKernelRuns(source: Float64Array, width: number, heig
     const s = r * sw, p = r * pw;
     for (let c = 0; c < sw; c++) {
       const value = source[s + c]!;
-      if (!(value >= 0 && value <= MAXIMUM_SAMPLE)) throw new InvalidConfigurationError("Irradiance samples must be finite, non-negative and within the declared magnitude.");
+      if (!(value >= 0 && value <= MAXIMUM_SAMPLE)) throw new InvalidConfigurationError(IRRADIANCE_SAMPLE_REFUSAL);
       sum += value;
       prefix[p + c + 1] = sum;
     }
