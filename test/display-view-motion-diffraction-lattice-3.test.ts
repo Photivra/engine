@@ -51,7 +51,7 @@ describe("the display view with motion, lens.diffraction and the anti-aliasing f
 
   it("keeps the refusals: a catalogue lens with motion and the filter, motion.subject under a rolling shutter or rotating, and a count over the bound without the taps", async () => {
     const view = { width: 24, height: 16 }, catalogue = { ...request({ motion: yaw, width: 48, height: 32, fast: false }), lens: { catalogue: "pv-50-1.8", fNumber: 8 } } as SimulateCaptureOptions;
-    const catalogueText = "These options need 435456 scene queries per site (temporal samples × spectral nodes × pupil rays × filter spots × pixel-aperture nodes × PSF taps: 16 × 21 × 1 × 4 × 4 × 81)";
+    const catalogueText = "These options need 414720 scene queries per site (temporal samples × spectral nodes × pupil rays × filter spots × pixel-aperture nodes × PSF taps: 16 × 20 × 1 × 4 × 4 × 81)";
     await expect(simulateCapture(catalogue)).rejects.toThrow(catalogueText);
     await expect(simulateDisplayView(catalogue, view)).rejects.toThrow(catalogueText);
     const sideways = /^simulateDisplayView does not support motion.subject with a rolling shutter or angularVelocityRadPerSec/u;
@@ -59,7 +59,7 @@ describe("the display view with motion, lens.diffraction and the anti-aliasing f
     await expect(simulateDisplayView(request({ motion: { subject: { angularVelocityRadPerSec: 1 } }, width: 48, height: 32 }), view)).rejects.toThrow(sideways);
     // 128 temporal samples at a 5 nm step: the same sentence for the capture and the view, the taps' factor 1.
     const count = request({ motion: yaw, sensor: { temporalSampleCount: 128, spectralStepNanometers: 5 }, width: 48, height: 32 });
-    const countText = "These options need 165888 scene queries per site (temporal samples × spectral nodes × pupil rays × filter spots × pixel-aperture nodes × PSF taps: 128 × 81 × 1 × 4 × 4 × 1); the environment admits at most 100000.";
+    const countText = "These options need 163840 scene queries per site (temporal samples × spectral nodes × pupil rays × filter spots × pixel-aperture nodes × PSF taps: 128 × 80 × 1 × 4 × 4 × 1); the environment admits at most 100000.";
     await expect(simulateCapture(count)).rejects.toThrow(countText);
     await expect(simulateDisplayView(count, view)).rejects.toThrow(countText);
   }, scaledTimeout(60_000));

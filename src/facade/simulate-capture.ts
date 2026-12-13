@@ -2673,7 +2673,7 @@ export async function runCapture(options: SimulateCaptureOptions, run: CaptureRu
   // Radiance queries per native site: spectral subintervals × temporal midpoints × pupil rays × PSF taps.
   const psfTaps = lensPsf ? Math.max(1, ...((lensPsf.configuration.psf.profile.nodes ?? []) as readonly { kernel?: { widthSamples?: unknown; heightSamples?: unknown } }[])
     .map((node) => Number(node.kernel?.widthSamples) * Number(node.kernel?.heightSamples)).filter((taps) => Number.isSafeInteger(taps) && taps > 0)) : 1;
-  // #730 facade-19: the factors after the temporal samples, named by a refusal.
+  // #730 facade-19: the factors after the temporal samples, named by a refusal; the spectral count holds one spare spectral node (#895).
   const queryFactors = [Math.ceil((FACADE_SPECTRAL_RANGE_NANOMETERS.maximum - FACADE_SPECTRAL_RANGE_NANOMETERS.minimum) / spectralStep) + 1,
     pupil ? pupil.radialSamples * pupil.angularSamples : 1, antiAliasing ? antiAliasing.components.length : 1, boxSamples * boxSamples];
   let queriesPerSite = temporalSampleCount * queryFactors.reduce((a, b) => a * b) * psfTaps;
@@ -3754,8 +3754,11 @@ export async function runCapture(options: SimulateCaptureOptions, run: CaptureRu
   // #733, #791: the tabulated check's provider for the frame's 2 × 2 block at (x, y), so every region takes the frame's method.
   const frameChecks = (x: number, y: number): PlanarSceneRadianceProvider["evaluateRadiance"] => diffractedProvider({ x, y, width: 2, height: 2 }).evaluateRadiance;
   // #730 facade-19: a capture over the bound is refused here, with its factors (before: only with the filter; the display view keeps that).
-  if ((antiAliasing || !displayView) && perSite > 1e5) fail("These options need " + perSite + " scene queries per site (temporal samples × spectral nodes × pupil rays × filter spots × " +
-    "pixel-aperture nodes × PSF taps: " + [temporalSampleCount, ...queryFactors, perSite / queriesPerSite * psfTaps].join(" × ") + "); the environment admits at most 100000.");
+  // #895: the estimate holds one spare spectral node (the tiles, the lattice switch and the declared maximum keep it, so no working
+  // request or digest moves); the bound and its refusal take the quadrature's own count, ⌈400/step⌉ nodes.
+  const spectralNodes = queryFactors[0]! - 1, needed = perSite / queryFactors[0]! * spectralNodes;
+  if ((antiAliasing || !displayView) && needed > 1e5) fail("These options need " + needed + " scene queries per site (temporal samples × spectral nodes × pupil rays × filter spots × " +
+    "pixel-aperture nodes × PSF taps: " + [temporalSampleCount, spectralNodes, ...queryFactors.slice(1), perSite / queriesPerSite * psfTaps].join(" × ") + "); the environment admits at most 100000.");
   const evaluations = nativeWidth * nativeHeight * perSite;
   // The native task admits at most 100 000 radiance queries per tile.
   const tileWidth = Math.max(1, Math.min(256, Math.floor(100_000 / perSite)));

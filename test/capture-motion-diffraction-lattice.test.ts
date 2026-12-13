@@ -117,14 +117,14 @@ describe("motion with lens.diffraction, the four-spot filter and a box at full q
 
   it("refuses with the factors (facade-19): a catalogue lens with motion and the filter, a capture without the filter, and the view (rendered since #767); and a band that does not fit", async () => {
     await expect(simulateCapture({ ...request({ motion: yaw }), lens: { catalogue: "pv-50-1.8", fNumber: 8 } } as SimulateCaptureOptions)).rejects.toThrow(
-      "These options need 435456 scene queries per site (temporal samples × spectral nodes × pupil rays × filter spots × pixel-aperture nodes × PSF taps: 16 × 21 × 1 × 4 × 4 × 81); the environment admits at most 100000.");
+      "These options need 414720 scene queries per site (temporal samples × spectral nodes × pupil rays × filter spots × pixel-aperture nodes × PSF taps: 16 × 20 × 1 × 4 × 4 × 81); the environment admits at most 100000.");
     const issue = { scene: { preset: "slanted-edge" }, sensor: { pixelAperture: { kind: "box", samplesPerAxis: 16 }, temporalSampleCount: 256 }, motion: { angularVelocityRadPerSec: { yaw: 0.01 } },
       output: { width: 4, height: 4 } } as SimulateCaptureOptions;
-    await expect(simulateCapture(issue)).rejects.toThrow("These options need 1376256 scene queries per site (temporal samples × spectral nodes × pupil rays × filter spots × pixel-aperture nodes × PSF taps: 256 × 21 × 1 × 1 × 256 × 1); the environment admits at most 100000.");
+    await expect(simulateCapture(issue)).rejects.toThrow("These options need 1310720 scene queries per site (temporal samples × spectral nodes × pupil rays × filter spots × pixel-aperture nodes × PSF taps: 256 × 20 × 1 × 1 × 256 × 1); the environment admits at most 100000.");
     // The display view does not query per site: without the filter it renders as before; with it, since #767, it counts as the capture does
     // (the taps summed on the site lattice), so the yaw request renders (test/display-view-motion-diffraction-lattice-1.test.ts to -3).
     const view = { ...issue, sensor: { ...issue.sensor, temporalSampleCount: 32 }, output: { width: 48, height: 32 } } as SimulateCaptureOptions;
-    await expect(simulateCapture(view)).rejects.toThrow("These options need 172032 scene queries per site");
+    await expect(simulateCapture(view)).rejects.toThrow("These options need 163840 scene queries per site");
     await expect(simulateDisplayView(view, { width: 24, height: 16 })).resolves.toBeDefined();
     await expect(simulateDisplayView({ ...request({ motion: yaw, width: 48, height: 32 }) }, { width: 24, height: 16 })).resolves.toBeDefined();
     // 80 nodes × 16 instants × 4 shifts × a 484-site lattice row × 4 rows kept: 76 MiB.
@@ -221,4 +221,35 @@ describe("#730 facade-12: field-zone kernels are built once per band and shift",
     const together = zoned(arrays, 0, 0, 6, rows);
     arrays.forEach((samples, i) => expect(Array.from(together[i]!)).toEqual(Array.from(zoned([samples], 0, 0, 6, rows)[0]!)));
   });
+});
+
+describe("#895: the bound takes the quadrature's own spectral node count", () => {
+  // A uniform 2 × 2 frame with a mirror border, so each native site is one of four: providerEvaluationCount ÷ 4 is the count per site.
+  const rotating = (sensor: object): SimulateCaptureOptions => ({ scene: { preset: "uniform" }, sensor, motion: { angularVelocityRadPerSec: { yaw: 0.01 } },
+    output: { width: 2, height: 2, borderHandling: "mirror" } } as SimulateCaptureOptions);
+
+  it("renders a request of exactly 100000 queries per site, and refuses one more temporal sample with the real factors", async () => {
+    // 50 temporal samples × 20 nodes × 10 × 10 box nodes: the estimate's spare node made it 105000, and it was refused.
+    const exact = await simulateCapture(rotating({ temporalSampleCount: 50, pixelAperture: { kind: "box", samplesPerAxis: 10 } }));
+    expect(exact.diagnostics.providerEvaluationCount).toBe(4 * 100_000);
+    await expect(simulateCapture(rotating({ temporalSampleCount: 51, pixelAperture: { kind: "box", samplesPerAxis: 10 } }))).rejects.toThrow(
+      "These options need 102000 scene queries per site (temporal samples × spectral nodes × pupil rays × filter spots × pixel-aperture nodes × PSF taps: 51 × 20 × 1 × 1 × 100 × 1); the environment admits at most 100000.");
+  }, scaledTimeout(120_000));
+
+  it("prints the spectral nodes the quadrature uses: 20, 40, 58 and 30 at 20, 10, 7 and 400/29 nm", async () => {
+    for (const [step, nodes] of [[20, 20], [10, 40], [7, 58], [400 / 29, 30]] as const) {
+      const sensor = { spectralStepNanometers: step, temporalSampleCount: 3, pixelAperture: { kind: "box", samplesPerAxis: 2 } };
+      const result = await simulateCapture(rotating(sensor));
+      expect(result.diagnostics.providerEvaluationCount / 4 / (3 * 2 * 2), String(step)).toBe(nodes);
+      // The same step over the bound, 256 temporal samples × 10 × 10 box nodes: the refusal prints that node count.
+      await expect(simulateCapture(rotating({ ...sensor, temporalSampleCount: 256, pixelAperture: { kind: "box", samplesPerAxis: 10 } })), String(step)).rejects.toThrow(
+        "These options need " + 256 * nodes * 100 + " scene queries per site (temporal samples × spectral nodes × pupil rays × filter spots × pixel-aperture nodes × PSF taps: 256 × " + nodes + " × 1 × 1 × 100 × 1)");
+    }
+  }, scaledTimeout(60_000));
+
+  it("renders a display view with the filter at exactly 100000 queries per site", async () => {
+    // 50 temporal samples × 20 nodes × 4 filter spots × 5 × 5 box nodes; the display view counts as the capture does only with the filter.
+    const view = await simulateDisplayView(rotating({ temporalSampleCount: 50, antiAliasing: { kind: "four-spot" }, pixelAperture: { kind: "box", samplesPerAxis: 5 } }), { width: 2, height: 2 });
+    expect(view.image.samples.length).toBe(12);
+  }, scaledTimeout(120_000));
 });
