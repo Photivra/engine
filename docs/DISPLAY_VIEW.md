@@ -2180,7 +2180,7 @@ single flight under concurrent renders; a failed renderer case and a device that
 an unsupported request releasing the device; a missing adapter; the accelerator handle sharing its device without
 destroying it, a disposed one refused, a CPU one falling back; `globalThis.navigator.gpu` absent in Node; and a render's
 signal aborting a GPU render. The host of this work has no GPU. On hardware, the #480 harness renders through this API
-(`gpu: "require"`); the owner's Apple M5 Pro passed it, 26 of 26 cases, at the 2.11.0 release gate (October 28, 2026,
+(`gpu: "require"`); an Apple M5 Pro passed it, 26 of 26 cases, at the 2.11.0 release gate (October 28, 2026,
 `main` at 78f2731; [hardware record](WEBGPU_DEVICES.md)). Other devices are #475.
 
 ## Limits and refusals

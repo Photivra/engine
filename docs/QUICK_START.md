@@ -1550,7 +1550,7 @@ object-space, image-space #548 and tabulated paths) and in `simulateDisplayView`
   | The same view on one thread, extrapolated from the 8 parts (mean × 294) | 14 s | 431 s | | 98 s | 296 s |
   | Peak resident memory of that view process | 260 MiB | 217 MiB | | 394 MiB | 390 MiB |
 
-  The disc of the owner's case (R = 179) costs the capture 1.6 s here, against 6–7 s for the direct convolution at R = 64;
+  The disc of #564's case (R = 179) costs the capture 1.6 s here, against 6–7 s for the direct convolution at R = 64;
   the display view's whole-view estimate is 98 s, against 431 s at R = 64. The view's parts are rendered on the CPU (the GPU
   does not take these discs) and can be spread across workers as today.
 
@@ -1561,7 +1561,7 @@ object-space, image-space #548 and tabulated paths) and in `simulateDisplayView`
   - The cost grows with R, not R²: about 12·R reads per output plus a fixed part per tile. Measured with
     `RADII=0,64,65,179,512 REPEATS=2 node scripts/benchmark-large-defocus.mjs capture` (and `kernel`, `view`).
 - **Why 512.** It bounds the reads per site (6,145, below the 16,641 of the direct gather at 64), the kernel's memory and
-  each tile's source, at a measured cost (above). It covers the owner's case (R = 179), and at 6 µm a 50 mm or 85 mm f/1.2
+  each tile's source, at a measured cost (above). It covers #564's case (R = 179), and at 6 µm a 50 mm or 85 mm f/1.2
   focused at infinity with the subject at 1 m or farther (R ≤ 502). A blur past it fails with a short message (above); the disc is never clipped.
 
 #### Bokeh character (#553)

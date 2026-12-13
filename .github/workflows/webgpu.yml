@@ -5,17 +5,17 @@ name: WebGPU conformance
 # the WGSL kernels against the float64 reference within the bounds of docs/WEBGPU.md; it measures no
 # GPU speed. Spend rules as native-performance.yml: a pull request runs it only when the kernels,
 # the suite or its configuration change, or the suite's direct neighbors (since 2.28.0, #713,
-# owner decision 2026-11-21: the display view's facade files, the shared test helpers and the WGSL
+# 2026-11-21: the display view's facade files, the shared test helpers and the WGSL
 # minifier; 2.25.0's pull request #634 changed six such files, ran no conformance and failed the
 # suite on main); every push to main runs it once, unless a pull request already passed it on the
 # same tree (the test-once proof of .github/ci-proof.mjs, #510); manual dispatch for the rest.
 # A change elsewhere in the CPU reference (src/sensor, src/optics, src/color, ...) still runs it
 # only on main. A release waits for it: publish.yml requires this tree's three proofs.
-# Two parallel jobs since 2.22.0 (owner decision): the suite took more than the 45-minute job limit on 2.22.0's pull request
+# Two parallel jobs since 2.22.0: the suite took more than the 45-minute job limit on 2.22.0's pull request
 # (#606: 2.21.0's run took about 35 minutes, and 2.22.0 adds the coupled-step cases). Part 2 runs
 # test/webgpu/display-view-quality.webgpu.ts (the display view's Quality and defocus cases); part 1 runs every other file, so a
 # new suite file runs in part 1 unless it is moved. The parts were balanced by the measured times of that pull request's run.
-# Three since 2.23.0 (owner decision 2026-11-12): #605's files (test/webgpu/display-view-neighbors*.webgpu.ts) took part 1 to
+# Three since 2.23.0 (2026-11-12): #605's files (test/webgpu/display-view-neighbors*.webgpu.ts) took part 1 to
 # 41 of its 45 minutes on 2.23.0's pull request (#608), with the Quality full case past the 600 s test limit; they run as part 3.
 on:
   pull_request:

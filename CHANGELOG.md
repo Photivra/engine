@@ -396,7 +396,10 @@ exact catalogue requests and no longer counted in the fast worker, and `resolveG
   narration, the legal and patent disclaimers and the patent analysis are removed, the Adobe DNG patent licence notice stays,
   process steps name the maintainer, and the docs no longer call people "humans". `scripts/accept-display-view-gpu.mjs` records
   what each difference image compares and its largest difference and share of identical pixels, and states that it does not test
-  the images for structured difference at 1:1; the committed display-view acceptance records follow.
+  the images for structured difference at 1:1; the committed display-view acceptance records follow. The code comments, test titles, workflow and
+  script comments and four guide lines that recorded who decided now give the fact, the issue and the date, or name the machine
+  (an Apple M5 Pro) or the issue's case (`docs/DISPLAY_VIEW.md`, `docs/PHOTOGRAPHIC_EXPORT.md`). Packed document changed:
+  `docs/QUICK_START.md`.
 - **The lens catalogue's 33 lenses (#869).** The guides state the catalogue's 33 lenses, the three phone lenses included. Packed
   documents changed: `docs/QUICK_START.md`, `docs/USAGE.md`, `docs/AGENT_GUIDE.md` and `llms.txt`.
 - The catalogue PSF window's cut-off light is documented as reported, not refused (#870).
