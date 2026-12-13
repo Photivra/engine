@@ -131,9 +131,9 @@ export interface FramingExtensions {
 /** @internal A resolved catalogue lens, whether its breathing is included and (#884) the paths of the request's values. */
 export interface CatalogueChoice { lens: ResolvedGenericLens; breathing: boolean; given?: readonly string[] | undefined }
 
-/** @internal */
+/** @internal A positive finite number up to 1e7; from 2.31.0 (#926) its refusal states that bound. */
 export function positive(value: unknown, name: string): number {
-  if (typeof value !== "number" || !Number.isFinite(value) || value <= 0 || value > 1e7) throw new InvalidConfigurationError(name + " must be a positive finite number.");
+  if (typeof value !== "number" || !Number.isFinite(value) || value <= 0 || value > 1e7) throw new InvalidConfigurationError(name + " must be a positive finite number, at most 1e7.");
   return value;
 }
 
