@@ -3062,8 +3062,13 @@ async function runCaptureBody(options: SimulateCaptureOptions, run: CaptureRun,
       isoControl: automaticIso ? { kind: "automatic", policy: { kind: "minimum-iso-aperture-first", apertureSelectionPolicy: "not-wider-than-target", ...autoIsoBaseline, ...limitsPolicy } } :
         { kind: "manual", iso, apertureQuantizationPolicy: "nearest-log2-narrower-on-tie" } });
   } else {
-    // #583: a lens range without f/4–f/16 limits the line to it; every other request keeps the line and its assumption.
-    const programLine = facadeProgramLine(clamp(4), clamp(16), reference, FACADE_EVIDENCE);
+    // #583: a lens range without f/4–f/16 limits the line to it; every other request keeps the line and its assumption. #916: a caller
+    // preset whose own lens or shutter range leaves out an end of the line failed in the resolver; it is refused by the preset's fields.
+    const wide = clamp(4), narrow = clamp(16);
+    if (wide < capabilities.aperture.widestAvailableFNumber || narrow > capabilities.aperture.narrowestAvailableFNumber || capabilities.shutter.minimumSeconds > 1 / 2000 ||
+      capabilities.shutter.maximumSeconds < 128 / 125) fail('exposure.mode "program" needs camera.lens.exposure.aperture to offer f/' + wide + " to f/" + narrow +
+      " and camera.body.exposure.shutter 1/2000 s to 1.024 s, the program line's ends; use another exposure.mode.");
+    const programLine = facadeProgramLine(wide, narrow, reference, FACADE_EVIDENCE);
     // A limited line (#583) records its nodes under the profile id "facade-generic-program-line-lens-range"; #673: a line anchored at a
     // base ISO above 100, under "facade-generic-program-line-base-iso".
     if (!calls) assume("exposure.programLine", "model", programLine.nodes.length > 4 ? programLine.profileId : programLine,

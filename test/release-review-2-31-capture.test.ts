@@ -3,7 +3,7 @@
  * 2.31.0 release review, the capture request (rule 12: a refusal names the caller's option and the way out). One describe per issue.
  */
 import { describe, expect, it } from "vitest";
-import { GENERIC_ND_FILTER_PROFILES, InvalidConfigurationError, simulateCapture, simulateDisplayView, type SimulateCaptureOptions } from "../src/index.js";
+import { GENERIC_ND_FILTER_PROFILES, InvalidConfigurationError, resolveGenericEquipmentTierCatalog, simulateCapture, simulateDisplayView, type SimulateCaptureOptions } from "../src/index.js";
 import { scaledTimeout } from "./helpers/test-timeout.js";
 
 const small: SimulateCaptureOptions = { scene: { preset: "uniform" }, output: { width: 8, height: 8 } };
@@ -53,5 +53,26 @@ describe("#921: the light-level refusals of a radiance-function scene name the s
     expect(await refusal(simulateCapture({ ...small, scene: radiance(0), exposure: { mode: "manual", shutterSeconds: 1 / 125, iso: "auto" } })))
       .toBe('The scene meters 0 cd/m², so exposure.mode "manual" with exposure.iso "auto" has nothing to set the exposure from: raise the scene\'s radiance, ' +
         'or use exposure.mode "manual" with a fixed exposure.iso, which renders black.');
+  }, scaledTimeout(30_000));
+});
+
+describe("#916: program mode is refused by the camera's ranges when they leave out an end of the program line", () => {
+  type Preset = ReturnType<typeof resolveGenericEquipmentTierCatalog>[number];
+  const tier = (change: (preset: Preset) => void): Preset => { const preset = structuredClone(resolveGenericEquipmentTierCatalog({ presetVersion: "2.1.0" })[2]!); change(preset); return preset; };
+  const TEXT = 'exposure.mode "program" needs camera.lens.exposure.aperture to offer f/4 to f/16 and camera.body.exposure.shutter 1/2000 s to 1.024 s, ' +
+    "the program line's ends; use another exposure.mode.";
+  const narrowLens = tier((p) => { (p.lens.exposure.aperture.widestAvailableFNumber as { fNumber: { value: number } }).fNumber.value = 5.6; p.lens.exposure.aperture.narrowestAvailableFNumber.value = 11; });
+  const shutter = (minimum: number, maximum: number): Preset => tier((p) => { p.body.exposure.shutter.durationSecondsRange.value = { minimum, maximum }; });
+  const program = (camera: Preset | "professional", more: Partial<SimulateCaptureOptions> = {}, autoIso = false): SimulateCaptureOptions =>
+    ({ ...small, camera, ...more, exposure: { mode: "program", ...(autoIso ? { iso: "auto" } : {}) } });
+  it("a lens of f/5.6 to f/11, a shutter of 1/1000 s to 1 s and a longest shutter of 1 s, with a fixed ISO and Auto ISO", async () => {
+    for (const autoIso of [false, true]) for (const [label, camera] of [["f/5.6 to f/11", narrowLens], ["1/1000 s to 1 s", shutter(1 / 1000, 1)], ["1/8000 s to 1 s", shutter(1 / 8000, 1)]] as const)
+      expect(await refusal(simulateCapture(program(camera, {}, autoIso))), label + (autoIso ? ", Auto ISO" : "")).toBe(TEXT);
+  }, scaledTimeout(30_000));
+  it("renders a tier, the tier's own preset as a caller preset, ranges that just hold the ends, and lens.prime, with a fixed ISO and Auto ISO", async () => {
+    for (const autoIso of [false, true]) {
+      for (const camera of ["professional", tier(() => undefined), shutter(1 / 2000, 128 / 125)] as const) await expect(simulateCapture(program(camera, {}, autoIso))).resolves.toBeDefined();
+      await expect(simulateCapture(program("professional", { lens: { prime: 50 } }, autoIso))).resolves.toBeDefined();
+    }
   }, scaledTimeout(30_000));
 });
