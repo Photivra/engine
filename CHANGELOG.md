@@ -11,10 +11,10 @@ capture's whole `lens.catalogue` in the pixel query and the framing functions, a
 fixes (#830 to #834, #876, #878, #881), a region estimate by content (#843) and clearer layered refusals (#841, #889); portable
 powers (#829, #861 to #863); GPU allocation errors (#836, #887); bundles (#658, #844); and the documentation site's tables, text
 weight, search page and local preview (#835, #846, #847, #849 to #853, #859, #860, #864, #865, #869, #875). It is minor because it
-changes some outputs, refusals and result types (listed first below) and adds result fields; no root export is removed and none
-changes kind.
+changes some outputs, refusals and result types (listed first below) and adds 2 root exports (2,149 → 2,151; runtime exports
+737 → 738) and result fields; no root export is removed and none changes kind.
 
-<!-- pending: the release record link, the root export counts and the Sizes table are entered by the release preparation. -->
+<!-- pending: the link to docs/RELEASE_2_31_0.md goes here when that record is written; npm run docs:check fails on a link to a missing file. -->
 
 ### Output and behavior changes (migration)
 
@@ -117,8 +117,8 @@ Each item is described in its entry below.
   which rendered, and 1e-320 cd and 1e-320 lux, which failed after validation). The range refusals of `illumination` read
   '... must be positive, up to <max>, and at least 1e-80.' (they ended at '<max>.'). `illumination.sources[i].illuminanceLux` is
   refused by name and replaces 'Illuminance must be a positive number of lux up to 1e7.' A point's or the flash's `heightM` outside
-  1 mm to 10 km is refused with '… heightM must be at least 1 mm, up to 10 km.' (below 1 mm it read '… must be at least 1 mm.',
-  above 1e4 '… must be positive, up to 10000.'). A top-level `illuminanceLux` below 1e-80 is refused with "illuminanceLux must be at
+  1 mm to 10 km is refused with '... heightM must be at least 1 mm, up to 10 km.' (below 1 mm it read '... must be at least 1 mm.',
+  above 1e4 '... must be positive, up to 10000.'). A top-level `illuminanceLux` below 1e-80 is refused with "illuminanceLux must be at
   least 1e-80 lux." (1e-320 failed after validation; 1e-300 rendered). With `illumination` the capture declares its sensor's linear
   response up to 1e15 W per pixel (1 W without), so a light close to the plane renders overexposed where it failed after validation
   with a message about the sensor's operating range.
@@ -226,7 +226,7 @@ Each item is described in its entry below.
   ISO profile's `camera.body.iso.autoIso` (or, where the profile has a policy for the capture's mode, "native-still",
   `camera.body.iso.captureModePolicies[i].autoIso`). Auto ISO now needs both to be "supported"; a profile that states
   "unsupported" or "unknown" is refused with 'exposure.iso "auto" needs a body with Auto ISO; camera.body.iso.autoIso.availability
-  is "unsupported".' or '… is "unknown".' (with the policy's path where one applies). The Auto ISO range is the body's ISO range intersected with the
+  is "unsupported".' or '... is "unknown".' (with the policy's path where one applies). The Auto ISO range is the body's ISO range intersected with the
   profile's `standardExposureIndexRange`: it narrows, never widens, and `exposure.autoIso.limits` outside it are refused by the
   existing limits text. A range that holds none of the body's settings is refused with
   "camera.body.iso.autoIso.standardExposureIndexRange (ISO 101 to 120) holds none of camera.body.exposure.iso's settings." In whole
@@ -234,7 +234,7 @@ Each item is described in its entry below.
   gives ISO 125 or 160). Migration: a caller preset whose ISO profile declares a narrower Auto ISO range, or no Auto ISO, now gets
   what it declares; before, Auto ISO used the whole `body.exposure.iso` range (a profile Auto ISO of 100 to 800 gave ISO 25600 in
   the dark, now 800; 150 to 900 gives ISO 200 to 800). With a continuous `body.exposure.iso` grid and a profile Auto ISO of 150 to 900, Auto ISO picks ISO 150, ISO
-  900 or an ISO between them, none of which the profile's discrete grid holds, and is refused by #906's text
+  900 or an ISO between them; a pick that is not one of the ISOs of the profile's discrete grid is refused by #906's text
   ("camera.body.exposure.iso offers ISO 150, which ... do not resolve"); before, such a preset rendered Auto ISO only when the
   pick was ISO 100 or 25600. A fixed ISO on the profile's grid renders on each of these presets, and the tier presets and the
   sensor profiles give the same results.
@@ -249,12 +249,33 @@ Each item is described in its entry below.
   `catalogue` (#838, #884).
 - `resolveGenericLensById` and `ResolveGenericLensByIdInput` (#854): a catalogue lens by id, with the same result as
   `resolveGenericLens({ lensId, ... })`, without the lens record check (a bundle that calls only it is 5,713 B gzip).
-  <!-- pending: 5,713 B is measured through the root export on the size branch; confirm it on the release tree after the size merge. -->
-  <!-- pending (#854): not yet a root export in src/index.ts on release-2.31.0; export it, or move this item out of "New API". -->
 
 ### Sizes
 
-<!-- pending: the size pass measures the rows on the release tree and sets the limits; enter its table here. -->
+Measured on the capture worker's shape (`test/capture-bundle.test.ts`) and the bundles of `test/framing-bundle.test.ts`,
+`test/typical-processing-bundle.test.ts` and `test/calculation-bundles.test.ts` with rolldown 1.2.14, Node 24.22.3, gzip level 9,
+on the integration tree; the 2.30.0 column is measured again on the tag `v2.30.0` with the same bundles. No limit is raised or
+lowered. Two rows are new, each limited at its measured size: the exact catalogue grid (#855), an on-demand chunk loaded only on
+exact catalogue requests and no longer counted in the fast worker, and `resolveGenericLensById` (#854).
+
+| Row | 2.30.0 | 2.31.0 | Limit |
+| --- | --- | --- | --- |
+| fast worker | 338,893 B | **338,647 B** | 338,893 B |
+| exact catalogue grid (#855, new) | — | **1,765 B** | 1,765 B |
+| on demand | 51,980 B | **51,967 B** | 51,980 B (#658's budget) |
+| export kit | 10,395 B | **10,354 B** | 10,400 B |
+| lens passes | 9,778 B | **9,784 B** | 10,200 B |
+| false-color body; entry delta | 5,094 B; 374 B | **5,094 B; 376 B** | 5,100 B; 400 B |
+| false-color noise | 3,572 B | **3,572 B** | 3,600 B |
+| layered chunk | 22,788 B | **22,518 B** | 22,800 B |
+| layered preset | 2,737 B | **2,621 B** | 2,737 B |
+| layered GPU chunk | 8,301 B | **8,218 B** | 8,400 B |
+| typical processing: body; entry delta | 17,891 B; 1,360 B | **17,894 B; 1,356 B** | 17,900 B; 1,400 B |
+| `calculateProgramLine` | 14,500 B | **14,548 B** | 14,600 B |
+| `calculateIdealLensDetailLimit`; `calculateDetailLimit` | 4,956 B; 10,292 B | **4,956 B; 9,947 B** | 5,000 B; 10,300 B |
+| framing: thin lens; full | 5,930 B; 13,413 B | **4,232 B; 12,410 B** | 6,500 B; 13,500 B |
+| `resolveGenericLensById` (#854, new) | — | **5,713 B** | 5,713 B |
+| display view added to a capture bundle: minified; gzip | 45,333 B; 17,222 B | **45,311 B; 18,401 B** | 46,500 B; 18,550 B |
 
 ### Layered chart scenes
 
@@ -316,7 +337,7 @@ Each item is described in its entry below.
   curve's last breakpoint is now 780 nm, and the quadrature and the sensor's operating range take the widest subinterval as their
   bound (the step itself for every other step), so a subinterval wider than the step by up to 1.3e-11 nm is no longer split in
   two: 176 of the 208 working steps of the form 400/N were affected, with up to 1.997 × the nodes. 298 working steps were compared
-  before and after: the channel responses, in float64, and the outputs are bit-identical. For 23 counts (400/29, 400/31, …) the
+  before and after: the channel responses, in float64, and the outputs are bit-identical. For 23 counts (400/29, 400/31, ...) the
   double 400/N is below the quotient and ⌈400/step⌉ is N + 1, as before. Tests: `test/spectral-step-range.test.ts`.
 - **Portable powers (#861, #863).** Powers with an integer exponent of 3 or more differ between Node 22 and Node 24 in about 10 %
   of results. The 22 such uses in `src/`, and the radial power of the Zernike polynomials, now take fixed products, `portablePow`
