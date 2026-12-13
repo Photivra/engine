@@ -467,6 +467,9 @@ The display view's row is the difference of two bundles' eager gzip: it rose bec
   rotation at its sampled instants, and the review's fixes #916, #919 and #923 to #929).
 - **CI.** The coverage shards' time limit is 30 minutes in `ci.yml` (it was 20) and in `publish.yml` (it was 25): the same shard
   files took 9 to 18 minutes on one run and up to 20 on the next (runs 47710491350 and 47715603947).
+- **Licence scan (#851).** `THIRD_PARTY.md`, a packed document, records Tailwind CSS's compiled preflight (MIT) in the site's
+  design screens (`docs/design/screens/site-231-*.html`), and the licence policy (`scripts/check-scancode-policy.mjs`)
+  allowlists those screens and the SPDX header embedded in a benchmark record's stored script.
 
 ### Bundles
 
