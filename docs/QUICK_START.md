@@ -319,9 +319,11 @@ cropped on its other side). The result reports the magnification, image distance
 equivalent focal length if there is one, the prime family's minimum focus distance at that focal length
 and `belowMinimumFocus`, plus assumptions in the same form as `simulateCapture`. It is the same framing
 `simulateCapture` uses, so `chartSize` at the returned distance gives `frameWidthFraction` 1 (tested). For the coverage at any other distance, see
-[Chart coverage at any distance](#chart-coverage-at-any-distance-25). With a catalogue lens, pass `catalogue` (its id, or
-`{ kind, breathing? }`) instead of the focal length (#631): a fisheye then frames through its equisolid projection and distortion, as
-`simulateCapture` renders it, and the result's `lens` block gives its field of view
+[Chart coverage at any distance](#chart-coverage-at-any-distance-25). With a catalogue lens, pass `catalogue` (an id, or
+a capture's whole `lens.catalogue` record, #884) instead of the focal length (#631): a fisheye then frames through its equisolid projection and
+distortion, as `simulateCapture` renders it, and the result's `lens` block gives its field of view. `catalogue` is read and refused as a
+capture reads `lens.catalogue`: `values.breathingFraction` (with `breathing: true`) and a fisheye's `values.distortionMagnitude` change the
+framing as they change the render, and `fast`, `flare`, `bokeh` and the other values are checked and ignored
 ([Chart framing through the fisheyes](https://github.com/Photivra/engine/blob/main/docs/LENS_CATALOGUE.md#chart-framing-through-the-fisheyes-631)).
 
 An A3 chart (0.42 × 0.28 m) on a full-frame sensor: 0.127 m at 10 mm, 0.633 m at 50 mm, 2.53 m at

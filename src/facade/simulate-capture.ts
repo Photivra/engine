@@ -4074,7 +4074,7 @@ export async function runCapture(options: SimulateCaptureOptions, run: CaptureRu
     const radial = (distortion as Extract<SimulateCaptureLensDistortion, { kind: "radial" }>).profile;
     // #603: the grid follows the request's quality: 2.20.0's faster grid on a fast request (but for the measured lenses that keep the
     // full one), the full one on an exact one.
-    const gridSubdivisions = lensKit![LK_CATALOGUE_FAST_GRID_SUBDIVISIONS](catalogue!.lensId, fastTop);
+    const gridSubdivisions = lensKit![LK_CATALOGUE_FAST_GRID_SUBDIVISIONS](catalogue!.kind === "fisheye", fastTop);
     // #733: the check reads the whole frame's top-left and centre 2 × 2 blocks (a region's own provider covers only the region, so
     // there each block is read through a provider windowed to it; the window never changes a value), so every region takes the frame's method.
     // #632: with flare, an exact request takes each site's exact kernels (the exact method's sum), and a fast one whose check fails does too.

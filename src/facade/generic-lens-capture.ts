@@ -7,12 +7,12 @@
  */
 
 // #810: not generic-lens-catalogue.ts, whose resolveGenericLens imports the record check; the capture loads that with the opt-in kit.
-import { resolveCatalogueLens, resolveGenericLensRecord } from "../equipment/generic-lens-catalogue-record.js";
+import { genericLensEntry, resolveCatalogueLens, resolveGenericLensRecord } from "../equipment/generic-lens-catalogue-record.js";
 import { callerLensRecord, callerLensValues, GENERIC_LENS_EVIDENCE, genericLensDistortionProfile, genericLensFocusErrorFor, genericLensVignettingProfile, resolveGenericLensRecordFor, type GenericLensRecord,
   type ResolvedGenericLens } from "../equipment/generic-lens-record.js";
 import { fisheyeChartImageMm, genericLensBreathingScale, genericLensVeilStep } from "../equipment/generic-lens-framing.js";
 import { createGenericLensPsfProfile, genericLensBokehKernel, genericLensPsfKernelRadius, GENERIC_LENS_PSF_MAXIMUM_COMBINED_RADIUS_SITES, pupilGeometry } from "../optics/generic-lens-psf.js";
-import { catalogueFastGridSubdivisions, CATALOGUE_FAST_VERIFICATION_TOLERANCE, catalogueFastAssumptions, createCatalogueLensSignal } from "./catalogue-lens-signal.js";
+import { catalogueFastGridSubdivisions, CATALOGUE_FAST_VERIFICATION_TOLERANCE, catalogueFastAssumptions, createCatalogueLensSignal, loadCatalogueExactGrid } from "./catalogue-lens-signal.js";
 import { applyDevelopedLensCorrection, channelEffectiveDispersion, createDisplayViewLensCorrection, developedLensCorrectionSourceRect, prepareDevelopedLensCorrection } from "../output/developed-lens-corrections.js";
 import { createDngLensCorrectionOpcodes } from "../capture/dng-lens-correction-opcodes.js";
 
@@ -58,5 +58,7 @@ export const LENS_KIT = [
   prepareDevelopedLensCorrection,
   createDngLensCorrectionOpcodes,
   genericLensFocusErrorFor,
-  genericLensResolver
+  genericLensResolver,
+  genericLensEntry,
+  loadCatalogueExactGrid
 ] as const;

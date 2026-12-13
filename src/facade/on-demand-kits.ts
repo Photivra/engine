@@ -76,6 +76,8 @@ export const LK_PREPARE_DEVELOPED_LENS_CORRECTION = 20;
 export const LK_CREATE_DNG_LENS_CORRECTION_OPCODES = 21;
 export const LK_GENERIC_LENS_FOCUS_ERROR_FOR = 22;
 export const LK_GENERIC_LENS_RESOLVER = 23;
+export const LK_GENERIC_LENS_ENTRY = 24;
+export const LK_LOAD_CATALOGUE_EXACT_GRID = 25;
 
 export type LensKit = typeof import("./generic-lens-capture.js").LENS_KIT;
 export type QualityKit = typeof import("./quality-kit.js").QUALITY_KIT;
