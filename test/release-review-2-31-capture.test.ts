@@ -151,3 +151,34 @@ describe("#913: a cyclic or deeply nested lens.catalogue record, values or bokeh
     }
   }, scaledTimeout(60_000));
 });
+
+describe("#920: lens.psf and a caller camera preset are read once, when the request is read", () => {
+  type Preset = ReturnType<typeof resolveGenericEquipmentTierCatalog>[number];
+  /** `target[key]` reads as each of `values` in turn, the last from then on; `reads()` counts the reads. */
+  const sequence = (target: Record<string, unknown>, key: string, values: unknown[]): (() => number) => {
+    let n = 0; Object.defineProperty(target, key, { enumerable: true, configurable: true, get: () => values[Math.min(n++, values.length - 1)] }); return () => n;
+  };
+  const ideal = (lens: object): SimulateCaptureOptions => ({ camera: "professional", subjectDistanceM: 2, scene: { preset: "slanted-edge" }, output: { width: 8, height: 8 },
+    exposure: { mode: "manual", shutterSeconds: 30, iso: 100 }, lens: { ideal: { focalLengthMm: 1 }, fNumber: 8, ...lens }, sensor: { pixelPitchMicrometers: 100 } } as SimulateCaptureOptions);
+  it("lens.psf: a nodes getter that answers 5 after three valid reads is read once, and the capture equals the plain profile's", async () => {
+    const built = (await simulateCapture(ideal({ diffraction: { kind: "circular-aperture", kernelRadiusSamples: 2 } }))).request.diffraction!.psf;
+    const plain = await simulateCapture(ideal({ psf: structuredClone(built) }));
+    const psf = structuredClone(built) as Json, profile = psf.configuration.psf.profile, nodes = profile.nodes;
+    const reads = sequence(profile, "nodes", [nodes, nodes, nodes, 5]);
+    const read = await simulateCapture(ideal({ psf }));
+    expect(reads()).toBe(1);
+    expect(Array.from(read.image.samples)).toEqual(Array.from(plain.image.samples));
+    const cyclic: Record<string, unknown> = { kind: "sampled-local", configuration: {} }; (cyclic.configuration as Record<string, unknown>).psf = cyclic;
+    await expect(simulateCapture(ideal({ psf: cyclic }))).rejects.toThrow(InvalidConfigurationError);
+  }, scaledTimeout(60_000));
+  it("a preset whose shutter minimum reads 1/8000 s and then 1e-320 s: read once, 1/8000 s used, exposure.shutterSeconds 1e-320 refused by name", async () => {
+    const camera = structuredClone(resolveGenericEquipmentTierCatalog({ presetVersion: "2.1.0" })[2]!) as Preset;
+    const reads = sequence(camera.body.exposure.shutter.durationSecondsRange.value as unknown as Record<string, unknown>, "minimum", [1 / 8000, 1e-320]);
+    expect(await refusal(simulateCapture({ ...small, camera, lens: { fNumber: 8 }, exposure: { mode: "manual", shutterSeconds: 1e-320, iso: 100 } })))
+      .toMatch(/^exposure\.shutterSeconds 1e-320 is outside the body's shutter range, 0\.000125 s to /);
+    expect(reads()).toBe(1);
+    const cyclic = structuredClone(resolveGenericEquipmentTierCatalog({ presetVersion: "2.1.0" })[2]!) as Json;
+    cyclic.body.exposure.shutter.durationSecondsRange.value = cyclic;
+    await expect(simulateCapture({ ...small, camera: cyclic as never })).rejects.toThrow(InvalidConfigurationError);
+  }, scaledTimeout(60_000));
+});

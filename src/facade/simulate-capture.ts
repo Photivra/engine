@@ -1123,14 +1123,15 @@ const DIFFRACTION_PROFILE_CACHE_SIZE = 8;
 const DIFFRACTION_PROFILE_CACHE_KERNEL_VALUES = 8 * 64 * 65 * 65;
 const kernelValuesOf = (profile: DiffractionLimitedPsfProfile): number => profile.wavelengths.length * (2 * profile.kernelRadiusSamples + 1) ** 2;
 const diffractionProfileCache = new Map<string, DiffractionLimitedPsfProfile>();
-/** A copy of plain data (records, arrays, primitives; typed arrays are sliced), built from ordinary literals. */
-function plainDataCopy<T>(value: T): T {
-  if (Array.isArray(value)) return value.map(plainDataCopy) as T;
-  if (ArrayBuffer.isView(value)) return (value as unknown as { slice(): T }).slice();
-  if (value === null || typeof value !== "object") return value;
-  const copy: Record<string, unknown> = {};
-  for (const key of Object.keys(value)) copy[key] = plainDataCopy((value as Record<string, unknown>)[key]);
-  return copy as T;
+/**
+ * A copy of plain data (records, arrays, primitives; typed arrays are sliced), `depth` levels deep: of the kept diffraction profiles, and
+ * (#920) of a caller's lens.psf and camera preset, each field read once (an own "__proto__" key kept as an own field). 16 levels hold the
+ * deepest of these (a tier preset has 12); below that a value is left as it is, so a cyclic one is refused by its parser, not a RangeError.
+ */
+function plainDataCopy<T>(value: T, depth = 16): T {
+  return (!depth || value === null || typeof value !== "object" ? value : ArrayBuffer.isView(value) ? (value as unknown as { slice(): T }).slice() :
+    Array.isArray(value) ? value.map((item) => plainDataCopy(item, depth - 1)) :
+    Object.fromEntries(Object.keys(value).map((key) => [key, plainDataCopy((value as Record<string, unknown>)[key], depth - 1)]))) as T;
 }
 /** The profile of `input` (a pure function of the input record): a copy of the kept one when the same input was built before. */
 function cachedDiffractionProfile(input: Parameters<typeof createDiffractionLimitedPsfProfile>[0]): DiffractionLimitedPsfProfile {
@@ -2094,7 +2095,8 @@ async function runCaptureBody(options: SimulateCaptureOptions, run: CaptureRun,
     "Generic Photivra tier preset 2.0.0 (synthetic educational values, not a real camera).");
   let preset: GenericEquipmentTierPreset;
   if (typeof cameraOption === "string") preset = GENERIC_TIER_ASSETS.find((p) => p.tier === cameraOption) ?? fail("Unknown camera tier.");
-  else preset = parseCallerCameraPreset(cameraOption);
+  // #920: the parser checks a copy and returns it, so the capture uses the values it checked.
+  else preset = parseCallerCameraPreset(plainDataCopy(cameraOption));
   // #554: a sensor profile record (the catalogue is never imported) replaces the body's sensor assets; its other capabilities and
   // the lens are kept. The parser and body builder are a static import (2.21.0 size pass): as a lazy chunk they made the bundler
   // split the core modules into a shared chunk of their own, which cost more than the 1.7 KB they keep out of the entry.
@@ -2260,7 +2262,8 @@ async function runCaptureBody(options: SimulateCaptureOptions, run: CaptureRun,
   }
   let lensPsf: NonNullable<NonNullable<SimulateCaptureOptions["lens"]>["psf"]> | undefined;
   if (lensOptions.psf !== undefined) {
-    const p = allowKeys(lensOptions.psf, "lens.psf", ["kind", "configuration"]);
+    // #920: a copy, so the checks below and the render read the same values.
+    const p = allowKeys(plainDataCopy(lensOptions.psf), "lens.psf", ["kind", "configuration"]);
     if (p.kind !== "sampled-local") fail("lens.psf.kind must be sampled-local.");
     requireInputObject(p.configuration, "lens.psf.configuration");
     if (pupil) fail("lens.psf cannot be combined with lens.pupilSampling: geometric defocus would be counted twice.");
