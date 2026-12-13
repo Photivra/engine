@@ -65,7 +65,7 @@
 
 import type { createOffsetExpansion } from "./display-view-offset-expansion.js";
 import { InvalidConfigurationError } from "../core/configuration-error.js";
-import { ROTATION_PAST_90 } from "./scene-radiance.js";
+import { ROTATION_PAST_90 } from "./refusal-texts.js";
 import { createSiteKernelRunsLattice } from "../optics/site-kernel-runs.js";
 import type { PreparedDefocusImageSpaceGeometry } from "./defocus-image-space-provider.js";
 import { resolveLensSampledPsfKernel, type ResolveLensSampledPsfInput } from "../optics/lens-psf-profile.js";
