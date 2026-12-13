@@ -8,8 +8,35 @@
  * @see docs/DEVELOPERS.md for equations, coordinate/unit conventions, blockers and support limits.
  */
 
-// Code size (2.31.0): with this export before them the fast row measures 840 B gzip less (338,174 B against 339,014 B) with the
-// same 24 chunks: an effect of the order of the minified names, not of less code, so a later change can undo it.
+// Code size (2.31.0): these two exports come before the others for the order of the minified names it gives, not for less code, so a
+// later change can undo it. With the video-sequence export first the fast row measured 840 B gzip less (338,174 B against 339,014 B), with
+// the same 24 chunks. With the flash export before it (2.31.0 release review, size step) the fast row measures 406 B gzip less (338,398 B
+// against 338,804 B) and the typical-processing stub 47 B less (1,361 B against 1,408 B).
+export {
+  FLASH_SYNC_CAPABILITY_SCHEMA_VERSION,
+  MANUAL_FLASH_PROFILE_SCHEMA_VERSION,
+  FLASH_SYNC_CAPABILITY_HSS_SCHEMA_VERSION,
+  HIGH_SPEED_SYNC_MODEL,
+  createHighSpeedSyncIlluminationOverlay,
+  createManualFlashIlluminationOverlay,
+  parseFlashSyncCapabilityProfile,
+  parseManualFlashProfile,
+  resolveHighSpeedFlashSync,
+  resolveManualFlashSync,
+  type FlashOverlaySyncRegistration,
+  type ResolveHighSpeedFlashSyncInput,
+  type ResolvedHighSpeedFlashSync,
+  type CreateManualFlashIlluminationOverlayInput,
+  type FlashSyncCapabilityProfile,
+  type ManualFlashIlluminationOverlay,
+  type ManualFlashProfile,
+  type ManualFlashPulseProfile,
+  type ManualFlashSyncMode,
+  type RequestedFlashSyncMode,
+  type ResolveManualFlashSyncInput,
+  type ResolvedManualFlashSync
+} from "./exposure/flash.js";
+
 export {
   VIDEO_FRAME_SEED_STREAM_ID,
   VIDEO_FRAME_SEQUENCE_MAXIMUM_FRAMES,
@@ -1455,31 +1482,6 @@ export {
   type CaptureRotationTemporalQuadratureNode,
   type CaptureRotationTemporalQuadraturePoint
 } from "./motion/capture-rotation-temporal-quadrature.js";
-
-export {
-  FLASH_SYNC_CAPABILITY_SCHEMA_VERSION,
-  MANUAL_FLASH_PROFILE_SCHEMA_VERSION,
-  FLASH_SYNC_CAPABILITY_HSS_SCHEMA_VERSION,
-  HIGH_SPEED_SYNC_MODEL,
-  createHighSpeedSyncIlluminationOverlay,
-  createManualFlashIlluminationOverlay,
-  parseFlashSyncCapabilityProfile,
-  parseManualFlashProfile,
-  resolveHighSpeedFlashSync,
-  resolveManualFlashSync,
-  type FlashOverlaySyncRegistration,
-  type ResolveHighSpeedFlashSyncInput,
-  type ResolvedHighSpeedFlashSync,
-  type CreateManualFlashIlluminationOverlayInput,
-  type FlashSyncCapabilityProfile,
-  type ManualFlashIlluminationOverlay,
-  type ManualFlashProfile,
-  type ManualFlashPulseProfile,
-  type ManualFlashSyncMode,
-  type RequestedFlashSyncMode,
-  type ResolveManualFlashSyncInput,
-  type ResolvedManualFlashSync
-} from "./exposure/flash.js";
 
 export {
   TTL_FLASH_MODEL,
