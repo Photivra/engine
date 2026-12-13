@@ -90,14 +90,13 @@ describe("exact-or-fast flag convention (#395)", () => {
     expect(Object.keys(result.diagnostics.fast.applied)).toEqual(RECORD_OPTIONS.filter((option) => option !== "lens.catalogue" && option !== "motion.subject"));
     // 2.24.0: the box's default 4 samples per axis is its fast method; 2.28.0 (#732): the diffraction window; the others run exact.
     const only = (applied: Readonly<Record<string, boolean | undefined>>, ran: readonly string[]): void => { for (const [option, value] of Object.entries(applied)) expect(value, option).toBe(ran.includes(option)); };
-    const onlyBox = (applied: Readonly<Record<string, boolean | undefined>>): void => only(applied, ["sensor.pixelAperture.box"]);
     only(result.diagnostics.fast.applied, ["lens.diffraction", "sensor.pixelAperture.box"]);
-    // With anti-aliasing (off the site centres) the catalogue's fast method does not apply, so it reports false.
+    // 2.31.0 (#825): on a fast request the catalogue's fast method takes the filter's spots too, so it reports true with the box.
     // An 8 × 8 region at an 80 nm spectral step keeps the exact catalogue quadrature (every tap a scene query) affordable on CI runners.
     const catalogue = await simulateCapture(request({ lens: { catalogue: "pv-50-1.8", fNumber: 8 }, sensor: { pixelPitchMicrometers: 750, spectralStepNanometers: 80, antiAliasing: { kind: "four-spot" }, pixelAperture: "box" },
       output: { demosaic: { kind: "ahd" }, region: { x: 0, y: 0, width: 8, height: 8 } }, fast: true }));
     expect(Object.keys(catalogue.diagnostics.fast.applied)).toEqual(RECORD_OPTIONS.filter((option) => option !== "lens.diffraction" && option !== "motion.subject"));
-    onlyBox(catalogue.diagnostics.fast.applied);
+    only(catalogue.diagnostics.fast.applied, ["lens.catalogue", "sensor.pixelAperture.box"]);
   }, scaledTimeout(120_000));
 
   it("keeps lens.diffraction's aperture key as a deprecated alias of kind, and refuses both", async () => {
