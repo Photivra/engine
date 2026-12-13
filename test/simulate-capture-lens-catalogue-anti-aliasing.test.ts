@@ -12,13 +12,30 @@
  * reference on a small frame splits the filter into its spots: one signal per spot, each without mixed lattice points, summed with the
  * spots' weights.
  */
-import { afterEach, describe, expect, it } from "vitest";
-import { resolveGenericLens, type SimulateCaptureOptions } from "../src/index.js";
+import { loadavg } from "node:os";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { GENERIC_LENS_CATALOGUE, resolveGenericLens, resolveSensorProfile, type SimulateCaptureOptions } from "../src/index.js";
 import { catalogueFastAssumptions, createCatalogueLensSignal, setCatalogueLensSignalTestHook, type CatalogueLensSignalInput } from "../src/facade/catalogue-lens-signal.js";
 import { catalogueExactGrid } from "../src/facade/catalogue-lens-grid-exact.js";
 import { genericLensVeilStep } from "../src/equipment/generic-lens-framing.js";
 import { scaledTimeout } from "./helpers/test-timeout.js";
 import { catalogueSignalInput, describeDifference, exactValues, exactValuesTogether, gridDifference, partSites, type SitePart } from "./helpers/catalogue-grid-bound.js";
+
+/** The recorded measurement's switch (see its describe block); unset, the suite runs as usual. */
+const MEASURE = process.env.PHOTIVRA_ANTI_ALIASING_MEASURE;
+// The recorded measurement only: the second chart's exact pass reads each site's kernels from a small memo (as in the exact-grid tests).
+vi.mock("../src/optics/lens-psf-profile.js", async (importOriginal) => {
+  const original = await importOriginal<typeof import("../src/optics/lens-psf-profile.js")>();
+  if (!process.env.PHOTIVRA_ANTI_ALIASING_MEASURE) return original;
+  const memo = new Map<string, ReturnType<typeof original.resolveLensSampledPsfKernel>>();
+  return { ...original, resolveLensSampledPsfKernel: (input: Parameters<typeof original.resolveLensSampledPsfKernel>[0]): ReturnType<typeof original.resolveLensSampledPsfKernel> => {
+    const key = [input.fieldPointMm.x, input.fieldPointMm.y, input.wavelengthNm, input.apertureFNumber, input.focalLengthMm, input.signedDefocusImagePlaneMicrometers, JSON.stringify(input.focus), input.profile.profileId, input.profile.axes.fieldXmm.join(","),
+      input.profile.nodes.length, input.profile.nodes[0]!.kernel.widthSamples].join(":");
+    let kernel = memo.get(key);
+    if (!kernel) { kernel = original.resolveLensSampledPsfKernel(input); if (memo.size > 512) memo.clear(); memo.set(key, kernel); }
+    return kernel;
+  } };
+});
 
 afterEach(() => setCatalogueLensSignalTestHook(undefined));
 
@@ -163,4 +180,41 @@ describe("#825: the assumption names the filter's spots", () => {
     expect(catalogueFastAssumptions({ ...run, spots: 4 })[1]!.explanation).toContain("With sensor.antiAliasing (#825) the filter's 4 spots join the aperture nodes");
     expect(catalogueFastAssumptions(run)[1]!.explanation).not.toContain("antiAliasing");
   });
+});
+
+describe.runIf(MEASURE)("#825: the recorded measurement of fast requests with the filter", () => {
+  it("every site, whole 192 × 128 frames, both charts", async () => {
+    const groups = MEASURE === "1" || MEASURE === "all" ? ["lenses", "values"] : MEASURE!.split(",");
+    const phone = resolveSensorProfile("phone-50mp-stacked");
+    type Case = { name: string; options: (scene: SimulateCaptureOptions["scene"]) => SimulateCaptureOptions };
+    const cases: Case[] = [];
+    if (groups.includes("lenses")) for (const entry of GENERIC_LENS_CATALOGUE) {
+      const distance = entry.equivalentFocalLengthMm >= 380 ? 20 : 3;
+      if (entry.set === "phone") {
+        cases.push({ name: `${entry.lensId} f/${entry.widestFNumber} (phone sensor)`, options: (scene) => ({ ...request(entry.lensId, entry.widestFNumber, 192, scene, true, 1, distance),
+          output: { width: 192, height: 144, format: "srgb-16", maximumPixels: 2 ** 27, region: { x: 0, y: 0, width: 16, height: 16 } }, sensor: { profile: phone, spectralStepNanometers: 50 },
+          lens: { catalogue: { kind: entry.lensId, fast: true } } as never }) });
+        continue;
+      }
+      for (const N of [...new Set([entry.widestFNumber, entry.narrowestFNumber])])
+        cases.push({ name: `${entry.lensId} f/${N}`, options: (scene) => request(entry.lensId, N, 192, scene, true, 1, distance) });
+    }
+    if (groups.includes("values")) for (const [lensId, N, distance] of [["pv-800-9", 9, 20], ["pv-50-1.8", 1.8, 3]] as const)
+      for (const [key, value] of Object.entries({ sphericalWaves: 2, comaWaves: 2, astigmatismWaves: 2, fieldCurvatureWaves: 2, axialColorWaves: 2, lateralColorFraction: 0.001 }))
+        cases.push({ name: `${lensId} f/${N} ${key} ${value}`, options: (scene) => ({ ...request(lensId, N, 192, scene, true, 1, distance), lens: { catalogue: { kind: lensId, fast: true, values: { [key]: value } }, fNumber: N } as never }) });
+    let worst = { ofPeak: 0, relative: 0, name: "" };
+    for (const c of cases) {
+      const t0 = performance.now(), inputs: CatalogueLensSignalInput[] = [];
+      for (const scene of Object.values(CHARTS)) inputs.push(withSpots(await catalogueSignalInput(c.options(scene))));
+      const sites = partSites(WHOLE, inputs[0]!.nativeWidth, inputs[0]!.nativeHeight), exact = exactValuesTogether(inputs, sites);
+      Object.keys(CHARTS).forEach((chart, k) => {
+        const d = gridDifference(inputs[k]!, sites, exact[k]!, 1 / 15);
+        console.log(`MEASURE ${describeDifference(`${c.name} ${chart} (${inputs[k]!.nativeWidth} × ${inputs[k]!.nativeHeight})`, d)}${d.ofPeak > 2e-3 || d.relative > 0.03 ? " OVER" : ""}`);
+        if (d.ofPeak > worst.ofPeak) worst = { ...worst, ofPeak: d.ofPeak, name: `${c.name} ${chart}` };
+        worst.relative = Math.max(worst.relative, d.relative);
+      });
+      console.log(`MEASURE time ${c.name}: ${((performance.now() - t0) / 1000).toFixed(1)} s, load ${loadavg()[0]!.toFixed(1)}`);
+    }
+    console.log(`MEASURE largest: of peak ${worst.ofPeak.toExponential(2)} (${worst.name}), own value from P/15 ${(worst.relative * 100).toFixed(3)} %`);
+  }, 86_400_000);
 });

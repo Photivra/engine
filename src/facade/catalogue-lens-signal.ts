@@ -319,7 +319,7 @@ export function createCatalogueLensSignal(given: CatalogueLensSignalInput): Cata
   };
   // #629: the aperture nodes. With query offsets, a lattice point's value is its box-integrated spectrum B: one material and the summed
   // field factor where all nodes read the same material, else a mixed spectrum (index M and up: `mixed`, kept for the window; the last one
-  // read outside the window in `scratch`). #825: also for one offset (a one-spot filter), which is not the site centre.
+  // read outside the window in `scratch`). #825: also for one offset (a one-spot filter), which is not the site center.
   const offsets = input.queryOffsets ?? [{ x: 0, y: 0, weight: 1 }], box = input.queryOffsets !== undefined;
   const all: Float64Array[] = [...spectra], scratch = new Float64Array(nodes), nodeMaterial = new Int32Array(offsets.length), nodeFactor = new Float64Array(offsets.length);
   let windowFilling = false;

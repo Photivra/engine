@@ -7,7 +7,7 @@
  */
 import { loadavg } from "node:os";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { GENERIC_LENS_CATALOGUE, resolveGenericLensRecord, resolveSensorProfile, type SimulateCaptureOptions } from "../src/index.js";
+import { createRepresentativeLightSourceIlluminant, GENERIC_LENS_CATALOGUE, resolveGenericLensRecord, resolveSensorProfile, type SimulateCaptureOptions } from "../src/index.js";
 import { CATALOGUE_FAST_GRID_EXACT_SUBDIVISIONS, catalogueFastGridAxes, createCatalogueLensSignal, loadCatalogueExactGrid, setCatalogueLensSignalTestHook,
   type CatalogueLensSignalInput } from "../src/facade/catalogue-lens-signal.js";
 import { CATALOGUE_EXACT_GRID_TOLERANCE, catalogueEdgeDifference, catalogueExactGrid, catalogueKinkLines } from "../src/facade/catalogue-lens-grid-exact.js";
@@ -194,7 +194,7 @@ describe("#855: the exact-grid chunk loads on demand", () => {
  */
 describe.runIf(MEASURE)("#855: the recorded measurement of the exact requests' grid", () => {
   it("every site, whole frames", async () => {
-    const groups = MEASURE === "1" || MEASURE === "all" ? ["coarse", "lenses", "values", "step20", "blocks6000"] : MEASURE!.split(",");
+    const groups = MEASURE === "1" || MEASURE === "all" ? ["coarse", "lights", "lenses", "values", "step20", "blocks6000"] : MEASURE!.split(",");
     // C0.3: the edge check against every site on coarse grids: 20, 10 and 4 cells with the kink lines, and 10 and 4 without them (the 2.30.0
     // exact grid and the fast grid); "fine", check64, and "fine" with the light kept at the first, a middle and the last spectral node.
     // Whole 768 × 512 frames; for 6000 × 4000, the block that holds the largest difference of the 20-cell grid.
@@ -223,6 +223,23 @@ describe.runIf(MEASURE)("#855: the recorded measurement of the exact requests' g
         console.log(`MEASURE coarse ${name} | ${grid} | edgeDifference / sites of peak: ${line.join(", ")}`);
       }
       console.log(`MEASURE time coarse ${name}: ${((performance.now() - t0) / 1000).toFixed(1)} s, load ${loadavg()[0]!.toFixed(1)}`);
+    }
+    // The fast requests' 4-cell grid under the built-in lights and narrow ones given through `illuminant` (kind "spectrum"; a Gaussian of
+    // the stated half width): whole 768 × 512 frames of "fine", every site, against each site's exact kernels.
+    if (groups.includes("lights")) {
+      const narrow = (nm: number, width: number): unknown => ({ kind: "spectrum", label: `narrow ${nm} nm`, spectrum: { kind: "function",
+        wavelengthRangeNanometers: { minimum: 380, maximum: 780 }, evaluate: (v: number) => Math.exp(-(((v - nm) / width) ** 2)) } });
+      const lights: [string, unknown][] = [["default", undefined], ["cie-a", "cie-a"],
+        ["tri-phosphor fluorescent 4000 K", createRepresentativeLightSourceIlluminant({ sourceId: "tri-phosphor-fluorescent-4000k" })],
+        ["white LED low rendering 4000 K", createRepresentativeLightSourceIlluminant({ sourceId: "white-led-low-rendering-4000k" })],
+        ["405 nm, 4 nm", narrow(405, 4)], ["455 nm, 15 nm", narrow(455, 15)], ["555 nm, 4 nm", narrow(555, 4)]];
+      for (const [lensId, N, values, distance] of [["pv-800-9", 9, undefined, 20], ["pv-20-2", 2, undefined, 3], ["pv-50-1.8", 4, { lateralColorFraction: 0.001 }, 3]] as const) {
+        const t0 = performance.now(), inputs: CatalogueLensSignalInput[] = [];
+        for (const [, light] of lights) inputs.push(await catalogueSignalInput({ ...exactRequest(lensId, N, 768, SCENES.fine, values, distance), fast: true, ...(light ? { illuminant: light as never } : {}) }));
+        const sites = partSites([{ x0: 0, y0: 0, x1: 1 << 20, y1: 1 << 20 }], inputs[0]!.nativeWidth, inputs[0]!.nativeHeight), exact = exactValuesTogether(inputs, sites);
+        lights.forEach(([light], k) => console.log(`MEASURE lights ${describeDifference(`${lensId} f/${N}${values ? " lateralColorFraction 0.001" : ""} fast, ${light}`, gridDifference(inputs[k]!, sites, exact[k]!, 1 / 15))}`));
+        console.log(`MEASURE time lights ${lensId}: ${((performance.now() - t0) / 1000).toFixed(1)} s, load ${loadavg()[0]!.toFixed(1)}`);
+      }
     }
     const phone = resolveSensorProfile("phone-50mp-stacked");
     type Case = { name: string; options: (scene: SimulateCaptureOptions["scene"]) => SimulateCaptureOptions; parts?: SitePart[] };
@@ -265,6 +282,6 @@ describe.runIf(MEASURE)("#855: the recorded measurement of the exact requests' g
       });
       console.log(`MEASURE time ${c.name}: ${((performance.now() - t0) / 1000).toFixed(1)} s, load ${loadavg()[0]!.toFixed(1)}`);
     }
-    console.log(`MEASURE largest: of peak ${worst.ofPeak.toExponential(2)} (${worst.name}), own value from the floor ${(worst.relative * 100).toFixed(3)} %, edgeDifference ${worst.edge.toExponential(3)}`);
+    if (cases.length > 0) console.log(`MEASURE largest: of peak ${worst.ofPeak.toExponential(2)} (${worst.name}), own value from the floor ${(worst.relative * 100).toFixed(3)} %, edgeDifference ${worst.edge.toExponential(3)}`);
   }, 86_400_000);
 });
