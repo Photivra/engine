@@ -32,7 +32,7 @@ The source is licensed under Apache-2.0.
 
 ## Quick start
 
-Install the published ESM package below. The [2.30.0 release record](https://github.com/Photivra/engine/blob/main/docs/RELEASE_2_30_0.md) and [changelog](https://github.com/Photivra/engine/blob/main/CHANGELOG.md) describe the current release:
+Install the published ESM package below. The [2.31.0 release record](https://github.com/Photivra/engine/blob/main/docs/RELEASE_2_31_0.md) and [changelog](https://github.com/Photivra/engine/blob/main/CHANGELOG.md) describe the current release:
 
 ```sh
 npm install @photivra/engine@2.31.0

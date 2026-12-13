@@ -12,9 +12,8 @@ fixes (#830 to #834, #876, #878, #881), a region estimate by content (#843) and 
 powers (#829, #861 to #863); GPU allocation errors (#836, #887); bundles (#658, #844); and the documentation site's tables, text
 weight, search page and local preview (#835, #846, #847, #849 to #853, #859, #860, #864, #865, #869, #875). It is minor because it
 changes some outputs, refusals and result types (listed first below) and adds 2 root exports (2,149 → 2,151; runtime exports
-737 → 738) and result fields; no root export is removed and none changes kind.
-
-<!-- pending: the link to docs/RELEASE_2_31_0.md goes here when that record is written; npm run docs:check fails on a link to a missing file. -->
+737 → 738) and result fields; no root export is removed and none changes kind. See the
+[2.31.0 release record](https://github.com/Photivra/engine/blob/main/docs/RELEASE_2_31_0.md).
 
 ### Output and behavior changes (migration)
 

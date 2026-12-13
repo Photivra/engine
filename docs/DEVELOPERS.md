@@ -1,6 +1,6 @@
 # Developer guide
 
-This is the entry point for **@photivra/engine 2.31.0**, root API contract **2.31.0**. 2.31.0 was prepared on December 13, 2026; npm publishing runs only from the maintainer's `v2.31.0` tag. The latest published release is 2.30.0 (December 6, 2026, [record](RELEASE_2_30_0.md)).
+This is the entry point for **@photivra/engine 2.31.0**, root API contract **2.31.0**. 2.31.0 was prepared on December 13, 2026; npm publishing runs only from the maintainer's `v2.31.0` tag, and the [2.31.0 release record](RELEASE_2_31_0.md) states whether that has happened. The latest published release is 2.30.0 (December 6, 2026, [record](RELEASE_2_30_0.md)).
 
 Repository `main` may later describe newer development. For the stable contract, use a published release's packaged docs or its exact tag. [Release notes and migration](RELEASE_1_3_0.md) explain why the package version and the root API version are now the same number.
 
@@ -10,7 +10,7 @@ The package does **not** supply a hosted API, a renderer, a UI, commercial camer
 
 ## Install and calculate
 
-Install with `npm install @photivra/engine@2.31.0`. The [2.30.0 release record](RELEASE_2_30_0.md) and the [changelog](../CHANGELOG.md) describe the current release.
+Install with `npm install @photivra/engine@2.31.0`. The [2.31.0 release record](RELEASE_2_31_0.md) and the [changelog](../CHANGELOG.md) describe the current release.
 
 ```ts
 import { calculateFieldOfView, ENGINE_API_VERSION } from "@photivra/engine";
