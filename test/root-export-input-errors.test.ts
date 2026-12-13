@@ -648,3 +648,26 @@ describe("a caller camera preset's ISO descriptions must agree (#906)", () => {
     expect(refused).toEqual(["ISO 1 f/1000 1e-9 s dim"]);
   }, scaledTimeout(120_000));
 });
+
+describe("lens.vignetting's profile is checked when the request is read (#908)", () => {
+  it("refuses a profile without coefficients, a kind of its own, wrong types or no throughput, in the capture and the display view; a valid profile renders", async () => {
+    // Before: the capture failed with InvalidScientificInputError "Radial throughput requires a declared profile and coefficients." (or the
+    // profile's own text), the display view with "profile.coefficients must be an object.", neither naming the option.
+    const valid = { normalizationRadiusMm: 21.6, maximumNormalizedRadius: 1.2, coefficients: { r2: -0.2, r4: 0, r6: 0 } };
+    const request = (vignetting: unknown): engine.SimulateCaptureOptions => ({ camera: "professional", subjectDistanceM: 2, output: { width: 8, height: 8 },
+      scene: { preset: "slanted-edge" }, exposure: { mode: "manual", shutterSeconds: 1 / 125, iso: 100 }, lens: { vignetting } } as engine.SimulateCaptureOptions);
+    for (const [label, vignetting, text] of [
+      ["{}", {}, "profile.coefficients must be an object."],
+      ["kind cos4", { kind: "cos4" }, "profile.coefficients must be an object."],
+      ["coefficients a string", { ...valid, coefficients: "r2" }, "profile.coefficients must be an object."],
+      ["r2 a string", { ...valid, coefficients: { r2: "-0.2", r4: 0, r6: 0 } }, "profile.coefficients.r2 must be finite."],
+      ["throughput reaching zero", { ...valid, coefficients: { r2: -1, r4: 0, r6: 0 } },
+        "Illumination vignetting profile must keep relative linear throughput strictly greater than zero over maximumNormalizedRadius."]] as const) {
+      const error = new InvalidConfigurationError("lens.vignetting: " + text);
+      await expect(engine.simulateCapture(request(vignetting)), label).rejects.toThrow(error);
+      await expect(engine.simulateDisplayView(request(vignetting), { width: 8, height: 8 }), "view, " + label).rejects.toThrow(error);
+    }
+    await expect(engine.simulateCapture(request(valid))).resolves.toBeDefined();
+    await expect(engine.simulateDisplayView(request(valid), { width: 8, height: 8 })).resolves.toBeDefined();
+  }, scaledTimeout(60_000));
+});

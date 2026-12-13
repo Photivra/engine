@@ -92,7 +92,7 @@ import { LENS_PROJECTION_MODELS, lensProjectionDirectionValue, type LensProjecti
 import { prepareEnvironmentLensFieldMapping, undistortedImagePoint, type EnvironmentLensFieldMapping } from "../optics/sensor-environment-query.js";
 import type { RadialDistortionProfile } from "../optics/radial-distortion.js";
 import type { BrownConradyDistortionProfile } from "../optics/brown-conrady-distortion.js";
-import type { IlluminationVignettingProfile } from "../optics/illumination-vignetting.js";
+import { prepareIlluminationVignettingThroughput, type IlluminationVignettingProfile } from "../optics/illumination-vignetting.js";
 import type { CalculateSensorPsfIrradianceQuadratureInput } from "../optics/sensor-psf-quadrature.js";
 import type { CalculateEnvironmentSensorPhotoSignalInput } from "../sensor/environment-photo-signal.js";
 import { createRollingShutterCaptureExposureSchedule, resolveElectronicRollingShutterExposureSchedule,
@@ -2247,7 +2247,11 @@ async function runCaptureBody(options: SimulateCaptureOptions, run: CaptureRun,
     try { prepareEnvironmentLensFieldMapping(lensFieldMapping); } catch (error) { fail("Invalid lens projection or distortion: " + (error as Error).message); }
   }
   let vignetting: IlluminationVignettingProfile | undefined;
-  if (lensOptions.vignetting !== undefined) { requireInputObject(lensOptions.vignetting, "lens.vignetting"); vignetting = lensOptions.vignetting as IlluminationVignettingProfile; }
+  if (lensOptions.vignetting !== undefined) {
+    requireInputObject(lensOptions.vignetting, "lens.vignetting"); vignetting = lensOptions.vignetting as IlluminationVignettingProfile;
+    // The whole profile, at the request, as lens.projection and lens.distortion are.
+    try { prepareIlluminationVignettingThroughput(vignetting); } catch (error) { fail("lens.vignetting: " + (error as Error).message); }
+  }
   let lensPsf: NonNullable<NonNullable<SimulateCaptureOptions["lens"]>["psf"]> | undefined;
   if (lensOptions.psf !== undefined) {
     const p = allowKeys(lensOptions.psf, "lens.psf", ["kind", "configuration"]);
