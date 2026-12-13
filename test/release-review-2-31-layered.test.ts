@@ -3,7 +3,8 @@
  * 2.31.0 release review, layered scene, pixel query, framing and point lights: #918, #922 to #926, #932.
  */
 import { beforeAll, describe, expect, it } from "vitest";
-import { calculateLayeredChartSurfaceAtPixel, calculateLayeredChartSurfaceAtPixelWithCatalogueLens, InvalidConfigurationError, prepareDisplayView, prepareLayeredChartScenes,
+import { calculateChartFraming, calculateLayeredChartSurfaceAtPixel, calculateLayeredChartSurfaceAtPixelWithCatalogueLens, calculateSubjectDistanceForFraming,
+  calculateThinLensChartFraming, InvalidConfigurationError, prepareDisplayView, prepareLayeredChartScenes,
   type LayeredChartScene, type SimulateCaptureOptions } from "../src/index.js";
 import { preparedDisplayViewParts } from "../src/facade/simulate-display-view.js";
 import { scaledTimeout } from "./helpers/test-timeout.js";
@@ -77,4 +78,21 @@ describe("#923: the pixel query's distances are at most 1e7 m", () => {
       expect(query({ pixelPitchMicrometers: 375 }, { focusDistanceM: 1e7 }, { subjectDistanceM: 1e7 })).not.toBeUndefined();
     });
   }
+});
+
+describe("#926: the framing functions' refusal states the bound", () => {
+  it("names 1e7 for a large finite distance or chart width", () => {
+    const sensor = { widthMm: 36, heightMm: 24 };
+    for (const subjectDistanceM of [1e9, 1e308]) {
+      expect(() => calculateChartFraming({ sensor, catalogue: "pv-50-1.8", chart: { widthM: 1 }, subjectDistanceM } as never), String(subjectDistanceM))
+        .toThrow(new InvalidConfigurationError("subjectDistanceM must be a positive finite number, at most 1e7."));
+      expect(() => calculateThinLensChartFraming({ sensor, focalLengthMm: 50, chart: { widthM: 1 }, subjectDistanceM } as never), String(subjectDistanceM))
+        .toThrow(new InvalidConfigurationError("subjectDistanceM must be a positive finite number, at most 1e7."));
+    }
+    expect(() => calculateSubjectDistanceForFraming({ sensor, catalogue: "pv-50-1.8", chart: { widthM: 1e308 } } as never))
+      .toThrow(new InvalidConfigurationError("chart.widthM must be a positive finite number, at most 1e7."));
+    // The same text below the range.
+    expect(() => calculateChartFraming({ sensor, catalogue: "pv-50-1.8", chart: { widthM: 1 }, subjectDistanceM: 0 } as never))
+      .toThrow(new InvalidConfigurationError("subjectDistanceM must be a positive finite number, at most 1e7."));
+  });
 });
