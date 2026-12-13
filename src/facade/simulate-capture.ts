@@ -1235,8 +1235,9 @@ const TEXT_METADATA_LAYOUT = /* @__PURE__ */ Object.freeze({
 type ReadoutProfile = GenericEquipmentTierPreset["body"]["readout"][number]["profile"];
 /** Diagnostic clock for the 2.1 stage timings: `performance.now()` where the host has it. Never affects output. */
 export function clockMs(): number { return globalThis.performance?.now() ?? Date.now(); }
-function positive(value: unknown, name: string): number {
-  if (typeof value !== "number" || !Number.isFinite(value) || value <= 0) fail(name + " must be a positive finite number.");
+/** A positive finite number; with `distance` (#923) at most 1e7 (m), the framing functions' bound (larger distances overflowed in the lens). */
+function positive(value: unknown, name: string, distance?: boolean): number {
+  if (typeof value !== "number" || !Number.isFinite(value) || value <= 0 || distance && value > 1e7) fail(name + " must be a positive finite number" + (distance ? ", at most 1e7." : "."));
   return value as number;
 }
 function integerIn(value: unknown, name: string, minimum: number, maximum: number): number {
@@ -2209,10 +2210,10 @@ async function runCaptureBody(options: SimulateCaptureOptions, run: CaptureRun,
   if (focalLengthMm < focalRange.minimum || focalLengthMm > focalRange.maximum) fail("lens.focalLengthMm " + focalLengthMm + " is outside the camera's lens range, " + focalRange.minimum + " mm to " +
     focalRange.maximum + " mm; lens.ideal, lens.prime and lens.catalogue set other lenses.");
   let capabilities = resolveGenericEquipmentExposureCapabilities({ bodyProfile: body.exposure, lensProfile: lensExposure, selectedFocalLengthMm: focalLengthMm });
-  const subjectDistanceM = positive(pick(top, "subjectDistanceM", "subjectDistanceM", DEFAULTS.subjectDistanceM, "Scene plane 5 m in front of the camera (the generic tiers' reference focus distance)."), "subjectDistanceM");
+  const subjectDistanceM = positive(pick(top, "subjectDistanceM", "subjectDistanceM", DEFAULTS.subjectDistanceM, "Scene plane 5 m in front of the camera (the generic tiers' reference focus distance)."), "subjectDistanceM", true);
   // #569: twice the focal length itself is admitted (magnification 1, the catalogue Macro's close focus f·(1 + 1/1)).
   if (subjectDistanceM * 1000 < focalLengthMm * 2) fail("subjectDistanceM must be at least twice the focal length.");
-  let focusDistanceM = positive(pick(lensOptions, "focusDistanceM", "lens.focusDistanceM", subjectDistanceM, "Focused on the scene plane."), "lens.focusDistanceM");
+  let focusDistanceM = positive(pick(lensOptions, "focusDistanceM", "lens.focusDistanceM", subjectDistanceM, "Focused on the scene plane."), "lens.focusDistanceM", true);
   if (focusDistanceM * 1000 <= focalLengthMm) fail("lens.focusDistanceM must exceed the focal length.");
   // #820: a refused distance in the unit rule's text and as data (the option that is too close, its value and the limit).
   const closeFocus = (name: string, limitM: number, magnification: number): void => {

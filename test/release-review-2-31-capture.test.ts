@@ -190,3 +190,14 @@ describe("#924: the pixel pitch is checked before a catalogue lens or a prime is
         pixelPitchMicrometers + " " + JSON.stringify(lens)).toBe("sensor.pixelPitchMicrometers must be 0.5-1000.");
   }, scaledTimeout(30_000));
 });
+
+describe("#923: subjectDistanceM and lens.focusDistanceM are at most 1e7 m, as in the framing functions", () => {
+  it("refuses 1e308 and the double above 1e7 by name, and renders 1e7", async () => {
+    for (const distance of [1e308, ulps(1e7, 1)]) {
+      expect(await refusal(simulateCapture({ ...small, subjectDistanceM: distance }))).toBe("subjectDistanceM must be a positive finite number, at most 1e7.");
+      expect(await refusal(simulateCapture({ ...small, lens: { focusDistanceM: distance } }))).toBe("lens.focusDistanceM must be a positive finite number, at most 1e7.");
+    }
+    await expect(simulateCapture({ ...small, subjectDistanceM: 1e7 })).resolves.toBeDefined();
+    await expect(simulateCapture({ ...small, subjectDistanceM: 1e7, lens: { focusDistanceM: 1e7 } })).resolves.toBeDefined();
+  }, scaledTimeout(30_000));
+});
