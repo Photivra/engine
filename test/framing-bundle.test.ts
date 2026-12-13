@@ -39,6 +39,8 @@ describe("framing bundles (#646)", () => {
     const thin = await bundle(["calculateThinLensSubjectDistanceForFraming", "calculateThinLensChartFraming"]);
     expect(thin.modules.filter((id) => CATALOGUE_OR_PROFILE.test(id))).toEqual([]);
     expect(thin.modules).toContain("facade/subject-framing-thin-lens.ts");
+    // #884: the full functions read catalogue with the capture's lens.catalogue parser; the thin-lens ones do not carry it.
+    expect(thin.modules).not.toContain("facade/catalogue-lens-option.ts");
     // Measured 5,752 B on 2.26.0's tree (rolldown, Node.js zlib level 9); 2.25.0's framing entry was 25,720 B.
     expect(thin.gzip).toBeLessThanOrEqual(6_500);
   }, testTimeout(120_000));

@@ -7,12 +7,15 @@
  * @see docs/QUICK_START.md, "Fitting a chart to the frame" and "Chart coverage at any distance (2.5)".
  */
 
-import { genericLensResolver } from "../equipment/generic-lens-catalogue.js";
+import { resolveCatalogueLens, resolveGenericLensRecord } from "../equipment/generic-lens-catalogue-record.js";
+import { resolveGenericLensRecordFor } from "../equipment/generic-lens-record.js";
+import { checkGenericLensRecord, mergeGenericLensValues } from "../equipment/generic-lens-record-check.js";
 import { resolveProfileFrame } from "../equipment/sensor-profile-frame.js";
 import { genericLensBreathingScale, genericLensFramingMapping, genericLensImageRadiusMm, genericLensPlaneRadiusM } from "../equipment/generic-lens-framing.js";
 import { InvalidConfigurationError } from "../core/configuration-error.js";
 import { chartFraming, closeUpLight, subjectDistanceForFraming, type CalculateChartFramingInput, type CalculateSubjectDistanceForFramingInput, type CatalogueChoice, type ChartFraming,
   type FramingExtensions, type SubjectFraming, type SubjectFramingFit, type SubjectFramingLens, type SubjectFramingSensorProfile } from "./subject-framing-thin-lens.js";
+import { catalogueLensRecord, parseCatalogueLensOption } from "./catalogue-lens-option.js";
 import type { SimulateCaptureAssumption } from "./simulate-capture.js";
 
 export type { CalculateChartFramingInput, CalculateSubjectDistanceForFramingInput, ChartFraming, SubjectFraming, SubjectFramingCatalogueLens, SubjectFramingFit, SubjectFramingLens,
@@ -33,15 +36,15 @@ function catalogueFraming(catalogue: CatalogueChoice, sensorW: number, sensorH: 
       fieldOfViewDegrees: Object.freeze({ width: twice(edgeW.fieldAngleDegrees), height: twice(edgeH.fieldAngleDegrees) }) }) };
 }
 
-/** #631: the catalogue lens's framing assumptions. */
+/** #631: the catalogue lens's framing assumptions; #884: with the paths of the request's values when it gave any. */
 function catalogueAssumptions(catalogue: CatalogueChoice, value: Record<string, unknown>, assumptions: SimulateCaptureAssumption[]): void {
-  const lens = catalogue.lens;
-  assumptions.push({ id: "model.catalogue-lens-framing", kind: "model", value: { lensId: lens.lensId, projection: lens.projection, ...value },
+  const lens = catalogue.lens, given = catalogue.given?.length ? catalogue.given : undefined;
+  assumptions.push({ id: "model.catalogue-lens-framing", kind: "model", value: { lensId: lens.lensId, projection: lens.projection, ...value, ...(given ? { values: [...given] } : {}) },
     explanation: (lens.projection === "fisheye-equisolid-angle" ? "Fisheye: a plane point at radius R is seen at θ = atan(R/d) and imaged at r = 2v·sin(θ/2), v the thin-lens image distance at the focus " +
       "distance, then displaced by the lens's radial distortion, as simulateCapture renders it; coverage is the chart's image along the frame's axes through the centre. " :
       "Rectilinear: the thin-lens framing (m = v/d), as simulateCapture's; the lens's distortion is not included. ") +
       (catalogue.breathing ? "Focus breathing scales the field of view by the lens's breathing at the focus distance (lens.catalogue.breathing). " : "") +
-      "Minimum focus is the lens's own. Distances are from the lens (thin lens)." });
+      "Minimum focus is the lens's own. Distances are from the lens (thin lens)." + (given ? " With the request's values for " + given.join(", ") + "." : "") });
 }
 
 /**
@@ -70,7 +73,13 @@ function catalogueFit(catalogue: CatalogueChoice, sensorW: number, sensorH: numb
 
 const EXTENSIONS: FramingExtensions = {
   profileFrame: (sensorProfile, catalogue) => resolveProfileFrame(sensorProfile as SubjectFramingSensorProfile, catalogue),
-  resolveLens: (kind, record, sensor) => genericLensResolver(kind, record, "catalogue.record")(sensor),
+  // #884: the capture's parser, record check and values merge (refusals name `catalogue`); a checked or merged record through
+  // resolveGenericLensRecordFor, an id through resolveCatalogueLens, as the layered pixel query resolves it.
+  resolveLens: (given, sensor) => {
+    const option = parseCatalogueLensOption(given, "catalogue");
+    const [checked, values] = catalogueLensRecord(option, checkGenericLensRecord, mergeGenericLensValues, resolveGenericLensRecord, "catalogue");
+    return { lens: checked ? resolveGenericLensRecordFor(checked, sensor, undefined, undefined) : resolveCatalogueLens(option[0], sensor), breathing: option[5], given: values };
+  },
   fit: catalogueFit, frame: catalogueFraming, assumptions: catalogueAssumptions
 };
 
