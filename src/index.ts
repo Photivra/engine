@@ -1965,7 +1965,8 @@ export { calculateLayeredChartDepths, LAYERED_CHART_LIMITS, LAYERED_VIEW_CPU_SEC
   type ResolvedLayeredChartScene, type ResolvedLayeredSurface, type LayeredFrameRectangle, calculateLayeredChartKernelRadii,
   type LayeredChartKernelRadius } from "./facade/layered-chart-scene.js";
 // 2.29.0 (#747, #752): the surface at a frame point or an output pixel (tap to focus) and the display view's in-focus mask.
-// 2.30.0 (#812, #813, #816, #818, #819): the staircase preset and the card prints load as their own chunk with prepareLayeredChartScenes().
+// 2.30.0 (#812, #813, #816, #818, #819): the staircase preset. 2.31.0 (#844): prepareLayeredChartScenes() loads the card prints and the
+// scene.layers assumption text from this module as their own chunk, not the preset's functions; a bundle that calls the preset carries them.
 export { resolveLayeredChartPreset, LAYERED_CHART_PRESET_SCALES, LAYERED_CHART_PRESET_STEP_RATIO, calculateLayeredChartPresetFocusLimit,
   type LayeredChartPresetSpacing, type LayeredChartPresetDepthRange, type LayeredChartPresetCard, type LayeredChartPresetScene } from "./facade/layered-chart-preset.js";
 export { calculateLayeredChartSurfaceAt, type LayeredChartSurfaceAt } from "./facade/layered-chart-query.js";
