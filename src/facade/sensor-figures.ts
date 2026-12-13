@@ -93,9 +93,12 @@ export async function calculateSensorFigures(input: CalculateSensorFiguresInput)
   const anchor = FACADE_EXPOSURE_ANCHOR, iso = input.iso;
   // An 18 % grey card at E lux has L = 0.18·E/π; at f/8 and 1/125 s the default illuminance gives it H = 10/S at ISO 100, so E·100/S does at S.
   const illuminanceLux = SIMULATE_CAPTURE_DEFAULT_ILLUMINANCE_LUX * anchor.iso / iso;
+  // #886: the capture refuses an ISO outside the body's range or settings as exposure.iso; this function's option is iso.
   const result = await simulateCapture({ ...(input.camera === undefined ? {} : { camera: input.camera }), scene: { preset: "uniform" }, output: { width: 2, height: 2 }, fast: false,
     illuminanceLux, sensor: { ...(input.characteristics ?? {}), ...(input.profile === undefined ? {} : { profile: input.profile }) }, lens: { fNumber: anchor.fNumber },
-    exposure: { mode: "manual", iso, shutterSeconds: anchor.shutterSeconds, metering: "grey-card" } });
+    exposure: { mode: "manual", iso, shutterSeconds: anchor.shutterSeconds, metering: "grey-card" } }).catch((error: unknown) => {
+    throw error instanceof InvalidConfigurationError && error.message.startsWith("exposure.iso ") ? new InvalidConfigurationError(error.message.slice("exposure.".length)) : error;
+  });
   const sensor = result.sensor, native = sensor.native, profile = input.profile;
   const frame = profile ? profile.pixelsWide * profile.pixelsHigh : undefined, normalization = frame === undefined ? 0 : 0.5 * Math.log2(frame / 8e6);
   return calculatedResult(

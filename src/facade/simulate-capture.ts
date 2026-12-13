@@ -46,12 +46,12 @@ import { fastFormatDefault, resolveFast } from "./fast-resolution.js";
 import { SPECTRAL_SPIKINESS_THRESHOLD, spectralSpikiness } from "../color/spectral-spikiness.js";
 import { nativeSensorReport } from "../sensor/native-sensor-report.js";
 import { SCENE_TO_SENSOR_BRIDGE_SCOPE } from "../optics/scene-to-sensor-irradiance.js";
-import { resolveGenericEquipmentExposureCapabilities, type ResolvedGenericEquipmentExposureCapabilities } from "../equipment/exposure-capabilities.js";
+import { type ResolvedNumericSettingGrid, resolveGenericEquipmentExposureCapabilities, type ResolvedGenericEquipmentExposureCapabilities } from "../equipment/exposure-capabilities.js";
 import { resolveGenericIsoSignalChain } from "../sensor/iso-signal-chain.js";
 import { meterRelativeExposure } from "../exposure/metering.js";
 import { createExposureMeterTargetFromMeteringResult, setExposureCompensationOnMeterTarget } from "../exposure/metering-target.js";
 import { resolveManualExposureMode, resolveAperturePriorityExposureMode, resolveAperturePriorityAutoIsoExposureMode, resolveShutterPriorityExposureMode,
-  resolveProgramAutoExposureMode, type AutoIsoBaselinePolicy, type AutoIsoLimits, type ExposureResolutionConstraint } from "../exposure/exposure-mode-resolver.js";
+  resolveProgramAutoExposureMode, settingEquals, type AutoIsoBaselinePolicy, type AutoIsoLimits, type ExposureResolutionConstraint } from "../exposure/exposure-mode-resolver.js";
 import { estimateAutoIsoSlowestShutter, GENERIC_HANDHELD_ANGULAR_VELOCITY_RAD_PER_SEC } from "../exposure/auto-iso-slowest-shutter.js";
 import { GREY_CARD_REFLECTANCE, sosReferenceLuminance } from "../exposure/standard-exposure.js";
 import { FACADE_EXPOSURE_ANCHOR, facadeExposureAnchor, facadeLensRangeExposure, facadeProgramLine } from "./program-exposure.js";
@@ -88,7 +88,7 @@ import { resolveCaptureColorModel } from "../color/capture-color.js";
 import { evaluateBt709Oetf, evaluateSrgbEncoding, resolveRgbColorSpace } from "../color/rgb-color-spaces.js";
 import type { PngColourEncoding } from "../output/png-encoder.js";
 import { parseOutputTextMetadata, type OutputTextMetadata } from "../output/text-metadata.js";
-import { parseLensProjectionModel, type LensProjectionModel } from "../camera/lens-projection.js";
+import { LENS_PROJECTION_MODELS, type LensProjectionModel } from "../camera/lens-projection.js";
 import { prepareEnvironmentLensFieldMapping, type EnvironmentLensFieldMapping } from "../optics/sensor-environment-query.js";
 import type { RadialDistortionProfile } from "../optics/radial-distortion.js";
 import type { BrownConradyDistortionProfile } from "../optics/brown-conrady-distortion.js";
@@ -2169,6 +2169,10 @@ export async function runCapture(options: SimulateCaptureOptions, run: CaptureRu
   const focalDefault = lensExposure.focalLengthMmRange.value.minimum;
   const focalLengthMm = lensRange ? lensRange.focalLengthMm :
     positive(pick(lensOptions, "focalLengthMm", "lens.focalLengthMm", focalDefault, "The preset lens's focal length (the generic primes are 50 mm)."), "lens.focalLengthMm");
+  // #886: the camera's own lens takes only its focal lengths (the resolver names selectedFocalLengthMm).
+  const focalRange = lensExposure.focalLengthMmRange.value;
+  if (focalLengthMm < focalRange.minimum || focalLengthMm > focalRange.maximum) fail("lens.focalLengthMm " + focalLengthMm + " is outside the camera's lens range, " + focalRange.minimum + " mm to " +
+    focalRange.maximum + " mm; lens.ideal, lens.prime and lens.catalogue set other lenses.");
   const capabilities = resolveGenericEquipmentExposureCapabilities({ bodyProfile: body.exposure, lensProfile: lensExposure, selectedFocalLengthMm: focalLengthMm });
   const subjectDistanceM = positive(pick(top, "subjectDistanceM", "subjectDistanceM", DEFAULTS.subjectDistanceM, "Scene plane 5 m in front of the camera (the generic tiers' reference focus distance)."), "subjectDistanceM");
   // #569: twice the focal length itself is admitted (magnification 1, the catalogue Macro's close focus f·(1 + 1/1)).
@@ -2201,7 +2205,7 @@ export async function runCapture(options: SimulateCaptureOptions, run: CaptureRu
   }
   // 2.0 optics hooks: only what the environment site contract accepts.
   const projection: LensProjectionModel | undefined = lensOptions.projection === undefined ? (catalogue && catalogue.projection !== "rectilinear" ? catalogue.projection : undefined) :
-    parseLensProjectionModel(lensOptions.projection);
+    (LENS_PROJECTION_MODELS as readonly unknown[]).includes(lensOptions.projection) ? lensOptions.projection as LensProjectionModel : fail("lens.projection must be one of " + LENS_PROJECTION_MODELS.join(", ") + ".");
   let distortion: SimulateCaptureLensDistortion | undefined;
   if (lensOptions.distortion !== undefined) {
     const d = allowKeys(lensOptions.distortion, "lens.distortion", ["kind", "profile"]);
@@ -2888,9 +2892,16 @@ export async function runCapture(options: SimulateCaptureOptions, run: CaptureRu
   let target = meterTarget();
   let resolution!: { status: string; resolvedSettings?: { aperture?: number; shutterSeconds?: number; iso?: number } };
   let fNumber: number, shutterSeconds: number;
+  // #886 (#730 facade-05): a fixed setting outside the camera's range or setting grid is refused by its option and range; the
+  // resolvers name their own fields (manualAperture, manualShutterSeconds, isoControl.iso).
+  const checkSetting = (value: number, name: string, minimum: number, maximum: number, grid: ResolvedNumericSettingGrid, range: string): void => {
+    if (value < minimum || value > maximum) fail(name + " " + value + " is outside the " + range + ".");
+    if (grid.kind === "discrete-values" && !grid.values.some((setting) => settingEquals(setting, value)))
+      fail(name + " " + value + " is not one of the camera's settings: " + grid.values.join(", ") + ".");
+  };
   const checkFNumber = (): void => {
-    if (clamp(fNumber) !== fNumber)
-      fail("lens.fNumber " + fNumber + " is outside the " + lensRange!.name + " range f/" + lensRange!.widestFNumber + "–f/" + lensRange!.narrowestFNumber + ".");
+    const { widestAvailableFNumber: widest, narrowestAvailableFNumber: narrowest, settingGrid } = capabilities.aperture;
+    checkSetting(fNumber, "lens.fNumber", widest, narrowest, settingGrid, (lensRange ? lensRange.name : "camera's lens") + " range f/" + widest + "–f/" + narrowest);
   };
   if (mode === "manual" || mode === "aperture-priority") {
     // #554: a fixed-aperture lens (the phone lenses) defaults to its one f-number.
@@ -2903,10 +2914,14 @@ export async function runCapture(options: SimulateCaptureOptions, run: CaptureRu
   }
   if (mode === "manual" || mode === "shutter-priority") {
     shutterSeconds = positive(pick(exposureOptions, "shutterSeconds", "exposure.shutterSeconds", DEFAULTS.shutterSeconds, "1/125 s."), "exposure.shutterSeconds");
+    checkSetting(shutterSeconds, "exposure.shutterSeconds", capabilities.shutter.minimumSeconds, capabilities.shutter.maximumSeconds, capabilities.shutter.settingGrid,
+      "body's shutter range, " + capabilities.shutter.minimumSeconds + " s to " + capabilities.shutter.maximumSeconds + " s");
   } else {
     if (exposureOptions.shutterSeconds !== undefined) fail("exposure.shutterSeconds is resolved automatically in " + mode + " mode; omit it.");
     shutterSeconds = NaN;
   }
+  if (!automaticIso) checkSetting(iso, "exposure.iso", capabilities.iso.minimum, capabilities.iso.maximum, capabilities.iso.settingGrid,
+    "body's ISO range, ISO " + capabilities.iso.minimum + " to " + capabilities.iso.maximum);
   // #516: the resolvers' Auto ISO policies; their baseline is the lowest selectable ISO in the body's Auto ISO range.
   const autoIsoBaseline: AutoIsoBaselinePolicy = { isoBaseline: "minimum-selectable", isoQuantizationPolicy: "nearest-log2-lower-on-tie" };
   let autoIsoAperturePriority: { slowestPreferredShutterSeconds: number; afterMaximumIso: SimulateCaptureAutoIsoAfterMaximum } | undefined;

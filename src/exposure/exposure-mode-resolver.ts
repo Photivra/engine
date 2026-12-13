@@ -945,7 +945,8 @@ export type FullAutoExposureModeResolution =
 /** `<path> must be an object.` (the shared record check). */
 const requireRecord = (value: unknown, path: string): UnknownRecord => requireConfigRecord(value, path, null);
 
-function settingEquals(
+/** Two settings are the same within 32 ulp of the larger (at least 1): the resolvers' grid test. */
+export function settingEquals(
   left: number,
   right: number
 ): boolean {
