@@ -410,3 +410,15 @@ describe("the app's capture-worker shape", () => {
     expect(gpu[0]!.gzip).toBeLessThanOrEqual(8_400);
   }, testTimeout(120_000));
 });
+
+// #854: a bundle that resolves catalogue lenses by id only ("resolve a catalogue lens by id", a row of its own) carries no lens record
+// check. Measured with rolldown 1.2.14 through the root export on the 2.31.0 size-pass tree: 5,713 B gzip in one chunk; limit its
+// measured size.
+describe("resolve a catalogue lens by id", () => {
+  it("leaves out the lens record check and stays within its measured size", async () => {
+    const byId = await bundle(["resolveGenericLensById"]);
+    expect([...byId.modules.keys(), ...byId.lazyModules].filter((id) => id.endsWith("generic-lens-record-check.ts"))).toEqual([]);
+    expect(byId.modules.has("equipment/generic-lens-by-id.ts")).toBe(true);
+    expect(byId.totalGzip).toBeLessThanOrEqual(5_713);
+  }, testTimeout(120_000));
+});
