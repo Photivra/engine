@@ -38,8 +38,9 @@
  *   the surface tiles (the lattice's surface share of the budget).
  * - {@link LayeredEdgeSum.sumAt}`(group, p, q, out, at)` adds S at lattice point (p, q) of a group into `out[at … at + N)`
  *   (zero on entry); {@link LayeredEdgeSum.sumRows} a block of points with the same bits, one surface at a time, and within a surface
- *   one band of 32 lattice rows at a time (2.31.0, #888), so the tiles a block reads at once are one band's; a block in which every
- *   point's kernel reads no more tiles than the store keeps is read point by point. Where the surface tiles hold the nodes in chunks
+ *   one band of 32 lattice rows at a time (2.31.0, #888), so the tiles a block reads at once are one band's. A block whose tiles of the
+ *   surface the store does not keep, but in which every point's kernel reads no more tiles than the store keeps, is read point by
+ *   point. Where the surface tiles hold the nodes in chunks
  *   (a fine spectral step), the sum reads one chunk at a time. Each value depends only
  *   on the point, so tiles keep their bits whatever was read before.
  * - Where the visibility's `rowsHold(group, p, q)` is false (#744: a curved card edge across the point's reach), the point's taps
@@ -98,9 +99,9 @@ export interface LayeredSurfaceTileReader {
    */
   readonly chunk?: number;
   /**
-   * Optional (#888): the tile side and the tiles the store keeps. With them, a block in which every point's kernel reads no more tiles
-   * than the store keeps is summed point by point (the order of 2.30.0: the tiles then stay from one point to the next); without them
-   * every block is summed in bands.
+   * Optional (#888): the tile side and the tiles the store keeps. With them, a block whose tiles of a surface the store does not keep,
+   * but in which every point's kernel reads no more tiles than the store keeps, is summed point by point (the order of 2.30.0: the
+   * tiles then stay from one point to the next); other blocks, and every block without them, are summed in bands.
    */
   readonly side?: number;
   readonly held?: number;
@@ -126,8 +127,8 @@ export interface LayeredEdgeSum {
    * S at lattice points [x0, x0 + width) × [y0, y0 + height) of a group, row-major, point by point, node by node, into `out` (zero
    * on entry): each point's value has the bits of `sumAt`'s (the same additions in the same order), with the reads of one surface
    * kept together (2.29.0: the surface tiles a block reads at once are one surface's), and within a surface one band of 32 lattice
-   * rows at a time (2.31.0, #888), so the tiles a block reads at once are one band's, or point by point where every point's kernel
-   * fits the store (a point whose kernel rows cross lattice row 0 in two passes).
+   * rows at a time (2.31.0, #888), so the tiles a block reads at once are one band's; or point by point where the store does not keep
+   * the block's tiles of the surface but keeps every point's kernel (a point whose kernel rows cross lattice row 0 in two passes).
    */
   sumRows(group: number, x0: number, y0: number, width: number, height: number, out: Float64Array): void;
   /** Lattice points whose S was computed as an edge point (diagnostics). */
@@ -463,12 +464,19 @@ export function createLayeredEdgeSum(input: LayeredEdgeSumInput): LayeredEdgeSum
     // #888: kernel rows in bands of BAND lattice rows (highest first: each point's kernel rows stay in their order), every point of the
     // block within a band before the next band, so the surface tiles a band reads are filled once for the block, not once for each point.
     for (let k = 0; k < K; k++) {
-      // #888: where every point's kernel fits the store, bands of 2^40 lattice rows: the block is read point by point, except that the
-      // bands are aligned at lattice row 0, so a point whose kernel rows cross row 0 is read in two passes (its kernel rows on lattice
-      // rows 0 and up, then those below 0), which is not 2.30.0's order of reads (the same bits).
-      let band = 2 ** 40;
-      for (let i = 0; i < count; i++) if (!fits(k, x0 + i % width, y0 + Math.floor(i / width))) band = BAND;
-      const h = rowReach[k]!, end = Math.floor((y0 - h) / band);
+      // #888: bands of 32 lattice rows where the store keeps the block's tiles of the surface (the tile rectangle over the block and the
+      // largest kernel radius h, an upper bound: neither order drops a tile there, and bands cost less) or where some point's kernel
+      // does not fit the store. Where every point's kernel fits and the block's tiles do not, bands of 2^40 lattice rows: the block is
+      // read point by point, so that the tiles stay from one point to the next, except that the bands are aligned at lattice row 0, so
+      // a point whose kernel rows cross row 0 is read in two passes (its kernel rows on lattice rows 0 and up, then those below 0),
+      // which is not 2.30.0's order of reads (the same bits).
+      const h = rowReach[k]!;
+      let band = BAND;
+      if ((Math.floor((y0 + height - 1 + h) / side) - Math.floor((y0 - h) / side) + 1) * (Math.floor((x0 + width - 1 + h) / side) - Math.floor((x0 - h) / side) + 1) > held) {
+        band = 2 ** 40;
+        for (let i = 0; band > BAND && i < count; i++) if (!fits(k, x0 + i % width, y0 + Math.floor(i / width))) band = BAND;
+      }
+      const end = Math.floor((y0 - h) / band);
       // Chunk by chunk (#888), each over all bands: a band's tiles are one chunk's.
       for (let n0 = 0; n0 < N; n0 += chunk) for (let b = Math.floor((y0 + height - 1 + h) / band); b >= end; b--) for (let j = 0, i = 0; j < height; j++) for (let c = 0; c < width; c++, i++) {
         const single = state[i]!, y = y0 + j;

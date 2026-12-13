@@ -94,11 +94,11 @@ describe("layered sum tiles per reader (#848)", () => {
     // with S in the surface tiles' side against 351,544 with tiles of 8 at its 96 × 72 region). Here the capture's own lattice input is
     // given a capacity of 1 MiB, so the store drops tiles over this small region as it does over the issue's, and the region's rows are
     // read as the first test reads them: S in the surface tiles' side fills 465 surface tiles, fewer than tiles of 8 fill. 464 before
-    // #888 (2.31.0), 467 with every block read in bands of 32 lattice rows. #888 reads a block in which every point's kernel fits the store
-    // in one band of 2^40 lattice rows, and that band is aligned at lattice row 0: a block whose kernel rows cross row 0 is read in two
-    // passes (its kernel rows on lattice rows 0 and up, then those below 0), which is not 2.30.0's order. That gives 465: read in one
-    // band without the split at row 0 it is 464, and with every block read in that band it is still 465. The order of the reads decides
-    // which tiles the store drops.
+    // #888 (2.31.0), 467 with every block read in bands of 32 lattice rows. #888 reads a block in which every point's kernel fits the
+    // store and the block's tiles do not in one band of 2^40 lattice rows, and that band is aligned at lattice row 0: a block whose
+    // kernel rows cross row 0 is read in two passes (its kernel rows on lattice rows 0 and up, then those below 0), which is not 2.30.0's
+    // order. That gives 465: read in one band without the split at row 0 it is 464, and with every block read in that band it is still
+    // 465. The order of the reads decides which tiles the store drops.
     made.length = 0;
     await simulateCapture(options);
     expect(made.length).toBe(1);
@@ -206,15 +206,23 @@ describe("layered sum tiles per reader (#848)", () => {
     }
   }, scaledTimeout(60_000));
 
-  it("a block in which every point's kernel fits the store is summed point by point (#888)", async () => {
-    // 40 nm: 10 nodes. A 4 MiB lattice keeps every tile a point's kernel reads; summed point by point the next rows refill 3 tiles
-    // (23, 26, 26, 26 after each row). Summed in bands of 32 rows they refilled 6 (23, 29, 29, 29).
+  it("a block is summed point by point where every point's kernel fits the store and the block's tiles do not, in bands where they fit (#888)", async () => {
+    // 40 nm: 10 nodes, four rows of 32 points (radii 40, 0 and 53 sites). A 3 MiB lattice keeps 16 surface tiles: every point's kernel
+    // fits, and the blocks of the two blurred surfaces span 20 tiles each (5 tile columns × 4 tile rows), so they are summed point by
+    // point and the next rows refill 7 tiles (23, 30, 30, 30 after each row; in bands of 32 rows they refilled 11: 23, 34, 34, 34). A
+    // 4 MiB lattice keeps 22: every block's 20 tiles fit, so every block is summed in bands of 32 rows, which cost less CPU than point
+    // order where no tile is dropped within a surface's pass; the tiles the other surfaces' passes leave in the store decide the 6
+    // refills of each next row (23, 29, 29, 29; point by point they were 23, 26, 26, 26). A store of exactly 20 tiles (2 × 20 tiles of
+    // 94,784 B) is the edge: the blocks' tiles fit, so bands (23, 32, 32, 32; point by point 23, 28, 28, 28).
     made.length = 0;
     await simulateCapture({ ...options, sensor: { pixelPitchMicrometers: 1, spectralStepNanometers: 40 } });
-    const { input } = made[0]!, roomy = fourRows(input, 64 << 20), r = fourRows(input, 4 << 20);
-    expect(r.N).toBe(10);
-    expect(r.tiles).toEqual([23, 26, 26, 26]);
-    sameValues(r.out, roomy.out);
+    const { input } = made[0]!, roomy = fourRows(input, 64 << 20);
+    for (const [capacityBytes, tiles] of [[3 << 20, [23, 30, 30, 30]], [2 * 20 * 94_784, [23, 32, 32, 32]], [4 << 20, [23, 29, 29, 29]]] as const) {
+      const r = fourRows(input, capacityBytes);
+      expect(r.N).toBe(10);
+      expect(r.tiles).toEqual(tiles);
+      sameValues(r.out, roomy.out);
+    }
   }, scaledTimeout(60_000));
 
   it("a capture's signal fills rows of S ahead where the store keeps the window's tiles of S: the same rows of S and values (#888)", async () => {
