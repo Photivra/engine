@@ -36,6 +36,21 @@ describe("camera rotation past 90° is refused by the motion options (#908)", ()
     await expect(simulateCapture(turning("roll", 1))).resolves.toBeDefined();
   }, scaledTimeout(60_000));
 
+  it("refuses an ideal fisheye's display view and prepared view at yaw 0.1 and pitch 0.1 rad/s with a rolling shutter; still and yaw 0.02 render", async () => {
+    // Each refusal was "simulateDisplayView with lens.projection, camera rotation reads the scene through the lens up to 0 sites beyond the native
+    // raster's outer site centres ..., and there (0.038 mm from the axis) its ray does not point toward the scene plane." (display-view-lens-signal.ts).
+    const fisheye = { lens: { ideal: { focalLengthMm: 8 }, projection: "fisheye-equidistant", fNumber: 8 } } as Partial<SimulateCaptureOptions>, view = { width: 8, height: 8 };
+    for (const [label, options] of [["yaw", turning("yaw", 0.1, fisheye)], ["pitch, rolling", turning("pitch", 0.1, { ...fisheye, motion: { shutter: "rolling" } })]] as const) {
+      await refused(simulateDisplayView(options, view), "view, " + label);
+      await refused((async (): Promise<unknown> => (await prepareDisplayView(options, { gpu: "off" })).render(view))(), "prepared view, " + label);
+    }
+    await expect(simulateDisplayView({ ...base, ...fisheye }, view)).resolves.toBeDefined();
+    await expect(simulateDisplayView(turning("yaw", 0.02, fisheye), view)).resolves.toBeDefined();
+    // A still lens whose field passes 90° keeps the lens's own text.
+    await expect(simulateDisplayView({ ...base, lens: { ideal: { focalLengthMm: 1 }, projection: "fisheye-equidistant", fNumber: 8 }, sensor: { pixelPitchMicrometers: 400 } }, view))
+      .rejects.toThrow(/^simulateDisplayView with lens\.projection reads the scene through the lens .* its ray does not point toward the scene plane\.$/u);
+  }, scaledTimeout(60_000));
+
   it("refuses a layered scene's capture and display view with the same rotation, and renders them at yaw 0.05 rad/s", async () => {
     await prepareLayeredChartScenes();
     const scene = { kind: "layered-chart", cards: [

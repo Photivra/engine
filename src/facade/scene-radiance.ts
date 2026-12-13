@@ -32,6 +32,9 @@ import { resolveChartMaterial, resolveChartScene, type ChartReflectance, type Ch
 import { resolveChartMaterialLayers, type ChartMaterialLayerScene } from "./chart-material-layers.js";
 import type { ResolvedMixedIllumination } from "./mixed-illumination.js";
 
+/** #908: the refusal of a camera rotation that turns part of the frame to or past 90° (runCapture, the layered lattice, the display view's lens). */
+export const ROTATION_PAST_90 = "motion.angularVelocityRadPerSec or motion.handheld turns the camera to or past 90° from where the exposure started for part of the frame: lower the rotation or exposure.shutterSeconds.";
+
 /** CIE maximum luminous efficacy for photopic vision, lm/W. */
 export const PHOTOPIC_MAXIMUM_LUMINOUS_EFFICACY_LM_PER_W = 683;
 /** Wavelength range of every facade spectrum and of the facade sensor quadrature, nm. */

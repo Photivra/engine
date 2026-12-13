@@ -544,6 +544,78 @@ describe("a caller camera preset's ISO descriptions must agree (#906)", () => {
     await expect(at(preset((p) => exposureIso(p, 1e-300)), { mode: "shutter-priority", shutterSeconds: 1 / 125, iso: 1e-300 })).rejects.toThrow(minimum);
   }, scaledTimeout(60_000));
 
+  describe("Auto ISO reads the ISO profile's availability and range (item 4)", () => {
+    type Profile = { autoIso: Record<string, unknown> & { standardExposureIndexRange?: { minimum: number; maximum: number } }; captureModePolicies: unknown[];
+      standard: { exposureIndexRange: { maximum: number }; settingGrid: { values: number[] } } };
+    const profile = (change: (iso: Profile) => void): engine.GenericEquipmentTierPreset => preset((p) => change(p.body.iso as unknown as Profile));
+    const evidence = (professional as unknown as { body: { iso: { autoIso: { evidence: unknown } } } }).body.iso.autoIso.evidence;
+    const policy = (captureModeId: string, autoIso: Record<string, unknown>): Record<string, unknown> => ({ captureModeId, standardExposureIndexRange: { minimum: 100, maximum: 25600 },
+      expandedSettingIds: [], autoIso: { ...autoIso, evidence }, evidence });
+    const range = (minimum: number, maximum: number) => (iso: Profile): void => { iso.autoIso.standardExposureIndexRange = { minimum, maximum }; };
+    const modes: [string, NonNullable<engine.SimulateCaptureOptions["exposure"]>][] = [["manual", { mode: "manual", shutterSeconds: 1 / 125, iso: "auto" }],
+      ["program", { mode: "program", iso: "auto" }], ["aperture-priority", { mode: "aperture-priority", iso: "auto", autoIso: { slowestPreferredShutterSeconds: 1 / 60 } }],
+      ["shutter-priority", { mode: "shutter-priority", shutterSeconds: 1 / 125, iso: "auto" }]];
+    const unavailable = (path: string, availability: string): InvalidConfigurationError =>
+      new InvalidConfigurationError('exposure.iso "auto" needs a body with Auto ISO; ' + path + '.availability is "' + availability + '".');
+    const empty = (minimum: number, maximum: number): InvalidConfigurationError => new InvalidConfigurationError("camera.body.iso.autoIso.standardExposureIndexRange (ISO " + minimum +
+      " to " + maximum + ") holds none of camera.body.exposure.iso's settings.");
+
+    it("keeps Auto ISO inside the profile's range in every mode, and reports the narrowed range", async () => {
+      // [preset, ISO at 1e7 lux, ISO at 1e-3 lux]; on the parent commit every row gave 100 and 25600 (the whole body.exposure.iso range).
+      const rows: [string, engine.GenericEquipmentTierPreset, number, number, number, number][] = [["200 to 25600", profile(range(200, 25600)), 200, 25600, 200, 25600],
+        ["100 to 800", profile(range(100, 800)), 100, 800, 100, 800], ["150 to 900", profile(range(150, 900)), 200, 800, 150, 900],
+        ["120 to 180, no whole stop inside", profile(range(120, 180)), 125, 160, 120, 180],
+        ["a native-still policy, 400 to 1600", profile((iso) => { iso.captureModePolicies = [policy("native-still", { availability: "supported", standardExposureIndexRange: { minimum: 400, maximum: 1600 } })]; }),
+          400, 1600, 400, 1600]];
+      for (const [label, camera, bright, dim] of rows) for (const [mode, exposure] of modes) {
+        expect((await at(camera, exposure, 1e7)).exposure.settings.iso, label + ", " + mode + ", 1e7 lux").toBe(bright);
+        expect((await at(camera, exposure, 1e-3)).exposure.settings.iso, label + ", " + mode + ", 1e-3 lux").toBe(dim);
+      }
+      for (const [label, camera, , , minimum, maximum] of rows) {
+        const result = await at(camera, modes[0]![1], 1e7);
+        expect({ minimum: result.exposure.autoIso!.autoIsoMinimum, maximum: result.exposure.autoIso!.autoIsoMaximum }, label).toEqual({ minimum, maximum });
+        expect(result.assumptions.find((a) => a.id === "exposure.autoIso")!.value, label).toMatchObject({ minimum, maximum });
+      }
+    }, scaledTimeout(120_000));
+
+    it("refuses Auto ISO where the profile has none, or none of the body's settings in its range; a fixed ISO renders", async () => {
+      const rows: [string, engine.GenericEquipmentTierPreset, InvalidConfigurationError][] = [
+        ["unsupported", profile((iso) => { iso.autoIso = { availability: "unsupported", evidence }; }), unavailable("camera.body.iso.autoIso", "unsupported")],
+        ["unknown", profile((iso) => { iso.autoIso = { availability: "unknown", evidence }; }), unavailable("camera.body.iso.autoIso", "unknown")],
+        ["a native-still policy without Auto ISO", profile((iso) => { iso.captureModePolicies = [policy("native-still", { availability: "unsupported" })]; }),
+          unavailable("camera.body.iso.captureModePolicies[0].autoIso", "unsupported")],
+        ["101 to 120", profile(range(101, 120)), empty(101, 120)],
+        ["standard to 51200, Auto ISO 32000 to 51200", profile((iso) => { iso.standard.exposureIndexRange.maximum = 51200; iso.standard.settingGrid.values.push(32000, 40000, 51200);
+          range(32000, 51200)(iso); }), empty(32000, 51200)]];
+      for (const [label, camera, text] of rows) {
+        for (const [mode, exposure] of modes) await expect(at(camera, exposure), label + ", " + mode).rejects.toThrow(text);
+        expect((await at(camera, manual(100))).exposure.settings.iso, label + ", fixed ISO").toBe(100);
+      }
+    }, scaledTimeout(60_000));
+
+    it("holds exposure.autoIso.limits to the narrowed range with the existing text", async () => {
+      const camera = profile(range(200, 25600)), limited = (minimum: number, maximum: number): NonNullable<engine.SimulateCaptureOptions["exposure"]> =>
+        ({ mode: "manual", shutterSeconds: 1 / 125, iso: "auto", autoIso: { limits: { minimum, maximum } } });
+      await expect(at(camera, limited(100, 6400), 1e7)).rejects.toThrow(
+        new InvalidConfigurationError("exposure.autoIso.limits.minimum (ISO 100) must be within the body's Auto ISO range, ISO 200 to 25600."));
+      expect((await at(camera, limited(200, 800), 1e7)).exposure.settings.iso).toBe(200);
+    }, scaledTimeout(30_000));
+
+    it("leaves what rendered or was refused before: the exposure field's refusal, a wider profile, a whole-stop grid, another mode's policy", async () => {
+      const exposureField = preset((p) => { (p.body.exposure.iso as unknown as { autoIso: { value: string } }).autoIso.value = "unsupported"; });
+      for (const [mode, exposure] of modes) await expect(at(exposureField, exposure), mode).rejects.toThrow(
+        new InvalidConfigurationError('exposure.iso "auto" needs a body with Auto ISO; this camera\'s Auto ISO is unsupported.'));
+      const same: [string, engine.GenericEquipmentTierPreset][] = [["wider", profile((iso) => { iso.standard.exposureIndexRange.maximum = 51200; iso.standard.settingGrid.values.push(32000, 40000, 51200);
+        iso.autoIso.standardExposureIndexRange!.maximum = 51200; })],
+      ["whole stops", profile((iso) => { iso.standard.settingGrid.values = iso.standard.settingGrid.values.filter((v) => Math.log2(v / 100) % 1 === 0); })],
+      ["another mode's policy", profile((iso) => { iso.captureModePolicies = [policy("video", { availability: "supported", standardExposureIndexRange: { minimum: 400, maximum: 1600 } })]; })]];
+      for (const [label, camera] of same) for (const [mode, exposure] of modes) {
+        expect((await at(camera, exposure, 1e7)).exposure.settings.iso, label + ", " + mode).toBe(100);
+        expect((await at(camera, exposure, 1e-3)).exposure.settings.iso, label + ", " + mode).toBe(25600);
+      }
+    }, scaledTimeout(60_000));
+  });
+
   it("renders ISO 1 to 1e9 with every other range at its end; only a 2e-294 reflectance at ISO 1, f/1000 and 1 ns is refused, by #885", async () => {
     const camera = consistent([1, 1e9]);
     const DEEP_RED = { kind: "spectrum", spectrum: { kind: "tabulated", samples: [{ wavelengthNanometers: 380, value: 1e-9 }, { wavelengthNanometers: 770, value: 1e-9 },

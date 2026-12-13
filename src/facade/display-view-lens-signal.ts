@@ -65,6 +65,7 @@
 
 import type { createOffsetExpansion } from "./display-view-offset-expansion.js";
 import { InvalidConfigurationError } from "../core/configuration-error.js";
+import { ROTATION_PAST_90 } from "./scene-radiance.js";
 import { createSiteKernelRunsLattice } from "../optics/site-kernel-runs.js";
 import type { PreparedDefocusImageSpaceGeometry } from "./defocus-image-space-provider.js";
 import { resolveLensSampledPsfKernel, type ResolveLensSampledPsfInput } from "../optics/lens-psf-profile.js";
@@ -327,6 +328,10 @@ export function prepareDisplayViewLensSignal(lens: DisplayViewLensSetup, nativeW
   const reach = reachSites + (lens.offsetExpansion ? 1 : 0), xMm = (nativeWidth / 2 + reach) * lens.pitch / 1000, yMm = (nativeHeight / 2 + reach) * lens.pitch / 1000;
   for (const [x, y] of [[-xMm, -yMm], [xMm, -yMm], [-xMm, yMm], [xMm, yMm]] as const) for (const t of lens.timesAt?.(x < 0 ? 0 : nativeWidth - 1, y < 0 ? 0 : nativeHeight - 1) ?? lens.times) {
     try { if (!(lens.geometry.lookOf(x, y, t).z > 0) && !lens.zeroBeyondHorizon) throw new InvalidConfigurationError("its ray does not point toward the scene plane."); } catch (error) {
+      // #908: a corner the still camera sees (the ray at the exposure's start) and the rotation turns away is refused by the motion options.
+      let still = false;
+      try { still = lens.geometry.lookOf(x, y, 0).z > 0; } catch { /* the still ray is refused below */ }
+      if (still) throw new InvalidConfigurationError(ROTATION_PAST_90);
       throw new InvalidConfigurationError("simulateDisplayView with " + options + " reads the scene through the lens up to " + (reachSites + 0.5) + " sites beyond the native " +
         "raster's outer site centres (the kernel radius and the query offsets), and there (" + Math.hypot(x, y).toFixed(3) + " mm from the axis) " + (error as Error).message);
     }

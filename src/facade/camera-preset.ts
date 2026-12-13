@@ -63,6 +63,8 @@ function versionedAssetList(value: unknown, path: string, parse: (profile: unkno
  * sampling skew is the result's `sensor.readoutSeconds` when the request gives no `sensor.readoutSeconds`. It
  * does not read `body.readoutTiming`. The ranges the capture takes are checked here: shortest shutter at least 1e-9 s (#879), longest
  * at most 1e12 s, widest f-number at least 0.5, narrowest at most 1000, ISO from 1 to 1e9, `lens.matchedReference.transmission` from 0 to 1 (#906).
+ * Auto ISO needs both `body.exposure.iso.autoIso` and the ISO profile's Auto ISO (`body.iso.autoIso`, or its policy for the capture's
+ * mode) to be "supported", and stays inside the profile's `standardExposureIndexRange`; the capture checks both at the request.
  */
 export function parseCallerCameraPreset(value: unknown): GenericEquipmentTierPreset {
   const preset = objectWithFields(value, PRESET_FIELDS, "camera");
