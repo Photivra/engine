@@ -62,3 +62,19 @@ describe("#925, #924: the pixel query checks the pitch as the capture does", () 
     });
   }
 });
+
+describe("#923: the pixel query's distances are at most 1e7 m", () => {
+  const above = 1e7 * (1 + 2 ** -52);
+  for (const [name, query] of queries) {
+    it(name, () => {
+      for (const d of [1e308, above]) {
+        for (const [error, option] of [[refusal(() => query({ pixelPitchMicrometers: 375 }, {}, { subjectDistanceM: d })), "subjectDistanceM"],
+          [refusal(() => query({ pixelPitchMicrometers: 375 }, { focusDistanceM: d })), "lens.focusDistanceM"]] as const) {
+          expect(error, option + " " + d).toBeInstanceOf(InvalidConfigurationError);
+          expect(error.message, option + " " + d).toBe(option + " must be at most 1e7 m.");
+        }
+      }
+      expect(query({ pixelPitchMicrometers: 375 }, { focusDistanceM: 1e7 }, { subjectDistanceM: 1e7 })).not.toBeUndefined();
+    });
+  }
+});

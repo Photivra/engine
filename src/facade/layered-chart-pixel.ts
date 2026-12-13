@@ -55,6 +55,11 @@ function pitchOf(value: unknown): number {
   if (pitch < 0.5 || pitch > 1000) fail("sensor.pixelPitchMicrometers must be 0.5-1000.");
   return pitch;
 }
+/** 2.31.0 (#923): a subject or focus distance, positive and at most 1e7 m (the capture's and the framing functions' bound). */
+function distance(value: unknown, name: string): number {
+  if (positive(value, name) > 1e7) fail(name + " must be at most 1e7 m.");
+  return value as number;
+}
 function whole(value: unknown, name: string, low: number, high: number): number {
   if (typeof value !== "number" || !Number.isInteger(value) || value < low || value > high) fail(name + " must be an integer from " + low + " to " + high + ".");
   return value as number;
@@ -104,7 +109,7 @@ type LayeredPixelQueryLens = readonly [pixelPitchMicrometers: number, focalLengt
 function givenLens(sensor: unknown, lensInput: unknown, subjectDistanceM: number): LayeredPixelQueryLens {
   const pixelPitchMicrometers = pitchOf(record(sensor, "sensor", ["pixelPitchMicrometers"]).pixelPitchMicrometers);
   const lens = record(lensInput, "lens", ["focalLengthMm", "focusDistanceM", "projection", "distortion"]), focalLengthMm = positive(lens.focalLengthMm, "lens.focalLengthMm");
-  const focusDistanceM = lens.focusDistanceM === undefined ? subjectDistanceM : positive(lens.focusDistanceM, "lens.focusDistanceM");
+  const focusDistanceM = lens.focusDistanceM === undefined ? subjectDistanceM : distance(lens.focusDistanceM, "lens.focusDistanceM");
   const projection = lens.projection === undefined ? "rectilinear" : parseLensProjectionModel(lens.projection);
   if (lens.distortion !== undefined && !["radial", "brown-conrady"].includes(record(lens.distortion, "lens.distortion", ["kind", "profile"]).kind as string))
     fail("lens.distortion.kind must be radial or brown-conrady.");
@@ -120,7 +125,7 @@ function layeredChartSurfaceAtPixel(input: unknown, name: string,
   const top = record(input, name, ["scene", "output", "pixel", "sensor", "lens", "subjectDistanceM", "chartSize"]);
   const output = record(top.output, "output", ["width", "height"]), W = whole(output.width, "output.width", 2, 65535), H = whole(output.height, "output.height", 2, 65535);
   const pixel = record(top.pixel, "pixel", ["x", "y"]), x = whole(pixel.x, "pixel.x", 0, W - 1), y = whole(pixel.y, "pixel.y", 0, H - 1);
-  const subjectDistanceM = positive(top.subjectDistanceM, "subjectDistanceM");
+  const subjectDistanceM = distance(top.subjectDistanceM, "subjectDistanceM");
   const [pitch, focalLengthMm, focusDistanceM, projection, distortion, breathingScale] = lensOf(top.sensor, top.lens, subjectDistanceM, W, H);
   if (!(focusDistanceM * 1000 > focalLengthMm)) fail("lens.focusDistanceM must be beyond the focal length.");
   let chart: { widthM: number; heightM: number } | undefined;
@@ -196,7 +201,7 @@ function catalogueLens(sensorInput: unknown, lensInput: unknown, subjectDistance
   const profile = sensor.profile === undefined ? undefined : parseSensorProfile(sensor.profile);
   const view = profile && sensorProfileFrame(profile, W, H, explicitPitch, true);
   const pitch = view ? view.pixelPitchMicrometers : positive(explicitPitch, "sensor.pixelPitchMicrometers");
-  const focusDistanceM = lens.focusDistanceM === undefined ? subjectDistanceM : positive(lens.focusDistanceM, "lens.focusDistanceM");
+  const focusDistanceM = lens.focusDistanceM === undefined ? subjectDistanceM : distance(lens.focusDistanceM, "lens.focusDistanceM");
   // The capture's resolution (generic-lens-capture.ts, genericLensResolver) without its labels: a checked or merged record through
   // resolveGenericLensRecordFor, an id through resolveCatalogueLens. Not that module itself, which is the capture's on-demand catalogue chunk:
   // a bundle with simulateCapture and this query would then load it at start. Only the labels differ (evidence, limitations), which are not read here.
