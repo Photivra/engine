@@ -234,3 +234,31 @@ describe("#927: a caller camera preset's profile refusals start with the caller'
     expect(Math.max(...reads.values())).toBe(1);
   }, scaledTimeout(30_000));
 });
+
+describe("#931: lens.psf's configuration around the profile is checked when the request is read, by name", () => {
+  const ideal = (lens: object): SimulateCaptureOptions => ({ camera: "professional", subjectDistanceM: 2, scene: { preset: "slanted-edge" }, output: { width: 8, height: 8 },
+    exposure: { mode: "manual", shutterSeconds: 1 / 125, iso: 100 }, lens: { ideal: { focalLengthMm: 1 }, fNumber: 8, ...lens }, sensor: { pixelPitchMicrometers: 100 } } as SimulateCaptureOptions);
+  const SPATIAL = 'lens.psf.configuration.spatialModel needs kind "destination-local-shift-invariant-approximation" and a limitation.';
+  const BASIS = 'lens.psf.configuration.psfWavelengthBasis.value must be "vacuum".';
+  const cases: [string, (configuration: Json) => void, string][] = [
+    ["spatialModel null", (c): void => { c.spatialModel = null; }, SPATIAL],
+    ["only psf", (c): void => { delete c.spatialModel; delete c.psfWavelengthBasis; }, SPATIAL],
+    ["spatialModel.kind", (c): void => { c.spatialModel.kind = "global"; }, SPATIAL],
+    ["spatialModel.limitation blank", (c): void => { c.spatialModel.limitation = " "; }, SPATIAL],
+    ["spatialModel.evidence empty", (c): void => { c.spatialModel.evidence = []; }, "lens.psf.configuration.spatialModel.evidence must be a non-empty array."],
+    ["configuration extra", (c): void => { c.extra = 1; }, "Unknown lens.psf.configuration field: extra."],
+    ["psf.wavelengthNm", (c): void => { c.psf.wavelengthNm = Number.NaN; }, "Unknown lens.psf.configuration.psf field: wavelengthNm."],
+    ["basis air", (c): void => { c.psfWavelengthBasis.value = "air"; }, BASIS],
+    ["basis null", (c): void => { c.psfWavelengthBasis = null; }, BASIS],
+    ["basis evidence empty", (c): void => { c.psfWavelengthBasis.evidence = []; }, "lens.psf.configuration.psfWavelengthBasis.evidence must be a non-empty array."],
+    ["kernel pitch 1e308", (c): void => { for (const node of c.psf.profile.nodes) node.kernel.samplePitchMicrometersX = 1e308; },
+      "lens.psf: a kernel's taps must lie a finite distance from its centre."]];
+  it("refuses each malformed part with a text that names it", async () => {
+    const built = (await simulateCapture(ideal({ diffraction: { kind: "circular-aperture", kernelRadiusSamples: 2 } }))).request.diffraction!.psf;
+    await expect(simulateCapture(ideal({ psf: structuredClone(built) }))).resolves.toBeDefined();
+    for (const [label, change, text] of cases) {
+      const psf = structuredClone(built) as unknown as { configuration: Json }; change(psf.configuration);
+      expect(await refusal(simulateCapture(ideal({ psf }))), label).toBe(text);
+    }
+  }, scaledTimeout(60_000));
+});

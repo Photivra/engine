@@ -36,7 +36,7 @@ import { formatDistance } from "../core/distance-text.js";
 import { InvalidScientificResultError } from "../core/validation.js";
 import { requireInputObject } from "../core/record-validation.js";
 import { ENGINE_API_VERSION } from "../core/version.js";
-import type { EvidenceProvenance } from "../core/evidence-provenance.js";
+import { parseEvidenceList, type EvidenceProvenance } from "../core/evidence-provenance.js";
 import { GENERIC_TIER_ASSETS, type GenericEquipmentTier, type GenericEquipmentTierPreset } from "../equipment/generic-tier-assets.js";
 import { parseCallerCameraPreset } from "./camera-preset.js";
 import type { SensorProfile } from "../equipment/sensor-profile-body.js";
@@ -93,7 +93,7 @@ import { prepareEnvironmentLensFieldMapping, undistortedImagePoint, type Environ
 import type { RadialDistortionProfile } from "../optics/radial-distortion.js";
 import type { BrownConradyDistortionProfile } from "../optics/brown-conrady-distortion.js";
 import { prepareIlluminationVignettingThroughput, type IlluminationVignettingProfile } from "../optics/illumination-vignetting.js";
-import { parseLensSampledPsfProfile, resolveLensSampledPsfKernel } from "../optics/lens-psf-profile.js";
+import { parseLensSampledPsfProfile, resolveLensSampledPsfKernel, type LensSampledPsfProfile } from "../optics/lens-psf-profile.js";
 import type { CalculateSensorPsfIrradianceQuadratureInput } from "../optics/sensor-psf-quadrature.js";
 import type { CalculateEnvironmentSensorPhotoSignalInput } from "../sensor/environment-photo-signal.js";
 import { createRollingShutterCaptureExposureSchedule, resolveElectronicRollingShutterExposureSchedule,
@@ -2684,7 +2684,22 @@ async function runCaptureBody(options: SimulateCaptureOptions, run: CaptureRun,
     chartSize, metresPerFrameUnit }) : undefined;
   // lens.psf's profile, at the request, as lens.vignetting's is (its field grid once the frame is known, below): after the refusals of
   // lens.psf with another option, the display view or a layered scene, which hold whatever the profile is.
-  if (lensPsf) try { parseLensSampledPsfProfile((lensPsf.configuration as { psf?: { profile?: unknown } }).psf?.profile); } catch (error) { fail("lens.psf: " + (error as Error).message); }
+  // #931: and the configuration around it: its fields, the spatial model and wavelength basis the quadrature takes, and kernel taps at a
+  // finite distance (each failed in the calculation without naming lens.psf).
+  if (lensPsf) {
+    const path = "lens.psf.configuration", c = allowKeys(lensPsf.configuration, path, ["psf", "psfWavelengthBasis", "spatialModel"]) as Record<string, Record<string, unknown> | undefined>;
+    allowKeys(c.psf, path + ".psf", ["profile", "focalLengthMm", "focus", "apertureFNumber", "signedDefocusImagePlaneMicrometers"]);
+    let nodes: LensSampledPsfProfile["nodes"] = [];
+    try { nodes = parseLensSampledPsfProfile(c.psf?.profile).nodes; } catch (error) { fail("lens.psf: " + (error as Error).message); }
+    for (const { kernel: k } of nodes) if (!Number.isFinite(k.widthSamples * k.samplePitchMicrometersX + k.heightSamples * k.samplePitchMicrometersY))
+      fail("lens.psf: a kernel's taps must lie a finite distance from its centre.");
+    const s = c.spatialModel, b = c.psfWavelengthBasis;
+    if (s?.kind !== "destination-local-shift-invariant-approximation" || !(typeof s.limitation === "string" && s.limitation.trim()))
+      fail(path + '.spatialModel needs kind "destination-local-shift-invariant-approximation" and a limitation.');
+    parseEvidenceList(s.evidence, path + ".spatialModel.evidence");
+    if (b?.value !== "vacuum") fail(path + '.psfWavelengthBasis.value must be "vacuum".');
+    parseEvidenceList(b.evidence, path + ".psfWavelengthBasis.evidence");
+  }
   if (layered?.multi) defocusModel = undefined;
   const defocusDistanceM = layered?.distanceM ?? subjectDistanceM;
   // #632: with breathing the frame spans breathingScale times the plane (1 otherwise, so these are the thin-lens values exactly).
