@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 /**
  * #761, #762: camera motion or a moving subject with `lens.diffraction`, the four-spot filter and a 2 × 2 box at full quality. The
- * lattice taps' quadrature (#565: one scene query per kernel tap, each read at its site-lattice point) needs 16 midpoints × 21 nodes ×
- * 4 spots × 4 box nodes × 81 or more taps per site, past the environment's bound of 100000; such a request was refused. The scene
- * provider now sums the taps on the site lattice at each instant (defocus-image-space-provider.ts, the diffraction kernels as its
- * site kernels), so a site asks only 5376 queries: the same terms in another order. The provider's kept bands are bounded (64 MiB).
+ * lattice taps' quadrature (#565: one scene query per kernel tap, each read at its site-lattice point) needs 16 midpoints × 20 nodes
+ * (20 nm, #895) × 4 spots × 4 box nodes × 81 or more taps per site, past the environment's bound of 100000; such a request was refused.
+ * The scene provider now sums the taps on the site lattice at each instant (defocus-image-space-provider.ts, the diffraction kernels as
+ * its site kernels), so a site asks only 5120 queries (measured for each request of the first test): the same terms in another order.
+ * The provider's kept bands are bounded (64 MiB).
  * Also #730 facade-19 (the refusal names its factors), facade-12 (zone kernels built once per band) and facade-14 (the image-space
  * provider's values do not depend on the window).
  */
