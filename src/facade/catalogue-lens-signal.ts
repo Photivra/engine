@@ -35,6 +35,12 @@
  * further approximation is the one kernel per site instead of one per aperture node (the PSF's change across half a site). Also checked
  * at run time against the exact chain.
  *
+ * The anti-aliasing filter (#825). `sensor.antiAliasing` adds its spots to the query offsets: the capture passes each aperture node o
+ * and spot s as one offset o − s/p with weight w_s/N², so the filter folds into B the same way (four-spot: N² × 4 offsets) and a site
+ * still costs the point method's taps. The further approximation is the same: one kernel per site for all its offsets, here across the
+ * spots' separation (half a site each way for the default four-spot filter). With `exactKernels` and offsets, each offset takes its own
+ * kernels and tap points, the exact method's sum, which is the reference the tests compare with.
+ *
  * The scene points. The mapping is the environment's (`undistortedImagePoint`, `lensProjectionDirectionValue`, the planar
  * provider's plane point), with the radial inverse solved by Newton's method instead of bisection: both converge to the same
  * root to rounding. Outside a circular fisheye's image circle (`outsideImageCircle: "backward-ray"`) and beyond the horizon the
@@ -48,33 +54,44 @@ import { prepareIlluminationVignettingThroughput, type IlluminationVignettingPro
 import { kernelCentroid, resolveLensSampledPsfKernel, type ResolveLensSampledPsfInput } from "../optics/lens-psf-profile.js";
 import type { DisplayViewScene } from "./expected-signal.js";
 
-/** Fewest grid cells between neighboring profile field nodes (10 since #589: with 4, 0.4 % of quick frames failed the run-time check). */
+/**
+ * Fewest grid cells between neighboring profile field nodes for a fisheye on a fast request (10 since #589: with 4, 0.4 % of quick frames
+ * failed the run-time check; #839); an exact request takes {@link CATALOGUE_FAST_GRID_EXACT_SUBDIVISIONS}.
+ */
 export const CATALOGUE_FAST_GRID_MINIMUM_SUBDIVISIONS = 10;
 /**
+ * #855: the fewest cells on an exact request, with a centroid step of at most 0.5 / 20 site per cell. With 10 cells and 0.05 site the
+ * grid was over 1e-3 of the frame's peak at some sites (1.10e-3 at 768 × 512, PV 50 1.8 at lateralColorFraction 0.001, f/4; 1.41e-3 in
+ * a 6000 × 4000 block at the lens's own values); docs/LENS_CATALOGUE.md, "Accuracy against the exact method".
+ */
+export const CATALOGUE_FAST_GRID_EXACT_SUBDIVISIONS = 20;
+/**
  * #603 (2.22.0): the fewest cells on a fast request (on screen: 2.20.0's grid, its run-time fallbacks to the exact method included);
- * the full grid, {@link CATALOGUE_FAST_GRID_MINIMUM_SUBDIVISIONS}, on an exact one (the exports and the calculator).
+ * the exact requests' grid, {@link CATALOGUE_FAST_GRID_EXACT_SUBDIVISIONS}, on an exact one (the exports and the calculator).
  */
 export const CATALOGUE_FAST_GRID_SPEED_SUBDIVISIONS = 4;
 /**
- * #603 (owner decision 2026-11-11): the lenses that keep the full grid on fast requests too, because the 4-cell grid's run-time
- * fallbacks to the exact method made their fast frames slower on average. Measured November 11, 2026 (arm64, Node.js 24; every
- * catalogue lens but the phone lenses, wide open and at max(f/8, widest), Siemens star and color patches, whole frames 192, 384 and
- * 768 pixels wide, two runs each; docs/LENS_CATALOGUE.md, "Fast method"): only this lens fell back, 4 of its 8 frames at 192 pixels
- * (f/2.8), 11.6 s each, against 0.17 s for the 10-cell grid.
+ * #603, #839: the fewest grid cells: on a fast request {@link CATALOGUE_FAST_GRID_MINIMUM_SUBDIVISIONS} for a fisheye (a lens with the
+ * fisheye projection) and {@link CATALOGUE_FAST_GRID_SPEED_SUBDIVISIONS} for every other lens; on an exact one
+ * {@link CATALOGUE_FAST_GRID_EXACT_SUBDIVISIONS} (#855). The rule reads the lens's projection, not its id, so a copied record gets the
+ * grid of the lens it copies. With 4 cells PV 15 2.8 Fisheye Pro's fast frames fell back to the exact method in 32 of 360 frames at
+ * f/2.8 (96 and 192 pixels wide; December 12, 2026).
  */
-export const CATALOGUE_FAST_GRID_FULL_ON_SCREEN: readonly { lensId: string; fallbacksAtFourCells: { frames: number; fellBack: number; widthPixels: number } }[] =
-  /* @__PURE__ */ Object.freeze([Object.freeze({ lensId: "pv-15-2.8-fisheye-pro", fallbacksAtFourCells: Object.freeze({ frames: 8, fellBack: 4, widthPixels: 192 }) })]);
-/** #603: the fewest grid cells for a lens on a fast or an exact request. */
-export function catalogueFastGridSubdivisions(lensId: string, fast: boolean): number {
-  return fast && !CATALOGUE_FAST_GRID_FULL_ON_SCREEN.some((entry) => entry.lensId === lensId) ? CATALOGUE_FAST_GRID_SPEED_SUBDIVISIONS : CATALOGUE_FAST_GRID_MINIMUM_SUBDIVISIONS;
+export function catalogueFastGridSubdivisions(fisheye: boolean, fast: boolean): number {
+  return !fast ? CATALOGUE_FAST_GRID_EXACT_SUBDIVISIONS : fisheye ? CATALOGUE_FAST_GRID_MINIMUM_SUBDIVISIONS : CATALOGUE_FAST_GRID_SPEED_SUBDIVISIONS;
 }
-/** Largest move of a node kernel's intensity centroid across one grid cell, in sites (sets finer grids where lateral color moves the PSF). */
+/**
+ * Largest move of a node kernel's intensity centroid across one grid cell, in sites (sets finer grids where lateral color moves the PSF), on
+ * grids of up to 10 cells; #855: a grid of N cells takes min(this, 0.5 / N), 0.025 site on an exact request.
+ */
 export const CATALOGUE_FAST_GRID_CENTROID_STEP_SITES = 0.05;
 /**
  * Largest relative difference between the fast and the exact expected electrons that the run-time verification (the sites of the
  * frame's top-left 2 × 2 block and of the block at its centre, #733, through the exact chain, `renderTabulatedNativeRaw`) accepts; above it the capture runs the exact method.
  */
 export const CATALOGUE_FAST_VERIFICATION_TOLERANCE = 0.005;
+/** #855: the centroid step of a grid of at least `cells` cells. */
+const centroidStep = (cells: number): number => Math.min(CATALOGUE_FAST_GRID_CENTROID_STEP_SITES, 0.5 / cells);
 /** Largest cache window, in lattice points; a larger window is evaluated without caching. */
 const WINDOW_LIMIT = 1 << 22;
 const NEWTON_ITERATIONS = 60;
@@ -113,7 +130,7 @@ export interface CatalogueLensSignalInput {
   queryOffsets?: readonly { x: number; y: number; weight: number }[];
   /**
    * Resolve every site's kernels exactly instead of blending the grid: the exact method's sum, in another order (within 1e-9 of the
-   * chain without the box pixel aperture; with it, each site's centre kernel on the box-folded scene). #632: `lens.catalogue.flare` on an exact request renders this way; otherwise a test hook.
+   * chain; #825: with query offsets, each offset's own kernels and tap points). #632: `lens.catalogue.flare` on an exact request renders this way; otherwise a test hook.
    */
   exactKernels?: boolean;
   /**
@@ -123,7 +140,20 @@ export interface CatalogueLensSignalInput {
    * next region or part of the same request reads no lattice point for it.
    */
   veil?: { fraction: number; step: number; key?: string | undefined };
+  /**
+   * #855: on an exact request, the exact-grid chunk's `catalogueExactGrid` (src/facade/catalogue-lens-grid-exact.ts, loaded with
+   * `loadCatalogueExactGrid`): it adds the kink lines to the regular axes and reports the edge check's figure. Absent on a fast request.
+   */
+  exactGrid?: CatalogueExactGrid;
 }
+
+/** #855: loads the exact-grid chunk (src/facade/catalogue-lens-grid-exact.ts), which only an exact request with the field grid needs. */
+export const loadCatalogueExactGrid = (): Promise<typeof import("./catalogue-lens-grid-exact.js")> => import("./catalogue-lens-grid-exact.js");
+/** #855: the exact-grid chunk's report: kink lines added, the edge check's figure and tolerance, and whether the figure is over it (the request then takes the exact chain). */
+export interface CatalogueExactGridReport { value: { kinkLines: number; edgeDifference: number; tolerance: number }; over: boolean; text: string }
+/** #855: the regular axes and the signal's kernel resolver (channel-weighted tables of a field point) in; the exact requests' axes and report out. */
+export type CatalogueExactGrid = (regular: { x: number[]; y: number[] }, input: CatalogueLensSignalInput, fold: (fieldXmm: number, fieldYmm: number) => Float64Array) =>
+  { x: number[]; y: number[]; exact: CatalogueExactGridReport };
 
 export interface CatalogueLensSignal {
   /** Starts a cache window of native sites [x0, x1) × [y0, y1) (see `DisplayViewExpectedSignal.window`). */
@@ -132,8 +162,8 @@ export interface CatalogueLensSignal {
   site(x: number, y: number): number;
   /** Scene material lookups so far. */
   readonly lookups: number;
-  /** Grid points per axis (columns, rows) and how many were resolved so far. */
-  readonly grid: { columns: number; rows: number; resolved: number };
+  /** Grid points per axis (columns, rows) and how many were resolved so far; #855: with `exactGrid`, its report. */
+  readonly grid: { columns: number; rows: number; resolved: number; exact?: CatalogueExactGridReport | undefined };
   /**
    * #632, with `veil`: a site's electrons μ with the veiling glare, (1 − g)·μ + g·Σ_λ A_c(λ)·Ē(λ), Ē(λ) the mean over the frame's site
    * lattice (every step-th site per axis) of the field factor times the material radiance, integrated with the site's own channel response.
@@ -144,9 +174,9 @@ export interface CatalogueLensSignal {
 }
 
 /**
- * The grid axes: each interval between neighboring profile field nodes split into max(GRID_MINIMUM_SUBDIVISIONS,
- * ⌈Δc / GRID_CENTROID_STEP_SITES⌉) equal cells, Δc the largest centroid move between the interval's two nodes over the other
- * axis's nodes and the wavelength nodes.
+ * The grid axes: each interval between neighboring profile field nodes split into max(minimum, ⌈Δc / min(GRID_CENTROID_STEP_SITES,
+ * 0.5 / minimum)⌉) equal cells, Δc the largest centroid move between the interval's two nodes over the other axis's nodes and the
+ * wavelength nodes.
  */
 export function catalogueFastGridAxes(psf: CatalogueLensSignalInput["psf"], minimum = CATALOGUE_FAST_GRID_MINIMUM_SUBDIVISIONS): { x: number[]; y: number[] } {
   const profile = psf.profile, axes = profile.axes, fx = axes.fieldXmm, fy = axes.fieldYmm, wl = axes.wavelengthNm;
@@ -168,7 +198,7 @@ export function catalogueFastGridAxes(psf: CatalogueLensSignalInput["psf"], mini
         const a = along ? at(own[i]!, o, nm) : at(o, own[i]!, nm), b = along ? at(own[i + 1]!, o, nm) : at(o, own[i + 1]!, nm);
         move = Math.max(move, Math.hypot(a.x - b.x, a.y - b.y));
       }
-      const cells = Math.max(minimum, Math.ceil(move / CATALOGUE_FAST_GRID_CENTROID_STEP_SITES - 1e-9));
+      const cells = Math.max(minimum, Math.ceil(move / centroidStep(minimum) - 1e-9));
       for (let k = 0; k < cells; k++) out.push(own[i]! + (own[i + 1]! - own[i]!) * k / cells);
     }
     out.push(own[own.length - 1]!);
@@ -227,7 +257,9 @@ export function createCatalogueLensSignal(given: CatalogueLensSignalInput): Cata
     return table;
   };
   // The field grid, resolved lazily (a region render resolves only the grid points around it).
-  const axes = catalogueFastGridAxes(psf, input.gridSubdivisions), gx = axes.x, gy = axes.y, GX = gx.length;
+  // #855: an exact request's grid adds the kink lines and reports the edge check (the exact-grid chunk).
+  const regular = catalogueFastGridAxes(psf, input.gridSubdivisions), axes: { x: number[]; y: number[]; exact?: CatalogueExactGridReport } = input.exactGrid?.(regular, input, foldKernels) ?? regular,
+    gx = axes.x, gy = axes.y, GX = gx.length;
   const tables: (Float64Array | undefined)[] = new Array(GX * gy.length);
   let resolved = 0;
   const tableAt = (i: number, j: number): Float64Array => {
@@ -285,10 +317,10 @@ export function createCatalogueLensSignal(given: CatalogueLensSignalInput): Cata
     lookups++;
     return m;
   };
-  // #629: the aperture nodes. With more than one, a lattice point's value is its box-integrated spectrum B: one material and the summed
+  // #629: the aperture nodes. With query offsets, a lattice point's value is its box-integrated spectrum B: one material and the summed
   // field factor where all nodes read the same material, else a mixed spectrum (index M and up: `mixed`, kept for the window; the last one
-  // read outside the window in `scratch`).
-  const offsets = input.queryOffsets ?? [{ x: 0, y: 0, weight: 1 }], box = offsets.length > 1;
+  // read outside the window in `scratch`). #825: also for one offset (a one-spot filter), which is not the site center.
+  const offsets = input.queryOffsets ?? [{ x: 0, y: 0, weight: 1 }], box = input.queryOffsets !== undefined;
   const all: Float64Array[] = [...spectra], scratch = new Float64Array(nodes), nodeMaterial = new Int32Array(offsets.length), nodeFactor = new Float64Array(offsets.length);
   let windowFilling = false;
   /** The material and field factor of lattice point (p, q) (sites from the top-left site, the lattice formula). */
@@ -347,6 +379,23 @@ export function createCatalogueLensSignal(given: CatalogueLensSignalInput): Cata
   };
   const site = (x: number, y: number): number => {
     const c = channelAt(x, y);
+    // #825, #826: exact kernels with query offsets (the box's nodes, the filter's spots): each offset's own kernels and tap points, the
+    // exact method's sum (the environment PSF quadrature's, to rounding).
+    if (input.exactKernels && box) {
+      let s = 0;
+      for (const o of offsets) {
+        const u = x + o.x + 0.5 - W / 2, v = y + o.y + 0.5 - H / 2, r = foldKernels(u * mmPerSite, -v * mmPerSite);
+        for (let ky = 0, k = 0; ky < kh; ky++) for (let kx = 0; kx < kw; kx++, k++) {
+          map((u + cx - kx) * mmPerSite, (v + ky - cy) * mmPerSite);
+          if (mf === 0) continue;
+          const L = spectra[materialOf()]!, at = (c * taps + k) * nodes;
+          let w = 0;
+          for (let n = 0; n < nodes; n++) w += r[at + n]! * L[n]!;
+          s += o.weight * mf * w;
+        }
+      }
+      return s;
+    }
     let r0: Float64Array, r1: Float64Array, fx: number;
     if (input.exactKernels) { r0 = r1 = foldKernels((x + 0.5 - W / 2) * mmPerSite, -(y + 0.5 - H / 2) * mmPerSite); fx = 0; }
     else { const i = cellX[x]!; r0 = rowTable(i, y); r1 = rowTable(i + 1, y); fx = weightX[x]!; }
@@ -372,6 +421,7 @@ export function createCatalogueLensSignal(given: CatalogueLensSignalInput): Cata
     return fx === 0 ? s0 : (1 - fx) * s0 + fx * s1;
   };
   // #632: the veil's frame mean, from the lattice (no PSF: the kernels keep the energy, so only light spread across the frame's edge differs).
+  // #826: with query offsets a lattice point is the offsets' folded spectrum (a mixed one at index M and up, so `all`, not `spectra`).
   let veilMean: { radiance: Float64Array; samples: number } | undefined;
   const veilKey = input.veil?.key;
   if (veilKey !== undefined && veilKey === lastVeil?.key) veilMean = lastVeil.mean;
@@ -381,7 +431,7 @@ export function createCatalogueLensSignal(given: CatalogueLensSignalInput): Cata
     for (let q = step >> 1; q < H; q += step) for (let p = step >> 1; p < W; p += step, samples++) {
       lattice(p, q);
       if (lf === 0) continue;
-      const L = spectra[lm]!;
+      const L = all[lm]!;
       for (let n = 0; n < nodes; n++) radiance[n] = radiance[n]! + lf * L[n]!;
     }
     for (let n = 0; n < nodes; n++) radiance[n] = radiance[n]! / samples;
@@ -398,14 +448,15 @@ export function createCatalogueLensSignal(given: CatalogueLensSignalInput): Cata
       return (1 - g) * electrons + g * v;
     } } : {}),
     get lookups(): number { return lookups; },
-    get grid(): { columns: number; rows: number; resolved: number } { return { columns: GX, rows: gy.length, resolved }; }
+    get grid(): { columns: number; rows: number; resolved: number; exact?: CatalogueExactGridReport | undefined } { return { columns: GX, rows: gy.length, resolved, exact: axes.exact }; }
   };
 }
 
 /** The `raw.expectedSignal` and `fast.lens.catalogue` assumptions of a capture the fast method rendered (kept here, out of the capture bundle's entry). */
-export function catalogueFastAssumptions(run: { columns: number; rows: number; resolved: number; verificationRelativeDifference: number; subdivisions: number; boxSamples?: number }):
+export function catalogueFastAssumptions(run: { columns: number; rows: number; resolved: number; verificationRelativeDifference: number; subdivisions: number; boxSamples?: number;
+  spots?: number | undefined; exact?: CatalogueExactGridReport | undefined }):
   { id: string; value: Record<string, unknown>; explanation: string }[] {
-  const tolerance = CATALOGUE_FAST_VERIFICATION_TOLERANCE, cells = run.subdivisions, step = CATALOGUE_FAST_GRID_CENTROID_STEP_SITES;
+  const tolerance = CATALOGUE_FAST_VERIFICATION_TOLERANCE, cells = run.subdivisions, step = centroidStep(cells);
   return [{ id: "raw.expectedSignal", value: { method: "per-site-integrated-electrons-catalogue-psf-field-grid", verificationSites: 8, tolerance,
     verificationRelativeDifference: run.verificationRelativeDifference },
   explanation: "Each native site's expected photo electrons are integrated per site when the site is read: the sum over the PSF taps of the field factor (vignetting × distortion area factor) times the " +
@@ -413,11 +464,12 @@ export function catalogueFastAssumptions(run: { columns: number; rows: number; r
     "is the native one with each site's own seeds. The frame's top-left and centre 2 × 2 blocks ran the exact chain (the environment PSF quadrature): their readouts were reproduced bit for bit and " +
     "their electrons agreed with the fast ones within the tolerance (verificationRelativeDifference: the largest difference there)." },
   { id: "fast.lens.catalogue", value: { method: "field-grid-bilinear-psf", gridColumns: run.columns, gridRows: run.rows, gridPointsResolved: run.resolved,
-    minimumSubdivisions: cells, centroidStepSites: step, verificationTolerance: tolerance, ...(run.boxSamples !== undefined && run.boxSamples > 1 ? { boxSamplesPerAxis: run.boxSamples } : {}) },
+    minimumSubdivisions: cells, centroidStepSites: step, verificationTolerance: tolerance, ...run.exact?.value, ...(run.boxSamples !== undefined && run.boxSamples > 1 ? { boxSamplesPerAxis: run.boxSamples } : {}) },
   explanation: "Fast method (#568), an approximation of the exact one: the catalogue PSF is resolved exactly on a field grid (each interval between the profile's field nodes " +
-    "split into at least " + cells + " cells (#603: " + CATALOGUE_FAST_GRID_SPEED_SUBDIVISIONS + " on a fast request, " + CATALOGUE_FAST_GRID_MINIMUM_SUBDIVISIONS + " on an exact one and for the lenses of CATALOGUE_FAST_GRID_FULL_ON_SCREEN), more where the node kernels' centroids move by over " + step + " site per cell), and each site takes the bilinear blend of its " +
+    "split into at least " + cells + " cells (#603: " + CATALOGUE_FAST_GRID_SPEED_SUBDIVISIONS + " on a fast request, " + CATALOGUE_FAST_GRID_MINIMUM_SUBDIVISIONS + " for a fisheye, " + CATALOGUE_FAST_GRID_EXACT_SUBDIVISIONS + " on an exact one), more where the node kernels' centroids move by over " + step + " site per cell), and each site takes the bilinear blend of its " +
     "four grid points' kernels instead of its own. Its error is at most the kernels' L1 difference times the brightest tap's signal; docs/LENS_CATALOGUE.md (\"Fast method\") " +
-    "records it measured against the exact method. Distortion, vignetting and projection are the exact method's (the radial inverse by Newton's method, equal to rounding)." +
+    "records it measured against the exact method. Distortion, vignetting and projection are the exact method's (the radial inverse by Newton's method, equal to rounding)." + (run.exact?.text ?? "") +
     (run.boxSamples !== undefined && run.boxSamples > 1 ? " With the box pixel aperture (#629, " + run.boxSamples + " × " + run.boxSamples + " nodes) each lattice point carries its box-integrated spectral radiance " +
-      "(the nodes' materials and field factors), and each site's one kernel serves all its nodes instead of one resolved at each node (the PSF's change across half a site)." : "") }];
+      "(the nodes' materials and field factors), and each site's one kernel serves all its nodes instead of one resolved at each node (the PSF's change across half a site)." : "") +
+    (run.spots ? " With sensor.antiAliasing (#825) the filter's " + run.spots + " spots join the aperture nodes in each lattice point's spectral radiance, weighted, and each site's one kernel serves all of them." : "") }];
 }

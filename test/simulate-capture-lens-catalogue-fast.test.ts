@@ -6,10 +6,11 @@
  * vignetting) are compared with the exact method in test/simulate-capture-lens-catalogue.test.ts.
  */
 import { afterEach, describe, expect, it } from "vitest";
-import { simulateCapture, simulateDisplayView, InvalidConfigurationError, type SimulateCaptureOptions, type SimulateCaptureResult } from "../src/index.js";
-import { CATALOGUE_FAST_GRID_FULL_ON_SCREEN, CATALOGUE_FAST_VERIFICATION_TOLERANCE, catalogueFastGridSubdivisions, createCatalogueLensSignal, setCatalogueLensSignalTestHook, type CatalogueLensSignalInput } from "../src/facade/catalogue-lens-signal.js";
+import { resolveGenericLensRecord, simulateCapture, simulateDisplayView, InvalidConfigurationError, type SimulateCaptureOptions, type SimulateCaptureResult } from "../src/index.js";
+import { CATALOGUE_FAST_VERIFICATION_TOLERANCE, catalogueFastGridSubdivisions, createCatalogueLensSignal, setCatalogueLensSignalTestHook, type CatalogueLensSignalInput } from "../src/facade/catalogue-lens-signal.js";
 import { scaledTimeout } from "./helpers/test-timeout.js";
 import { electrons, sceneEvaluator } from "./helpers/display-view-lens-catalogue.js";
+import { catalogueSignalInput, describeDifference, exactValues, gridDifference, partSites, type GridDifference, type SitePart } from "./helpers/catalogue-grid-bound.js";
 
 const exposureAt = (fNumber: number): NonNullable<SimulateCaptureOptions["exposure"]> => ({ mode: "manual", shutterSeconds: (fNumber / 8) ** 2 / 125, iso: 100 });
 /** A whole full frame (36 × 24 mm) W pixels wide, optionally a region of it. */
@@ -45,42 +46,38 @@ describe("lens.catalogue fast method (#568)", () => {
     }
   }, scaledTimeout(120_000));
 
-  it("the grid blend's error, site by site against the exact kernels, stays within its stated bound", async () => {
-    // #603: the full grid (at least 10 cells, the exact requests') and the fast requests' (at least 4), against the exact kernels.
-    const measure = async (options: SimulateCaptureOptions, sites: (W: number, H: number) => [number, number][], gridSubdivisions = 10): Promise<{ ofPeak: number; relative: number }> => {
-      let captured: CatalogueLensSignalInput | undefined;
-      setCatalogueLensSignalTestHook({ onInput: (input) => { captured ??= input; } });
-      await simulateCapture(options);
-      setCatalogueLensSignalTestHook(undefined);
-      const input = { ...captured!, gridSubdivisions }, fast = createCatalogueLensSignal(input), exact = createCatalogueLensSignal({ ...input, exactKernels: true });
-      let peak = 0, worst = 0, relative = 0;
-      const pairs = sites(input.nativeWidth, input.nativeHeight).map(([x, y]) => { const e = exact.site(x, y), f = fast.site(x, y); peak = Math.max(peak, e); return [e, f] as const; });
-      for (const [e, f] of pairs) { worst = Math.max(worst, Math.abs(f - e)); if (e > 0) relative = Math.max(relative, Math.abs(f - e) / e); }
-      return { ofPeak: worst / peak, relative };
+  it("the grid blend's error, at every site of the stated parts against the exact kernels, stays within its stated bound", async () => {
+    // #855: the bound's form (docs/LENS_CATALOGUE.md, "Accuracy against the exact method"): the largest difference as a share of the peak P
+    // of the sites read, and as a share of a site's own value at the sites at or above a floor times P. The exact requests' grid
+    // (catalogueFastGridSubdivisions(fisheye, false)): 1e-3 and 0.5 % from 0.2 × P; the fast requests' 4-cell grid: 2e-3 and 3 % from 1/15 × P.
+    // Every site of native columns 560 to 612 and rows 100 to 140 of a 768-wide frame (where whole-frame runs put the largest difference),
+    // and every site of 44 × 44 blocks of a 6000-wide frame (6 µm, the #549 charts' pixels).
+    const measure = async (options: SimulateCaptureOptions, parts: SitePart[], gridSubdivisions: number, floor: number): Promise<GridDifference> => {
+      const input = await catalogueSignalInput(options), sites = partSites(parts, input.nativeWidth, input.nativeHeight);
+      return gridDifference(input, sites, exactValues(input, sites), floor, { gridSubdivisions });
     };
-    // Every 7th site of a 768-wide frame (the interactive size) and every site of a 6 µm corner region (the #549 charts' pixels).
-    const stride = (W: number, H: number): [number, number][] => { const out: [number, number][] = []; for (let y = 0; y < H; y += 7) for (let x = 0; x < W; x += 7) out.push([x, y]); return out; };
-    const block = (x0: number, y0: number, n: number) => (): [number, number][] => { const out: [number, number][] = []; for (let y = y0; y < y0 + n; y++) for (let x = x0; x < x0 + n; x++) out.push([x, y]); return out; };
+    const parts768: SitePart[] = [{ x0: 560, y0: 0, x1: 613, y1: 1 << 20 }, { x0: 0, y0: 100, x1: 1 << 20, y1: 141 }];
+    const block = (x0: number, y0: number, n: number): SitePart[] => [{ x0, y0, x1: x0 + n, y1: y0 + n }];
+    const exactGrid = catalogueFastGridSubdivisions(false, false);
     const results = {
-      consumerWide768: await measure(fullFrame("pv-24-1.8", 1.8, 768, star, { fast: true }), stride),
-      appDefault768: await measure(fullFrame("pv-50-1.8", 8, 768, star, { fast: true }), stride),
-      consumerCorner6um: await measure(fullFrame("pv-24-1.8", 1.8, 6000, fine, { fast: true }, { x: 5832, y: 120, width: 48, height: 48 }), block(5834, 122, 44)),
-      consumerMidField6um: await measure(fullFrame("pv-24-1.8", 1.8, 6000, fine, { fast: true }, { x: 4476, y: 1176, width: 48, height: 48 }), block(4478, 1178, 44)),
-      fisheye768: await measure(fullFrame("pv-15-2.8-fisheye-pro", 2.8, 768, star, { fast: true }), stride)
+      consumerWide768: await measure(fullFrame("pv-24-1.8", 1.8, 768, star, { fast: true }), parts768, exactGrid, 0.2),
+      appDefault768: await measure(fullFrame("pv-50-1.8", 8, 768, star, { fast: true }), parts768, exactGrid, 0.2),
+      consumerCorner6um: await measure(fullFrame("pv-24-1.8", 1.8, 6000, fine, { fast: true }, { x: 5832, y: 120, width: 48, height: 48 }), block(5834, 122, 44), exactGrid, 0.2),
+      consumerMidField6um: await measure(fullFrame("pv-24-1.8", 1.8, 6000, fine, { fast: true }, { x: 4476, y: 1176, width: 48, height: 48 }), block(4478, 1178, 44), exactGrid, 0.2),
+      fisheye768: await measure(fullFrame("pv-15-2.8-fisheye-pro", 2.8, 768, star, { fast: true }), parts768, exactGrid, 0.2)
     };
-    // Measured 2026-11-09 (#589, the kernels' centroids aligned, at least 10 grid cells per interval): at most 2.0e-4 of the frame's
-    // peak (6 µm mid-field) and 3.4e-3 of a site's own value (768 × 512, PV 24 1.8 wide open); docs/LENS_CATALOGUE.md.
     for (const [name, v] of Object.entries(results)) {
-      expect(v.ofPeak, name).toBeLessThan(1e-3);
-      expect(v.relative, name).toBeLessThan(CATALOGUE_FAST_VERIFICATION_TOLERANCE);
+      console.log(describeDifference(name, v));
+      expect(v.ofPeak, name).toBeLessThanOrEqual(1e-3);
+      expect(v.relative, name).toBeLessThanOrEqual(CATALOGUE_FAST_VERIFICATION_TOLERANCE);
     }
-    // #603: the fast requests' grid (at least 4 cells, 2.20.0's): measured 1.13e-3 of the peak and 2.3 % of a dark site's own value at
-    // 768 × 512 (PV 24 1.8 wide open), as #589 measured; the run-time check reads the top-left block only, and where it fails (PV 15 2.8
-    // fisheye at f/2.8 on 192 pixels) the exact method runs.
-    for (const [name, v] of Object.entries({ consumerWide768: await measure(fullFrame("pv-24-1.8", 1.8, 768, star, { fast: true }), stride, 4),
-      appDefault768: await measure(fullFrame("pv-50-1.8", 8, 768, star, { fast: true }), stride, 4) })) {
-      expect(v.ofPeak, name).toBeLessThan(2e-3);
-      expect(v.relative, name).toBeLessThan(0.03);
+    // #603: the fast requests' grid (at least 4 cells, 2.20.0's); where its run-time check fails (PV 15 2.8 fisheye at f/2.8 on 192
+    // pixels) the exact method runs.
+    for (const [name, v] of Object.entries({ consumerWide768: await measure(fullFrame("pv-24-1.8", 1.8, 768, star, { fast: true }), parts768, 4, 1 / 15),
+      appDefault768: await measure(fullFrame("pv-50-1.8", 8, 768, star, { fast: true }), parts768, 4, 1 / 15) })) {
+      console.log(describeDifference(name + ", 4 cells", v));
+      expect(v.ofPeak, name).toBeLessThanOrEqual(2e-3);
+      expect(v.relative, name).toBeLessThanOrEqual(0.03);
     }
   }, scaledTimeout(300_000));
 
@@ -139,10 +136,10 @@ describe("lens.catalogue fast method (#568)", () => {
     // The fast image differs from the exact one only where the blend's tiny error moves a Poisson draw by an electron (most codes are equal).
     let worst = 0, differing = 0;
     top.image.samples.forEach((v, i) => { const d = Math.abs(v - exact.image.samples[i]!); worst = Math.max(worst, d); if (d > 0) differing++; });
-    // #603: a fast request takes the 4-cell grid; the record's fast: true on an exact request takes the full one.
-    expect(top.assumptions.find((a) => a.id === "fast.lens.catalogue")!.value).toMatchObject({ minimumSubdivisions: 4 });
+    // #603: a fast request takes the 4-cell grid; the record's fast: true on an exact request takes the exact requests' grid (#855: 20 cells, 0.025 site).
+    expect(top.assumptions.find((a) => a.id === "fast.lens.catalogue")!.value).toMatchObject({ minimumSubdivisions: 4, centroidStepSites: 0.05 });
     const full = await simulateCapture(options({ catalogue: { kind: "pv-50-1.8", fast: true } }, false));
-    expect(full.assumptions.find((a) => a.id === "fast.lens.catalogue")!.value).toMatchObject({ minimumSubdivisions: 10 });
+    expect(full.assumptions.find((a) => a.id === "fast.lens.catalogue")!.value).toMatchObject({ minimumSubdivisions: 20, centroidStepSites: 0.025 });
     let fullWorst = 0, fullDiffering = 0;
     full.image.samples.forEach((v, i) => { const d = Math.abs(v - exact.image.samples[i]!); fullWorst = Math.max(fullWorst, d); if (d > 0) fullDiffering++; });
     // #589: with the full grid 3.9 % of the codes differ here (96 × 64 at 375 µm: the blend of the aligned narrow kernels), by at most 91.
@@ -153,16 +150,26 @@ describe("lens.catalogue fast method (#568)", () => {
     expect(worst).toBeLessThan(512);
   }, scaledTimeout(120_000));
 
-  it("keeps the full grid on screen for the measured lenses whose 4-cell fallbacks were slower (#603), and on every exact request", async () => {
-    // The data: the lenses measured to fall back at 4 cells (docs/LENS_CATALOGUE.md); today the PV 15 2.8 Fisheye Pro (4 of 8 frames at 192 pixels).
-    expect(CATALOGUE_FAST_GRID_FULL_ON_SCREEN.map((e) => e.lensId)).toEqual(["pv-15-2.8-fisheye-pro"]);
-    for (const entry of CATALOGUE_FAST_GRID_FULL_ON_SCREEN) expect(entry.fallbacksAtFourCells.fellBack).toBeGreaterThan(0);
-    expect(catalogueFastGridSubdivisions("pv-15-2.8-fisheye-pro", true)).toBe(10);
-    expect(catalogueFastGridSubdivisions("pv-50-1.8", true)).toBe(4);
-    for (const id of ["pv-15-2.8-fisheye-pro", "pv-50-1.8"]) expect(catalogueFastGridSubdivisions(id, false)).toBe(10);
-    const fisheye = await simulateCapture(fullFrame("pv-15-2.8-fisheye-pro", 2.8, 192, star, { fast: true }));
-    expect(fisheye.diagnostics.fast.applied["lens.catalogue"]).toBe(true);
-    expect(fisheye.assumptions.find((a) => a.id === "fast.lens.catalogue")!.value).toMatchObject({ minimumSubdivisions: 10 });
+  it("keeps the 10-cell grid on screen for a fisheye, by its projection, and 20 cells on every exact request (#603, #839)", async () => {
+    expect(catalogueFastGridSubdivisions(true, true)).toBe(10);
+    expect(catalogueFastGridSubdivisions(false, true)).toBe(4);
+    for (const fisheye of [true, false]) expect(catalogueFastGridSubdivisions(fisheye, false)).toBe(20);
+    // Both catalogue fisheyes and a copy of each record under a new id: the grid reads the lens's projection, not its id, so the copy gets
+    // the id's grid and samples.
+    const grid = (r: SimulateCaptureResult): Record<string, unknown> => r.assumptions.find((x) => x.id === "fast.lens.catalogue")!.value as Record<string, unknown>;
+    for (const [id, fNumber] of [["pv-15-2.8-fisheye-pro", 2.8], ["pv-8-3.5-fisheye-pro", 3.5]] as const) {
+      const own = resolveGenericLensRecord(id), byId = fullFrame(id, fNumber, 192, star, { fast: true });
+      const copied = { ...byId, lens: { catalogue: { record: { ...own, lensId: "my-fisheye", name: "My fisheye" } }, fNumber } } as SimulateCaptureOptions;
+      const [a, b] = [await simulateCapture(byId), await simulateCapture(copied)];
+      for (const r of [a, b]) {
+        expect(r.diagnostics.fast.applied["lens.catalogue"], id).toBe(true);
+        expect(grid(r), id).toMatchObject({ minimumSubdivisions: 10 });
+      }
+      expect(grid(b), id).toEqual(grid(a));
+      expect(b.image.samples, id).toEqual(a.image.samples);
+    }
+    const rectilinear = await simulateCapture(fullFrame("pv-50-1.8", 1.8, 192, star, { fast: true }));
+    expect(grid(rectilinear)).toMatchObject({ minimumSubdivisions: 4 });
   }, scaledTimeout(120_000));
 
   it("runs exact where the fast method does not apply, and refuses malformed records", async () => {
