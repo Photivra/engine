@@ -732,6 +732,11 @@ describe("lens.psf's profile is checked when the request is read (#908)", () => 
     };
     await expect(engine.simulateCapture(request(100, { psf: rotational(0.64) }))).resolves.toBeDefined();
     await expect(engine.simulateCapture(request(100, { psf: rotational(0.63) }))).rejects.toThrow(/^lens\.psf: .* The profile's field grid must cover the frame's sites \(to 0\.45 mm by 0\.45 mm from the axis\)\.$/u);
+    // A wavelength axis that stops short of the spectral nodes is refused with the resolver's text alone (no field grid sentence).
+    const short = structuredClone(psf), wavelengths = (short.configuration.psf.profile.axes as unknown as { wavelengthNm: number[] }).wavelengthNm, last = wavelengths.pop()!;
+    short.configuration.psf.profile.nodes = short.configuration.psf.profile.nodes.filter((node) => (node.coordinate as unknown as { wavelengthNm: number }).wavelengthNm !== last);
+    await expect(engine.simulateCapture(request(100, { psf: short }))).rejects.toThrow(
+      new InvalidConfigurationError("lens.psf: wavelengthNm lies outside the declared PSF profile grid; extrapolation is not permitted."));
     // The reproduction: the 1 mm equidistant fisheye's 100 µm diffraction PSF used as lens.psf at 200 µm (outer site centres 0.9 mm from the axis).
     await expect(engine.simulateCapture(request(200, { projection: "fisheye-equidistant", psf: await source("fisheye-equidistant") })))
       .rejects.toThrow(new InvalidConfigurationError(GRID + "0.9 mm by 0.9 mm from the axis)."));

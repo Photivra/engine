@@ -3779,8 +3779,10 @@ async function runCaptureBody(options: SimulateCaptureOptions, run: CaptureRun,
       s * ((n - 1) / 2 + Math.max(...queryOffsetsSites.map((o) => s * q(o)))) * pitch / 1000;
     const xs = [-1, 1].map((s) => reach(nativeWidth, s, (o) => o.x)), ys = [-1, 1].map((s) => reach(nativeHeight, s, (o) => o.y));
     try { for (const x of xs) for (const y of ys) for (const wavelengthNm of [w[0]!, w[w.length - 1]!]) resolveLensSampledPsfKernel({ ...lensPsf.configuration.psf, wavelengthNm, fieldPointMm: { x, y: -y } }); } catch (error) {
-      fail("lens.psf: " + (error as Error).message + " The profile's field grid must cover the frame's sites (to " + +Math.max(-xs[0]!, xs[1]!).toPrecision(6) + " mm by " +
-        +Math.max(-ys[0]!, ys[1]!).toPrecision(6) + " mm from the axis).");
+      const message = (error as Error).message;
+      // The field axes' text (fieldPointMm.x or .y, or in the rotational mode the field radius); not the wavelength axis's.
+      fail("lens.psf: " + message + (/^(fieldPointMm\.|The field radius)/u.test(message) ? " The profile's field grid must cover the frame's sites (to " +
+        +Math.max(-xs[0]!, xs[1]!).toPrecision(6) + " mm by " + +Math.max(-ys[0]!, ys[1]!).toPrecision(6) + " mm from the axis)." : ""));
     }
   }
   const psf = lensPsf ?? (diffractionObjectSpace ? { kind: "not-applied" as const, evidence,
