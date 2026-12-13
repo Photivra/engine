@@ -3,7 +3,8 @@
  * 2.31.0 release review, layered scene, pixel query, framing and point lights: #918, #922 to #926, #932.
  */
 import { beforeAll, describe, expect, it } from "vitest";
-import { prepareDisplayView, prepareLayeredChartScenes, type LayeredChartScene, type SimulateCaptureOptions } from "../src/index.js";
+import { calculateLayeredChartSurfaceAtPixel, calculateLayeredChartSurfaceAtPixelWithCatalogueLens, InvalidConfigurationError, prepareDisplayView, prepareLayeredChartScenes,
+  type LayeredChartScene, type SimulateCaptureOptions } from "../src/index.js";
 import { preparedDisplayViewParts } from "../src/facade/simulate-display-view.js";
 import { scaledTimeout } from "./helpers/test-timeout.js";
 
@@ -36,5 +37,28 @@ describe("#922: the layered digest tells tabulated spectra apart between whole n
       // The samples' key order does not change it.
       expect(await digestOf(scene(tabulated(0.2, true)))).toBe(flat);
     }, scaledTimeout(60_000));
+  }
+});
+
+// The pixel query in both forms: the lens given by its focal length, and a catalogue lens.
+const queryScene: LayeredChartScene = { kind: "layered-chart", cards: [card()], backPlane: { distanceM: 3 } };
+const queries: [string, (sensor: Record<string, unknown>, lens?: Record<string, unknown>, top?: Record<string, unknown>) => unknown][] = [
+  ["the given lens", (sensor, lens, top): unknown => calculateLayeredChartSurfaceAtPixel({ scene: queryScene, output: { width: 24, height: 16 }, pixel: { x: 3, y: 4 },
+    sensor: sensor as never, lens: { focalLengthMm: 50, ...lens }, subjectDistanceM: 1, ...top })],
+  ["a catalogue lens", (sensor, lens, top): unknown => calculateLayeredChartSurfaceAtPixelWithCatalogueLens({ scene: queryScene, output: { width: 24, height: 16 }, pixel: { x: 3, y: 4 },
+    sensor: sensor as never, lens: { catalogue: "pv-50-1.8", ...lens }, subjectDistanceM: 1, ...top })]];
+const refusal = (f: () => unknown): Error => { try { f(); } catch (error) { return error as Error; } throw new Error("not refused"); };
+
+describe("#925, #924: the pixel query checks the pitch as the capture does", () => {
+  for (const [name, query] of queries) {
+    it(name, () => {
+      for (const pitch of [0.4, 2000, 1e-320, 0.5 - 2 ** -53]) {
+        const error = refusal(() => query({ pixelPitchMicrometers: pitch }));
+        expect(error, String(pitch)).toBeInstanceOf(InvalidConfigurationError);
+        expect(error.message, String(pitch)).toBe("sensor.pixelPitchMicrometers must be 0.5-1000.");
+      }
+      expect(refusal(() => query({ pixelPitchMicrometers: 0 })).message).toBe("sensor.pixelPitchMicrometers must be a positive finite number.");
+      for (const pitch of [0.5, 375, 1000]) expect(query({ pixelPitchMicrometers: pitch }), String(pitch)).not.toBeUndefined();
+    });
   }
 });

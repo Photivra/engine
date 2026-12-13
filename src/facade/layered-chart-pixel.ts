@@ -49,6 +49,12 @@ function positive(value: unknown, name: string): number {
   if (typeof value !== "number" || !Number.isFinite(value) || !(value > 0)) fail(name + " must be a positive finite number.");
   return value as number;
 }
+/** 2.31.0 (#925, #924): the pixel pitch as the capture checks it (positive, then 0.5 to 1000 µm), with its texts. */
+function pitchOf(value: unknown): number {
+  const pitch = positive(value, "sensor.pixelPitchMicrometers");
+  if (pitch < 0.5 || pitch > 1000) fail("sensor.pixelPitchMicrometers must be 0.5-1000.");
+  return pitch;
+}
 function whole(value: unknown, name: string, low: number, high: number): number {
   if (typeof value !== "number" || !Number.isInteger(value) || value < low || value > high) fail(name + " must be an integer from " + low + " to " + high + ".");
   return value as number;
@@ -96,7 +102,7 @@ type LayeredPixelQueryLens = readonly [pixelPitchMicrometers: number, focalLengt
 
 /** The query's own form: the pitch, and the lens's focal length, focus, projection and distortion as given. */
 function givenLens(sensor: unknown, lensInput: unknown, subjectDistanceM: number): LayeredPixelQueryLens {
-  const pixelPitchMicrometers = positive(record(sensor, "sensor", ["pixelPitchMicrometers"]).pixelPitchMicrometers, "sensor.pixelPitchMicrometers");
+  const pixelPitchMicrometers = pitchOf(record(sensor, "sensor", ["pixelPitchMicrometers"]).pixelPitchMicrometers);
   const lens = record(lensInput, "lens", ["focalLengthMm", "focusDistanceM", "projection", "distortion"]), focalLengthMm = positive(lens.focalLengthMm, "lens.focalLengthMm");
   const focusDistanceM = lens.focusDistanceM === undefined ? subjectDistanceM : positive(lens.focusDistanceM, "lens.focusDistanceM");
   const projection = lens.projection === undefined ? "rectilinear" : parseLensProjectionModel(lens.projection);
@@ -184,7 +190,8 @@ function catalogueLens(sensorInput: unknown, lensInput: unknown, subjectDistance
   // #838: read and checked by the capture's parser (each field once, the record and the values copied), the record checked and the values merged as there.
   const option = parseCatalogueLensOption(given);
   for (const key of ["focalLengthMm", "projection", "distortion"]) if (lens[key] !== undefined) fail("lens.catalogue cannot be combined with lens." + key + ": the catalogue lens sets its own optics.");
-  const explicitPitch = sensor.pixelPitchMicrometers === undefined ? undefined : positive(sensor.pixelPitchMicrometers, "sensor.pixelPitchMicrometers");
+  // #924: checked before the lens is resolved on the frame, which a pitch near 0 would leave without a size.
+  const explicitPitch = sensor.pixelPitchMicrometers === undefined ? undefined : pitchOf(sensor.pixelPitchMicrometers);
   // A sensor profile frames as the capture does (sensor.profileView): the lens is resolved on its whole sensor, the output a centered frame of it.
   const profile = sensor.profile === undefined ? undefined : parseSensorProfile(sensor.profile);
   const view = profile && sensorProfileFrame(profile, W, H, explicitPitch, true);
