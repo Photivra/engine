@@ -6,8 +6,11 @@
  * chunks reached the scene code and the bundler split the typical-processing shape's first load into more chunks (2.31.0).
  */
 
-/** #908: the refusal of a camera rotation that turns part of the frame to or past 90° (runCapture, the layered lattice, the display view's lens). */
-export const ROTATION_PAST_90 = "motion.angularVelocityRadPerSec or motion.handheld turns the camera to or past 90° from where the exposure started for part of the frame: lower the rotation or exposure.shutterSeconds.";
+/**
+ * #908: the refusal of a camera rotation that turns part of the frame to or past 90° (runCapture, the layered lattice, the display view's
+ * lens). #929: each reads the capture's sampled instants (the temporal midpoints, per row under a rolling shutter), which is what it states.
+ */
+export const ROTATION_PAST_90 = "motion.angularVelocityRadPerSec or motion.handheld turns part of the frame to or past 90° from where the exposure started at one of its sampled instants (sensor.temporalSampleCount): lower the rotation or exposure.shutterSeconds.";
 
 /**
  * The refusal of lens.defocus's field variation when the frame's edge passes a projection lens's field. Thrown by the Quality
