@@ -147,7 +147,8 @@ export function prepareDefocusImageSpaceGeometry(geometry: DefocusImageSpaceGeom
         if (!(reference.z > 0)) throw new InvalidConfigurationError("lens.defocus: a lattice point's ray points to or behind the reference camera plane.");
         lx = pd * (reference.x / reference.z); ly = pd * (reference.y / reference.z); lz = pd;
       } else {
-        const reference = toReference(backward && !insideRadialImageCircle(model, pd, Math.hypot(ix, iy)) ? { x: 0, y: 0, z: -1 } : lensProjectionDirectionValue(model, pd, ix, iy), t);
+        // Outside the image circle the ray looks straight back whatever the camera's rotation: such a point sees no scene at any instant.
+        const reference = backward && !insideRadialImageCircle(model, pd, Math.hypot(ix, iy)) ? { x: 0, y: 0, z: -1 } : toReference(lensProjectionDirectionValue(model, pd, ix, iy), t);
         lx = reference.x; ly = reference.y; lz = reference.z;
       }
       const length = hypot3(lx, ly, lz);
@@ -511,6 +512,15 @@ export function calculateDefocusFieldVariation(input: { geometry: PreparedDefocu
   const { geometry, lensMapping, pitchMicrometers: pitch, nativeWidth: W, nativeHeight: H, subjectDistanceM: d, diameterSites, discAt } = input;
   const G = 9, points: { x: number; y: number }[] = [];
   for (let j = 0; j < G; j++) for (let i = 0; i < G; i++) points.push({ x: (i / (G - 1) - 0.5) * W * pitch / 1000, y: (j / (G - 1) - 0.5) * H * pitch / 1000 });
+  // The grid reaches the raster's edges, half a site past the outer sites' centres: a projection lens's field (its rays toward the scene
+  // plane, its image circle or its domain) can end between the two.
+  const pastField = (): never => {
+    throw new InvalidConfigurationError("lens.defocus with lens.projection: the frame's edge passes the lens's field, and the disc's field " +
+      "variation is evaluated on the frame's edges. Use a longer lens.focalLengthMm or a smaller frame.");
+  };
+  let still: ReturnType<typeof geometry.lookOf>[] | undefined;
+  try { still = lensMapping && lensMapping.mapping.projectionModel !== "rectilinear" ? points.map((p) => geometry.lookOf(p.x, p.y, 0)) : undefined; } catch { pastField(); }
+  if (still?.some((look) => !(look.z > 0))) pastField();
   let rotation: number | null = null;
   if (geometry.timeDependent) {
     rotation = 0;
@@ -520,6 +530,8 @@ export function calculateDefocusFieldVariation(input: { geometry: PreparedDefocu
       const axis = applyPhysicalCameraRotation({ x: 0, y: 0, z: 1 }, { pitch: omega.pitch * t, yaw: omega.yaw * t, roll: omega.roll * t }, "camera-to-reference");
       for (const p of points) {
         const look = geometry.lookOf(p.x, p.y, t), reach = d / look.z;
+        // A still ray inside the field turned past the scene plane: the rotation's (runCapture names it).
+        if (!(look.z > 0)) throw new InvalidConfigurationError("lens.defocus: a lattice point's ray does not point toward the scene plane.");
         const depth = reach * (look.x * axis.x + look.y * axis.y + look.z * axis.z);
         rotation = Math.max(rotation, Math.abs(discAt(depth) - diameterSites));
       }
@@ -534,12 +546,9 @@ export function calculateDefocusFieldVariation(input: { geometry: PreparedDefocu
     }
   }
   let projection: number | null = null;
-  if (lensMapping && lensMapping.mapping.projectionModel !== "rectilinear") {
+  if (still) {
     projection = 0;
-    for (const p of points) {
-      const look = geometry.lookOf(p.x, p.y, 0);
-      projection = Math.max(projection, Math.abs(discAt(d / look.z) - diameterSites));
-    }
+    for (const look of still) projection = Math.max(projection, Math.abs(discAt(d / look.z) - diameterSites));
   }
   return { gridPointsPerSide: G, rotationMaximumDiameterChangeSites: rotation, distortionMaximumLocalScaleDeviation: distortion, projectionMaximumDiameterChangeSites: projection };
 }

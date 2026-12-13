@@ -295,12 +295,11 @@ export function calculateMappedSensorEnvironmentRadianceQuery(
     }
     requireInputObject(velocity, "angularVelocityRadPerSec");
     for (const axis of ["pitch", "yaw", "roll"] as const) requireFinite(`angularVelocityRadPerSec.${axis}`, velocity[axis]);
-    // #549: outside the image circle, with "backward-ray", look straight back (no forward scene there).
-    const captured = mapping.outsideImageCircle === "backward-ray" &&
+    // #549: outside the image circle, with "backward-ray", look straight back (no forward scene there), whatever the camera's rotation.
+    const reference = mapping.outsideImageCircle === "backward-ray" &&
       !insideRadialImageCircle(mapping.projectionModel, projectionScaleMm, Math.hypot(ideal.x, ideal.y)) ? { x: 0, y: 0, z: -1 } :
-      lensProjectionDirectionValue(mapping.projectionModel, projectionScaleMm, ideal.x, ideal.y);
-    const reference = applyPhysicalCameraRotation(captured,
-      { pitch: velocity.pitch*t, yaw: velocity.yaw*t, roll: velocity.roll*t }, "camera-to-reference");
+      applyPhysicalCameraRotation(lensProjectionDirectionValue(mapping.projectionModel, projectionScaleMm, ideal.x, ideal.y),
+        { pitch: velocity.pitch*t, yaw: velocity.yaw*t, roll: velocity.roll*t }, "camera-to-reference");
     const length = hypot3(reference.x, reference.y, reference.z);
     if (!(length > 0) || !Number.isFinite(length)) throw new InvalidScientificInputError("Mapped reference ray must be finite.");
     look = { x: reference.x/length, y: reference.y/length, z: reference.z/length };
