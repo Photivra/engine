@@ -374,7 +374,7 @@ Each item is described in its entry below.
   what each difference image compares and its largest difference and share of identical pixels, and states that it does not test
   the images for structured difference at 1:1; the committed display-view acceptance records follow.
 - **The lens catalogue's 33 lenses (#869).** The guides state the catalogue's 33 lenses, the three phone lenses included. Packed
-  documents changed: `docs/QUICK_START.md`, `docs/USAGE.md` and `docs/AGENT_GUIDE.md`.
+  documents changed: `docs/QUICK_START.md`, `docs/USAGE.md`, `docs/AGENT_GUIDE.md` and `llms.txt`.
 - The catalogue PSF window's cut-off light is documented as reported, not refused (#870).
 
 ## 2.30.0 — published December 6, 2026
