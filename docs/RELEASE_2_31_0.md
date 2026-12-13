@@ -288,6 +288,10 @@ The release review's test, `test/public-surface-2-31-review.test.ts` (hostile an
 17 tests), ran once on `e231-rr` at `fe4f1216`: 17 of 17 passed. Its shard weight is its coverage time on `efdacc19`, 27.0 s
 (`--maxWorkers=1`), times 1.5.
 
+The packed tree of `c60967d0` was installed in the site's application: its type check passed; of its tests that match engine
+refusal texts, all passed but one, the handheld rotation refusal, whose text changed in this release (#908, #929) and which the
+application matches in its next release; its size builds ran, and their changes are within what that release plans for.
+
 On this branch: the six test files changed or added by the fixes under coverage, once, for their shard weights
 (`--maxWorkers=2`; 6 of 6 files passed); `test/weighted-shard-sequencer.test.ts` (10 of 10 passed);
 `scripts/generate-api-reference.mjs` (2,151 root symbols, no change); `npm run docs:check` (passed: 426 Markdown files, 4,769
