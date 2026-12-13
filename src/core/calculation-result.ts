@@ -326,7 +326,8 @@ function viewHasNonFinite(view: ArrayBufferView): boolean {
   return !(view instanceof DataView) && (view as Float64Array).some((entry) => typeof entry === "number" && !Number.isFinite(entry));
 }
 
-function assertFiniteNumbers(
+/** @internal The diagnostic walk of a result value: throws at the first non-finite number, naming its path. */
+export function assertFiniteNumbers(
   value: unknown,
   path: string,
   seen: WeakSet<object>

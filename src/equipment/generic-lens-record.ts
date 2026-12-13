@@ -13,7 +13,7 @@ import { InvalidScientificInputError, InvalidScientificResultError } from "../co
 import { formatDistance } from "../core/distance-text.js";
 import { requireInputKeys, requireInputObject } from "../core/record-validation.js";
 import type { EvidenceProvenance } from "../core/evidence-provenance.js";
-import { calculateEquivalentFocalLength35Mm } from "../camera/equivalent-focal-length.js";
+import { imagingAreaCropFactor35Mm } from "../sensor/sensor-geometry.js";
 import type { LensProjectionModel } from "../camera/lens-projection.js";
 import type { RadialDistortionProfile } from "../optics/radial-distortion.js";
 import type { IlluminationVignettingProfile } from "../optics/illumination-vignetting.js";
@@ -220,7 +220,7 @@ export function positiveFinite(value: unknown, name: string): number {
 export function resolveGenericLensRecordFor(lens: GenericLensRecord, area: { widthMm: number; heightMm: number }, fNumberInput: unknown, focusInput: unknown): ResolvedGenericLens {
   requireInputObject(area, "activeImagingArea");
   const widthMm = positiveFinite(area.widthMm, "activeImagingArea.widthMm"), heightMm = positiveFinite(area.heightMm, "activeImagingArea.heightMm");
-  const crop = calculateEquivalentFocalLength35Mm({ focalLengthMm: 1, activeImagingArea: { widthMm, heightMm } }).value.cropFactor35Mm;
+  const crop = imagingAreaCropFactor35Mm(widthMm, heightMm);
   const focalLengthMm = lens.equivalentFocalLengthMm / crop, f = focalLengthMm / 1000, halfDiagonalMm = Math.hypot(widthMm, heightMm) / 2;
   const minimumFocusDistanceM = Math.max(GENERIC_PRIME_MINIMUM_FOCUS.minimumDistanceM, f * (1 + 1 / lens.maximumMagnification));
   const fNumber = fNumberInput === undefined ? lens.widestFNumber : positiveFinite(fNumberInput, "fNumber");

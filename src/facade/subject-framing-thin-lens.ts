@@ -19,7 +19,7 @@ import { thinLensWorkingFNumberFactor } from "../optics/scene-to-sensor-irradian
 import { InvalidConfigurationError } from "../core/configuration-error.js";
 import { formatDistance } from "../core/distance-text.js";
 import { requireInputKeys, requireInputObject } from "../core/record-validation.js";
-import { calculateEquivalentFocalLength35Mm } from "../camera/equivalent-focal-length.js";
+import { imagingAreaCropFactor35Mm } from "../sensor/sensor-geometry.js";
 import { calculateGenericPrimeMinimumFocusDistanceM, resolveGenericPrimeLens, GENERIC_PRIME_EQUIVALENT_FOCAL_LENGTHS_MM, type GenericPrimeLens } from "../equipment/generic-prime-lenses.js";
 import type { ResolvedGenericLens } from "../equipment/generic-lens-catalogue.js";
 import type { SensorProfile } from "../equipment/sensor-profile-record.js";
@@ -169,7 +169,7 @@ function resolveFramingInput(input: unknown, name: string, extraKeys: readonly s
   for (const key of Object.keys(chart)) if (key !== "widthM" && key !== "heightM") throw new InvalidConfigurationError("Unknown chart field: " + key + ".");
   const lenses = [record.focalLengthMm, record.equivalentFocalLengthMm, record.catalogue].filter((v) => v !== undefined).length;
   if (lenses !== 1) throw new InvalidConfigurationError(ext ? "Give exactly one of focalLengthMm, equivalentFocalLengthMm and catalogue." : "Give exactly one of focalLengthMm and equivalentFocalLengthMm.");
-  let crop = calculateEquivalentFocalLength35Mm({ focalLengthMm: 1, activeImagingArea: { widthMm: sensorW, heightMm: sensorH } }).value.cropFactor35Mm;
+  let crop = imagingAreaCropFactor35Mm(sensorW, sensorH);
   let catalogue: CatalogueChoice | null = null;
   if (record.catalogue !== undefined) {
     catalogue = ext!.resolveLens(record.catalogue, lensSensor ?? { widthMm: sensorW, heightMm: sensorH });
