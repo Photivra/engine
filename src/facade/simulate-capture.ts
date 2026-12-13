@@ -3245,13 +3245,17 @@ async function runCaptureBody(options: SimulateCaptureOptions, run: CaptureRun,
     ...(vignetting ? ["lens.vignetting"] : []), ...(rotating ? ["camera rotation"] : []), ...(subject ? ["motion.subject"] : [])];
   // A still projection lens must see the scene plane at every point the corner sites rendered read: their centres, the query offsets,
   // lens.psf's kernel taps and, with `r`, lens.diffraction's (lens.defocus has its own check). Not the display view, the ideal reference
-  // or a layered scene, which have their own; a catalogue fisheye sees nothing beyond its horizon.
+  // or a layered scene, which have their own; a catalogue fisheye sees nothing beyond its horizon. #919: a caller's lens.vignetting
+  // profile must cover the same points (it failed in the calculation), in any projection and in a layered scene; the radius is taken
+  // 2^-40 larger, so that a point the calculation forms in its own arithmetic is never outside a profile that this check passed.
   // The sites rendered: the frame's native raster, or output.region's native rectangle (site indices; centres at i − c sites).
   const readX0 = regionNative ? regionNative.x : 0, readX1 = regionNative ? readX0 + regionNative.width - 1 : nativeWidth - 1, readCx = (nativeWidth - 1) / 2;
   const readY0 = regionNative ? regionNative.y : 0, readY1 = regionNative ? readY0 + regionNative.height - 1 : nativeHeight - 1, readCy = (nativeHeight - 1) / 2;
   const checkLensField = (r: number): void => {
-    if (!lensFieldMapping || lensFieldMapping.projectionModel === "rectilinear" || catalogue?.kind === "fisheye" || displayView || idealReference || layered) return;
-    const prepared = prepareEnvironmentLensFieldMapping(lensFieldMapping), mm = pitch / 1000;
+    const field = lensFieldMapping && lensFieldMapping.projectionModel !== "rectilinear" && catalogue?.kind !== "fisheye" && !layered ? lensFieldMapping : undefined;
+    const shading = lensOptions.vignetting !== undefined ? prepareIlluminationVignettingThroughput(vignetting!) : undefined;
+    if (!field && !shading || displayView || idealReference) return;
+    const prepared = field && prepareEnvironmentLensFieldMapping(field), mm = pitch / 1000;
     // lens.psf's farthest tap from its destination, mm (sensorPsfSourcePoint); a malformed profile is refused where it is parsed.
     let px = 0, py = 0;
     if (lensPsf) for (const { kernel: k } of lensPsf.configuration.psf.profile.nodes) {
@@ -3260,8 +3264,14 @@ async function runCaptureBody(options: SimulateCaptureOptions, run: CaptureRun,
     }
     for (const sx of [-1, 1]) for (const sy of [-1, 1]) for (const q of queryOffsetsSites) {
       const x = ((sx < 0 ? readX0 : readX1) - readCx + sx * r + q.x) * mm + sx * px, y = ((sy < 0 ? readY0 : readY1) - readCy + sy * r + q.y) * mm + sy * py;
+      try { shading?.atRadius(Math.hypot(x, y) * (1 + 2 ** -40)); } catch {
+        fail("lens.vignetting covers " + vignetting!.normalizationRadiusMm * vignetting!.maximumNormalizedRadius + " mm from the axis (normalizationRadiusMm × maximumNormalizedRadius), " +
+          "and the capture reads the lens " + Math.hypot(x, y).toFixed(4) + " mm from the axis: extend the profile, or narrow the frame (output.width, output.height, " +
+          "sensor.pixelPitchMicrometers or output.region).");
+      }
+      if (!prepared) continue;
       let cause = "A ray does not point toward the scene plane.";
-      try { const { ideal } = undistortedImagePoint(prepared, { x, y: -y }); if (lensProjectionDirectionValue(lensFieldMapping.projectionModel, imageDistanceMm, ideal.x, ideal.y).z > 0) continue; } catch (error) { cause = (error as Error).message; }
+      try { const { ideal } = undistortedImagePoint(prepared, { x, y: -y }); if (lensProjectionDirectionValue(field.projectionModel, imageDistanceMm, ideal.x, ideal.y).z > 0) continue; } catch (error) { cause = (error as Error).message; }
       fail(imageSpaceOptions[0] + ": " + cause + LENS_FIELD_HINT);
     }
   };

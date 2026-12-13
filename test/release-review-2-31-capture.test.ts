@@ -3,7 +3,8 @@
  * 2.31.0 release review, the capture request (rule 12: a refusal names the caller's option and the way out). One describe per issue.
  */
 import { describe, expect, it } from "vitest";
-import { GENERIC_ND_FILTER_PROFILES, InvalidConfigurationError, resolveGenericEquipmentTierCatalog, simulateCapture, simulateDisplayView, type SimulateCaptureOptions } from "../src/index.js";
+import { GENERIC_ND_FILTER_PROFILES, InvalidConfigurationError, resolveGenericEquipmentTierCatalog, simulateCapture, simulateDisplayView, simulateExposureBuildUp, type SimulateCaptureOptions } from "../src/index.js";
+import type { Json } from "./helpers/rejection-table.js";
 import { scaledTimeout } from "./helpers/test-timeout.js";
 
 const small: SimulateCaptureOptions = { scene: { preset: "uniform" }, output: { width: 8, height: 8 } };
@@ -74,5 +75,25 @@ describe("#916: program mode is refused by the camera's ranges when they leave o
       for (const camera of ["professional", tier(() => undefined), shutter(1 / 2000, 128 / 125)] as const) await expect(simulateCapture(program(camera, {}, autoIso))).resolves.toBeDefined();
       await expect(simulateCapture(program("professional", { lens: { prime: 50 } }, autoIso))).resolves.toBeDefined();
     }
+  }, scaledTimeout(30_000));
+});
+
+describe("#919: lens.vignetting must cover the image points the capture reads", () => {
+  // The default 8 × 8 frame at 6 µm reads its outer sites' centres (3.5 sites from the axis along x and y) and the default query offsets,
+  // up to 1 site beyond them: 4.5 × 6 µm along x and y, 0.0382 mm along the diagonal.
+  const reach = Math.hypot(4.5, 4.5) * 0.006;
+  const profile = (normalizationRadiusMm: number, maximumNormalizedRadius = 1.2): Json => ({ normalizationRadiusMm, maximumNormalizedRadius, coefficients: { r2: -0.2, r4: 0, r6: 0 } });
+  const text = (covers: number): string => "lens.vignetting covers " + covers + " mm from the axis (normalizationRadiusMm × maximumNormalizedRadius), and the capture reads the lens " +
+    "0.0382 mm from the axis: extend the profile, or narrow the frame (output.width, output.height, sensor.pixelPitchMicrometers or output.region).";
+  it("refuses radii of 0.02, 0.01 and 0.001 mm, and a profile 0.1 % short of the reach, in the capture and the build-up by name", async () => {
+    for (const radius of [0.02, 0.01, 0.001, reach / 1.2 * 0.999]) {
+      const options = { ...small, lens: { vignetting: profile(radius) } };
+      expect(await refusal(simulateCapture(options)), String(radius)).toBe(text(radius * 1.2));
+      expect(await refusal(simulateExposureBuildUp(options, { fractions: [0.5, 1] })), String(radius) + " build-up").toBe(text(radius * 1.2));
+    }
+  }, scaledTimeout(30_000));
+  it("renders a profile 2^-39 beyond the reach (the check takes 2^-40), and a region inside a profile short of the frame", async () => {
+    await expect(simulateCapture({ ...small, lens: { vignetting: profile(reach * (1 + 2 ** -39), 1) } })).resolves.toBeDefined();
+    await expect(simulateCapture({ ...small, output: { width: 8, height: 8, region: { x: 2, y: 2, width: 4, height: 4 } }, lens: { vignetting: profile(0.02) } })).resolves.toBeDefined();
   }, scaledTimeout(30_000));
 });
