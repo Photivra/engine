@@ -671,3 +671,69 @@ describe("lens.vignetting's profile is checked when the request is read (#908)",
     await expect(engine.simulateDisplayView(request(valid), { width: 8, height: 8 })).resolves.toBeDefined();
   }, scaledTimeout(60_000));
 });
+
+describe("lens.psf's profile is checked when the request is read (#908)", () => {
+  // Before: a malformed profile failed with a raw TypeError ("….nodes ?? []).map is not a function", "Cannot read properties of undefined")
+  // or the parser's text without the option's name; a field grid short of the frame's sites failed in the calculation with
+  // InvalidScientificInputError "fieldPointMm.x lies outside the declared PSF profile grid; extrapolation is not permitted."
+  type Psf = { configuration: { psf: { profile: { interpolation: string; axes: { fieldXmm: number[]; fieldYmm: number[] };
+    nodes: { coordinate: { fieldXmm: number; fieldYmm: number }; kernel: Record<string, unknown> }[] } } } };
+  const request = (pitch: number, lens: object): engine.SimulateCaptureOptions => ({ camera: "professional", subjectDistanceM: 2, scene: { preset: "slanted-edge" },
+    output: { width: 8, height: 8 }, exposure: { mode: "manual", shutterSeconds: 30, iso: 100 }, lens: { ideal: { focalLengthMm: 1 }, fNumber: 8, ...lens },
+    sensor: { pixelPitchMicrometers: pitch } } as engine.SimulateCaptureOptions);
+  // The diffraction PSF of a 100 µm capture (8×8 sites, 10×10 native): its field grid spans ±0.5 mm, the outer site centres sit 0.45 mm from the axis.
+  const source = async (projection?: string): Promise<Psf> => structuredClone((await engine.simulateCapture(request(100,
+    { ...(projection ? { projection } : {}), diffraction: { kind: "circular-aperture", kernelRadiusSamples: 2 } }))).request.diffraction!.psf) as unknown as Psf;
+  const GRID = "lens.psf: fieldPointMm.x lies outside the declared PSF profile grid; extrapolation is not permitted. The profile's field grid must cover the frame's sites (to ";
+
+  it("refuses a malformed profile by name, in the capture and the display view", async () => {
+    const psf = await source();
+    for (const [label, change, text] of [
+      ["nodes 5", (p: Psf): void => { (p.configuration.psf.profile as { nodes: unknown }).nodes = 5; }, "lensPsfProfile.nodes must be an array."],
+      ["no profile", (p: Psf): void => { delete (p.configuration.psf as { profile?: unknown }).profile; }, "lensPsfProfile must be an object."],
+      ["no configuration.psf", (p: Psf): void => { delete (p.configuration as { psf?: unknown }).psf; }, "lensPsfProfile must be an object."],
+      ["a kernel pitch a string", (p: Psf): void => { p.configuration.psf.profile.nodes[0]!.kernel.samplePitchMicrometersX = "100"; },
+        "lensPsfProfile.nodes[0].kernel.samplePitchMicrometersX must be finite."]] as const) {
+      const bad = structuredClone(psf);
+      change(bad);
+      const error = new InvalidConfigurationError("lens.psf: " + text);
+      await expect(engine.simulateCapture(request(100, { psf: bad })), label).rejects.toThrow(error);
+      await expect(engine.simulateDisplayView(request(100, { psf: bad }), { width: 8, height: 8 }), "view, " + label).rejects.toThrow(error);
+    }
+    await expect(engine.simulateDisplayView(request(100, { psf }), { width: 8, height: 8 })).rejects.toThrow(
+      new InvalidConfigurationError("simulateDisplayView does not support lens.psf: only the engine-built diffraction kernels (lens.diffraction) are tabulated."));
+  }, scaledTimeout(60_000));
+
+  it("refuses a field grid that does not reach the frame's sites and their query offsets, 2-D and rotationally symmetric", async () => {
+    const psf = await source();
+    const scaled = (extentMm: number): Psf => {
+      const p = structuredClone(psf), profile = p.configuration.psf.profile, f = extentMm / 0.5;
+      profile.axes.fieldXmm = profile.axes.fieldXmm.map((v) => v * f);
+      profile.axes.fieldYmm = profile.axes.fieldYmm.map((v) => v * f);
+      for (const node of profile.nodes) { node.coordinate.fieldXmm *= f; node.coordinate.fieldYmm *= f; }
+      return p;
+    };
+    // Threshold probe: the capture resolves the kernel at each site's centre plus its query offsets (a 2×2 box: ±0.25 site).
+    await expect(engine.simulateCapture(request(100, { psf: scaled(0.4501) }))).resolves.toBeDefined();
+    await expect(engine.simulateCapture(request(100, { psf: scaled(0.4499) }))).rejects.toThrow(new InvalidConfigurationError(GRID + "0.45 mm by 0.45 mm from the axis)."));
+    const box = { pixelAperture: { kind: "box", samplesPerAxis: 2 } };
+    await expect(engine.simulateCapture({ ...request(100, { psf: scaled(0.476) }), sensor: { pixelPitchMicrometers: 100, ...box } } as engine.SimulateCaptureOptions)).resolves.toBeDefined();
+    await expect(engine.simulateCapture({ ...request(100, { psf: scaled(0.474) }), sensor: { pixelPitchMicrometers: 100, ...box } } as engine.SimulateCaptureOptions))
+      .rejects.toThrow(new InvalidConfigurationError(GRID + "0.475 mm by 0.475 mm from the axis)."));
+    // A rotationally symmetric profile: its field axis is the radius, so it must reach the corner, hypot(0.45, 0.45) = 0.6364 mm.
+    const rotational = (radiusMm: number): Psf => {
+      const p = structuredClone(psf), profile = p.configuration.psf.profile, [x0, x1] = profile.axes.fieldXmm as [number, number], y0 = profile.axes.fieldYmm[0];
+      profile.interpolation = "rotationally-symmetric-radial-field-centroid-aligned";
+      profile.nodes = profile.nodes.filter((node) => node.coordinate.fieldYmm === y0);
+      for (const node of profile.nodes) { node.coordinate.fieldXmm = node.coordinate.fieldXmm === x0 ? 0 : radiusMm; node.coordinate.fieldYmm = 0; }
+      profile.axes.fieldXmm = [0, radiusMm]; profile.axes.fieldYmm = [0];
+      expect(x1).toBeGreaterThan(x0);
+      return p;
+    };
+    await expect(engine.simulateCapture(request(100, { psf: rotational(0.64) }))).resolves.toBeDefined();
+    await expect(engine.simulateCapture(request(100, { psf: rotational(0.63) }))).rejects.toThrow(/^lens\.psf: .* The profile's field grid must cover the frame's sites \(to 0\.45 mm by 0\.45 mm from the axis\)\.$/u);
+    // The reproduction: the 1 mm equidistant fisheye's 100 µm diffraction PSF used as lens.psf at 200 µm (outer site centres 0.9 mm from the axis).
+    await expect(engine.simulateCapture(request(200, { projection: "fisheye-equidistant", psf: await source("fisheye-equidistant") })))
+      .rejects.toThrow(new InvalidConfigurationError(GRID + "0.9 mm by 0.9 mm from the axis)."));
+  }, scaledTimeout(120_000));
+});

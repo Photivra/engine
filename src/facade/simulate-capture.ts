@@ -93,6 +93,7 @@ import { prepareEnvironmentLensFieldMapping, undistortedImagePoint, type Environ
 import type { RadialDistortionProfile } from "../optics/radial-distortion.js";
 import type { BrownConradyDistortionProfile } from "../optics/brown-conrady-distortion.js";
 import { prepareIlluminationVignettingThroughput, type IlluminationVignettingProfile } from "../optics/illumination-vignetting.js";
+import { parseLensSampledPsfProfile, resolveLensSampledPsfKernel } from "../optics/lens-psf-profile.js";
 import type { CalculateSensorPsfIrradianceQuadratureInput } from "../optics/sensor-psf-quadrature.js";
 import type { CalculateEnvironmentSensorPhotoSignalInput } from "../sensor/environment-photo-signal.js";
 import { createRollingShutterCaptureExposureSchedule, resolveElectronicRollingShutterExposureSchedule,
@@ -2258,6 +2259,8 @@ async function runCaptureBody(options: SimulateCaptureOptions, run: CaptureRun,
     if (p.kind !== "sampled-local") fail("lens.psf.kind must be sampled-local.");
     requireInputObject(p.configuration, "lens.psf.configuration");
     if (pupil) fail("lens.psf cannot be combined with lens.pupilSampling: geometric defocus would be counted twice.");
+    // The profile, at the request, as lens.vignetting's is (its field grid once the frame is known, below).
+    try { parseLensSampledPsfProfile((p.configuration as { psf?: { profile?: unknown } }).psf?.profile); } catch (error) { fail("lens.psf: " + (error as Error).message); }
     lensPsf = p as unknown as typeof lensPsf;
   }
   // Diffraction (2.1): validated here, built once the f-number is resolved.
@@ -3235,11 +3238,10 @@ async function runCaptureBody(options: SimulateCaptureOptions, run: CaptureRun,
     const prepared = prepareEnvironmentLensFieldMapping(lensFieldMapping), mm = pitch / 1000;
     // lens.psf's farthest tap from its destination, mm (sensorPsfSourcePoint); a malformed profile is refused where it is parsed.
     let px = 0, py = 0;
-    try { for (const { kernel: k } of lensPsf!.configuration.psf.profile.nodes) {
+    if (lensPsf) for (const { kernel: k } of lensPsf.configuration.psf.profile.nodes) {
       px = Math.max(px, Math.max(k.centerSampleX, k.widthSamples - 1 - k.centerSampleX) * k.samplePitchMicrometersX / 1000);
       py = Math.max(py, Math.max(k.centerSampleY, k.heightSamples - 1 - k.centerSampleY) * k.samplePitchMicrometersY / 1000);
-    } } catch { /* no lens.psf */ }
-    if (!(px + py < Infinity)) px = py = 0;
+    }
     for (const sx of [-1, 1]) for (const sy of [-1, 1]) for (const q of queryOffsetsSites) {
       const x = (sx * ((nativeWidth - 1) / 2 + r) + q.x) * mm + sx * px, y = (sy * ((nativeHeight - 1) / 2 + r) + q.y) * mm + sy * py;
       let cause = "A ray does not point toward the scene plane.";
@@ -3770,6 +3772,17 @@ async function runCaptureBody(options: SimulateCaptureOptions, run: CaptureRun,
   }
   // lens.diffraction's kernel taps too, once its radius is known (#908).
   if (diffraction) checkLensField(diffraction.kernelRadiusSamples);
+  // A caller lens.psf's kernel is resolved at each site's query points (the centre plus the query offsets): its field grid must cover the
+  // farthest of them at each corner, for the first and last spectral node (the resolver keeps the rotational and wavelength rules).
+  if (lensPsf && !catalogue && !idealReference) {
+    const w = quadratureWavelengths(), reach = (n: number, s: number, q: (o: { x: number; y: number }) => number): number =>
+      s * ((n - 1) / 2 + Math.max(...queryOffsetsSites.map((o) => s * q(o)))) * pitch / 1000;
+    const xs = [-1, 1].map((s) => reach(nativeWidth, s, (o) => o.x)), ys = [-1, 1].map((s) => reach(nativeHeight, s, (o) => o.y));
+    try { for (const x of xs) for (const y of ys) for (const wavelengthNm of [w[0]!, w[w.length - 1]!]) resolveLensSampledPsfKernel({ ...lensPsf.configuration.psf, wavelengthNm, fieldPointMm: { x, y: -y } }); } catch (error) {
+      fail("lens.psf: " + (error as Error).message + " The profile's field grid must cover the frame's sites (to " + +Math.max(-xs[0]!, xs[1]!).toPrecision(6) + " mm by " +
+        +Math.max(-ys[0]!, ys[1]!).toPrecision(6) + " mm from the axis).");
+    }
+  }
   const psf = lensPsf ?? (diffractionObjectSpace ? { kind: "not-applied" as const, evidence,
     limitation: "No environment PSF: lens diffraction is applied upstream by the scene provider as an object-space convolution (request.diffraction)." } : undefined) ??
     (defocusSiteKernels && defocusImageSpace ? { kind: "not-applied" as const, evidence, limitation: "No environment PSF: lens defocus" + (diffraction ? " (with lens.diffraction)" : "") +
