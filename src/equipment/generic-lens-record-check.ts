@@ -55,9 +55,9 @@ export function parseGenericLensRecord(value: unknown, path = "record"): Generic
 
 /**
  * @internal The check of {@link parseGenericLensRecord} on a record that is already a private plain-data copy, so no copy is made and it is
- * returned as given. Its callers pass such a copy: `simulateCapture`, through the opt-in kit, its `callerDataCopy` of
- * `lens.catalogue.record`, and {@link mergeGenericLensValues} the record it builds from the lens's own and the request's values, each
- * read once. A caller's own object goes through `parseGenericLensRecord`.
+ * returned as given. Its callers pass such a copy: `simulateCapture` (through the opt-in kit), the layered pixel query and the framing
+ * functions their `callerDataCopy` of `lens.catalogue.record`, and {@link mergeGenericLensValues} the record it builds from the lens's
+ * own and the request's values, each read once. A caller's own object goes through `parseGenericLensRecord`.
  */
 export function checkGenericLensRecord(value: unknown, path: string): GenericLensRecord {
   requireInputObject(value, path);

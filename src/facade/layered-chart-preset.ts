@@ -6,9 +6,10 @@
  * that calls the preset carries this module; a capture worker that calls `prepareLayeredChartScenes()` loads it beside the
  * layered sum, as its own on-demand chunk, and records it with `setLayeredCardPrint` (`image-plane-support.ts`), where the
  * scene module (`layered-chart-scene.ts`) reads it when a card's print is first sampled. It imports nothing of the scene module
- * at run time. 2.31.0 (#844): that loader keeps only `layeredCardOverlay` and `layeredLayersText`, so the worker's chunk carries the
- * card prints and the text of the `scene.layers` assumption (moved here from the layered chunk to keep that chunk under its size
- * limit; the two chunks always load together) and not the preset's own functions.
+ * at run time. 2.31.0 (#844): that loader keeps only six items, `layeredCardOverlay` and five texts (`layeredLayersText`, the text of
+ * the `scene.layers` assumption; `layeredExpectedSignalText`, `layeredDefocusText`, `layeredFastCatsEyeText` and `layeredShapedKernelText`), so the worker's chunk
+ * carries the card prints and those texts (moved here from the layered chunk to keep that chunk under its size limit; the two chunks
+ * always load together) and not the preset's own functions.
  */
 
 import { InvalidConfigurationError } from "../core/configuration-error.js";
@@ -167,8 +168,15 @@ export const layeredDefocusText = "A layered chart scene implies lens.defocus { 
 export const layeredFastCatsEyeText = "Fast: the lens's bokeh leaves out its cat's eye (the pupil clipped by field position), so each surface's kernel is the axis kernel everywhere; the exact method " +
   "(fast: false, the default for DNG, JPEG and PNG) shapes it at each field zone.";
 
+/**
+ * Internal (2.31.0, release review): the end of the layered sum's refusal of a shaped kernel above its edge bound (`checkShaped` in
+ * layered-scene-setup.ts), here as {@link layeredExpectedSignalText} is.
+ */
+export const layeredShapedKernelText = " for a shaped kernel (LAYERED_CHART_LIMITS.maximumEdgeKernelRadiusSites). Reduce the defocus or the f-number's aperture.";
+
 /** Internal: what the scene and setup modules read of this module once it is loaded (`setLayeredCardPrint`). */
-export type LayeredCardPrint = readonly [overlay: typeof layeredCardOverlay, layersText: typeof layeredLayersText, expectedSignalText: string, defocusText: string, fastCatsEyeText: string];
+export type LayeredCardPrint = readonly [overlay: typeof layeredCardOverlay, layersText: typeof layeredLayersText, expectedSignalText: string, defocusText: string, fastCatsEyeText: string,
+  shapedKernelText: string];
 
 // The staircase preset ----------------------------------------------------------------------------------------------------------
 
@@ -198,7 +206,7 @@ interface PresetDepths { n: number; f: number; first: number; ratio: number; spa
 
 function presetDepthInput(record: Record<string, unknown>): PresetDepths {
   const first = LAYERED_CHART_PRESET_SCALES[record.scale as keyof typeof LAYERED_CHART_PRESET_SCALES];
-  if (typeof record.scale !== "string" || !Object.hasOwn(LAYERED_CHART_PRESET_SCALES, record.scale) || first === undefined)
+  if (typeof record.scale !== "string" || !Object.hasOwn(LAYERED_CHART_PRESET_SCALES, record.scale))
     fail("scale must be \"macro\", \"tabletop\" or \"large\".");
   const count = record.cards === undefined ? 5 : record.cards;
   if (typeof count !== "number" || !Number.isInteger(count) || count < 1 || count > 9) fail("cards must be an integer from 1 to 9.");
@@ -212,12 +220,13 @@ function presetDepthInput(record: Record<string, unknown>): PresetDepths {
 
 /** The preset's distances at focus distance s, unchecked (see presetDistances). */
 function presetArithmetic(s: number, input: PresetDepths): { distances: number[]; backPlaneDistanceM: number } {
-  const { n, first, ratio } = input, front = Math.floor((n - 1) / 2), behind = n - 1 - front;
+  const { n, first, ratio } = input, front = (n - 1) >> 1, behind = n - 1 - front;
   const behindDistances: number[] = [];
   let d = s, step = first;
-  for (let i = 0; i < Math.max(behind, front) + 1; i++) { d += step; behindDistances.push(d); step *= ratio; }
+  // behind = ⌈(n − 1)/2⌉ ≥ front = ⌊(n − 1)/2⌋ (n an integer from 1 to 9): the steps behind the focus plane and one for the back plane.
+  for (let i = 0; i <= behind; i++) { d += step; behindDistances.push(d); step *= ratio; }
   const distances = [...behindDistances.slice(0, front).map((b) => s * b / (2 * b - s)).reverse(), s, ...behindDistances.slice(0, behind)];
-  return { distances, backPlaneDistanceM: behindDistances[behindDistances.length - 1]! + step };
+  return { distances, backPlaneDistanceM: d + step };
 }
 
 /**
@@ -229,8 +238,10 @@ function presetArithmetic(s: number, input: PresetDepths): { distances: number[]
  */
 function presetDistances(s: number, input: PresetDepths): { distances: number[]; backPlaneDistanceM: number } {
   const { f, spaced } = input, { distances, backPlaneDistanceM } = presetArithmetic(s, input);
-  if (distances[0]! <= 1.01 * f) fail("The nearest card (" + formatDistance(distances[0]!) + ") is within the lens's focal length; focus farther or use a smaller " +
-    (spaced ? "spacing.firstStepM or spacing.stepRatio." : "scale."), { option: "nearestCardDistanceM", valueM: distances[0]!, limitM: 1.01 * f });
+  // #932: a smaller scale is offered only where there is one (not for macro, the smallest; without spacing, `first` is the scale's step).
+  const scale = input.first > 1e-3 ? " or use a smaller scale." : ".";
+  if (distances[0]! <= 1.01 * f) fail("The nearest card (" + formatDistance(distances[0]!) + ") is within the lens's focal length; focus farther" +
+    (spaced ? " or use a smaller spacing.firstStepM or spacing.stepRatio." : scale), { option: "nearestCardDistanceM", valueM: distances[0]!, limitM: 1.01 * f });
   if (spaced) {
     const all = [...distances, backPlaneDistanceM];
     for (let k = 1; k < all.length; k++) if (!(all[k]! > all[k - 1]!))
@@ -239,12 +250,12 @@ function presetDistances(s: number, input: PresetDepths): { distances: number[];
   }
   // #876: with or without spacing; the scene takes no surface beyond 1e6 m.
   if (!(backPlaneDistanceM <= 1e6)) fail((spaced ? "spacing" : "focusDistanceM") + " puts the preset's back plane beyond 1000000 m (" + formatDistance(backPlaneDistanceM) + "); " +
-    (spaced ? "use a smaller spacing.firstStepM or spacing.stepRatio." : "focus closer or use a smaller scale."),
+    (spaced ? "use a smaller spacing.firstStepM or spacing.stepRatio." : "focus closer" + scale),
     { option: "backPlaneDistanceM", valueM: backPlaneDistanceM, limitM: 1e6 });
   // #832, #878: no two cards print one depth label (labels differ to hundredths of a millimeter at most).
   const texts = layeredDepthLabelTexts(distances), k = texts.findIndex((t, i) => texts.indexOf(t) < i);
   if (k >= 0) fail((spaced ? "spacing.firstStepM is too small" : "focusDistanceM is too close") + " for the depth labels: two cards near " + formatDistance(distances[k]!) +
-    " print the same label at hundredths of a millimeter" + (spaced ? "." : "; focus farther or use a smaller scale."),
+    " print the same label at hundredths of a millimeter" + (spaced ? "." : "; focus farther" + scale),
     { option: spaced ? "spacing.firstStepM" : "focusDistanceM", valueM: distances[k]! });
   return { distances, backPlaneDistanceM };
 }
@@ -359,7 +370,7 @@ export function calculateLayeredChartPresetFocusLimit(input: PresetDepthInput & 
   const depths = presetDepthInput(record);
   const D = finite(record.nearestCardDistanceM, "nearestCardDistanceM", 0, 1e6, true);
   const at = record.focusDistanceM === undefined ? undefined : finite(record.focusDistanceM, "focusDistanceM", 0, 1e6, true);
-  const front = Math.floor((depths.n - 1) / 2);
+  const front = (depths.n - 1) >> 1;
   let S = 0, step = depths.first;
   for (let i = 0; i < front; i++) { S += step; step *= depths.ratio; }
   const root = (target: number): number => {

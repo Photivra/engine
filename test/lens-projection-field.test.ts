@@ -103,7 +103,7 @@ describe("lens.defocus's field variation on a projection lens whose field ends i
   // the capture failed with InvalidScientificInputError "subjectDistanceM must be a finite number greater than zero." (from 224 to 247 µm here).
   const FIELD = "lens.defocus with lens.projection: the frame's edge passes the lens's field, and the disc's field variation is evaluated on the frame's edges. " +
     "Use a longer lens.focalLengthMm or a smaller frame.";
-  const ROTATION = "motion.angularVelocityRadPerSec or motion.handheld turns the camera to or past 90° from where the exposure started for part of the frame: " +
+  const ROTATION = "motion.angularVelocityRadPerSec or motion.handheld turns part of the frame to or past 90° from where the exposure started at one of its sampled instants (sensor.temporalSampleCount): " +
     "lower the rotation or exposure.shutterSeconds.";
   const defocus = (pitch: number, more: Partial<SimulateCaptureOptions> = {}): SimulateCaptureOptions => at(pitch, { lens: lens(undefined, { focusDistanceM: 3,
     defocus: { model: "geometric-disc" } }), exposure: { mode: "manual", shutterSeconds: 1 / 125, iso: 100 }, ...more });

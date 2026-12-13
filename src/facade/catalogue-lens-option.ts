@@ -3,8 +3,8 @@
 /**
  * #838 (2.31.0): a request's `lens.catalogue`, read in one place for `simulateCapture` and the layered pixel query, so that the two
  * accept and refuse the same inputs with the same texts: an id, or `{ kind, record, values, bokeh, fast, flare, breathing }` (the
- * `SimulateCaptureLensCatalogueRecord` of `simulateCapture`). `calculateLayeredChartSurfaceAtPixelWithCatalogueLens` and
- * `simulateCapture` both read it here. The capture's refusal helpers (`fail`, `allowKeys`, `fastOverride`) are defined here too, one
+ * `SimulateCaptureLensCatalogueRecord` of `simulateCapture`). `calculateLayeredChartSurfaceAtPixelWithCatalogueLens`, `simulateCapture`
+ * and (#884) `calculateChartFraming` and `calculateSubjectDistanceForFraming` read it here. The capture's refusal helpers (`fail`, `allowKeys`, `fastOverride`) are defined here too, one
  * copy for both.
  *
  * The module imports no lens catalogue, record check or merge: {@link catalogueLensRecord} takes them as arguments, so that the capture
@@ -36,10 +36,13 @@ export function fastOverride(record: Record<string, unknown>, path: string): boo
 /**
  * A private plain-data copy of a caller's value: arrays and objects copied level by level (own enumerable fields, each read once, an own
  * `"__proto__"` key kept as an own field), other values as they are. Taken when the request is read, so a caller's later change (or a
- * getter's next answer) cannot reach the check or the resolution.
+ * getter's next answer) cannot reach the check or the resolution. #913: `depth` levels only (3: a lens record's deepest object,
+ * `bokeh.blades`, is at level 2); a value still an object below that sits where the record takes a number, a string or a Boolean, and
+ * the record check refuses it by name without reading into it, so a cyclic or deeply nested value is refused, not a RangeError.
  */
-export const callerDataCopy = (value: unknown): unknown => Array.isArray(value) ? value.map(callerDataCopy) : value === null || typeof value !== "object" ? value :
-  Object.fromEntries(Object.keys(value).map((key) => [key, callerDataCopy((value as Record<string, unknown>)[key])]));
+export const callerDataCopy = (value: unknown, depth = 3): unknown => !depth || value === null || typeof value !== "object" ? value :
+  Array.isArray(value) ? value.map((item) => callerDataCopy(item, depth - 1)) :
+  Object.fromEntries(Object.keys(value).map((key) => [key, callerDataCopy((value as Record<string, unknown>)[key], depth - 1)]));
 
 /**
  * `lens.catalogue` as read by {@link parseCatalogueLensOption}: the id (`kind`, or the shorthand id as given; unchecked, the resolution

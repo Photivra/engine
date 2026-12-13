@@ -48,6 +48,7 @@
  */
 
 import { fail } from "./layered-input.js";
+import { LAYERED_MOTION_WORK_HINT } from "./refusal-texts.js";
 import { layeredCardPrint } from "./image-plane-support.js";
 import { siteKernelRuns } from "../optics/site-kernel-runs.js";
 import { createDefocusDiscSiteKernel, defocusDiscKernelRadius, defocusDiscLimitMessage } from "../optics/defocus-disc-kernel.js";
@@ -109,6 +110,8 @@ export interface LayeredRequestContext {
   viewFast: { layers: boolean };
   /** #751: the anti-aliasing filter's spots (their weights, in the order of `queryOffsetsSites` within each aperture node). */
   antiAliasing?: { components: readonly { normalizedWeight: number }[] } | undefined;
+  /** 2.31.0 (#919): with a caller `lens.vignetting`, refuses by that option a sensor point (mm from the axis) its profile does not cover. */
+  shade?: ((xMm: number, yMm: number) => void) | undefined;
   /** #744: the facade's prepared lens geometry (still camera) with a projection, distortion or vignetting; undefined without them. */
   lensGeometry?: Pick<PreparedDefocusImageSpaceGeometry, "lookOf" | "sensorPointOf"> | undefined;
   /** #745: the request's `illumination`, resolved with an illuminant resolver (the capture's, or the view's portable one). */
@@ -256,8 +259,9 @@ export function resolveLayeredRequest(input: { top: Record<string, unknown>; len
   // #761: chart units per frame unit (1 without chartSize): the scene is resolved in chart units (u = ±1 at the chart's left and right
   // edges), and each surface is read at frame point (u, v) as chart point (c·u, c·v); its rectangle in frame units is divided by c.
   const c = chartSize ? input.metresPerFrameUnit! / (chartSize.widthM / 2) : 1;
-  const scene = top.scene as LayeredChartScene, surfaceForms: unknown[] = [],
-    resolved = resolveLayeredChartScene({ scene, aspect: chartSize ? chartSize.heightM / chartSize.widthM : input.aspect }, surfaceForms);
+  // #922: `inputs`, each material's caller input in material order, for the digest.
+  const scene = top.scene as LayeredChartScene, surfaceForms: unknown[] = [], inputs: unknown[] = [],
+    resolved = resolveLayeredChartScene({ scene, aspect: chartSize ? chartSize.heightM / chartSize.widthM : input.aspect }, surfaceForms, inputs);
   const surfaces = c === 1 ? resolved.surfaces : resolved.surfaces.map((s): ResolvedLayeredSurface => ({ ...s, rect: s.rect && { u0: s.rect.u0 / c, v0: s.rect.v0 / c, u1: s.rect.u1 / c, v1: s.rect.v1 / c },
     materialAt: (u, v) => s.materialAt(u * c, v * c) }));
   const fisheye = lens.projection !== undefined && lens.projection !== "rectilinear";
@@ -282,12 +286,13 @@ export function resolveLayeredRequest(input: { top: Record<string, unknown>; len
   // as the resolver collects it: one entry per surface, a card's [distanceM, centerU, centerV, width, height, its chart's preset and
   // resolved parameters, depthLabel, border], then the back plane's [distanceM] or [distanceM, its lights' [seed, columns, rows, jitter,
   // luminousIntensityCandela, illuminant]], the illuminant as resolved: its id ("cie-a" however written, null or omitted included;
-  // "planckian-…K"), or for daylight and a caller spectrum [id, its values at 1 nm over 380–780 nm]. Fields the scene ignores (the preset's derived depthLabelText, starCenter
-  // and uncappedLuminousIntensityCandela) and defaults written out do not change it. The materials (the back plane's reflectance among
-  // them) enter the digest as data beside it (simulate-capture.ts).
+  // "planckian-…K"), or for daylight and a caller spectrum [id, its data: a tabulated spectrum's pairs (2.31.0, #922), else its values at 1 nm
+  // over 380–780 nm]. Fields the scene ignores (the preset's derived depthLabelText, starCenter and uncappedLuminousIntensityCandela) and
+  // defaults written out do not change it. The materials (the back plane's reflectance among them) enter the digest as data beside it
+  // (simulate-capture.ts), each caller spectrum from its input (#922: a tabulated one as its pairs).
   const digestForm = { kind: "layered-chart", surfaces: surfaceForms };
   const callerScene = Object.freeze({ kind: "material-function" as const, sceneId: "layered-chart", materialAt, materials: Object.freeze(materials),
-    materialInputs: Object.freeze(materials.map(() => ({}))), digestForm }) as unknown as ResolvedCallerMaterialScene;
+    materialInputs: inputs, digestForm }) as unknown as ResolvedCallerMaterialScene;
   let kernels: SurfaceKernel[] | undefined, depths: LayeredChartDepth[] | undefined;
   const request: LayeredRequest = {
     multi: !resolved.singlePlane, resolved,
@@ -431,8 +436,7 @@ export function resolveLayeredRequest(input: { top: Record<string, unknown>; len
     const motion = mov;
     if (!motion || sites === undefined || sites * request.midpoints! <= LAYERED_MOTION_WORK_LIMIT) return;
     fail("scene.kind \"layered-chart\" with a moving camera forms one layered sum per site and temporal midpoint: this request reads " + sites + " sites × " + request.midpoints +
-      " midpoints = " + sites * request.midpoints! + ", above the bound of " + LAYERED_MOTION_WORK_LIMIT + " (2²⁴, a still camera's largest default frame). Render a region, " +
-      "a smaller frame, or fewer midpoints (sensor.temporalSampleCount).");
+      " midpoints = " + sites * request.midpoints! + ", above the bound of " + LAYERED_MOTION_WORK_LIMIT + LAYERED_MOTION_WORK_HINT);
   }
   /** #746: the signal's instants: the global shutter's midpoints, or each native row's own under a rolling shutter that scans by rows. */
   function instantsOf(): { instants?: readonly number[]; instantsOfRow?: (y: number) => readonly number[] } {
@@ -461,7 +465,9 @@ export function resolveLayeredRequest(input: { top: Record<string, unknown>; len
   /** #744: the lens map of the facade's lens geometry (one per request; the capture's and the view's are the same map); #746 with the camera's rotation. */
   let lensMap: LayeredLensMap | undefined;
   function lensMapOf(context: LayeredRequestContext): LayeredLensMap | undefined {
-    const g = context.lensGeometry, motion = mov;
+    const g0 = context.lensGeometry, motion = mov;
+    // #919: a lattice point outside a caller's lens.vignetting profile is refused by that option (context.shade), not by the calculation.
+    const g = g0 && context.shade ? { ...g0, lookOf: (x: number, y: number, t: number): ReturnType<typeof g0.lookOf> => { try { return g0.lookOf(x, y, t); } catch (error) { context.shade!(x, y); throw error; } } } : g0;
     // #746: the still geometry (the moving one at t = 0, where its rotation is the identity) turned by one rotation matrix per instant.
     return g && (lensMap ??= createLayeredLensMap({ geometry: motion ? { lookOf: (x, y) => g.lookOf(x, y, 0), sensorPointOf: (look) => g.sensorPointOf(look, 0) } : g,
       pitchMicrometers: context.pitch, distanceM: context.subjectDistanceM, metresPerFrameUnit: context.metresPerFrameUnit,
@@ -515,7 +521,7 @@ export function resolveLayeredRequest(input: { top: Record<string, unknown>; len
     // #841: the message says "a non-rectilinear lens" for lens.projection "equirectangular" and "a fisheye lens" otherwise: the other
     // projections are "fisheye-…" (lens-projection.ts), and a catalogue lens or record that is not rectilinear is of kind "fisheye".
     // #889: a catalogue lens's message suggests another lens, since its focal length is fixed and a smaller frame does not help.
-    if (map && (fisheye || cat !== undefined && cat.lens.projection !== "rectilinear")) checkLayeredFisheyeFieldAngle({ geometry: { lookOf: (x, y, t) => { try { return geometry.lookOf(x, y, t); } catch { return backward; } } }, pitchMicrometers: context.pitch, nativeWidth: context.nativeWidth, nativeHeight: context.nativeHeight,
+    if (map && (fisheye || cat !== undefined && cat.lens.projection !== "rectilinear")) checkLayeredFisheyeFieldAngle({ geometry: { lookOf: (x, y, t) => { try { return geometry.lookOf(x, y, t); } catch { context.shade?.(x, y); return backward; } } }, pitchMicrometers: context.pitch, nativeWidth: context.nativeWidth, nativeHeight: context.nativeHeight,
       reachSites: createLayeredLatticeGeometry(input).lensReachSites, nonRectilinear: lens.projection === "equirectangular", catalogue: cat !== undefined, ...instantsOf() });
     return input;
   }
@@ -583,8 +589,8 @@ function defocusFail(error: unknown): never {
 /** #749: refuses a shaped kernel above the layered sum's edge bound (128 sites). */
 function checkShaped(R: number): void {
   const bound = LAYERED_CHART_LIMITS.maximumEdgeKernelRadiusSites.shaped;
-  if (R > bound) fail("lens.defocus: a surface's blur needs a kernel radius of " + R + " sites; at card edges the layered sum takes at most " + bound +
-    " for a shaped kernel (LAYERED_CHART_LIMITS.maximumEdgeKernelRadiusSites). Reduce the defocus or the f-number's aperture.");
+  // The text's end is in the preset's chunk, which loads beside this one (layeredShapedKernelText).
+  if (R > bound) fail("lens.defocus: a surface's blur needs a kernel radius of " + R + " sites; at card edges the layered sum takes at most " + bound + layeredCardPrint()[5]);
 }
 
 /** #741: the catalogue lens's bokeh options: its blades and spherical aberration, and its cat's eye on the full method (lens.catalogue/cats-eye). */

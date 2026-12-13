@@ -111,6 +111,21 @@ describe("on-demand CPU kits (#594)", () => {
       vi.resetModules();
     }
   }, scaledTimeout(60_000));
+  // #914: the exact catalogue grid's chunk (an exact request with lens.catalogue.fast) fails as the kits do; it rejected with the raw import error.
+  it("turn a failed load of the exact catalogue grid into quality-code-unavailable", async () => {
+    try {
+      vi.resetModules();
+      vi.doMock("../src/facade/catalogue-lens-grid-exact.js", () => { throw new Error("module catalogue-lens-grid-exact moved away"); });
+      const engine = await import("../src/index.js");
+      const failed = await engine.simulateCapture({ scene: { preset: "siemens-star" }, fast: false, output: { width: 24, height: 16 }, sensor: { spectralStepNanometers: 50 },
+        lens: { catalogue: { kind: "pv-50-1.8", fast: true } } }).then(() => "resolved", (error: unknown) => error);
+      expect(failed).toBeInstanceOf(engine.ImageKernelExecutionError);
+      expect((failed as InstanceType<typeof engine.ImageKernelExecutionError>).reason).toBe("quality-code-unavailable");
+    } finally {
+      vi.doUnmock("../src/facade/catalogue-lens-grid-exact.js");
+      vi.resetModules();
+    }
+  }, scaledTimeout(60_000));
   // #658: each kit is one tuple read by position; every position constant names the export it stands for, and every slot is used.
   it("read every export at the position its constant names", () => {
     const positions = kits as unknown as Record<string, number>;

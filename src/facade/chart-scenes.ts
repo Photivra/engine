@@ -322,7 +322,8 @@ function reflectance(value: unknown, name: string): number {
   if (typeof value !== "number" || !Number.isFinite(value) || value < 0 || value > 1) throw new InvalidConfigurationError(name + " must be a reflectance in [0, 1].");
   return value;
 }
-function integerIn(value: unknown, name: string, minimum: number, maximum: number): number {
+/** @internal An integer in [minimum, maximum], refused by name (InvalidConfigurationError); simulateCapture uses it too (2.31.0 size pass). */
+export function integerIn(value: unknown, name: string, minimum: number, maximum: number): number {
   if (typeof value !== "number" || !Number.isSafeInteger(value) || value < minimum || value > maximum) throw new InvalidConfigurationError(name + " must be an integer from " + minimum + " to " + maximum + ".");
   return value;
 }

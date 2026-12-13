@@ -15,7 +15,7 @@ import { IRRADIANCE_SAMPLE_REFUSAL } from "../src/optics/site-kernel-runs.js";
 
 describe("shared refusal texts", () => {
   it("are the texts the capture refuses with", () => {
-    expect(ROTATION_PAST_90).toBe("motion.angularVelocityRadPerSec or motion.handheld turns the camera to or past 90° from where the exposure started for part of the frame: lower the rotation or exposure.shutterSeconds.");
+    expect(ROTATION_PAST_90).toBe("motion.angularVelocityRadPerSec or motion.handheld turns part of the frame to or past 90° from where the exposure started at one of its sampled instants (sensor.temporalSampleCount): lower the rotation or exposure.shutterSeconds.");
     expect(DEFOCUS_PAST_LENS_FIELD).toBe("lens.defocus with lens.projection: the frame's edge passes the lens's field, and the disc's field variation is evaluated on the frame's edges. Use a longer lens.focalLengthMm or a smaller frame.");
     expect(DIFFRACTION_KERNEL_PITCH).toBe("Diffraction kernels must sample the site pitch exactly.");
     expect(IRRADIANCE_SAMPLE_REFUSAL).toBe("Irradiance samples must be finite, non-negative and within the declared magnitude.");
