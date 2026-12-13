@@ -18,7 +18,7 @@
     by id (#838, #842, #854, #867, #868, #882, #883, #884);
   - layered scenes: captures back to 2.29.0's CPU time and large blurs read in bands (#848, #888), the preset's fixes (#830 to
     #834, #876, #878, #881), a region estimate by content (#843), clearer refusals (#841, #889);
-  - portable powers (#829, #861 to #863), GPU allocation errors (#836, #887), bundles (#658, #844), tests (#837, #866, #877);
+  - portable powers (#829, #861 to #863), GPU allocation errors (#836, #887), bundles (#658, #844), tests (#837, #866, #877, #912);
   - the documentation site's tables, text weight, search page, local preview and equations, and documents that state facts
     (#835, #846, #847, #849 to #853, #859, #860, #864, #865, #869, #875).
 - **Why a minor version:**
@@ -183,24 +183,29 @@ A 192 × 128 fast request with the four-spot filter (PV 50 1.8 at f/1.8, Siemens
 
 ## Local runs on the integration branch
 
-On one shared Linux machine (4-CPU Intel Xeon at 2.10 GHz, Node 24.22.3), one heavy process at a time, December 13, 2026, on
-the final integration tree (`e231-fin` at `3fe50da`, the tree of this record before this section was filled in):
+On one shared Linux machine (4-CPU Intel Xeon at 2.10 GHz, Node 24.22.3), one heavy process at a time, December 13, 2026. The
+suite without coverage, `check:static` and the build row ran on `e231-fin` at `3fe50da` (the tree of this record before this
+section was filled in; the later split of `test/setting-refusals.test.ts` added two tests); the other rows ran on `a5f2051`:
 
 | Run | Result | Duration |
 | --- | --- | --- |
 | `npm run check:static` (lint, typecheck, license, header, identity and browser-surface gates) | passed | 44 s |
 | `npx vitest run --maxWorkers=2` (the whole suite, default timeouts, no coverage) | 551 files passed, 1 skipped; 5,726 tests passed, 4 skipped | 3,300 s |
 | `npm run build`, `npm run docs:check`, `npm run pack:check`, `scripts/generate-api-reference.mjs` | passed (55 WGSL literals minified; 426 Markdown files, 4,765 links, 188 complete importing examples; 1,392 packed files; 2,151 root symbols) | — |
-| `node --test scripts/test-gates.mjs` | 9 of 9 passed | — |
+| `npm run coverage` (the whole suite, one process, default timeouts) | 551 files passed, 1 skipped; 5,728 tests passed, 4 skipped; statements 96.36 %, branches 93.1 %, functions 98.57 %, lines 97.96 % (thresholds 90/80/90/90) | 6,125 s |
+| `npm run test:webgpu` (SwiftShader, Chromium headless) | 213 of 213 in 9 files | 3,511 s |
+| `npm run release:consumer-check` | passed: 188 typed doc snippets and the packed consumers | — |
+| The site: its tests, build, a second build, the static checks, the browser pass and Lighthouse | 65 of 65 tests; 488 pages and 2 examples; the second build byte-identical; requests, links, meta, budgets, fonts, HTML and identity passed; 488 pages loaded and 40 axe runs passed; Lighthouse passed on 20 pages | 76 s (browser), 403 s (Lighthouse) |
+| `node --test .github/test-ci-tools.mjs` | 16 of 16 passed | — |
+| `node --test scripts/test-gates.mjs` | 10 of 10 passed | — |
 
 The whole suite's first run on this branch (before #908's refusal order was restored) failed one test,
 `test/simulate-capture-defocus.test.ts`, whose malformed `lens.psf` with `lens.defocus` read the profile's text in place of the
-combination refusal; the order was fixed and the test passes unchanged. Tests over 60 s under coverage were split into parts
-(the catalogue anti-aliasing and exact-grid bounds, the lean planner, `test/setting-refusals.test.ts`'s renders without f/8);
-three remain over it, each one call that cannot be divided: the lean planner's whole-frame comparison (94 s, one comparison of
-two captures) and PV 800 9's two 64 × 64 captures in `test/setting-refusals.test.ts` (64 to 75 s each).
-
-<!-- pending: the whole suite under coverage, on this machine or CI. -->
+combination refusal; the order was fixed and the test passes unchanged. The first run of the consumer check failed on
+`docs/SENSOR_PROFILES.md`'s indented example (#912); the reader was fixed and the check passes. Tests over 60 s under coverage
+were split into parts (the catalogue anti-aliasing and exact-grid bounds, the lean planner, `test/setting-refusals.test.ts`'s
+renders without f/8); three remain over it, each one call that cannot be divided: the lean planner's whole-frame comparison
+(94 s, one comparison of two captures) and PV 800 9's two 64 × 64 captures in `test/setting-refusals.test.ts` (64 to 75 s each).
 
 ## Release gates
 
@@ -217,10 +222,6 @@ count only when its head tree is `main`'s tree after the squash.
 - [ ] The quiet-machine timings: #848's paired regions and the capture timing ratio of #861's portable powers.
 - [ ] The hardware GPU run, recorded in [WEBGPU_DEVICES.md](WEBGPU_DEVICES.md), and the Safari screenshots (Mac).
 - [ ] The site preview and the accessibility pass (`docs/design/engine-site.md`, section 10).
-- [ ] The whole suite under coverage (`npm run coverage`).
-- [ ] `npm run test:webgpu`.
-- [ ] `npm run release:consumer-check`.
-- [ ] The site's checks.
 - [ ] `test/public-surface-2-31-review.test.ts`, the release review's test of hostile and boundary input through the root exports.
 - [ ] The pull request's CI run and the WebGPU conformance run on the release commit, with their run numbers.
 - [ ] The owner's approval to tag `v2.31.0` (AGENTS.md rule 3), and publication.

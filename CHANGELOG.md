@@ -10,7 +10,7 @@ capture's whole `lens.catalogue` in the pixel query and the framing functions, a
 #868, #882, #883, #884); layered captures back to 2.29.0's CPU time and large blurs read in bands (#848, #888), layered preset
 fixes (#830 to #834, #876, #878, #881), a region estimate by content (#843) and clearer layered refusals (#841, #889); portable
 powers (#829, #861 to #863); GPU allocation errors (#836, #887); bundles (#658, #844); and the documentation site's tables, text
-weight, search page and local preview (#835, #846, #847, #849 to #853, #859, #860, #864, #865, #869, #875). It is minor because it
+weight, search page and local preview (#835, #846, #847, #849 to #853, #859, #860, #864, #865, #869, #875, #912). It is minor because it
 changes some outputs, refusals and result types (listed first below) and adds 2 root exports (2,149 → 2,151; runtime exports
 737 → 738) and result fields; no root export is removed and none changes kind. See the
 [2.31.0 release record](https://github.com/Photivra/engine/blob/main/docs/RELEASE_2_31_0.md).
@@ -396,6 +396,9 @@ The display view's row is the difference of two bundles' eager gzip: it rose bec
 - **Formula blocks (#835).** Displayed equations in the guides are formula blocks: on the site each is set one equation per line,
   aligned at "=", with a list of its variables where the text does not define them; on GitHub it shows as a code block. Packed
   documents changed: `docs/QUICK_START.md` and `docs/USAGE.md`.
+- **Indented code fences (#912).** The docs checks, the packed-consumer check and the site's example reader read an indented code
+  fence to its own closing fence. Before, the indented example at `docs/SENSOR_PROFILES.md:102` ran on to the next unindented
+  fence, and `npm run release:consumer-check` type-checked the prose between as code. No packed document changes.
 - **Docs (#846).** `THIRD_PARTY.md` and the other public docs state licence, source and evidence facts only: the review-process
   narration, the legal and patent disclaimers and the patent analysis are removed, the Adobe DNG patent licence notice stays,
   process steps name the maintainer, and the docs no longer call people "humans". `scripts/accept-display-view-gpu.mjs` records

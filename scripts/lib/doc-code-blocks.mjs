@@ -5,7 +5,7 @@
  * the packed-consumer check (scripts/check-release-consumer.mjs), so both number a file's blocks the same way (the block
  * indexes of docs/validation/documentation-fragments.json). A fence may be indented, as in a list item: its closing fence
  * has the same indentation, and that indentation is removed from the code. Before 2.31.0 an indented block was closed by the
- * next unindented fence of any language, so a `formula` block after it (#835) turned the prose between into "code".
+ * next unindented fence of any language, so a `formula` block after it (#835) turned the prose between into "code" (#912).
  * @param {string} text
  * @returns {{ index: number, offset: number, code: string }[]}
  */
