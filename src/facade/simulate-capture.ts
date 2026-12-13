@@ -447,7 +447,7 @@ export interface SimulateCaptureOptions {
   /**
    * Generic tier preset id or a full preset record (for example a modified copy of a catalog entry). Default "professional". A record's
    * shortest shutter is at least 1e-9 s and its longest at most 1e12 s, its widest f-number at least 0.5 and its narrowest at most 1000,
-   * and `lens.matchedReference.transmission` is a number from 0 to 1 (#879, #906).
+   * its ISO range from 1 to 1e9, and `lens.matchedReference.transmission` is a number from 0 to 1 (#879, #906).
    */
   camera?: GenericEquipmentTier | GenericEquipmentTierPreset;
   lens?: {
