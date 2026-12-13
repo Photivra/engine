@@ -8,6 +8,28 @@
  * @see docs/DEVELOPERS.md for equations, coordinate/unit conventions, blockers and support limits.
  */
 
+// Code size (2.31.0): these two exports come first so that the bundler keeps the RAW readout and its fixed-pattern noise in the capture
+// worker's entry chunk instead of a chunk of their own (1,390 to 1,514 B gzip less in the fast row; test/capture-bundle.test.ts checks it).
+// The order of the exports changes nothing else.
+export {
+  parseNativeEffectiveRasterColorSamplingBindingProfile,
+  resolveCaptureModeColorSamplingContributors,
+  resolveNativeEffectiveRasterColorSamplingBinding,
+  type CaptureModeFullFrameSampleIndex,
+  type ColorSamplingChannelComposition,
+  type ColorSamplingChannelSiteCount,
+  type ColorSamplingSiteGridDimensions,
+  type ColorSamplingSiteRect,
+  type GroupedCaptureModeSamplingAnchorDeclaration,
+  type NativeEffectiveRasterColorSamplingBindingProfile,
+  type NativeEffectiveSampleRect,
+  type ResolveCaptureModeColorSamplingContributorsInput,
+  type ResolvedCaptureModeColorSamplingContributors,
+  type ResolvedNativeEffectiveRasterColorSamplingBinding
+} from "./sensor/capture-color-sampling-binding.js";
+
+export { calculateSensorFigures, type CalculateSensorFiguresInput, type SensorFigures } from "./facade/sensor-figures.js";
+
 export { GENERIC_EQUIPMENT_TIER_PRESET_VERSION, GENERIC_EQUIPMENT_TIER_PRESET_VERSIONS, GENERIC_EQUIPMENT_TIERS, resolveGenericEquipmentTierCatalog,
   createGenericEquipmentTierSelection, parseGenericEquipmentTierSelection, resolveGenericEquipmentTierLensProfiles,
   type GenericEquipmentTierProfileReference, type GenericEquipmentTierSelection, type ResolvedGenericTierLensProfiles } from "./equipment/generic-tier-presets.js";
@@ -539,23 +561,6 @@ export {
   type SensorColorSamplingLayout,
   type SensorColorSamplingProfile
 } from "./sensor/color-sampling.js";
-
-export {
-  parseNativeEffectiveRasterColorSamplingBindingProfile,
-  resolveCaptureModeColorSamplingContributors,
-  resolveNativeEffectiveRasterColorSamplingBinding,
-  type CaptureModeFullFrameSampleIndex,
-  type ColorSamplingChannelComposition,
-  type ColorSamplingChannelSiteCount,
-  type ColorSamplingSiteGridDimensions,
-  type ColorSamplingSiteRect,
-  type GroupedCaptureModeSamplingAnchorDeclaration,
-  type NativeEffectiveRasterColorSamplingBindingProfile,
-  type NativeEffectiveSampleRect,
-  type ResolveCaptureModeColorSamplingContributorsInput,
-  type ResolvedCaptureModeColorSamplingContributors,
-  type ResolvedNativeEffectiveRasterColorSamplingBinding
-} from "./sensor/capture-color-sampling-binding.js";
 
 export {
   parseSensorOpticalStackProfile,
@@ -1200,8 +1205,6 @@ export {
   type ProgramLineNode,
   type ProgramLineSelection
 } from "./facade/program-line-for-lens.js";
-export { calculateSensorFigures, type CalculateSensorFiguresInput, type SensorFigures } from "./facade/sensor-figures.js";
-
 export {
   calculateIlluminationVignetting,
   type CalculateIlluminationVignettingInput,
