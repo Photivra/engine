@@ -21,7 +21,8 @@ export async function prepareLayeredChartScenes(): Promise<void> {
   if (layeredSceneSupport()) return;
   const [setup, print] = await Promise.all([
     kitLoader("layered scene", () => import("./layered-scene-setup.js").then(({ resolveLayeredRequest }) => ({ resolveLayeredRequest }))).load(),
-    kitLoader("layered scene", () => import("./layered-chart-preset.js").then(({ layeredCardOverlay, layeredLayersText }) => ({ layeredCardOverlay, layeredLayersText }))).load()]);
+    kitLoader("layered scene", () => import("./layered-chart-preset.js").then(({ layeredCardOverlay, layeredLayersText, layeredExpectedSignalText, layeredDefocusText, layeredFastCatsEyeText }) =>
+      [layeredCardOverlay, layeredLayersText, layeredExpectedSignalText, layeredDefocusText, layeredFastCatsEyeText] as const)).load()]);
   setLayeredCardPrint(print);
   setLayeredSceneSupport(setup);
 }
