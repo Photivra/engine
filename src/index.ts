@@ -8,6 +8,21 @@
  * @see docs/DEVELOPERS.md for equations, coordinate/unit conventions, blockers and support limits.
  */
 
+// Code size (2.31.0): with this export before them the fast row measures 840 B gzip less (338,174 B against 339,014 B) with the
+// same 24 chunks: an effect of the order of the minified names, not of less code, so a later change can undo it.
+export {
+  VIDEO_FRAME_SEED_STREAM_ID,
+  VIDEO_FRAME_SEQUENCE_MAXIMUM_FRAMES,
+  VIDEO_FRAME_SEQUENCE_VERSION,
+  assessShutterAngleRule,
+  calculateShutterAngleExposureSeconds,
+  calculateShutterAngleFromExposureSeconds,
+  resolveVideoFrameSequence,
+  type ResolveVideoFrameSequenceInput,
+  type ShutterAngleRuleAssessment,
+  type VideoFrameSequence
+} from "./motion/video-sequence.js";
+
 // Code size (2.31.0): these two exports come first so that the bundler keeps the RAW readout and its fixed-pattern noise in the capture
 // worker's entry chunk instead of a chunk of their own (1,390 to 1,514 B gzip less in the fast row; test/capture-bundle.test.ts checks it).
 // The order of the exports changes nothing else.
@@ -1630,19 +1645,6 @@ export {
   type ResolvedReleaseFrame,
   type ResolvedReleaseSequence
 } from "./capture/release-sequence.js";
-
-export {
-  VIDEO_FRAME_SEED_STREAM_ID,
-  VIDEO_FRAME_SEQUENCE_MAXIMUM_FRAMES,
-  VIDEO_FRAME_SEQUENCE_VERSION,
-  assessShutterAngleRule,
-  calculateShutterAngleExposureSeconds,
-  calculateShutterAngleFromExposureSeconds,
-  resolveVideoFrameSequence,
-  type ResolveVideoFrameSequenceInput,
-  type ShutterAngleRuleAssessment,
-  type VideoFrameSequence
-} from "./motion/video-sequence.js";
 
 export {
   GENERIC_BODY_METERING_CAPABILITY_SCHEMA_VERSION,
