@@ -184,7 +184,24 @@ A 192 × 128 fast request with the four-spot filter (PV 50 1.8 at f/1.8, Siemens
 
 ## Local runs on the integration branch
 
-<!-- pending: this section's figures are filled from the runs on the final tree. -->
+On one shared Linux machine (4-CPU Intel Xeon at 2.10 GHz, Node 24.22.3), one heavy process at a time, December 13, 2026, on
+the final integration tree (`e231-fin` at `3fe50da`, the tree of this record before this section was filled in):
+
+| Run | Result | Duration |
+| --- | --- | --- |
+| `npm run check:static` (lint, typecheck, license, header, identity and browser-surface gates) | passed | 44 s |
+| `npx vitest run --maxWorkers=2` (the whole suite, default timeouts, no coverage) | 551 files passed, 1 skipped; 5,726 tests passed, 4 skipped | 3,300 s |
+| `npm run build`, `npm run docs:check`, `npm run pack:check`, `scripts/generate-api-reference.mjs` | passed (55 WGSL literals minified; 426 Markdown files, 4,765 links, 188 complete importing examples; 1,392 packed files; 2,151 root symbols) | — |
+| `node --test scripts/test-gates.mjs` | 9 of 9 passed | — |
+
+The whole suite's first run on this branch (before #908's refusal order was restored) failed one test,
+`test/simulate-capture-defocus.test.ts`, whose malformed `lens.psf` with `lens.defocus` read the profile's text in place of the
+combination refusal; the order was fixed and the test passes unchanged. Tests over 60 s under coverage were split into parts
+(the catalogue anti-aliasing and exact-grid bounds, the lean planner); two remain over it: the lean planner's whole-frame
+comparison (94 s, one comparison of two captures) and `test/setting-refusals.test.ts`'s renders without f/8 (131 s, PV 800 9's
+two captures at 64 × 64).
+
+<!-- pending: the whole suite under coverage, on this machine or CI. -->
 
 ## Release gates
 
