@@ -2836,7 +2836,13 @@ export async function runCapture(options: SimulateCaptureOptions, run: CaptureRu
     }
     return [luminanceSum / (zones * zones), filteredLuminanceSum / (zones * zones), through];
   };
-  const meter = meterZones(provider), through = meter[2];
+  // #885: a metered luminance above 0 and below 1e-290 cd/m² failed after validation (the exposure left the float range); 0 renders black.
+  const metered = (reading: [number, number, number[]]): [number, number, number[]] => {
+    if (reading[0] > 0 && reading[0] < 1e-290)
+      fail("The scene's metered luminance (" + reading[0] + " cd/m²) is below 1e-290 cd/m²: raise illuminanceLux or the lights of illumination, or the scene's reflectance; a reflectance of 0 renders black.");
+    return reading;
+  };
+  const meter = metered(meterZones(provider)), through = meter[2];
   let [meteredLuminance, filteredMean] = meter;
   for (let j = 0; j < zones; j++) for (let i = 0; i < zones; i++) zoneSamples.push({ sampleId: "zone-" + i + "-" + j, positionOrientedCaptureUv: { u: (i + 0.5) / zones, v: (j + 0.5) / zones },
     relativeLinearSignal: meterProfile.target.targetRelativeSignal * through[j * zones + i]! / referenceLuminance, areaWeight: 1 });
@@ -3009,7 +3015,7 @@ export async function runCapture(options: SimulateCaptureOptions, run: CaptureRu
     illuminanceLux = mixed.center.illuminanceLux;
     sceneProvider = provider = buildProvider(illuminant, irradianceScale, mixed);
     if (materialEvaluator) markInternalSceneRadianceEvaluator(provider.evaluateRadiance);
-    [meteredLuminance, filteredMean] = meterZones(provider);
+    [meteredLuminance, filteredMean] = metered(meterZones(provider));
     loadedKit(optInKit)[OK_REBIND_FLASH_ASSUMPTIONS](assumptions, mixed);
   }
   // #551: motion.subject's fast method: with the default count and a still camera, one midpoint per site of the streak, plus one.

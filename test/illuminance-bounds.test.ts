@@ -9,6 +9,10 @@
  * #880 (2.31.0): the top-level `illuminanceLux` is at least 1e-80 lux, the floor #828 gave the other light quantities. 1e-300 lux
  * rendered and 1e-320 lux failed after validation ("exposure.greyCardDeviationStops is not finite"); the least that rendered was about
  * 1e-303 lux (1e-301 lux at f/16, 1/8000 s, ISO 100).
+ *
+ * #885 (2.31.0): a metered luminance above 0 and below 1e-290 cd/m² is refused by name. A uniform reflectance of 1e-305 failed after
+ * validation ("exposure.standardExposureIlluminanceLux is not finite"), and so did the least flash #828 accepts on reflectance 1e-45
+ * and a point of 1e-80 cd on reflectance 1e-210. The least light the #828 and #880 bounds allow on an 18 % scene meters far above it.
  */
 import { describe, expect, it } from "vitest";
 import { InvalidConfigurationError, simulateCapture, type SimulateCaptureOptions } from "../src/index.js";
@@ -64,5 +68,31 @@ describe("illuminanceLux from 1e-80 lux (#880)", () => {
     }
     await expect(at(0)).rejects.toThrow("illuminanceLux must be a positive finite number.");
     await expect(at(1e8)).rejects.toThrow("Illuminance must be a positive number of lux up to 1e7.");
+  }, scaledTimeout(30_000));
+});
+
+describe("a metered luminance from 1e-290 cd/m² (#885)", () => {
+  // The luminance by its first five digits and its exponent (its last digits come from a sum of zone readings).
+  const text = (luminance: string): RegExp => new RegExp("^The scene's metered luminance \\(" + luminance.slice(0, 6).replace(".", "\\.") + "\\d*" + luminance.slice(luminance.indexOf("e")) +
+    " cd/m²\\) is below 1e-290 cd/m²: raise illuminanceLux or the lights of illumination, or the scene's reflectance; a reflectance of 0 renders black\\.$", "u");
+  const uniform = (reflectance: number, more: Partial<SimulateCaptureOptions> = {}): SimulateCaptureOptions => ({ scene: { preset: "uniform", reflectance }, subjectDistanceM: 2,
+    output: { width: 16, height: 8, whiteBalance: { kelvin: 4500 } }, ...more });
+  // The weakest geometry: 1 mm above the plane, 1e6 m off the axis in x and y.
+  const far = { xM: 1e6, yM: 1e6, heightM: 1e-3 };
+  const leastFlash = { flash: { output: { guideNumberM: 1e-80 }, powerFraction: 1e-80, position: far } };
+
+  it("refuses the requests that failed after validation, naming the luminance", async () => {
+    const refused: [SimulateCaptureOptions, string][] = [[uniform(1e-305), "6.837663762990046e-302"], [uniform(1e-310), "6.837663780733299e-307"],
+      [uniform(1e-305, { lens: { fNumber: 16 }, exposure: { mode: "manual", shutterSeconds: 1 / 8000, iso: 100 } }), "6.837663762990046e-302"],
+      [uniform(1e-45, { illumination: leastFlash }), "3.021848710538003e-307"],
+      [uniform(1e-210, { illumination: { points: [{ illuminant: "cie-a", position: far, intensity: { candela: 1e-80 } }] } }), "1.125403164727e-312"]];
+    for (const [options, luminance] of refused) {
+      await expect(simulateCapture(options), luminance).rejects.toThrow(InvalidConfigurationError);
+      await expect(simulateCapture(options), luminance).rejects.toThrow(text(luminance));
+    }
+  }, scaledTimeout(30_000));
+
+  it("renders a reflectance of 0, 1e-288, and the least flash on an 18 % scene", async () => {
+    for (const options of [uniform(0), uniform(1e-288), uniform(0.18, { illumination: leastFlash })]) expect((await simulateCapture(options)).image.samples.length).toBe(16 * 8 * 3);
   }, scaledTimeout(30_000));
 });
