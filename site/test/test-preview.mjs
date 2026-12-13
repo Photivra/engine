@@ -14,6 +14,7 @@ import { fileURLToPath } from "node:url";
 import {
   FIRST_PORT, LAST_PORT, engineStaleReason, linkTarget, nodeRefusal, parseArguments, preview, toolsState
 } from "../preview.mjs";
+import { serve } from "../checks/serve.mjs";
 
 const root = fileURLToPath(new URL("../../", import.meta.url));
 
@@ -63,7 +64,7 @@ function fetch(origin, path, { gzip = false } = {}) {
     get(`${origin}${path}`, { headers: gzip ? { "accept-encoding": "gzip" } : {} }, (response) => {
       const chunks = [];
       response.on("data", (chunk) => chunks.push(chunk));
-      response.on("end", () => resolveFetch({ status: response.statusCode, body: Buffer.concat(chunks) }));
+      response.on("end", () => resolveFetch({ status: response.statusCode, headers: response.headers, body: Buffer.concat(chunks) }));
     }).on("error", reject);
   });
 }
@@ -408,6 +409,25 @@ test("--no-open starts no browser; without it the opener gets the address, and a
   const third = await preview(failing.options);
   t.after(() => third.stop?.());
   assert.equal(failing.lines.at(-1), `Open http://127.0.0.1:${other}/ in a browser.`);
+});
+
+test("the preview sends HTML with no-cache, so a rebuilt page is fetched again; the checks' server keeps max-age=600", async (t) => {
+  const fresh = setup({ argv: ["--no-open", "--port", String(await freePort())] });
+  const handle = await preview(fresh.options);
+  t.after(() => handle.stop?.());
+  for (const gzip of [false, true]) {
+    const page = await fetch(handle.origin, "/", { gzip });
+    assert.equal(page.headers["content-type"], "text/html; charset=utf-8");
+    assert.equal(page.headers["cache-control"], "no-cache", `gzip: ${gzip}`);
+  }
+  fresh.mode("second");
+  assert.equal(await handle.rebuild(), true);
+  assert.equal((await fetch(handle.origin, "/")).headers["cache-control"], "no-cache");
+
+  const checks = await serve(fresh.options.out);
+  t.after(() => checks.close());
+  assert.equal((await fetch(checks.origin, "/")).headers["cache-control"], "max-age=600");
+  assert.equal((await fetch(checks.origin, "/api/x/", { gzip: true })).headers["cache-control"], "max-age=600");
 });
 
 test("a port taken while the preview starts stops it with status 1", async () => {

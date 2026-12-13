@@ -17,8 +17,12 @@ const TYPES = {
 };
 const COMPRESSIBLE = new Set([".html", ".css", ".js", ".json", ".xml", ".txt", ".svg"]);
 
-/** Serves `directory` on 127.0.0.1; resolves to { origin, close, requests } where `requests` lists every path asked for. */
-export function serve(directory, port = 0) {
+/**
+ * Serves `directory` on 127.0.0.1; resolves to { origin, close, requests } where `requests` lists every path asked for.
+ * `htmlCacheControl` is the cache-control header of HTML responses (the local preview sends "no-cache", so a page built
+ * again is fetched again); every other file keeps max-age=600.
+ */
+export function serve(directory, port = 0, { htmlCacheControl = "max-age=600" } = {}) {
   const base = resolve(directory);
   const requests = [];
   const cache = new Map();
@@ -56,7 +60,7 @@ export function serve(directory, port = 0) {
       }
     }
     const extension = extname(path);
-    const headers = { "content-type": TYPES[extension] ?? "application/octet-stream", "cache-control": "max-age=600" };
+    const headers = { "content-type": TYPES[extension] ?? "application/octet-stream", "cache-control": extension === ".html" ? htmlCacheControl : "max-age=600" };
     let body = readFileSync(path);
     if (COMPRESSIBLE.has(extension) && /\bgzip\b/u.test(request.headers["accept-encoding"] ?? "")) {
       const key = `${path}:${statSync(path).mtimeMs}`;

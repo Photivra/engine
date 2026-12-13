@@ -6,8 +6,8 @@
  * self-check, the fallback on device loss, disposal, single flight and the label. With `gpu: "off"` the result is today's.
  */
 import { afterEach, describe, expect, it } from "vitest";
-import { createImageKernelAccelerator, ImageKernelExecutionError, InvalidConfigurationError, prepareDisplayView, setWebGpuEnabled, simulateDisplayView,
-  type DisplayViewResult, type SimulateCaptureOptions } from "../src/index.js";
+import { createImageKernelAccelerator, ImageKernelExecutionError, InvalidConfigurationError, prepareDisplayView, prepareImagePlaneScenes, setWebGpuEnabled,
+  simulateDisplayView, type DisplayViewResult, type SimulateCaptureOptions } from "../src/index.js";
 import { renderDisplayView } from "../src/facade/display-view.js";
 import { setDisplayViewGpuRendererFactory, type DisplayViewGpuConformanceCase, type DisplayViewGpuPart, type DisplayViewGpuRenderer,
   type DisplayViewGpuRendererFactory } from "../src/facade/display-view-gpu.js";
@@ -15,6 +15,8 @@ import { DISPLAY_VIEW_GPU_BUILT_IN_CASES } from "../src/facade/display-view-gpu-
 import { displayViewGpuRendererFactory as engineRendererFactory, setDisplayViewQualityGpuLoader } from "../src/gpu/display-view-gpu-renderer.js";
 import { createFakeGpu, FAKE_ADAPTER_INFO } from "./helpers/fake-webgpu.js";
 import { SMALL_FRAME, SMALL_VIEW } from "./helpers/display-view-gpu-fixture.js";
+import { FIXTURE_ASPECT, layeredScene } from "./helpers/chart-composite-fixtures.js";
+import { IMAGE_PLANE_GPU_CASES } from "./helpers/image-plane-fixtures.js";
 import { scaledTimeout as testTimeout } from "./helpers/test-timeout.js";
 
 const REQUEST: SimulateCaptureOptions = { scene: { preset: "siemens-star" }, sensor: { pixelPitchMicrometers: 4 }, output: { width: 24, height: 16 } };
@@ -532,6 +534,35 @@ describe("display view GPU option (#481)", () => {
     expect((await prepared.render(region)).diagnostics.fast.execution.fallbackReason).toBe("out-of-memory");
     expect((await prepared.render(region)).diagnostics.fast.execution.backend).toBe("webgpu-f32");
     prepared.dispose();
+  }, testTimeout(120_000));
+
+  it("#887 on the public path: a cached upload the device could not allocate fails one render, and the next renders of the view run on the GPU", async () => {
+    setDisplayViewGpuRendererFactory(engineRendererFactory);
+    await prepareImagePlaneScenes();
+    const sensor = { pixelPitchMicrometers: 6, pixelAperture: { kind: "box" as const, samplesPerAxis: 2 } }, output = { ...SMALL_FRAME, format: "srgb-8" as const };
+    const region = { ...SMALL_VIEW, region: { x: 80, y: 50, width: 16, height: 12 } };
+    // The failed allocation is the first render's cached upload: the composite scene's chart records (its only upload of the label),
+    // and the photo's signal (its second: the image module's self-check uploads the photo first, on its own module).
+    const cases: [string, SimulateCaptureOptions, string, number][] = [
+      ["composite scene", { scene: layeredScene(FIXTURE_ASPECT), lens: { prime: 50, fNumber: 8 }, sensor, output } as SimulateCaptureOptions, "photivra-display-view-chart-floats", 1],
+      ["photo", IMAGE_PLANE_GPU_CASES[0]![1], "photivra-display-view-image-signal", 2]
+    ];
+    for (const [name, request, label, failed] of cases) {
+      for (const gpu of ["auto", "require"] as const) {
+        const { gpu: device, controls } = createFakeGpu();
+        let count = 0;
+        controls.failAllocation = (l): boolean => l === label && ++count === failed;
+        const prepared = await prepareDisplayView(request, { gpu, gpuDevice: device }), outcomes: string[] = [];
+        for (let i = 0; i < 3; i++) {
+          outcomes.push(await prepared.render(region).then(({ diagnostics: { fast: { execution } } }) => `${execution.backend} ${execution.fallbackReason ?? "-"}`,
+            (error: unknown) => `throws ${error instanceof ImageKernelExecutionError ? error.reason : String(error)}`));
+        }
+        prepared.dispose();
+        expect(count, `${name} ${gpu}`).toBeGreaterThanOrEqual(failed);
+        expect(outcomes, `${name} ${gpu}`).toEqual([gpu === "auto" ? "cpu-reference out-of-memory" : "throws out-of-memory", "webgpu-f32 -", "webgpu-f32 -"]);
+        expect(controls.liveBytes, `${name} ${gpu}: no buffer live after dispose()`).toBe(0);
+      }
+    }
   }, testTimeout(120_000));
 
   it("the render's signal aborts a GPU render with the engine's error", async () => {
