@@ -2,9 +2,9 @@
 
 ## 2.31.0 — unreleased (prepared December 13, 2026)
 
-A minor release: refusals that name the caller's option in place of late failures, for camera presets, settings, light and
-scene levels, spectral steps and camera rotation (#879, #880, #885, #886, #891, #895, #906, #908, #909, #828); one spectral node
-per subinterval at steps of 400/N nm (#892); the catalogue lens's field grid on exact requests with kink lines and an edge check,
+A minor release: refusals that name the caller's option in place of late failures, for camera presets and Auto ISO, settings,
+light and scene levels, spectral steps, camera rotation, projection lenses, `lens.psf` and `lens.vignetting` (#879, #880,
+#885, #886, #891, #895, #906, #908, #909, #828); one spectral node per subinterval at steps of 400/N nm (#892); the catalogue lens's field grid on exact requests with kink lines and an edge check,
 the fast method with the anti-aliasing filter and a 10-cell grid for fisheye lenses (#825, #826, #839, #855, #874, #905); a
 capture's whole `lens.catalogue` in the pixel query and the framing functions, and stricter lens records (#838, #842, #854, #867,
 #868, #882, #883, #884); layered captures back to 2.29.0's CPU time and large blurs read in bands (#848, #888), layered preset
@@ -72,9 +72,45 @@ Each item is described in its entry below.
   with InvalidConfigurationError: "motion.angularVelocityRadPerSec or motion.handheld turns the camera to or past 90° from where the
   exposure started for part of the frame: lower the rotation or exposure.shutterSeconds." It failed with InvalidScientificInputError
   ("Inverse camera rotation maps ..." or a `lens.defocus` text). The layered display view and prepared render refuse it the same
-  way.
-  <!-- pending (#908): the projection-lens display view (display-view-lens-signal.ts) and the capture's "Planar scene query does
-  not point toward the scene plane." are not yet on release-2.31.0; extend this item when they land. -->
+  way, and so do `simulateDisplayView` and a prepared view's `render()` with `lens.projection` when the ray at a corner the view
+  reads points toward the scene at the exposure's start and not at a later instant (they read "simulateDisplayView with
+  lens.projection, camera rotation reads the scene through the lens ... its ray does not point toward the scene plane."). In a
+  capture with rotation, "Planar scene query does not point toward the scene plane." and "lens.defocus: a lattice point's ray does
+  not point toward the scene plane." become the same text.
+- **A projection lens whose field ends inside the frame (#908).** A capture or build-up with a non-rectilinear `lens.projection`
+  (not a catalogue fisheye; not the display view, the ideal reference or a layered scene) checks the corner sites it renders
+  (each site center plus each query offset, widened by `lens.psf`'s farthest kernel tap and by `lens.diffraction`'s kernel radius;
+  with `output.region`, the corners of the region's native rectangle) before rendering. Where the ray points away from the scene,
+  or the point is outside the lens's image circle or equirectangular domain, the request is refused with
+  "lens.projection: A ray does not point toward the scene plane." (or the lens's own image-circle or domain text) and " The frame
+  reaches past what this lens projects onto the scene plane: use a longer lens.focalLengthMm or a smaller frame."; with
+  `lens.distortion` both options are named. Before, these requests failed with "Planar scene query does not point toward the scene
+  plane.", an InvalidScientificInputError for the image circle or the domain, a `lens.defocus` text, "subjectDistanceM must be a
+  finite number greater than zero." or "needs at least one part". No request that rendered is refused (probed on 246 requests,
+  and 42 with `output.region`).
+- **`lens.defocus` with a projection lens (#908).** The disc's field variation is evaluated on a 9 × 9 grid over the frame's
+  edges. Where that grid passes a projection lens's field (its ray points away from the scene, or it leaves the image circle or
+  the equirectangular domain), the request is refused with "lens.defocus with lens.projection: the frame's edge passes the lens's
+  field, and the disc's field variation is evaluated on the frame's edges. Use a longer lens.focalLengthMm or a smaller frame."
+  Before, it failed with InvalidScientificInputError "subjectDistanceM must be a finite number greater than zero." or the
+  projection's own text (for example a 1 mm equidistant fisheye on 8 × 8 sites of 224 to 245 µm). Requests that rendered render
+  with the same field variation, bit for bit. Rendering this band is #911.
+- **`lens.vignetting` and `lens.psf` are checked when the request is read (#908).** A `lens.vignetting` profile without
+  coefficients, with a kind of its own, with wrong types, a negative radius or a throughput reaching zero is refused with
+  "lens.vignetting: " and the profile's message; it failed later with "Radial throughput requires a declared profile and
+  coefficients." or "profile.coefficients must be an object.". A malformed `lens.psf` profile is refused with "lens.psf: " and
+  the parser's message (it failed with a TypeError or the parser's text without the option). A `lens.psf` profile whose field grid
+  does not cover the sites the capture reads (the corner sites of the frame, or of `output.region`'s native rectangle, plus each
+  query offset, and the point read nearest the axis) is refused with "lens.psf: " and the resolver's message, followed, for a
+  field-axis failure, by " The profile's field grid must cover the frame's sites (to <x> mm by <y> mm from the axis)."; it failed
+  in the calculation with "fieldPointMm.x lies outside the declared PSF profile grid; extrapolation is not permitted." or the
+  rotational form. A catalogue lens's built profile and the ideal reference are not checked. Every request that rendered renders.
+- **A circular catalogue fisheye past 90° of rotation (#908).** A point outside the image circle sees no scene at every instant,
+  as for a still camera; before, its ray turned with the camera and, past 90°, read the scene. Values change at and near the
+  edge of the image circle (sites within the PSF's reach of it) in the display view, its rolling-shutter form and the
+  rolling-shutter fast capture; before 90° nothing changes. The global capture and the build-up, which failed with "Defocus query
+  is off the sensor site lattice; the image-space convolution does not apply.", now render (PV 8 3.5 Fisheye Pro on 60 × 40 sites
+  of 600 µm at yaw 0.1 rad/s over 30 s; PV 15 2.8 Fisheye Pro from 17 s at 0.1 rad/s).
 - **Light levels (#828, #880, #879).** The flash's `luxSeconds × distanceM²` is held to 1e9 cd·s, the `candelaSeconds` limit. A
   point source's intensity in both forms, the flash's output in every form, its `powerFraction` and each blend source's
   `illuminanceLux` are at least 1e-80; values below it are refused with InvalidConfigurationError naming the option (1e-300 cd,
@@ -186,13 +222,22 @@ Each item is described in its entry below.
   "Soft at the edges and wide open." (each ended with "(owner's example)"). No other value changes.
 - **`calculateCameraChannelResponse`'s nodes (#891).** Its `wavelengthsNm` are the midpoints of 380 + kΔ nm; for a step not exact
   in binary the capture's own nodes equal them to within 1.5e-11 nm (arithmetic). Its values are unchanged.
-<!-- pending (W2, Auto ISO reads the ISO profile; not yet on release-2.31.0): Auto ISO needs both
-camera.body.exposure.iso.autoIso and camera.body.iso (or the mode policy) to state availability "supported" ("unknown" is
-refused); the Auto ISO range is the intersection of the body's range and the profile's standardExposureIndexRange, and an empty
-intersection is refused by name. Texts: 'exposure.iso "auto" needs a body with Auto ISO; camera.body.iso.autoIso.availability is
-"unsupported".' and "camera.body.iso.autoIso.standardExposureIndexRange (ISO 101 to 120) holds none of camera.body.exposure.iso's
-settings." Migration: presets that declare a narrower Auto ISO range, or no Auto ISO, now get what they declare. Enter as a
-migration item when the commit is on release-2.31.0. -->
+- **Auto ISO reads the ISO profile (#906).** A caller preset describes Auto ISO twice: `camera.body.exposure.iso.autoIso` and the
+  ISO profile's `camera.body.iso.autoIso` (or, where the profile has a policy for the capture's mode, "native-still",
+  `camera.body.iso.captureModePolicies[i].autoIso`). Auto ISO now needs both to be "supported"; a profile that states
+  "unsupported" or "unknown" is refused with 'exposure.iso "auto" needs a body with Auto ISO; camera.body.iso.autoIso.availability
+  is "unsupported".' (with the policy's path where one applies). The Auto ISO range is the body's ISO range intersected with the
+  profile's `standardExposureIndexRange`: it narrows, never widens, and `exposure.autoIso.limits` outside it are refused by the
+  existing limits text. A range that holds none of the body's settings is refused with
+  "camera.body.iso.autoIso.standardExposureIndexRange (ISO 101 to 120) holds none of camera.body.exposure.iso's settings." In whole
+  stops, where no whole stop lies inside the range, Auto ISO steps over every setting inside it (a profile Auto ISO of 120 to 180
+  gives ISO 125 or 160). Migration: a caller preset whose ISO profile declares a narrower Auto ISO range, or no Auto ISO, now gets
+  what it declares; before, Auto ISO used the whole `body.exposure.iso` range (a profile Auto ISO of 100 to 800 gave ISO 25600 in
+  the dark, now 800; 150 to 900 gives ISO 200 to 800). With a continuous `body.exposure.iso` grid and a profile Auto ISO of 150 to
+  900, Auto ISO picks ISO 150 or 900, which the profile's discrete grid does not hold, and is refused by #906's text
+  ("camera.body.exposure.iso offers ISO 150, which ... do not resolve"); before, such a preset rendered Auto ISO only when the pick
+  was ISO 100 or 25600. A fixed ISO renders on each of these presets, and the tier presets and the sensor profiles give the same
+  results.
 
 ### New API
 
@@ -203,8 +248,8 @@ migration item when the commit is on release-2.31.0. -->
 - `calculateLayeredChartSurfaceAtPixelWithCatalogueLens` and the framing functions take a capture's whole `lens.catalogue` as
   `catalogue` (#838, #884).
 - `resolveGenericLensById` and `ResolveGenericLensByIdInput` (#854): a catalogue lens by id, with the same result as
-  `resolveGenericLens({ lensId, ... })`, without the lens record check (a bundle that calls only it is 7,298 B gzip).
-  <!-- pending: 7,298 B was measured through a temporary export; measure it again through the root export after the size pass. -->
+  `resolveGenericLens({ lensId, ... })`, without the lens record check (a bundle that calls only it is 5,713 B gzip).
+  <!-- pending: 5,713 B is measured through the root export on the size branch; confirm it on the release tree after the size merge. -->
   <!-- pending (#854): not yet a root export in src/index.ts on release-2.31.0; export it, or move this item out of "New API". -->
 
 ### Sizes
