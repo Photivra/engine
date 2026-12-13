@@ -447,7 +447,9 @@ export interface SimulateCaptureOptions {
   /**
    * Generic tier preset id or a full preset record (for example a modified copy of a catalog entry). Default "professional". A record's
    * shortest shutter is at least 1e-9 s and its longest at most 1e12 s, its widest f-number at least 0.5 and its narrowest at most 1000,
-   * its ISO range from 1 to 1e9, and `lens.matchedReference.transmission` is a number from 0 to 1 (#879, #906).
+   * its ISO range from 1 to 1e9, and `lens.matchedReference.transmission` is a number from 0 to 1 (#879, #906). `exposure.iso: "auto"` needs
+   * both `body.exposure.iso.autoIso` and the ISO profile's Auto ISO (`body.iso.autoIso`, or its policy for the "native-still" capture mode)
+   * to be "supported", and stays inside the profile's `standardExposureIndexRange`.
    */
   camera?: GenericEquipmentTier | GenericEquipmentTierPreset;
   lens?: {
@@ -2191,7 +2193,7 @@ async function runCaptureBody(options: SimulateCaptureOptions, run: CaptureRun,
   const focalRange = lensExposure.focalLengthMmRange.value;
   if (focalLengthMm < focalRange.minimum || focalLengthMm > focalRange.maximum) fail("lens.focalLengthMm " + focalLengthMm + " is outside the camera's lens range, " + focalRange.minimum + " mm to " +
     focalRange.maximum + " mm; lens.ideal, lens.prime and lens.catalogue set other lenses.");
-  const capabilities = resolveGenericEquipmentExposureCapabilities({ bodyProfile: body.exposure, lensProfile: lensExposure, selectedFocalLengthMm: focalLengthMm });
+  let capabilities = resolveGenericEquipmentExposureCapabilities({ bodyProfile: body.exposure, lensProfile: lensExposure, selectedFocalLengthMm: focalLengthMm });
   const subjectDistanceM = positive(pick(top, "subjectDistanceM", "subjectDistanceM", DEFAULTS.subjectDistanceM, "Scene plane 5 m in front of the camera (the generic tiers' reference focus distance)."), "subjectDistanceM");
   // #569: twice the focal length itself is admitted (magnification 1, the catalogue Macro's close focus f·(1 + 1/1)).
   if (subjectDistanceM * 1000 < focalLengthMm * 2) fail("subjectDistanceM must be at least twice the focal length.");
@@ -2965,7 +2967,18 @@ async function runCaptureBody(options: SimulateCaptureOptions, run: CaptureRun,
     if (autoIsoOptions.isoSteps !== undefined && autoIsoOptions.isoSteps !== "whole-stop" && autoIsoOptions.isoSteps !== "third-stop")
       fail('exposure.autoIso.isoSteps must be "whole-stop" or "third-stop".');
     if (autoIsoOptions.isoSteps === "third-stop") autoIsoIsoSteps = "third-stop";
-    if (autoIsoIsoSteps === "whole-stop") resolverCapabilities = wholeStopIsoCapabilities(capabilities, reference.iso);
+    // Item 4: the ISO profile's Auto ISO, by the capture mode's policy when the profile has one: both descriptions must support it, and
+    // its range narrows the body's (never widens it).
+    const policy = body.iso.captureModePolicies.findIndex((entry) => entry.captureModeId === IDS.mode), profileAuto = (body.iso.captureModePolicies[policy] ?? body.iso).autoIso;
+    const autoPath = "camera.body.iso." + (policy < 0 ? "" : "captureModePolicies[" + policy + "].") + "autoIso";
+    if (profileAuto.availability !== "supported") fail('exposure.iso "auto" needs a body with Auto ISO; ' + autoPath + '.availability is "' + profileAuto.availability + '".');
+    const autoMinimum = Math.max(capabilities.iso.minimum, profileAuto.standardExposureIndexRange.minimum), autoMaximum = Math.min(capabilities.iso.maximum, profileAuto.standardExposureIndexRange.maximum);
+    const inAuto = (c: typeof capabilities): boolean => c.iso.settingGrid.kind === "discrete-values" ? c.iso.settingGrid.values.some((v) => v >= autoMinimum && v <= autoMaximum) : autoMinimum <= autoMaximum;
+    if (!inAuto(capabilities)) fail(autoPath + ".standardExposureIndexRange (ISO " + profileAuto.standardExposureIndexRange.minimum + " to " + profileAuto.standardExposureIndexRange.maximum +
+      ") holds none of camera.body.exposure.iso's settings.");
+    if (autoMinimum !== capabilities.iso.minimum || autoMaximum !== capabilities.iso.maximum) capabilities = { ...capabilities, iso: { ...capabilities.iso, autoIsoMinimum: autoMinimum, autoIsoMaximum: autoMaximum } };
+    resolverCapabilities = capabilities;
+    if (autoIsoIsoSteps === "whole-stop") { const whole = wholeStopIsoCapabilities(capabilities, reference.iso); if (inAuto(whole)) resolverCapabilities = whole; }
     if (mode !== "aperture-priority" && mode !== "program") for (const key of ["slowestPreferredShutterSeconds", "afterMaximumIso", "automaticSlowestShutter"])
       if (autoIsoOptions[key] !== undefined) fail("exposure.autoIso." + key + ' applies only to exposure.mode "aperture-priority" or "program"; omit it.');
     if (autoIsoOptions.limits !== undefined) autoIsoLimits = parseAutoIsoLimitsOption(autoIsoOptions.limits, resolverCapabilities.iso);
