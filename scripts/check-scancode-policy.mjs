@@ -34,6 +34,7 @@ const LOCK_METADATA = "npm dependency licence metadata; dependency licences are 
 const COLOR_PATCH_SOURCES = "attribution of the reference colors' sRGB hex values in docs/COLOR_PATCHES.md (Result table), recorded in THIRD_PARTY.md (Distinctness check); names the sources' licences, no licence text";
 const OWN_ALLOWLIST = "this script's allowlist names this key as data; no licence text";
 const SITE_FONT = "Inter typeface for the documentation site (#669; OFL-1.1, since 2026-11-21), recorded in THIRD_PARTY.md (Documentation site)";
+const SITE_PREFLIGHT = "Tailwind CSS's compiled preflight (tailwindcss 4.3.5, MIT) embedded in the site's design screens (2.31.0, #851), recorded in THIRD_PARTY.md (Documentation site)";
 const SITE_LOCK = "the documentation site's npm dependency licence metadata (#669); checked by scripts/check-license-policy.mjs site/package-lock.json";
 /**
  * 2.22.0: the dual licence of jxl-oxide-wasm (#598, a devDependency, chosen licence Apache-2.0) and of c2pa-rs (#165, read for
@@ -181,6 +182,17 @@ const LICENSE_ALLOWLIST = [
   { path: "site/lib/highlight.mjs", license: "BSD-3-Clause", reason: `${LICENCE_NAMES_IN_DOCS} (the comment naming highlight.js's licence; no highlight.js code in the file)` },
   { path: "docs/design/engine-site.md", license: "BSD-3-Clause", reason: `${LICENCE_NAMES_IN_DOCS} (the site design names highlight.js's licence)` },
   { path: "site/lib/templates.mjs", license: "LicenseRef-scancode-unknown", reason: "false positive: the footer template's copyright and licence-name placeholders" },
+  // 2.31.0 (#851): the design screens of the site's changes, each with Tailwind's compiled stylesheet inline (its MIT header).
+  { path: "docs/design/screens/site-231-figure-after.html", license: "MIT", reason: SITE_PREFLIGHT },
+  { path: "docs/design/screens/site-231-figure-before.html", license: "MIT", reason: SITE_PREFLIGHT },
+  { path: "docs/design/screens/site-231-names-after.html", license: "MIT", reason: SITE_PREFLIGHT },
+  { path: "docs/design/screens/site-231-names-before.html", license: "MIT", reason: SITE_PREFLIGHT },
+  { path: "docs/design/screens/site-231-tables-after.html", license: "MIT", reason: SITE_PREFLIGHT },
+  { path: "docs/design/screens/site-231-tables-before.html", license: "MIT", reason: SITE_PREFLIGHT },
+  { path: "docs/design/screens/site-231-weight-after.html", license: "MIT", reason: SITE_PREFLIGHT },
+  { path: "docs/design/screens/site-231-weight-before.html", license: "MIT", reason: SITE_PREFLIGHT },
+  // 2.31.0 (#848): a benchmark record stores its script's source as a JSON string.
+  { path: "docs/benchmarks/2026-12-10-layered-capture-region-2.29.0-2.30.0-2.31.0.json", license: "LicenseRef-scancode-unknown-spdx", reason: "false positive: the stored benchmark script's own SPDX header inside a JSON string" },
   ...["BSD-2-Clause", "BSD-3-Clause", "BlueOak-1.0.0", "ISC", "MIT", "MPL-2.0", "0BSD", "CC0-1.0"]
     .map((license) => ({ path: "site/package-lock.json", license, reason: SITE_LOCK })),
 

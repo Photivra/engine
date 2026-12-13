@@ -292,6 +292,10 @@ The packed tree of `c60967d0` was installed in the site's application: its type 
 refusal texts, all passed but one, the handheld rotation refusal, whose text changed in this release (#908, #929) and which the
 application matches in its next release; its size builds ran, and their changes are within what that release plans for.
 
+The pull request's first run failed its licence scan on nine findings: eight design screens with MIT (Tailwind's compiled
+preflight) and one false positive in a benchmark record (its stored script's SPDX header). `bd5d56b4` added their allowlist
+entries and the `THIRD_PARTY.md` line.
+
 On this branch: the six test files changed or added by the fixes under coverage, once, for their shard weights
 (`--maxWorkers=2`; 6 of 6 files passed); `test/weighted-shard-sequencer.test.ts` (10 of 10 passed);
 `scripts/generate-api-reference.mjs` (2,151 root symbols, no change); `npm run docs:check` (passed: 426 Markdown files, 4,769
