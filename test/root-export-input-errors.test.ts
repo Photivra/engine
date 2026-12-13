@@ -9,6 +9,7 @@ import {
   InvalidScientificResultError
 } from "../src/index.js";
 import { probeSubObjects } from "./helpers/sub-object-probe.js";
+import { scaledTimeout } from "./helpers/test-timeout.js";
 
 /** Domain error classes a caller can handle; anything else escaping a root function is a defect. */
 function isDomainError(error: unknown): boolean {
@@ -375,4 +376,67 @@ describe("nested objects reject unknown fields (2.0.0 pre-release review)", () =
     await expect(engine.simulateCapture({ scene: { preset: "uniform" }, output: { width: 2, height: 2, jpegQuantizationStep: 2 } }))
       .rejects.toThrow(InvalidConfigurationError);
   });
+});
+
+describe("a caller camera preset's ranges are checked when the request is read (#906)", () => {
+  type Preset = { body: { exposure: { shutter: { durationSecondsRange: { value: { minimum: number; maximum: number } } } } };
+    lens: { exposure: { focalLengthMmRange: { value: { maximum: number } }; aperture: { widestAvailableFNumber: unknown; narrowestAvailableFNumber: { value: number } } };
+      matchedReference: Record<string, unknown>; evidence?: unknown } };
+  const tiers = engine.resolveGenericEquipmentTierCatalog({ presetVersion: "2.1.0" });
+  const copy = (change: (preset: Preset) => void = () => undefined): engine.GenericEquipmentTierPreset => {
+    const preset = structuredClone(tiers[2]!) as unknown as Preset;
+    change(preset);
+    return preset as unknown as engine.GenericEquipmentTierPreset;
+  };
+  const at = (camera: engine.GenericEquipmentTierPreset, more: Partial<engine.SimulateCaptureOptions> = {}): Promise<unknown> =>
+    engine.simulateCapture({ camera, scene: { preset: "uniform" }, output: { width: 8, height: 8 }, ...more });
+  const manual = (shutterSeconds: number, fNumber = 8): Partial<engine.SimulateCaptureOptions> => ({ lens: { fNumber }, exposure: { mode: "manual", shutterSeconds, iso: 100 } });
+  const refused = (camera: engine.GenericEquipmentTierPreset, text: string): Promise<void> => expect(at(camera)).rejects.toThrow(new InvalidConfigurationError(text));
+  const next = (value: number, direction: 1 | -1): number => {
+    const view = new DataView(new ArrayBuffer(8));
+    view.setFloat64(0, value);
+    view.setBigUint64(0, view.getBigUint64(0) + BigInt(direction));
+    return view.getFloat64(0);
+  };
+
+  it("renders each end and refuses the next double outside it with the field's name", async () => {
+    await expect(at(copy((p) => { p.body.exposure.shutter.durationSecondsRange.value.maximum = 1e12; }), manual(1e12))).resolves.toBeDefined();
+    await refused(copy((p) => { p.body.exposure.shutter.durationSecondsRange.value.maximum = next(1e12, 1); }),
+      "camera.body.exposure.shutter.durationSecondsRange.value.maximum must be at most 1e12 s.");
+    await expect(at(copy((p) => { p.lens.exposure.aperture.narrowestAvailableFNumber.value = 1000; }), manual(1 / 125, 1000))).resolves.toBeDefined();
+    await refused(copy((p) => { p.lens.exposure.aperture.narrowestAvailableFNumber.value = next(1000, 1); }),
+      "camera.lens.exposure.aperture.narrowestAvailableFNumber.value must be at most 1000.");
+    const widest = (fNumber: number) => (p: Preset): void => {
+      p.lens.exposure.aperture.widestAvailableFNumber = { kind: "constant", fNumber: { value: fNumber, evidence: (p.lens.exposure.aperture.narrowestAvailableFNumber as { evidence?: unknown }).evidence } };
+    };
+    await expect(at(copy(widest(0.5)), manual(1 / 125, 0.5))).resolves.toBeDefined();
+    await refused(copy(widest(next(0.5, -1))), "camera.lens.exposure.aperture.widestAvailableFNumber must be at least 0.5.");
+    for (const transmission of [0, 1]) await expect(at(copy((p) => { p.lens.matchedReference.transmission = transmission; }))).resolves.toBeDefined();
+    const transmissionText = "camera.lens.matchedReference.transmission must be a number from 0 to 1.";
+    for (const transmission of [next(1, 1), -0.5, Number.NaN, "0.9"]) await refused(copy((p) => { p.lens.matchedReference.transmission = transmission; }), transmissionText);
+    await refused(copy((p) => { delete p.lens.matchedReference.transmission; }), transmissionText);
+  }, scaledTimeout(60_000));
+
+  it("refuses a piecewise widest f-number with a sample below 0.5, and renders the three shipped tier presets copied", async () => {
+    const piecewise = (a: number) => (p: Preset): void => {
+      p.lens.exposure.focalLengthMmRange.value.maximum = 51;
+      p.lens.exposure.aperture.widestAvailableFNumber = { kind: "piecewise-linear-by-focal-length",
+        samples: { value: [{ focalLengthMm: 50, fNumber: a }, { focalLengthMm: 51, fNumber: 0.5 }], evidence: (p.lens.exposure.aperture.narrowestAvailableFNumber as { evidence?: unknown }).evidence } };
+    };
+    await refused(copy(piecewise(0.4)), "camera.lens.exposure.aperture.widestAvailableFNumber must be at least 0.5.");
+    await expect(at(copy(piecewise(0.5)), { lens: { fNumber: 0.5 } })).resolves.toBeDefined();
+    for (const tier of tiers) await expect(at(structuredClone(tier) as engine.GenericEquipmentTierPreset), tier.tier).resolves.toBeDefined();
+  }, scaledTimeout(60_000));
+
+  it("renders one request with every end at its limit (1 ns to 1e12 s, f/0.5 to f/1000, the least flash, Auto ISO)", async () => {
+    const camera = copy((p) => {
+      p.body.exposure.shutter.durationSecondsRange.value = { minimum: 1e-9, maximum: 1e12 };
+      p.lens.exposure.aperture.narrowestAvailableFNumber.value = 1000;
+      p.lens.exposure.aperture.widestAvailableFNumber = { kind: "constant", fNumber: { value: 0.5, evidence: (p.lens.exposure.aperture.narrowestAvailableFNumber as { evidence?: unknown }).evidence } };
+    });
+    const leastFlash = { flash: { output: { guideNumberM: 1e-80 }, powerFraction: 1e-80, position: { xM: 1e6, yM: 1e6, heightM: 1e-3 } } };
+    for (const [shutterSeconds, fNumber] of [[1e-9, 0.5], [1e12, 1000], [1e-9, 1000], [1e12, 0.5]] as const)
+      await expect(at(camera, { scene: { preset: "uniform", reflectance: 1 }, illumination: leastFlash, lens: { fNumber }, exposure: { mode: "manual", shutterSeconds, iso: "auto" } }),
+        shutterSeconds + " s, f/" + fNumber).resolves.toBeDefined();
+  }, scaledTimeout(60_000));
 });
