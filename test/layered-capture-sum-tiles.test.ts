@@ -289,4 +289,28 @@ describe("layered sum tiles per reader (#848)", () => {
     expect(b.tiles.sum.rowsComputed).toBe(20);
     expect(a.tiles.sum.rowsComputed).toBe(b.tiles.sum.rowsComputed);
   }, scaledTimeout(60_000));
+
+  it("read-ahead runs where the S store keeps exactly the window's tiles of S, and not with one tile fewer (#888)", async () => {
+    // Two fractional shifts (two lattice groups) at 40 nm (10 nodes), no diffraction kernel: the sites of the window [22, 62) × [3, 35)
+    // read S over [21, 62] × [2, 35], 2 groups × 2 tile columns × 2 tile rows of 32 points a side: 8 tiles. A store of 8 such tiles fills
+    // rows of S ahead (31 rows below the first row of the window); a store of 7 fills none ahead.
+    made.length = 0;
+    await simulateCapture({ ...options, sensor: { pixelPitchMicrometers: 1, spectralStepNanometers: 40 } });
+    const { input: lattice } = made[0]!, N = lattice.wavelengthsNm.length, ones = Float64Array.from({ length: N }, (_, n) => 1 + n / N), tile = 32 * 32 * N * 8 + 32;
+    const ahead = (tiles: number): number => {
+      const input = { ...lattice, capacityBytes: 2 * tiles * tile, offsets: [{ x: 0, y: 0, weight: 0.5 }, { x: 0.5, y: 0, weight: 0.5 }], electronsPerRadiance: [ones, ones, ones],
+        channelAt: () => 0 } as never;
+      const a = createLayeredSceneLattice(input);
+      let most = 0;
+      const spy = Object.assign(Object.create(a) as LayeredSceneLattice, { spectrumAt(group: number, p: number, q: number, out: Float64Array, rows = 0): void { most = Math.max(most, rows); a.spectrumAt(group, p, q, out, rows); } });
+      const signal = createLayeredSceneSignal(input, spy);
+      signal.window(22, 3, 62, 35);
+      for (let y = 3; y < 35; y++) for (let x = 22; x < 62; x++) signal.site(x, y);
+      expect(a.groups.filter(Boolean).length).toBe(2);
+      return most;
+    };
+    expect(lattice.diffraction).toBeUndefined();
+    expect(ahead(8)).toBe(31);
+    expect(ahead(7)).toBe(0);
+  }, scaledTimeout(60_000));
 });
