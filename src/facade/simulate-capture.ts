@@ -3773,8 +3773,8 @@ async function runCaptureBody(options: SimulateCaptureOptions, run: CaptureRun,
   // lens.diffraction's kernel taps too, once its radius is known (#908).
   if (diffraction) checkLensField(diffraction.kernelRadiusSamples);
   // A caller lens.psf's kernel is resolved at each site's query points (the centre plus the query offsets): at each corner site, the points
-  // it reads farthest along x, along y and from the axis (the 2-D grid brackets each axis alone, the rotational mode the radius), for the
-  // first and last spectral node. The resolver keeps the rotational and wavelength rules. Not for the ideal reference (no lens PSF) or a
+  // it reads farthest along x, along y and from the axis (the 2-D grid brackets each axis alone, the rotational mode the radius), and the
+  // point read nearest the axis, for the first and last spectral node. The resolver keeps the rotational and wavelength rules. Not for the ideal reference (no lens PSF) or a
   // catalogue lens, whose built 5 × 5 grid spans the native raster plus its kernel radius, the query reach and a site (above), so it
   // covers these points by construction: the check would only take time.
   if (lensPsf && !catalogue && !idealReference) {
@@ -3785,6 +3785,11 @@ async function runCaptureBody(options: SimulateCaptureOptions, run: CaptureRun,
         queryOffsetsSites.map(at).reduce((best, p) => (score(p) > score(best) ? p : best));
       points.push(farthest((p) => sx * p.x), farthest((p) => sy * p.y), farthest((p) => Math.hypot(p.x, p.y)));
     }
+    // The read point nearest the axis (a rotational profile's radii may start above zero): for each offset, the site whose centre is nearest
+    // its negative along each axis (centres at i − (n − 1)/2 sites); the nearest over the offsets.
+    const nearest = (n: number, v: number): number => (Math.min(n - 1, Math.max(0, Math.round((n - 1) / 2 - v))) - (n - 1) / 2 + v) * pitch / 1000;
+    points.push(queryOffsetsSites.map((q) => ({ x: nearest(nativeWidth, q.x), y: nearest(nativeHeight, q.y) }))
+      .reduce((best, p) => (Math.hypot(p.x, p.y) < Math.hypot(best.x, best.y) ? p : best)));
     try { for (const { x, y } of points) for (const wavelengthNm of [w[0]!, w[w.length - 1]!]) resolveLensSampledPsfKernel({ ...lensPsf.configuration.psf, wavelengthNm, fieldPointMm: { x, y: -y } }); } catch (error) {
       const message = (error as Error).message;
       // The field axes' text (fieldPointMm.x or .y, or in the rotational mode the field radius); not the wavelength axis's.

@@ -747,4 +747,44 @@ describe("lens.psf's profile is checked when the request is read (#908)", () => 
     await expect(engine.simulateCapture(request(200, { projection: "fisheye-equidistant", psf: await source("fisheye-equidistant") })))
       .rejects.toThrow(new InvalidConfigurationError(GRID + "0.9 mm by 0.9 mm from the axis)."));
   }, scaledTimeout(120_000));
+
+  it("checks the points read farthest along x and from the axis, and nearest the axis", async () => {
+    const psf = await source();
+    // A 2-D grid of half extents x and y (mm), or a rotationally symmetric one with radii [inner, outer] (mm).
+    const grid = (xMm: number, yMm: number): Psf => {
+      const p = structuredClone(psf), profile = p.configuration.psf.profile;
+      profile.axes.fieldXmm = profile.axes.fieldXmm.map((v) => v * xMm / 0.5);
+      profile.axes.fieldYmm = profile.axes.fieldYmm.map((v) => v * yMm / 0.5);
+      for (const node of profile.nodes) { node.coordinate.fieldXmm *= xMm / 0.5; node.coordinate.fieldYmm *= yMm / 0.5; }
+      return p;
+    };
+    const rotational = (outerMm: number, innerMm = 0): Psf => {
+      const p = structuredClone(psf), profile = p.configuration.psf.profile, x0 = profile.axes.fieldXmm[0], y0 = profile.axes.fieldYmm[0];
+      profile.interpolation = "rotationally-symmetric-radial-field-centroid-aligned";
+      profile.nodes = profile.nodes.filter((node) => node.coordinate.fieldYmm === y0);
+      for (const node of profile.nodes) { node.coordinate.fieldXmm = node.coordinate.fieldXmm === x0 ? innerMm : outerMm; node.coordinate.fieldYmm = 0; }
+      profile.axes.fieldXmm = [innerMm, outerMm]; profile.axes.fieldYmm = [0];
+      return p;
+    };
+    const filtered = (p: Psf, offsets: readonly (readonly [number, number])[], size = 8): engine.SimulateCaptureOptions => ({ ...request(100, { psf: p }), output: { width: size, height: size },
+      sensor: { pixelPitchMicrometers: 100, ...(offsets.length ? { antiAliasing: { kind: "point-splitting", components: offsets.map(([x, y]) => ({ offsetMicrometers: { x, y }, normalizedWeight: 1 / offsets.length })) } } : {}) } }) as engine.SimulateCaptureOptions;
+    const RADIUS = /^lens\.psf: The field radius of fieldPointMm lies outside the declared PSF profile grid; extrapolation is not permitted\. The profile's field grid must cover the frame's sites/u;
+    // The farthest point from the axis is neither the farthest along x nor along y: with (±60, 0), (0, ±60) and (±55, ±55) µm the corner site
+    // reads (0.51, 0.45), (0.45, 0.51) and (0.505, 0.505) mm, radii 0.680 and 0.714 mm.
+    const ring = [[60, 0], [-60, 0], [0, 60], [0, -60], [55, 55], [-55, -55], [55, -55], [-55, 55]] as const;
+    await expect(engine.simulateCapture(filtered(rotational(0.72), ring)), "ring, 0.72 mm").resolves.toBeDefined();
+    await expect(engine.simulateCapture(filtered(rotational(0.7), ring)), "ring, 0.70 mm").rejects.toThrow(RADIUS);
+    // The farthest point along x is neither the farthest along y nor from the axis: with (80, 0) and (0, ±300) µm the left corner sites read
+    // x = −0.53 mm at (−0.53, ±0.45) mm, 0.695 mm from the axis, and (−0.45, ±0.75) mm, 0.875 mm; a 2-D grid short of it only in x is
+    // refused, the same grid 1 µm wider renders.
+    const lopsided = [[80, 0], [0, 300], [0, -300]] as const;
+    await expect(engine.simulateCapture(filtered(grid(0.5305, 0.9), lopsided)), "x to 0.5305 mm").resolves.toBeDefined();
+    await expect(engine.simulateCapture(filtered(grid(0.5295, 0.9), lopsided)), "x to 0.5295 mm").rejects.toThrow(/^lens\.psf: fieldPointMm\.x lies outside the declared PSF profile grid/u);
+    // A rotational profile whose radii start above zero: the sites nearest the axis read 0.071 mm from it on 8 × 8 sites (10 × 10 native),
+    // 0 on 9 × 9 (11 × 11 native, a site on the axis).
+    await expect(engine.simulateCapture(filtered(rotational(0.9, 0.05), [])), "8 × 8, from 0.05 mm").resolves.toBeDefined();
+    for (const [size, innerMm] of [[8, 0.08], [8, 0.1], [8, 0.2], [9, 0.05], [9, 0.2]] as const) {
+      await expect(engine.simulateCapture(filtered(rotational(0.9, innerMm), [], size)), size + " × " + size + ", from " + innerMm + " mm").rejects.toThrow(RADIUS);
+    }
+  }, scaledTimeout(120_000));
 });
