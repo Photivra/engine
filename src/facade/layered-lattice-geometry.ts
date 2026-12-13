@@ -296,7 +296,9 @@ export function createLayeredLensMap(input: {
         look = { x: r[0]! * look.x + r[3]! * look.y + r[6]! * look.z, y: r[1]! * look.x + r[4]! * look.y + r[7]! * look.z, z: r[2]! * look.x + r[5]! * look.y + r[8]! * look.z, factor: look.factor };
       }
       if (!(look.z > 0)) {
-        if (!zeroBeyondHorizon) fail("Layered scene: a lattice point's ray does not point toward the scene.");
+        // #908: a ray the still camera sees and the rotation turns away is refused by the motion options (runCapture reads this ending).
+        if (!zeroBeyondHorizon) fail(timeDependent && geometry.lookOf(x * mm, y * mm, 0).z > 0 ? "motion.angularVelocityRadPerSec or motion.handheld turns the camera to or past 90° from where the exposure started for part of the frame: lower the rotation or exposure.shutterSeconds." :
+          "Layered scene: a lattice point's ray does not point toward the scene.");
         out.u = 0; out.v = 0; out.factor = 0; return out;
       }
       const t = distance / look.z;

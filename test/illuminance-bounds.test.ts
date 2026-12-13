@@ -111,7 +111,7 @@ describe("#885: through lens.filter, a flash's two readings, and a strong light"
   const uniform = (reflectance: number, more: Partial<SimulateCaptureOptions> = {}): SimulateCaptureOptions => ({ scene: { preset: "uniform", reflectance }, subjectDistanceM: 2,
     output: { width: 16, height: 8, whiteBalance: { kelvin: 4500 } }, ...more });
   const renders = async (options: SimulateCaptureOptions, label: string): Promise<void> => { expect((await simulateCapture(options)).image.samples.length, label).toBe(16 * 8 * 3); };
-  const refused = async (options: SimulateCaptureOptions, text: RegExp, label: string): Promise<void> => {
+  const refused = async (options: SimulateCaptureOptions, text: RegExp | string, label: string): Promise<void> => {
     await expect(simulateCapture(options), label).rejects.toThrow(InvalidConfigurationError);
     await expect(simulateCapture(options), label).rejects.toThrow(text);
   };
@@ -158,10 +158,17 @@ describe("#885: through lens.filter, a flash's two readings, and a strong light"
       /^The scene's metered luminance \(.* cd\/m²\) is too low for exposure\.standardExposureIlluminanceLux/u);
     await expect(simulateCapture(uniform(1e-303, { illumination: points, lens: { ideal: { focalLengthMm: 50 }, fNumber: 128 }, exposure: { mode: "manual", shutterSeconds: 1 / 8000, iso: 100 } })))
       .rejects.toThrow(/^The scene's metered luminance \(.* cd\/m²\) is too low for exposure\.standardExposureIlluminanceLux/u);
+    // Reflectance 0 under these lights, 12 rows: the default and manual f/16 render with both lights, and so does aperture priority with the
+    // close flash alone (a flash alone in aperture priority with a fixed ISO resolves as manual, #639). Manual 30 s Auto ISO, program and
+    // shutter priority with both lights, and aperture priority with the points, meter 0 cd/m² and are refused by #909's text.
+    const zero: Record<string, string> = { "manual 30 s Auto ISO": 'manual" with exposure.iso "auto', "aperture priority": "aperture-priority", program: "program",
+      "shutter priority 1/8000 s": "shutter-priority" };
     for (const [label, more] of exposures) for (const lights of [closeFlash, points]) {
       await renders(uniform(1e-290, { illumination: lights, ...more }), label);
-      // Reflectance 0 under these lights meters 0 cd/m² in the other four exposures, which are refused by #909's text.
-      if (label === "default" || more === f16) await renders(uniform(0, { illumination: lights, ...more }), label + ", reflectance 0");
+      const mode = label === "aperture priority" && lights === closeFlash ? undefined : zero[label];
+      if (mode === undefined) await renders(uniform(0, { illumination: lights, ...more }), label + ", reflectance 0");
+      else await refused(uniform(0, { illumination: lights, ...more }), 'The scene meters 0 cd/m², so exposure.mode "' + mode + '" has nothing to set the exposure from: ' +
+        "raise illuminanceLux, the lights of illumination or the scene's reflectance, or use exposure.mode \"manual\" with a fixed exposure.iso, which renders black.", label + ", reflectance 0");
     }
   }, scaledTimeout(120_000));
 });

@@ -447,7 +447,7 @@ export interface SimulateCaptureOptions {
   /**
    * Generic tier preset id or a full preset record (for example a modified copy of a catalog entry). Default "professional". A record's
    * shortest shutter is at least 1e-9 s and its longest at most 1e12 s, its widest f-number at least 0.5 and its narrowest at most 1000,
-   * and `lens.matchedReference.transmission` is a number from 0 to 1 (#879, #906).
+   * its ISO range from 1 to 1e9, and `lens.matchedReference.transmission` is a number from 0 to 1 (#879, #906).
    */
   camera?: GenericEquipmentTier | GenericEquipmentTierPreset;
   lens?: {
@@ -2846,6 +2846,19 @@ async function runCaptureBody(options: SimulateCaptureOptions, run: CaptureRun,
   // An f-number clamped to the lens's range (#583 limits the program line's f/4 and f/16 with it).
   // #554: a profile whose range starts above ISO 100 takes the same N²/(t·S) at its base ISO (a shorter t). #614 shares the code (program-exposure.ts).
   const { clamp, sameShutter, reference } = facadeExposureAnchor(lensRange, capabilities.shutter.minimumSeconds, profile?.baseIso), referenceAperture = reference.aperture;
+  // #886 (#730 facade-05): a fixed setting outside the camera's range or setting grid is refused by its option and range; the
+  // resolvers name their own fields (manualAperture, manualShutterSeconds, isoControl.iso). `offer` replaces both sentences. A caller
+  // preset without the reference's aperture or shutter failed in the resolvers in every mode ("referenceExposure.aperture lies outside
+  // the resolved equipment capability range."); it is refused by the preset's fields, with the resolvers' test.
+  const checkSetting = (value: number, name: string, minimum: number, maximum: number, grid: ResolvedNumericSettingGrid, range: string, offer?: string): void => {
+    if (value < minimum || value > maximum) fail(offer ?? name + " " + value + " is outside the " + range + ".");
+    if (grid.kind === "discrete-values" && !grid.values.some((setting) => settingEquals(setting, value)))
+      fail(offer ?? name + " " + value + " is not one of the camera's settings: " + grid.values.join(", ") + ".");
+  };
+  checkSetting(referenceAperture, "", capabilities.aperture.widestAvailableFNumber, capabilities.aperture.narrowestAvailableFNumber, capabilities.aperture.settingGrid, "",
+    "camera.lens.exposure.aperture must offer f/" + referenceAperture + ", the capture's exposure reference.");
+  checkSetting(reference.shutterSeconds, "", capabilities.shutter.minimumSeconds, capabilities.shutter.maximumSeconds, capabilities.shutter.settingGrid, "",
+    "camera.body.exposure.shutter must offer 1/" + 1 / reference.shutterSeconds + " s (" + reference.shutterSeconds + " s), the capture's exposure reference.");
   const referenceLuminance = sosReferenceLuminance(reference.aperture, reference.shutterSeconds, reference.iso);
   assume("exposure.referenceExposure", "model", { ...reference, meteredLuminanceCdPerSquareMeter: referenceLuminance },
     "Exposure anchor: f/8, 1/125 s, ISO 100 gives the CIPA DC-004 standard output sensitivity reference exposure H = 10/S = 0.1 lx·s for an average scene luminance of 10·N²/(0.65·t·S) ≈ 1230.77 cd/m² (camera equation H = 0.65·L·t/N²)" +
@@ -2911,13 +2924,6 @@ async function runCaptureBody(options: SimulateCaptureOptions, run: CaptureRun,
   let target = meterTarget();
   let resolution!: { status: string; resolvedSettings?: { aperture?: number; shutterSeconds?: number; iso?: number } };
   let fNumber: number, shutterSeconds: number;
-  // #886 (#730 facade-05): a fixed setting outside the camera's range or setting grid is refused by its option and range; the
-  // resolvers name their own fields (manualAperture, manualShutterSeconds, isoControl.iso).
-  const checkSetting = (value: number, name: string, minimum: number, maximum: number, grid: ResolvedNumericSettingGrid, range: string): void => {
-    if (value < minimum || value > maximum) fail(name + " " + value + " is outside the " + range + ".");
-    if (grid.kind === "discrete-values" && !grid.values.some((setting) => settingEquals(setting, value)))
-      fail(name + " " + value + " is not one of the camera's settings: " + grid.values.join(", ") + ".");
-  };
   const checkFNumber = (): void => {
     const { widestAvailableFNumber: widest, narrowestAvailableFNumber: narrowest, settingGrid } = capabilities.aperture;
     checkSetting(fNumber, "lens.fNumber", widest, narrowest, settingGrid, (lensRange ? lensRange.name : "camera's lens") + " range f/" + widest + "–f/" + narrowest);

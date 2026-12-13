@@ -511,4 +511,68 @@ describe("a caller camera preset's ISO descriptions must agree (#906)", () => {
       expect({ fNumber: r.exposure.settings.fNumber, shutterSeconds: r.exposure.settings.shutterSeconds, iso: r.exposure.settings.iso }, tier + " " + lux + " lux").toEqual(settings);
     }
   }, scaledTimeout(60_000));
+
+  /** The ISOs added to all four ISO descriptions (range and grid, ISO profile, regime band, readout regime), every other range at its end. */
+  const consistent = (isos: number[]): engine.GenericEquipmentTierPreset => preset((p) => {
+    for (const iso of isos) {
+      exposureIso(p, iso); profileIso(p, iso);
+      const bands = p.body.signalChain.captureModeBindings[0]!.standardRegimeBands, low = iso < 100;
+      const band = { ...structuredClone(low ? bands[0]! : bands[bands.length - 1]!), minimumExposureIndex: iso, maximumExposureIndex: iso, readoutRegimeId: "iso-x" + iso };
+      if (low) bands.unshift(band); else bands.push(band);
+      for (const asset of p.body.readout) {
+        const list = asset.profile.regimes, regime = structuredClone(low ? list[0]! : list[list.length - 1]!) as { regimeId: string; exposureIndexGain: { analogGain: number; exposureIndex: number } };
+        regime.exposureIndexGain.analogGain = regime.exposureIndexGain.analogGain * iso / regime.exposureIndexGain.exposureIndex;
+        regime.regimeId = "iso-x" + iso; regime.exposureIndexGain.exposureIndex = iso;
+        if (low) list.unshift(regime); else list.push(regime);
+      }
+    }
+    const q = p as unknown as { body: { exposure: { shutter: { durationSecondsRange: { value: object } } } }; lens: { exposure: { aperture: Record<string, unknown> & { narrowestAvailableFNumber: { value: number; evidence: unknown } } } } };
+    q.body.exposure.shutter.durationSecondsRange.value = { ...q.body.exposure.shutter.durationSecondsRange.value, minimum: 1e-9, maximum: 1e12 };
+    const aperture = q.lens.exposure.aperture;
+    aperture.narrowestAvailableFNumber.value = 1000;
+    aperture.widestAvailableFNumber = { kind: "constant", fNumber: { value: 0.5, evidence: aperture.narrowestAvailableFNumber.evidence } };
+  });
+
+  it("refuses a lowest ISO below 1 and a highest ISO above 1e9 by name", async () => {
+    const minimum = new InvalidConfigurationError("camera.body.exposure.iso.range.value.minimum must be at least 1.");
+    const maximum = new InvalidConfigurationError("camera.body.exposure.iso.range.value.maximum must be at most 1e9.");
+    // The next doubles below 1 and above 1e9; each rendered ISO 100 on the parent commit.
+    await expect(at(preset((p) => { p.body.exposure.iso.range.value.minimum = 0.9999999999999999; }), manual(100))).rejects.toThrow(minimum);
+    await expect(at(preset((p) => { p.body.exposure.iso.range.value.maximum = 1000000000.0000001; }), manual(100))).rejects.toThrow(maximum);
+    // ISO 1e-300 added to body.exposure.iso only was refused with #885's strong-light text, a false cause.
+    await expect(at(preset((p) => exposureIso(p, 1e-300)), manual(1e-300))).rejects.toThrow(minimum);
+    await expect(at(preset((p) => exposureIso(p, 1e-300)), { mode: "shutter-priority", shutterSeconds: 1 / 125, iso: 1e-300 })).rejects.toThrow(minimum);
+  }, scaledTimeout(60_000));
+
+  it("renders ISO 1 to 1e9 with every other range at its end; only a 2e-294 reflectance at ISO 1, f/1000 and 1 ns is refused, by #885", async () => {
+    const camera = consistent([1, 1e9]);
+    const DEEP_RED = { kind: "spectrum", spectrum: { kind: "tabulated", samples: [{ wavelengthNanometers: 380, value: 1e-9 }, { wavelengthNanometers: 770, value: 1e-9 },
+      { wavelengthNanometers: 771, value: 1 }, { wavelengthNanometers: 780, value: 1 }] } } as const;
+    const near = { xM: 0, yM: 0, heightM: 0.001 };
+    const brightest = { flash: { illuminant: DEEP_RED, output: { candelaSeconds: 1e9 }, position: near },
+      points: Array.from({ length: 8 }, () => ({ illuminant: "cie-a" as const, position: near, intensity: { candela: 1e9 } })) };
+    const leastFlash = { flash: { output: { guideNumberM: 1e-80 }, powerFraction: 1e-80, position: { xM: 1e6, yM: 1e6, heightM: 1e-3 } } };
+    const scenes: [string, Partial<engine.SimulateCaptureOptions>][] = [["dim", { scene: { preset: "uniform", reflectance: 2e-294 } }], ["18 %", {}],
+      ["brightest", { scene: { preset: "uniform", reflectance: 1 }, illumination: brightest }], ["least flash", { scene: { preset: "uniform", reflectance: 1 }, illumination: leastFlash }]];
+    const requests: [string, engine.SimulateCaptureOptions][] = [];
+    const base = { camera, subjectDistanceM: 2, scene: { preset: "uniform" }, output: { width: 8, height: 8 } } as const;
+    for (const iso of [1, 1e9, "auto"] as const) {
+      for (const [fNumber, shutterSeconds] of [[1000, 1e-9], [0.5, 1e12], [1000, 1e12], [0.5, 1e-9]] as const) for (const [name, more] of scenes)
+        requests.push(["ISO " + iso + " f/" + fNumber + " " + shutterSeconds + " s " + name, { ...base, ...more, lens: { fNumber }, exposure: { mode: "manual", shutterSeconds, iso } }]);
+      // Aperture priority with Auto ISO needs exposure.autoIso.slowestPreferredShutterSeconds; it is left out.
+      for (const mode of ["program", "aperture-priority", "shutter-priority"] as const) if (!(mode === "aperture-priority" && iso === "auto")) for (const [name, more] of scenes.slice(0, 3))
+        requests.push([mode + " ISO " + iso + " " + name, { ...base, ...more, exposure: { mode, iso, ...(mode === "shutter-priority" ? { shutterSeconds: 1 / 125 } : {}) } }]);
+    }
+    const refused: string[] = [];
+    for (const [label, options] of requests) {
+      try { expect((await engine.simulateCapture(options)).image.samples.length, label).toBe(8 * 8 * 3); }
+      catch (error) {
+        expect(error, label).toBeInstanceOf(InvalidConfigurationError);
+        expect((error as Error).message, label).toMatch(/^The scene's metered luminance \(.* cd\/m²\) is too low for exposure\.standardExposureIlluminanceLux: raise the scene's reflectance/u);
+        refused.push(label);
+      }
+    }
+    expect(requests.length).toBe(72);
+    expect(refused).toEqual(["ISO 1 f/1000 1e-9 s dim"]);
+  }, scaledTimeout(120_000));
 });

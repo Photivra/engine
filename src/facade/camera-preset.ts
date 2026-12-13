@@ -62,7 +62,7 @@ function versionedAssetList(value: unknown, path: string, parse: (profile: unkno
  * reads `body.rollingReadoutTiming` (#787): `motion.shutter: "rolling"` takes its readout timing, and its spatial
  * sampling skew is the result's `sensor.readoutSeconds` when the request gives no `sensor.readoutSeconds`. It
  * does not read `body.readoutTiming`. The ranges the capture takes are checked here: shortest shutter at least 1e-9 s (#879), longest
- * at most 1e12 s, widest f-number at least 0.5, narrowest at most 1000, `lens.matchedReference.transmission` from 0 to 1 (#906).
+ * at most 1e12 s, widest f-number at least 0.5, narrowest at most 1000, ISO from 1 to 1e9, `lens.matchedReference.transmission` from 0 to 1 (#906).
  */
 export function parseCallerCameraPreset(value: unknown): GenericEquipmentTierPreset {
   const preset = objectWithFields(value, PRESET_FIELDS, "camera");
@@ -84,6 +84,10 @@ export function parseCallerCameraPreset(value: unknown): GenericEquipmentTierPre
   const isoGrid = bodyExposure.iso.settingGrid, isoRange = bodyExposure.iso.range.value;
   if (!(isoGrid.kind === "discrete-values" ? isoGrid.values.value.includes(100) : isoRange.minimum <= 100 && isoRange.maximum >= 100))
     throw new InvalidConfigurationError("camera.body.exposure.iso must offer ISO 100, the capture's exposure reference.");
+  // With every other range at its end, a lowest ISO of 1e-3 failed in the calculation at f/1000, 1 ns and 1.37e-290 cd/m² (0.01 rendered
+  // or was refused by name), and a highest ISO of 1e300 at f/0.5 and 1e12 s (1e280 rendered). A discrete grid lies inside the range.
+  if (isoRange.minimum < 1) throw new InvalidConfigurationError("camera.body.exposure.iso.range.value.minimum must be at least 1.");
+  if (isoRange.maximum > 1e9) throw new InvalidConfigurationError("camera.body.exposure.iso.range.value.maximum must be at most 1e9.");
   parseIsoCapabilityProfile(body.iso);
   parseGenericIsoSignalChainProfile(body.signalChain);
   versionedAssetList(body.readout, "camera.body.readout", parseSensorReadoutConversionProfile);

@@ -7,8 +7,8 @@
  */
 import { describe, expect, it } from "vitest";
 import { GENERIC_TIER_ASSETS } from "../src/equipment/generic-tier-assets.js";
-import { calculateSensorFigures, InvalidConfigurationError, prepareDisplayView, resolveSensorProfile, simulateCapture, simulateDisplayView, simulateIdealReference,
-  type GenericEquipmentTierPreset, type SimulateCaptureOptions } from "../src/index.js";
+import { calculateSensorFigures, InvalidConfigurationError, prepareDisplayView, resolveSensorProfile, SENSOR_PROFILE_IDS, simulateCapture, simulateDisplayView,
+  simulateIdealReference, type GenericEquipmentTierPreset, type SimulateCaptureOptions } from "../src/index.js";
 import { scaledTimeout } from "./helpers/test-timeout.js";
 
 const CAMERAS = [undefined, "consumer", "prosumer", "professional"] as const;
@@ -67,15 +67,15 @@ describe("a fixed setting outside the camera's range is refused by its option (#
 
 describe("a caller camera preset's discrete aperture and shutter grids (#886)", () => {
   const apertures = [4, 5.6, 8, 11, 16], shutters = [0.000125, 0.001, 0.008, 0.1, 1, 30];
-  // The grids hold the facade's reference exposure (f/8, 1/125 s): without 1/125 s a preset fails after validation
-  // ("referenceExposure.shutterSeconds is not present in the resolved discrete equipment setting grid."), as before #886.
-  const preset = (): GenericEquipmentTierPreset => {
-    const copy = structuredClone(GENERIC_TIER_ASSETS.find((entry) => entry.tier === "professional")!) as unknown as {
-      body: { exposure: { shutter: { settingGrid: unknown; durationSecondsRange: { evidence: unknown } } } };
-      lens: { exposure: { aperture: { settingGrid: unknown }; evidence: unknown } } };
+  type Copy = { body: { exposure: { shutter: { settingGrid: unknown; durationSecondsRange: { value: { maximum: number }; evidence: unknown } } } };
+    lens: { exposure: { aperture: { settingGrid: unknown; narrowestAvailableFNumber: { value: number } }; evidence: unknown } } };
+  // The grids hold the facade's reference exposure (f/8, 1/125 s); a preset without it is refused by its fields (below).
+  const preset = (change: (copy: Copy) => void = () => undefined, apertureGrid = apertures, shutterGrid = shutters): GenericEquipmentTierPreset => {
+    const copy = structuredClone(GENERIC_TIER_ASSETS.find((entry) => entry.tier === "professional")!) as unknown as Copy;
     const evidence = copy.body.exposure.shutter.durationSecondsRange.evidence;
-    copy.body.exposure.shutter.settingGrid = { kind: "discrete-values", values: { value: shutters, evidence } };
-    copy.lens.exposure.aperture.settingGrid = { kind: "discrete-values", values: { value: apertures, evidence } };
+    copy.body.exposure.shutter.settingGrid = { kind: "discrete-values", values: { value: shutterGrid, evidence } };
+    copy.lens.exposure.aperture.settingGrid = { kind: "discrete-values", values: { value: apertureGrid, evidence } };
+    change(copy);
     return copy as unknown as GenericEquipmentTierPreset;
   };
   const at = (fNumber: number, shutterSeconds: number): Promise<unknown> =>
@@ -90,6 +90,50 @@ describe("a caller camera preset's discrete aperture and shutter grids (#886)", 
     await expect(at(5.6 * (1 + Number.EPSILON), 0.008)).resolves.toBeDefined();
     await expect(at(8, 0.1 * (1 + Number.EPSILON))).resolves.toBeDefined();
   }, scaledTimeout(60_000));
+
+  it("refuses a preset without the exposure reference (f/8, 1/125 s) by its fields, in every mode", async () => {
+    const aperture = "camera.lens.exposure.aperture must offer f/8, the capture's exposure reference.";
+    const shutter = "camera.body.exposure.shutter must offer 1/125 s (0.008 s), the capture's exposure reference.";
+    const continuous = { kind: "continuous-within-range" };
+    // Before, every mode failed after validation ("referenceExposure.aperture is not present in the resolved discrete equipment setting
+    // grid.", "... lies outside the resolved equipment capability range.", InvalidScientificInputError), and the request without
+    // exposure options was refused by a setting the caller did not give ("lens.fNumber 8 is outside ...").
+    const cases: [string, GenericEquipmentTierPreset, string, number, number][] = [
+      ["shutter grid without 1/125 s", preset(undefined, apertures, shutters.filter((t) => t !== 0.008)), shutter, 8, 0.001],
+      ["aperture grid without f/8", preset(undefined, apertures.filter((n) => n !== 8)), aperture, 5.6, 0.008],
+      ["shutter range 1/8000 to 1/250 s", preset((copy) => { copy.body.exposure.shutter.settingGrid = continuous; copy.body.exposure.shutter.durationSecondsRange.value.maximum = 1 / 250; }),
+        shutter, 8, 1 / 500],
+      ["aperture range f/4 to f/5.6", preset((copy) => { copy.lens.exposure.aperture.settingGrid = continuous; copy.lens.exposure.aperture.narrowestAvailableFNumber.value = 5.6; }),
+        aperture, 4, 0.008]];
+    for (const [label, camera, text, fNumber, shutterSeconds] of cases) {
+      const requests: [string, Partial<SimulateCaptureOptions>][] = [["no exposure options", {}],
+        ["manual", { lens: { fNumber }, exposure: { mode: "manual", shutterSeconds, iso: 100 } }],
+        ["manual Auto ISO", { lens: { fNumber }, exposure: { mode: "manual", shutterSeconds, iso: "auto" } }],
+        ["aperture priority", { lens: { fNumber }, exposure: { mode: "aperture-priority", iso: 100 } }],
+        ["aperture priority Auto ISO", { lens: { fNumber }, exposure: { mode: "aperture-priority", iso: "auto", autoIso: { slowestPreferredShutterSeconds: "auto" } } }],
+        ["shutter priority", { exposure: { mode: "shutter-priority", shutterSeconds, iso: 100 } }],
+        ["shutter priority Auto ISO", { exposure: { mode: "shutter-priority", shutterSeconds, iso: "auto" } }],
+        ["program", { exposure: { mode: "program" } }], ["program Auto ISO", { exposure: { mode: "program", iso: "auto" } }]];
+      for (const [mode, more] of requests) {
+        const attempt = simulateCapture({ camera, scene: { preset: "uniform" }, output: { width: 8, height: 8 }, ...more });
+        await expect(attempt, label + ", " + mode).rejects.toThrow(InvalidConfigurationError);
+        await expect(attempt, label + ", " + mode).rejects.toThrow(text);
+      }
+    }
+  }, scaledTimeout(60_000));
+
+  it("renders the tiers, each sensor profile, lens.ideal from f/0.5 to f/128, lens.prime and a catalogue lens without f/8, which keep their reference", async () => {
+    for (const camera of CAMERAS) for (const mode of ["manual", "aperture-priority", "shutter-priority", "program"] as const)
+      await expect(simulateCapture(request({ exposure: { mode } }, camera)), camera + " " + mode).resolves.toBeDefined();
+    for (const id of SENSOR_PROFILE_IDS) for (const mode of ["manual", "program"] as const)
+      await expect(simulateCapture(request({ sensor: { profile: resolveSensorProfile(id) }, exposure: { mode } })), id + " " + mode).resolves.toBeDefined();
+    for (const fNumber of [0.5, 128]) for (const mode of ["manual", "aperture-priority"] as const)
+      await expect(simulateCapture(request({ lens: { ideal: { focalLengthMm: 50 }, fNumber }, exposure: { mode } })), "ideal f/" + fNumber + " " + mode).resolves.toBeDefined();
+    // lens.ideal narrowed to f/1.4–f/2 and the catalogue's PV 800 9 (f/9–f/32) exclude f/8: the reference moves inside their range (#569).
+    // PV 800 9's vignetting is defined out to 1.468 half-diagonals, past its PSF reach on 64 × 64 sites but not on 8 × 8.
+    for (const lens of [{ ideal: { focalLengthMm: 50, widestFNumber: 1.4, narrowestFNumber: 2 } }, { prime: 35 }, { catalogue: "pv-800-9" }])
+      for (const mode of ["shutter-priority", "program"] as const) await expect(simulateCapture(request({ lens, exposure: { mode }, ...("catalogue" in lens ? { output: { width: 64, height: 64 } } : {}) })), JSON.stringify(lens) + " " + mode).resolves.toBeDefined();
+  }, scaledTimeout(120_000));
 });
 
 describe("what the check accepts, the resolver accepts (#886)", () => {
