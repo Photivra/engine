@@ -25,7 +25,6 @@ import {
   parseEvidenceList,
   type EvidenceProvenance
 } from "../core/evidence-provenance.js";
-import { parseSensorEqeTemporalPhotoSignal } from "./temporal-photo-signal.js";
 import type { SensorEqeExposureIntegration } from "./constant-rate-temporal-integration.js";
 import { InvalidScientificInputError } from "../core/validation.js";
 import type {
@@ -34,6 +33,7 @@ import type {
 import type {
   SensorPhotoDarkCurrentCharge, SensorDarkCurrentCharge, SensorTemporalDarkCurrentCharge
 } from "./dark-current.js";
+import { photoSignalOnly } from "./dark-current.js";
 import type {
   SensorSpectralResponseScientificStatus,
   SensorSpectralResponseUncertainty
@@ -541,19 +541,7 @@ function validatePhoto(
     SensorEqePhotoExposure
 ): void {
   requireInputObject(photo, "photo input");
-  if (photo.kind === "eqe-temporal-photo-signal") parseSensorEqeTemporalPhotoSignal(photo);
-  if (
-    (photo.kind !== "eqe-expected-counts" && photo.kind !== "eqe-temporal-photo-signal") ||
-    photo.temporalIntegrationApplied !==
-      true ||
-    photo.accumulatedSignalCompleteness !==
-      "photo-signal-only" ||
-    photo.darkChargeIncluded !== false ||
-    photo.otherChargeIncluded !== false ||
-    photo
-      .physicalFullWellAssessmentAuthorized !==
-      false
-  ) {
+  if (!photoSignalOnly(photo, false)) {
     throw new InvalidScientificInputError(
       "Charge composition requires an unmodified photo-signal-only EQE exposure result."
     );
