@@ -33,6 +33,18 @@ describe("#922: the layered digest tells tabulated spectra apart between whole n
     ["the back plane's reflectance", (s): LayeredChartScene => ({ kind: "layered-chart", cards: [card()], backPlane: { distanceM: 3, reflectance: s as never } })],
     ["a point light's spectrum", (s): LayeredChartScene => ({ kind: "layered-chart", cards: [card()], backPlane: { distanceM: 1.2,
       pointLights: { seed: 1, columns: 4, rows: 3, luminousIntensityCandela: 1e5, spectrum: { kind: "spectrum", spectrum: s } as never } } })]];
+  it("an enumerable property a page adds to Array.prototype does not shift the inputs", async () => {
+    // A neutral card, then a card with the spectrum: each material's input stays its own.
+    const two = (s: unknown): LayeredChartScene => ({ kind: "layered-chart", cards: [card(), { ...card(s), distanceM: 1 }], backPlane: { distanceM: 3 } });
+    const clean = [await digestOf(two(tabulated(0.2))), await digestOf(two(tabulated(0.9)))];
+    expect(clean[1]).not.toBe(clean[0]);
+    Object.defineProperty(Array.prototype, "zzAdded", { value: 1, enumerable: true, configurable: true, writable: true });
+    try {
+      expect([await digestOf(two(tabulated(0.2))), await digestOf(two(tabulated(0.9)))]).toEqual(clean);
+    } finally {
+      delete (Array.prototype as unknown as Record<string, unknown>).zzAdded;
+    }
+  }, scaledTimeout(60_000));
   for (const [name, scene] of where) {
     it(name, async () => {
       const flat = await digestOf(scene(tabulated(0.2)));

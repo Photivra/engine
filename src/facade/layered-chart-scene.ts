@@ -213,7 +213,7 @@ export function resolveLayeredChartScene(input: { scene: LayeredChartScene; aspe
     };
     surfaces.push({ kind: "card", index, distanceM, rect: { u0: centerU - half, v0: centerV - height / 2, u1: centerU + half, v1: centerV + height / 2 },
       materials: Object.freeze(materials), materialAt });
-    for (const k in materials) inputs.push(chartMaterialInputs(chart)[k as never]);
+    materials.forEach((_, k) => inputs.push(chartMaterialInputs(chart)[k]));
     digest.push([distanceM, centerU, centerV, width, height, chart.preset, chart.parameters, label, border]);
   });
   if (scene.backPlane !== undefined) {
