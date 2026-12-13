@@ -12,12 +12,14 @@
  */
 
 import {
+  assertFiniteNumbers,
   calculatedResult,
   type CalculationResult
 } from "../core/calculation-result.js";
 import { requirePositiveFinite } from "../core/validation.js";
 import {
   calculateImagingAreaMetrics,
+  imagingAreaCropFactor35Mm,
   type SensorImagingArea
 } from "../sensor/sensor-geometry.js";
 import { requireInputKeys } from "../core/record-validation.js";
@@ -40,6 +42,19 @@ export interface EquivalentFocalLength35Mm {
   activeImagingAreaDiagonalMm: number;
   /** Declares the equivalence convention used by this result. */
   basis: "diagonal";
+}
+
+/**
+ * @internal The `equivalentFocalLength35Mm` of {@link calculateEquivalentFocalLength35Mm} for a focal length and an imaging area's
+ * width and height in millimetres, with that function's checks and refusals (the focal length, each side, then a non-finite
+ * diagonal, aspect ratio, crop factor or equivalent focal length) and without its result envelope, so that a bundle with only this
+ * leaves the envelope's assumption texts out (test/imaging-area-crop-factor.test.ts compares the two).
+ */
+export function equivalentFocalLength35MmOf(focalLengthMm: number, widthMm: number, heightMm: number): number {
+  requirePositiveFinite("focalLengthMm", focalLengthMm);
+  const equivalentFocalLength35Mm = focalLengthMm * imagingAreaCropFactor35Mm(widthMm, heightMm);
+  assertFiniteNumbers(equivalentFocalLength35Mm, "value.equivalentFocalLength35Mm", new WeakSet<object>());
+  return equivalentFocalLength35Mm;
 }
 
 /**

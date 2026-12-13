@@ -17,7 +17,7 @@ import { calculatedResult, type CalculationResult, type ProvenanceKind } from ".
 import { InvalidConfigurationError } from "../core/configuration-error.js";
 import { ENGINE_API_VERSION } from "../core/version.js";
 import { parseResolvedWhiteBalanceState, type ResolvedWhiteBalanceState, type WhiteBalanceChannelGains } from "../color/white-balance.js";
-import { calculateEquivalentFocalLength35Mm } from "../camera/equivalent-focal-length.js";
+import { equivalentFocalLength35MmOf } from "../camera/equivalent-focal-length.js";
 import { parseFocusPlane, type FocusPlane } from "../optics/focus-state.js";
 import { resolveCaptureGeometry, type ResolveCaptureGeometryInput, type ResolvedCaptureGeometry } from "../output/capture-geometry.js";
 
@@ -243,7 +243,7 @@ export function normalizeCaptureExposureMetadata(value: unknown, apiVersion: str
   }
   return freezeOwnedData({ engineApiVersion: id(apiVersion),
     captureId: id(r.captureId), sceneStateId: id(r.sceneStateId), sceneTimeSeconds: time, geometry: g, resolvedGeometry: resolved,
-    exposure, equivalentFocalLength35Mm: calculateEquivalentFocalLength35Mm({ focalLengthMm: exposure.focalLengthMm, activeImagingArea: resolved.activeCapture.imagingArea }).value.equivalentFocalLength35Mm,
+    exposure, equivalentFocalLength35Mm: equivalentFocalLength35MmOf(exposure.focalLengthMm, resolved.activeCapture.imagingArea.widthMm, resolved.activeCapture.imagingArea.heightMm),
     focus, noise: { seedUint32: seed, realizationId: id(noise.realizationId), model: profile(noise.model) },
     source: { kind: enumValue(source.kind, allowRadianceSource ? ["scene-linear-master", "sensor-derived-linear", "color-transformed-linear-master", "scene-radiance-source"] : ["scene-linear-master", "sensor-derived-linear", "color-transformed-linear-master"]),
       artifactId: id(source.artifactId), sha256: digest(source.sha256), dynamicRangeHistory: enumValue(source.dynamicRangeHistory, ["unknown", "no-loss-declared", "upstream-clipped"]) },
