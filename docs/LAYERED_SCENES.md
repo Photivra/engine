@@ -211,7 +211,8 @@ The layered sum reads each surface in bands of 32 lattice rows, or point by poin
 but not the block's tiles (2.31.0, [#888](https://github.com/Photivra/engine/issues/888)). In a band, the kernel rows that fall
 in one band of 32 lattice rows are summed for every point of a row of S before the next band, so the store needs one band of
 one surface at a time, at most ⌈(2R + 32)/32⌉ + 1 tiles for a kernel radius of R sites: 34 tiles at the 512-site bound, where
-the default store holds 177 tiles at 20 spectral nodes (a 20 nm step). At a spectral step so fine that the store cannot hold
+the default store holds 177 tiles at 20 spectral nodes (a 20 nm step). The tile-aligned blocks a capture reads need
+2⌈R/32⌉ + 1 tiles (33 at the 512-site bound), the count the surface tiles' node chunks are sized for. At a spectral step so fine that the store cannot hold
 one band, the surface tiles hold the nodes in chunks (107 nodes at a 512-site radius), and each chunk's fill computes the
 point's whole spectrum. A capture fills the rows of S that the sites below in its band of 32 rows will read, where the store
 keeps the band's tiles of S. Before 2.31.0 the sum read point by point and needed one point's whole disc (about 900 tiles at
