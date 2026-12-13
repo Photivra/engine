@@ -36,13 +36,20 @@ describe("camera rotation past 90° is refused by the motion options (#908)", ()
     await expect(simulateCapture(turning("roll", 1))).resolves.toBeDefined();
   }, scaledTimeout(60_000));
 
-  it("refuses a layered scene's capture with the same rotation, and renders it at yaw 0.05 rad/s", async () => {
+  it("refuses a layered scene's capture and display view with the same rotation, and renders them at yaw 0.05 rad/s", async () => {
     await prepareLayeredChartScenes();
     const scene = { kind: "layered-chart", cards: [
       { distanceM: 1.6, centerU: -0.45, centerV: -0.05, width: 1.0, height: 0.5, scene: { preset: "slanted-edge" } },
       { distanceM: 2, centerU: 0.3, centerV: 0.1, width: 0.9, height: 0.6, scene: { preset: "siemens-star", cycles: 12 } }],
     backPlane: { distanceM: 3, reflectance: 0.5 } } as SimulateCaptureOptions["scene"];
+    const view = { width: 8, height: 8 };
     await refused(simulateCapture(turning("yaw", 0.1, { scene })), "layered");
+    // The layered lattice refuses the ray itself: a prepared view reads the lattice in render(), outside runCapture. Each was refused
+    // before with "Layered scene: a lattice point's ray does not point toward the scene."
+    await refused(simulateDisplayView(turning("yaw", 0.1, { scene }), view), "layered view, yaw");
+    await refused(simulateDisplayView(turning("pitch", 0.1, { scene, motion: { shutter: "rolling" } }), view), "layered view, pitch, rolling");
+    await refused((async (): Promise<unknown> => (await prepareDisplayView(turning("yaw", 0.1, { scene }), { gpu: "off" })).render(view))(), "prepared layered view's render()");
     await expect(simulateCapture(turning("yaw", 0.05, { scene }))).resolves.toBeDefined();
+    await expect(simulateDisplayView(turning("yaw", 0.05, { scene }), view)).resolves.toBeDefined();
   }, scaledTimeout(60_000));
 });
