@@ -3,7 +3,7 @@
  * 2.31.0 release review, layered scene, pixel query, framing and point lights: #918, #922 to #926, #932.
  */
 import { beforeAll, describe, expect, it } from "vitest";
-import { calculateChartFraming, calculateLayeredChartSurfaceAtPixel, calculateLayeredChartSurfaceAtPixelWithCatalogueLens, calculateSubjectDistanceForFraming,
+import { simulateCapture, simulateDisplayView, calculateChartFraming, calculateLayeredChartSurfaceAtPixel, calculateLayeredChartSurfaceAtPixelWithCatalogueLens, calculateSubjectDistanceForFraming,
   calculateThinLensChartFraming, resolveLayeredChartPreset, InvalidConfigurationError, prepareDisplayView, prepareLayeredChartScenes,
   type LayeredChartScene, type SimulateCaptureOptions } from "../src/index.js";
 import { preparedDisplayViewParts } from "../src/facade/simulate-display-view.js";
@@ -158,4 +158,49 @@ describe("#932: the preset offers a smaller scale only where there is one", () =
     expect(thrown({ scale: "macro", cards: 5, focusDistanceM: 0.05, lens: { focalLengthMm: 50 }, spacing: { firstStepM: 0.001 } }))
       .toBe("The nearest card (48 mm) is within the lens's focal length; focus farther or use a smaller spacing.firstStepM or spacing.stepRatio.");
   });
+});
+
+describe("#919: a layered scene reads a caller's lens.vignetting only where the profile covers it", () => {
+  // 8 × 8 sites of 100 µm through a 1 mm lens (release review 2's probe): the smallest profile radius each request renders with.
+  const layeredScene = { kind: "layered-chart", cards: [{ distanceM: 1.6, centerU: -0.45, centerV: -0.05, width: 1.0, height: 0.5, scene: { preset: "slanted-edge" } }],
+    backPlane: { distanceM: 3, reflectance: 0.5 } };
+  const vignetting = (r: number): unknown => ({ normalizationRadiusMm: r, maximumNormalizedRadius: 1, coefficients: { r2: -0.2, r4: 0, r6: 0 } });
+  const req = (r: number, lens: object = {}, more: object = {}): SimulateCaptureOptions => ({ camera: "professional", subjectDistanceM: 2, scene: layeredScene,
+    output: { width: 8, height: 8 }, exposure: { mode: "manual", shutterSeconds: 1 / 125, iso: 100 },
+    lens: { ideal: { focalLengthMm: 1 }, fNumber: 8, ...lens, vignetting: vignetting(r) }, sensor: { pixelPitchMicrometers: 100 }, ...more } as never);
+  const outcome = async (run: Promise<unknown>): Promise<string> => run.then(() => "renders", (error: Error) =>
+    error instanceof InvalidConfigurationError && /^lens\.vignetting covers [\d.]+ mm from the axis \(normalizationRadiusMm × maximumNormalizedRadius\), and the capture reads the lens [\d.]+ mm from the axis: extend the profile, or narrow the frame/.test(error.message) ?
+      "refused by lens.vignetting" : error.constructor.name + ": " + error.message);
+  beforeAll(async () => { await prepareLayeredChartScenes(); });
+
+  it("refuses a short profile by name up to the radius where the capture renders, also with a box aperture and lens.diffraction", async () => {
+    const diffraction = { diffraction: { kind: "circular-aperture", kernelRadiusSamples: 2 } };
+    const psf = structuredClone((await simulateCapture(req(5, diffraction)) as unknown as { request: { diffraction: { psf: unknown } } }).request.diffraction.psf);
+    const box = { sensor: { pixelPitchMicrometers: 100, pixelAperture: { kind: "box", samplesPerAxis: 3 } } };
+    const cases: [string, object, object, number[], number][] = [
+      ["plain", {}, {}, [0.3, 0.7, 0.9, 0.919], 0.9193],
+      ["box aperture", {}, box, [1.1, 1.154], 1.155],
+      ["lens.diffraction", diffraction, {}, [1.1, 1.202], 1.2021]];
+    for (const [name, lens, more, refused, renders] of cases) {
+      for (const r of refused) expect(await outcome(simulateCapture(req(r, lens, more))), name + " " + r).toBe("refused by lens.vignetting");
+      expect(await outcome(simulateCapture(req(renders, lens, more))), name + " " + renders).toBe("renders");
+    }
+    // lens.psf: a layered scene refuses it by its own name first, whatever the profile; on a single-plane scene the capture's check covers
+    // its taps (renders from 0.9192 mm, as lens.diffraction there).
+    for (const r of [1.1, 5]) expect(await outcome(simulateCapture(req(r, { psf }))), "lens.psf " + r).toMatch(/^InvalidConfigurationError: scene\.kind "layered-chart" does not support lens\.psf/);
+    const plane = { scene: { preset: "slanted-edge" } };
+    for (const r of [0.6, 0.919]) expect(await outcome(simulateCapture(req(r, { psf }, plane))), "single-plane lens.psf " + r).toBe("refused by lens.vignetting");
+    expect(await outcome(simulateCapture(req(0.9193, { psf }, plane)))).toBe("renders");
+  }, scaledTimeout(120_000));
+
+  it("refuses a caller fisheye's short profile by lens.vignetting, not by the 75° text", async () => {
+    const fisheye = { projection: "fisheye-equidistant" };
+    for (const r of [0.95, 0.989]) expect(await outcome(simulateCapture(req(r, fisheye))), String(r)).toBe("refused by lens.vignetting");
+    expect(await outcome(simulateCapture(req(0.99, fisheye)))).toBe("renders");
+  }, scaledTimeout(60_000));
+
+  it("refuses it in the layered display view", async () => {
+    for (const r of [0.3, 0.9]) expect(await outcome(simulateDisplayView(req(r), { width: 8, height: 8 })), String(r)).toBe("refused by lens.vignetting");
+    expect(await outcome(simulateDisplayView(req(0.93), { width: 8, height: 8 }))).toBe("renders");
+  }, scaledTimeout(60_000));
 });

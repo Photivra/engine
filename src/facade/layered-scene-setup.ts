@@ -109,6 +109,8 @@ export interface LayeredRequestContext {
   viewFast: { layers: boolean };
   /** #751: the anti-aliasing filter's spots (their weights, in the order of `queryOffsetsSites` within each aperture node). */
   antiAliasing?: { components: readonly { normalizedWeight: number }[] } | undefined;
+  /** 2.31.0 (#919): with a caller `lens.vignetting`, refuses by that option a sensor point (mm from the axis) its profile does not cover. */
+  shade?: ((xMm: number, yMm: number) => void) | undefined;
   /** #744: the facade's prepared lens geometry (still camera) with a projection, distortion or vignetting; undefined without them. */
   lensGeometry?: Pick<PreparedDefocusImageSpaceGeometry, "lookOf" | "sensorPointOf"> | undefined;
   /** #745: the request's `illumination`, resolved with an illuminant resolver (the capture's, or the view's portable one). */
@@ -463,7 +465,9 @@ export function resolveLayeredRequest(input: { top: Record<string, unknown>; len
   /** #744: the lens map of the facade's lens geometry (one per request; the capture's and the view's are the same map); #746 with the camera's rotation. */
   let lensMap: LayeredLensMap | undefined;
   function lensMapOf(context: LayeredRequestContext): LayeredLensMap | undefined {
-    const g = context.lensGeometry, motion = mov;
+    const g0 = context.lensGeometry, motion = mov;
+    // #919: a lattice point outside a caller's lens.vignetting profile is refused by that option (context.shade), not by the calculation.
+    const g = g0 && context.shade ? { ...g0, lookOf: (x: number, y: number, t: number): ReturnType<typeof g0.lookOf> => { try { return g0.lookOf(x, y, t); } catch (error) { context.shade!(x, y); throw error; } } } : g0;
     // #746: the still geometry (the moving one at t = 0, where its rotation is the identity) turned by one rotation matrix per instant.
     return g && (lensMap ??= createLayeredLensMap({ geometry: motion ? { lookOf: (x, y) => g.lookOf(x, y, 0), sensorPointOf: (look) => g.sensorPointOf(look, 0) } : g,
       pitchMicrometers: context.pitch, distanceM: context.subjectDistanceM, metresPerFrameUnit: context.metresPerFrameUnit,
@@ -517,7 +521,7 @@ export function resolveLayeredRequest(input: { top: Record<string, unknown>; len
     // #841: the message says "a non-rectilinear lens" for lens.projection "equirectangular" and "a fisheye lens" otherwise: the other
     // projections are "fisheye-…" (lens-projection.ts), and a catalogue lens or record that is not rectilinear is of kind "fisheye".
     // #889: a catalogue lens's message suggests another lens, since its focal length is fixed and a smaller frame does not help.
-    if (map && (fisheye || cat !== undefined && cat.lens.projection !== "rectilinear")) checkLayeredFisheyeFieldAngle({ geometry: { lookOf: (x, y, t) => { try { return geometry.lookOf(x, y, t); } catch { return backward; } } }, pitchMicrometers: context.pitch, nativeWidth: context.nativeWidth, nativeHeight: context.nativeHeight,
+    if (map && (fisheye || cat !== undefined && cat.lens.projection !== "rectilinear")) checkLayeredFisheyeFieldAngle({ geometry: { lookOf: (x, y, t) => { try { return geometry.lookOf(x, y, t); } catch { context.shade?.(x, y); return backward; } } }, pitchMicrometers: context.pitch, nativeWidth: context.nativeWidth, nativeHeight: context.nativeHeight,
       reachSites: createLayeredLatticeGeometry(input).lensReachSites, nonRectilinear: lens.projection === "equirectangular", catalogue: cat !== undefined, ...instantsOf() });
     return input;
   }

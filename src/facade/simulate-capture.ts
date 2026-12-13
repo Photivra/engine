@@ -1819,6 +1819,8 @@ export interface DisplayViewHighlightDiagnostics {
 
 /** Internal: the resolved request state that the display view's renderer (simulate-display-view.ts) reads. */
 export interface DisplayViewRunContext {
+  /** #919: the caller's lens.vignetting coverage check (simulateCapture's `shade`), read by a layered scene's lattice. */
+  shade: ((xMm: number, yMm: number) => void) | undefined;
   ahd: boolean;
   fastReport: SimulateCaptureFastReport;
   antiAliasing: ParsedAntiAliasing | undefined;
@@ -3275,10 +3277,19 @@ async function runCaptureBody(options: SimulateCaptureOptions, run: CaptureRun,
   // The sites rendered: the frame's native raster, or output.region's native rectangle (site indices; centres at i − c sites).
   const readX0 = regionNative ? regionNative.x : 0, readX1 = regionNative ? readX0 + regionNative.width - 1 : nativeWidth - 1, readCx = (nativeWidth - 1) / 2;
   const readY0 = regionNative ? regionNative.y : 0, readY1 = regionNative ? readY0 + regionNative.height - 1 : nativeHeight - 1, readCy = (nativeHeight - 1) / 2;
+  // #919: with a caller lens.vignetting, refuses by that option a sensor point (mm from the axis) its profile does not cover. checkLensField
+  // asks it of the frame's corners; a layered scene, whose lattice reads its own reach, asks it of each point it reads (layered-scene-setup.ts).
+  const shading = lensOptions.vignetting !== undefined ? prepareIlluminationVignettingThroughput(vignetting!) : undefined;
+  const shade = shading && ((x: number, y: number): void => {
+    try { shading.atRadius(Math.hypot(x, y) * (1 + 2 ** -40)); } catch {
+      fail("lens.vignetting covers " + vignetting!.normalizationRadiusMm * vignetting!.maximumNormalizedRadius + " mm from the axis (normalizationRadiusMm × maximumNormalizedRadius), " +
+        "and the capture reads the lens " + Math.hypot(x, y).toFixed(4) + " mm from the axis: extend the profile, or narrow the frame (output.width, output.height, " +
+        "sensor.pixelPitchMicrometers or output.region).");
+    }
+  });
   const checkLensField = (r: number): void => {
     const field = lensFieldMapping && lensFieldMapping.projectionModel !== "rectilinear" && catalogue?.kind !== "fisheye" && !layered ? lensFieldMapping : undefined;
-    const shading = lensOptions.vignetting !== undefined ? prepareIlluminationVignettingThroughput(vignetting!) : undefined;
-    if (!field && !shading || displayView || idealReference) return;
+    if (!field && !shade || displayView || idealReference) return;
     const prepared = field && prepareEnvironmentLensFieldMapping(field), mm = pitch / 1000;
     // lens.psf's farthest tap from its destination, mm (sensorPsfSourcePoint); a malformed profile is refused where it is parsed.
     let px = 0, py = 0;
@@ -3288,11 +3299,7 @@ async function runCaptureBody(options: SimulateCaptureOptions, run: CaptureRun,
     }
     for (const sx of [-1, 1]) for (const sy of [-1, 1]) for (const q of queryOffsetsSites) {
       const x = ((sx < 0 ? readX0 : readX1) - readCx + sx * r + q.x) * mm + sx * px, y = ((sy < 0 ? readY0 : readY1) - readCy + sy * r + q.y) * mm + sy * py;
-      try { shading?.atRadius(Math.hypot(x, y) * (1 + 2 ** -40)); } catch {
-        fail("lens.vignetting covers " + vignetting!.normalizationRadiusMm * vignetting!.maximumNormalizedRadius + " mm from the axis (normalizationRadiusMm × maximumNormalizedRadius), " +
-          "and the capture reads the lens " + Math.hypot(x, y).toFixed(4) + " mm from the axis: extend the profile, or narrow the frame (output.width, output.height, " +
-          "sensor.pixelPitchMicrometers or output.region).");
-      }
+      shade?.(x, y);
       if (!prepared) continue;
       let cause = "A ray does not point toward the scene plane.";
       try { const { ideal } = undistortedImagePoint(prepared, { x, y: -y }); if (lensProjectionDirectionValue(field.projectionModel, imageDistanceMm, ideal.x, ideal.y).z > 0) continue; } catch (error) { cause = (error as Error).message; }
@@ -4073,7 +4080,7 @@ async function runCaptureBody(options: SimulateCaptureOptions, run: CaptureRun,
       cornerStops: lensCorrectionSelection.vignetting ? catalogueCornerStops : null, selection: lensCorrectionSelection, create: lensKit![LK_CREATE_DISPLAY_VIEW_LENS_CORRECTION] } } : {}) } : undefined;
   // #595: the native photosite's figures (their own module, so a bundler can split them off the default path).
   sensor.native = nativeSensorReport(sensor, regimeByChannel.green.regimeId, greyElectrons, DARK_CURRENT_ELECTRONS_PER_SECOND * shutterSeconds, nativeSensor, fixedPattern);
-  const context: DisplayViewRunContext = { sensor, viewFast: { uniformSampling: fastTop, rendering: fastTop, layers: fastTop }, layered, lensGeometry, defocusBokeh, queryOffsetsSites, irradianceScale, viewDetail, gamutHandling, lens: lensSignal, lensPsf: displayViewLensPsf, lensUniformWindows: uniformWindows, lensGpu: viewLensRaw && { lens: viewLensSetup!, geometry: viewLensRaw }, movingScene, ahd, fastReport, antiAliasing, aspect, assume, assumptions, axisChannelResponse, boxSamples, buildProvider, callerScene, chart, materialLayers, chartReport, chartSize, diffraction, defocus: displayViewDefocus, diffractionPsf, fNumber, focalLengthMm, focusDistanceM, height, highlightMode, exposureGain, illuminanceLux, illuminant, illuminantOption, imagingArea, intentOf, metresPerFrameUnit, framedWidthM, noiseSeed, outputOptions, parsedView, pitch, preset, provider, regimeByChannel, resolvedIso, isoReport, standardExposureDeviationStops: exposureDeviationStops, standardExposureIlluminanceLux: exposureIlluminanceLux, greyCardDeviationStops: exposureGreyCardDeviationStops, metering, sceneOption, scenePreset, shutterSeconds, started, subjectDistanceM, toneCurve, whiteBalanceOption, whiteBalanceState, width, checkAbort, margin, mode, nativeHeight, nativeWidth, sourceSha256, yieldControl, kelvinWhiteBalanceInput,
+  const context: DisplayViewRunContext = { sensor, viewFast: { uniformSampling: fastTop, rendering: fastTop, layers: fastTop }, layered, lensGeometry, shade, defocusBokeh, queryOffsetsSites, irradianceScale, viewDetail, gamutHandling, lens: lensSignal, lensPsf: displayViewLensPsf, lensUniformWindows: uniformWindows, lensGpu: viewLensRaw && { lens: viewLensSetup!, geometry: viewLensRaw }, movingScene, ahd, fastReport, antiAliasing, aspect, assume, assumptions, axisChannelResponse, boxSamples, buildProvider, callerScene, chart, materialLayers, chartReport, chartSize, diffraction, defocus: displayViewDefocus, diffractionPsf, fNumber, focalLengthMm, focusDistanceM, height, highlightMode, exposureGain, illuminanceLux, illuminant, illuminantOption, imagingArea, intentOf, metresPerFrameUnit, framedWidthM, noiseSeed, outputOptions, parsedView, pitch, preset, provider, regimeByChannel, resolvedIso, isoReport, standardExposureDeviationStops: exposureDeviationStops, standardExposureIlluminanceLux: exposureIlluminanceLux, greyCardDeviationStops: exposureGreyCardDeviationStops, metering, sceneOption, scenePreset, shutterSeconds, started, subjectDistanceM, toneCurve, whiteBalanceOption, whiteBalanceState, width, checkAbort, margin, mode, nativeHeight, nativeWidth, sourceSha256, yieldControl, kelvinWhiteBalanceInput,
     mixedIllumination: mixedKit && lightKit };
   // #652: result.scene.layers and the layered kernels, at the resolved f-number.
   layered?.report(context);
