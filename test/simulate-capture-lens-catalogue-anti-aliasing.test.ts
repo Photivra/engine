@@ -1,0 +1,90 @@
+// SPDX-License-Identifier: Apache-2.0
+/**
+ * #825: the catalogue lens's field grid with `sensor.antiAliasing`. The capture passes the filter's spots joined to the box aperture's
+ * nodes as query offsets (each aperture node o and spot s as one offset o − s/p, weight w_s/N²). The reference is each offset's own
+ * exact kernels and tap points (`exactKernels` with offsets), the exact method's sum. The bounds are the field grid's: on an exact
+ * request (20 cells, kink lines) 1e-3 of the peak at every site and 0.5 % of a site's own value from 0.2 of the peak; on a fast request
+ * (4 cells) 2e-3 of the peak and 3 % from 1/15 of the peak.
+ */
+import { afterEach, describe, expect, it } from "vitest";
+import { type SimulateCaptureOptions } from "../src/index.js";
+import { catalogueFastAssumptions, createCatalogueLensSignal, setCatalogueLensSignalTestHook, type CatalogueLensSignalInput } from "../src/facade/catalogue-lens-signal.js";
+import { catalogueExactGrid } from "../src/facade/catalogue-lens-grid-exact.js";
+import { scaledTimeout } from "./helpers/test-timeout.js";
+import { catalogueSignalInput, describeDifference, exactValuesTogether, gridDifference, partSites, type SitePart } from "./helpers/catalogue-grid-bound.js";
+
+afterEach(() => setCatalogueLensSignalTestHook(undefined));
+
+const CHARTS = {
+  fine: { preset: "checkerboard" as const, squaresAcross: 256, darkReflectance: 0.05, lightReflectance: 0.6 },
+  check64: { preset: "checkerboard" as const, squaresAcross: 64, darkReflectance: 0.02, lightReflectance: 0.9 }
+};
+/** A full frame W pixels wide; a 16 × 16 region renders it (the grid's input is the frame's). */
+function request(lensId: string, fNumber: number, W: number, scene: SimulateCaptureOptions["scene"], fast: boolean, box: number, subjectDistanceM: number): SimulateCaptureOptions {
+  return { scene, subjectDistanceM, fast, output: { width: W, height: W * 2 / 3, format: "srgb-16", maximumPixels: 2 ** 27, region: { x: 0, y: 0, width: 16, height: 16 } },
+    sensor: { pixelPitchMicrometers: 36000 / W, spectralStepNanometers: 50, ...(box > 1 ? { pixelAperture: { kind: "box", samplesPerAxis: box } } : {}) } as never,
+    lens: { catalogue: { kind: lensId, fast: true }, fNumber } as never, exposure: { mode: "manual", shutterSeconds: (fNumber / 8) ** 2 / 125, iso: 100 } };
+}
+/** The default four-spot filter's spots (± half a site each way, weight 1/4 each) joined to the input's aperture nodes. */
+function withSpots(input: CatalogueLensSignalInput): CatalogueLensSignalInput {
+  const nodes = input.queryOffsets ?? [{ x: 0, y: 0, weight: 1 }], h = 0.5;
+  return { ...input, queryOffsets: nodes.flatMap((o) => [[-h, -h], [h, -h], [-h, h], [h, h]].map(([sx, sy]) => ({ x: o.x - sx!, y: o.y - sy!, weight: o.weight * 0.25 }))) };
+}
+const WHOLE: SitePart[] = [{ x0: 0, y0: 0, x1: 1 << 20, y1: 1 << 20 }];
+/** Native columns 560 to 612 and rows 100 to 140 of a 768 × 512 frame (as in the exact-grid tests). */
+const PARTS_768: SitePart[] = [{ x0: 560, y0: 0, x1: 613, y1: 1 << 20 }, { x0: 0, y0: 100, x1: 1 << 20, y1: 141 }];
+
+async function bound(lensId: string, fNumber: number, distance: number, W: number, box: number, parts: SitePart[]): Promise<void> {
+  const exactInputs: CatalogueLensSignalInput[] = [], fastInputs: CatalogueLensSignalInput[] = [];
+  for (const chart of Object.values(CHARTS)) {
+    exactInputs.push(withSpots(await catalogueSignalInput(request(lensId, fNumber, W, chart, false, box, distance))));
+    fastInputs.push(withSpots(await catalogueSignalInput(request(lensId, fNumber, W, chart, true, box, distance))));
+  }
+  const sites = partSites(parts, exactInputs[0]!.nativeWidth, exactInputs[0]!.nativeHeight), exact = exactValuesTogether(exactInputs, sites);
+  Object.keys(CHARTS).forEach((chart, k) => {
+    const name = `${lensId} f/${fNumber} ${W} box ${box} ${chart}`;
+    const de = gridDifference(exactInputs[k]!, sites, exact[k]!, 0.2, { exactGrid: catalogueExactGrid }), df = gridDifference(fastInputs[k]!, sites, exact[k]!, 1 / 15);
+    console.log(describeDifference(name + " exact", de));
+    console.log(describeDifference(name + " fast", df));
+    expect(de.ofPeak, name + " exact").toBeLessThanOrEqual(1e-3);
+    expect(de.relative, name + " exact").toBeLessThanOrEqual(0.005);
+    expect(df.ofPeak, name + " fast").toBeLessThanOrEqual(2e-3);
+    expect(df.relative, name + " fast").toBeLessThanOrEqual(0.03);
+  });
+}
+
+describe("#825: exact kernels with query offsets", () => {
+  it("sum each offset's own kernels and tap points: offsets two sites apart equal the plain exact values there", async () => {
+    const input = await catalogueSignalInput(request("pv-50-1.8", 1.8, 96, CHARTS.check64, false, 1, 3));
+    expect(input.queryOffsets).toBeUndefined();
+    const plain = createCatalogueLensSignal({ ...input, exactKernels: true });
+    const shifted = createCatalogueLensSignal({ ...input, exactKernels: true, queryOffsets: [{ x: 2, y: 0, weight: 0.25 }, { x: 0, y: -2, weight: 0.75 }] });
+    for (const [x, y] of [[10, 10], [47, 30], [80, 50]] as const) {
+      const want = 0.25 * plain.site(x + 2, y) + 0.75 * plain.site(x, y - 2);
+      expect(Math.abs(shifted.site(x, y) - want), `(${x}, ${y})`).toBeLessThanOrEqual(1e-12 * want);
+    }
+  }, scaledTimeout(60_000));
+});
+
+describe("#825: the field grid with the filter's spots holds the bounds against each offset's exact kernels", () => {
+  it("whole 192 × 128 frames, PV 50 1.8 f/1.8, PV 15 2.8 Fisheye f/2.8 and PV 800 9 f/9 at 20 m, both charts", async () => {
+    for (const [lensId, fNumber, distance] of [["pv-50-1.8", 1.8, 3], ["pv-15-2.8-fisheye-pro", 2.8, 3], ["pv-800-9", 9, 20]] as const)
+      await bound(lensId, fNumber, distance, 192, 1, WHOLE);
+  }, scaledTimeout(300_000));
+
+  it("with the box pixel aperture (2 × 2 nodes): whole 192 × 128 frames, PV 50 1.8 f/1.8, both charts", async () => {
+    await bound("pv-50-1.8", 1.8, 3, 192, 2, WHOLE);
+  }, scaledTimeout(300_000));
+
+  it("768 × 512, the stated parts, PV 50 1.8 f/1.8, both charts", async () => {
+    await bound("pv-50-1.8", 1.8, 3, 768, 1, PARTS_768);
+  }, scaledTimeout(300_000));
+});
+
+describe("#825: the assumption names the filter's spots", () => {
+  it("adds the sentence only with spots", () => {
+    const run = { columns: 5, rows: 5, resolved: 25, verificationRelativeDifference: 1e-4, subdivisions: 4 };
+    expect(catalogueFastAssumptions({ ...run, spots: 4 })[1]!.explanation).toContain("With sensor.antiAliasing (#825) the filter's 4 spots join the aperture nodes");
+    expect(catalogueFastAssumptions(run)[1]!.explanation).not.toContain("antiAliasing");
+  });
+});

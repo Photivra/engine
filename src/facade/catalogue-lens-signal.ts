@@ -35,6 +35,12 @@
  * further approximation is the one kernel per site instead of one per aperture node (the PSF's change across half a site). Also checked
  * at run time against the exact chain.
  *
+ * The anti-aliasing filter (#825). `sensor.antiAliasing` adds its spots to the query offsets: the capture passes each aperture node o
+ * and spot s as one offset o − s/p with weight w_s/N², so the filter folds into B the same way (four-spot: N² × 4 offsets) and a site
+ * still costs the point method's taps. The further approximation is the same: one kernel per site for all its offsets, here across the
+ * spots' separation (half a site each way for the default four-spot filter). With `exactKernels` and offsets, each offset takes its own
+ * kernels and tap points, the exact method's sum, which is the reference the tests compare with.
+ *
  * The scene points. The mapping is the environment's (`undistortedImagePoint`, `lensProjectionDirectionValue`, the planar
  * provider's plane point), with the radial inverse solved by Newton's method instead of bisection: both converge to the same
  * root to rounding. Outside a circular fisheye's image circle (`outsideImageCircle: "backward-ray"`) and beyond the horizon the
@@ -373,6 +379,23 @@ export function createCatalogueLensSignal(given: CatalogueLensSignalInput): Cata
   };
   const site = (x: number, y: number): number => {
     const c = channelAt(x, y);
+    // #825, #826: exact kernels with query offsets (the box's nodes, the filter's spots): each offset's own kernels and tap points, the
+    // exact method's sum (the environment PSF quadrature's, to rounding).
+    if (input.exactKernels && box) {
+      let s = 0;
+      for (const o of offsets) {
+        const u = x + o.x + 0.5 - W / 2, v = y + o.y + 0.5 - H / 2, r = foldKernels(u * mmPerSite, -v * mmPerSite);
+        for (let ky = 0, k = 0; ky < kh; ky++) for (let kx = 0; kx < kw; kx++, k++) {
+          map((u + cx - kx) * mmPerSite, (v + ky - cy) * mmPerSite);
+          if (mf === 0) continue;
+          const L = spectra[materialOf()]!, at = (c * taps + k) * nodes;
+          let w = 0;
+          for (let n = 0; n < nodes; n++) w += r[at + n]! * L[n]!;
+          s += o.weight * mf * w;
+        }
+      }
+      return s;
+    }
     let r0: Float64Array, r1: Float64Array, fx: number;
     if (input.exactKernels) { r0 = r1 = foldKernels((x + 0.5 - W / 2) * mmPerSite, -(y + 0.5 - H / 2) * mmPerSite); fx = 0; }
     else { const i = cellX[x]!; r0 = rowTable(i, y); r1 = rowTable(i + 1, y); fx = weightX[x]!; }
@@ -430,7 +453,7 @@ export function createCatalogueLensSignal(given: CatalogueLensSignalInput): Cata
 
 /** The `raw.expectedSignal` and `fast.lens.catalogue` assumptions of a capture the fast method rendered (kept here, out of the capture bundle's entry). */
 export function catalogueFastAssumptions(run: { columns: number; rows: number; resolved: number; verificationRelativeDifference: number; subdivisions: number; boxSamples?: number;
-  exact?: CatalogueExactGridReport | undefined }):
+  spots?: number | undefined; exact?: CatalogueExactGridReport | undefined }):
   { id: string; value: Record<string, unknown>; explanation: string }[] {
   const tolerance = CATALOGUE_FAST_VERIFICATION_TOLERANCE, cells = run.subdivisions, step = centroidStep(cells);
   return [{ id: "raw.expectedSignal", value: { method: "per-site-integrated-electrons-catalogue-psf-field-grid", verificationSites: 8, tolerance,
@@ -446,5 +469,6 @@ export function catalogueFastAssumptions(run: { columns: number; rows: number; r
     "four grid points' kernels instead of its own. Its error is at most the kernels' L1 difference times the brightest tap's signal; docs/LENS_CATALOGUE.md (\"Fast method\") " +
     "records it measured against the exact method. Distortion, vignetting and projection are the exact method's (the radial inverse by Newton's method, equal to rounding)." + (run.exact?.text ?? "") +
     (run.boxSamples !== undefined && run.boxSamples > 1 ? " With the box pixel aperture (#629, " + run.boxSamples + " × " + run.boxSamples + " nodes) each lattice point carries its box-integrated spectral radiance " +
-      "(the nodes' materials and field factors), and each site's one kernel serves all its nodes instead of one resolved at each node (the PSF's change across half a site)." : "") }];
+      "(the nodes' materials and field factors), and each site's one kernel serves all its nodes instead of one resolved at each node (the PSF's change across half a site)." : "") +
+    (run.spots ? " With sensor.antiAliasing (#825) the filter's " + run.spots + " spots join the aperture nodes in each lattice point's spectral radiance, weighted, and each site's one kernel serves all of them." : "") }];
 }
