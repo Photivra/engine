@@ -43,12 +43,16 @@ function objectWithFields(value: unknown, fields: readonly string[], path: strin
 function stringList(value: unknown, path: string): void {
   if (!Array.isArray(value) || value.some((entry) => typeof entry !== "string")) throw new InvalidConfigurationError(path + " must be an array of strings.");
 }
+/** #927: a profile's parser, its refusal prefixed with the caller's option (the parsers name their own profile type). */
+function profile<T>(value: unknown, path: string, parse: (profile: unknown) => T): T {
+  try { return parse(value); } catch (error) { if (error instanceof Error) error.message = path + ": " + error.message; throw error; }
+}
 function versionedAsset(value: unknown, path: string, parse?: (profile: unknown) => unknown): void {
   const asset = objectWithFields(value, VERSIONED_ASSET_FIELDS, path);
   requirePublicOpaqueId(asset.assetId, path + ".assetId is invalid.");
   if (typeof asset.assetVersion !== "string" || asset.assetVersion.length === 0) throw new InvalidConfigurationError(path + ".assetVersion must be a non-empty string.");
   requireInputObject(asset.profile, path + ".profile");
-  parse?.(asset.profile);
+  if (parse) profile(asset.profile, path + ".profile", parse);
 }
 function versionedAssetList(value: unknown, path: string, parse: (profile: unknown) => unknown): void {
   if (!Array.isArray(value) || value.length === 0) throw new InvalidConfigurationError(path + " must be a non-empty array.");
@@ -77,7 +81,7 @@ export function parseCallerCameraPreset(value: unknown): GenericEquipmentTierPre
 
   const body = objectWithFields(preset.body, BODY_FIELDS, "camera.body");
   // #879: the capture takes the light as steady over the exposure, and declares its sensor's range for a shutter of at least 1 ns.
-  const bodyExposure = parseGenericBodyExposureCapabilityProfile(body.exposure), shutterRange = bodyExposure.shutter.durationSecondsRange.value;
+  const bodyExposure = profile(body.exposure, "camera.body.exposure", parseGenericBodyExposureCapabilityProfile), shutterRange = bodyExposure.shutter.durationSecondsRange.value;
   if (shutterRange.minimum < 1e-9) throw new InvalidConfigurationError("camera.body.exposure.shutter.durationSecondsRange.value.minimum must be at least 1e-9 s.");
   // #906: past these ends a request passed validation and failed in the calculation. 1e12 s is the longest shutter at which the flash
   // check's least metered luminance (1e-302 cd/m² times the longest shutter) is the 1e-290 cd/m² its refusal states.
@@ -90,23 +94,23 @@ export function parseCallerCameraPreset(value: unknown): GenericEquipmentTierPre
   // or was refused by name), and a highest ISO of 1e300 at f/0.5 and 1e12 s (1e280 rendered). A discrete grid lies inside the range.
   if (isoRange.minimum < 1) throw new InvalidConfigurationError("camera.body.exposure.iso.range.value.minimum must be at least 1.");
   if (isoRange.maximum > 1e9) throw new InvalidConfigurationError("camera.body.exposure.iso.range.value.maximum must be at most 1e9.");
-  parseIsoCapabilityProfile(body.iso);
-  parseGenericIsoSignalChainProfile(body.signalChain);
+  profile(body.iso, "camera.body.iso", parseIsoCapabilityProfile);
+  profile(body.signalChain, "camera.body.signalChain", parseGenericIsoSignalChainProfile);
   versionedAssetList(body.readout, "camera.body.readout", parseSensorReadoutConversionProfile);
   versionedAsset(body.readoutTiming, "camera.body.readoutTiming");
   versionedAsset(body.rollingReadoutTiming, "camera.body.rollingReadoutTiming");
   versionedAsset(body.fixedPatternNoise, "camera.body.fixedPatternNoise", parseSensorFixedPatternNoiseProfile);
-  parseGenericReleaseCapabilityProfile(body.release);
-  parseFocusControlProfile(body.focus);
-  parseStabilizationSystemProfile(body.stabilization);
-  parseWhiteBalanceProfile(body.whiteBalance);
+  profile(body.release, "camera.body.release", parseGenericReleaseCapabilityProfile);
+  profile(body.focus, "camera.body.focus", parseFocusControlProfile);
+  profile(body.stabilization, "camera.body.stabilization", parseStabilizationSystemProfile);
+  profile(body.whiteBalance, "camera.body.whiteBalance", parseWhiteBalanceProfile);
   versionedAssetList(body.metering, "camera.body.metering", parseExposureMeteringProfile);
-  parseGenericBodyMeteringCapabilityProfile(body.meteringCapabilities);
-  parseFlashSyncCapabilityProfile(body.flashSync);
+  profile(body.meteringCapabilities, "camera.body.meteringCapabilities", parseGenericBodyMeteringCapabilityProfile);
+  profile(body.flashSync, "camera.body.flashSync", parseFlashSyncCapabilityProfile);
 
   const lens = objectWithFields(preset.lens, LENS_FIELDS, "camera.lens");
   if (lens.form !== "prime") throw new InvalidConfigurationError("camera.lens.form must be \"prime\".");
-  const aperture = parseGenericLensExposureCapabilityProfile(lens.exposure).aperture, widest = aperture.widestAvailableFNumber;
+  const aperture = profile(lens.exposure, "camera.lens.exposure", parseGenericLensExposureCapabilityProfile).aperture, widest = aperture.widestAvailableFNumber;
   // #906: in air the working f-number is at least 0.5; at f/1000 the least metered luminance (1e-290 cd/m²) at 1 ns still resolves.
   if ((widest.kind === "constant" ? widest.fNumber.value : Math.min(...widest.samples.value.map((sample) => sample.fNumber))) < 0.5)
     throw new InvalidConfigurationError("camera.lens.exposure.aperture.widestAvailableFNumber must be at least 0.5.");

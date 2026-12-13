@@ -201,3 +201,36 @@ describe("#923: subjectDistanceM and lens.focusDistanceM are at most 1e7 m, as i
     await expect(simulateCapture({ ...small, subjectDistanceM: 1e7, lens: { focusDistanceM: 1e7 } })).resolves.toBeDefined();
   }, scaledTimeout(30_000));
 });
+
+describe("#927: a caller camera preset's profile refusals start with the caller's option", () => {
+  type Preset = ReturnType<typeof resolveGenericEquipmentTierCatalog>[number];
+  const preset = (): Json => structuredClone(resolveGenericEquipmentTierCatalog({ presetVersion: "2.1.0" })[2]!) as Json;
+  const parts: [string, (p: Json) => Record<string, unknown>][] = [
+    ["camera.body.exposure", (p): Json => p.body.exposure], ["camera.body.iso", (p): Json => p.body.iso], ["camera.body.signalChain", (p): Json => p.body.signalChain],
+    ["camera.body.readout[0].profile", (p): Json => p.body.readout[0].profile], ["camera.body.fixedPatternNoise.profile", (p): Json => p.body.fixedPatternNoise.profile],
+    ["camera.body.release", (p): Json => p.body.release], ["camera.body.focus", (p): Json => p.body.focus], ["camera.body.stabilization", (p): Json => p.body.stabilization],
+    ["camera.body.whiteBalance", (p): Json => p.body.whiteBalance], ["camera.body.metering[0].profile", (p): Json => p.body.metering[0].profile],
+    ["camera.body.meteringCapabilities", (p): Json => p.body.meteringCapabilities], ["camera.body.flashSync", (p): Json => p.body.flashSync], ["camera.lens.exposure", (p): Json => p.lens.exposure]];
+  it("each of the 13 profiles with an unknown field is refused with a text that starts with its path", async () => {
+    for (const [path, part] of parts) {
+      const camera = preset(); part(camera).unknownField = 1;
+      const error = await simulateCapture({ ...small, camera: camera as Preset }).then(() => undefined, (thrown: unknown) => thrown);
+      expect(error, path).toBeInstanceOf(Error);
+      expect((error as Error).message, path).toMatch(new RegExp("^" + path.replace(/[.[\]]/g, "\\$&") + ": "));
+    }
+  }, scaledTimeout(60_000));
+  it("the issue's shutter range: camera.body.exposure names the parser's field", async () => {
+    const camera = preset(); camera.body.exposure.shutter.durationSecondsRange.value.minimum = 31;
+    expect(await refusal(simulateCapture({ ...small, camera: camera as Preset })))
+      .toBe("camera.body.exposure: genericBodyExposureCapabilityProfile.shutter.durationSecondsRange.value.minimum must be less than or equal to maximum.");
+  }, scaledTimeout(30_000));
+  it("reads each value of a Proxy ISO grid once", async () => {
+    const camera = preset(), grid = camera.body.exposure.iso.settingGrid.values, reads = new Map<string, number>();
+    grid.value = new Proxy(grid.value as number[], { get: (target, key, receiver): unknown => {
+      if (typeof key === "string" && /^\d+$/.test(key)) reads.set(key, (reads.get(key) ?? 0) + 1);
+      return Reflect.get(target, key, receiver);
+    } });
+    await expect(simulateCapture({ ...small, camera: camera as Preset })).resolves.toBeDefined();
+    expect(Math.max(...reads.values())).toBe(1);
+  }, scaledTimeout(30_000));
+});
