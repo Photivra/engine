@@ -61,7 +61,8 @@ function versionedAssetList(value: unknown, path: string, parse: (profile: unkno
  * Readout-timing declarations have no standalone parser; they are checked for shape only. simulateCapture()
  * reads `body.rollingReadoutTiming` (#787): `motion.shutter: "rolling"` takes its readout timing, and its spatial
  * sampling skew is the result's `sensor.readoutSeconds` when the request gives no `sensor.readoutSeconds`. It
- * does not read `body.readoutTiming`.
+ * does not read `body.readoutTiming`. The ranges the capture takes are checked here: shortest shutter at least 1e-9 s (#879), longest
+ * at most 1e12 s, widest f-number at least 0.5, narrowest at most 1000, `lens.matchedReference.transmission` from 0 to 1 (#906).
  */
 export function parseCallerCameraPreset(value: unknown): GenericEquipmentTierPreset {
   const preset = objectWithFields(value, PRESET_FIELDS, "camera");
@@ -73,7 +74,16 @@ export function parseCallerCameraPreset(value: unknown): GenericEquipmentTierPre
   stringList(preset.tradeoffs, "camera.tradeoffs");
 
   const body = objectWithFields(preset.body, BODY_FIELDS, "camera.body");
-  parseGenericBodyExposureCapabilityProfile(body.exposure);
+  // #879: the capture takes the light as steady over the exposure, and declares its sensor's range for a shutter of at least 1 ns.
+  const bodyExposure = parseGenericBodyExposureCapabilityProfile(body.exposure), shutterRange = bodyExposure.shutter.durationSecondsRange.value;
+  if (shutterRange.minimum < 1e-9) throw new InvalidConfigurationError("camera.body.exposure.shutter.durationSecondsRange.value.minimum must be at least 1e-9 s.");
+  // #906: past these ends a request passed validation and failed in the calculation. 1e12 s is the longest shutter at which the flash
+  // check's least metered luminance (1e-302 cd/m² times the longest shutter) is the 1e-290 cd/m² its refusal states.
+  if (shutterRange.maximum > 1e12) throw new InvalidConfigurationError("camera.body.exposure.shutter.durationSecondsRange.value.maximum must be at most 1e12 s.");
+  // #906: the capture measures exposure from ISO 100 and failed in the calculation when the preset did not offer it.
+  const isoGrid = bodyExposure.iso.settingGrid, isoRange = bodyExposure.iso.range.value;
+  if (!(isoGrid.kind === "discrete-values" ? isoGrid.values.value.includes(100) : isoRange.minimum <= 100 && isoRange.maximum >= 100))
+    throw new InvalidConfigurationError("camera.body.exposure.iso must offer ISO 100, the capture's exposure reference.");
   parseIsoCapabilityProfile(body.iso);
   parseGenericIsoSignalChainProfile(body.signalChain);
   versionedAssetList(body.readout, "camera.body.readout", parseSensorReadoutConversionProfile);
@@ -90,8 +100,13 @@ export function parseCallerCameraPreset(value: unknown): GenericEquipmentTierPre
 
   const lens = objectWithFields(preset.lens, LENS_FIELDS, "camera.lens");
   if (lens.form !== "prime") throw new InvalidConfigurationError("camera.lens.form must be \"prime\".");
-  parseGenericLensExposureCapabilityProfile(lens.exposure);
-  objectWithFields(lens.matchedReference, MATCHED_REFERENCE_FIELDS, "camera.lens.matchedReference");
+  const aperture = parseGenericLensExposureCapabilityProfile(lens.exposure).aperture, widest = aperture.widestAvailableFNumber;
+  // #906: in air the working f-number is at least 0.5; at f/1000 the least metered luminance (1e-290 cd/m²) at 1 ns still resolves.
+  if ((widest.kind === "constant" ? widest.fNumber.value : Math.min(...widest.samples.value.map((sample) => sample.fNumber))) < 0.5)
+    throw new InvalidConfigurationError("camera.lens.exposure.aperture.widestAvailableFNumber must be at least 0.5.");
+  if (aperture.narrowestAvailableFNumber.value > 1000) throw new InvalidConfigurationError("camera.lens.exposure.aperture.narrowestAvailableFNumber.value must be at most 1000.");
+  const transmission = objectWithFields(lens.matchedReference, MATCHED_REFERENCE_FIELDS, "camera.lens.matchedReference").transmission;
+  if (!(typeof transmission === "number" && transmission >= 0 && transmission <= 1)) throw new InvalidConfigurationError("camera.lens.matchedReference.transmission must be a number from 0 to 1.");
   if (!Array.isArray(lens.profileReferences)) throw new InvalidConfigurationError("camera.lens.profileReferences must be an array.");
   lens.profileReferences.forEach((reference, index) => {
     const r = objectWithFields(reference, ["profileId", "profileVersion"], "camera.lens.profileReferences[" + index + "]");

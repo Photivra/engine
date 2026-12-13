@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { describe, expect, it } from "vitest";
-import { GENERIC_THIRD_STOP_ISO_SETTINGS, InvalidConfigurationError, InvalidScientificInputError, SENSOR_PROFILE_IDS, calculateSensorProfileFrame, resolveSensorProfileIsoSettings, SENSOR_PROFILES, resolveSensorProfile as sensorProfile, simulateCapture,
+import { GENERIC_THIRD_STOP_ISO_SETTINGS, InvalidConfigurationError, SENSOR_PROFILE_IDS, calculateSensorProfileFrame, resolveSensorProfileIsoSettings, SENSOR_PROFILES, resolveSensorProfile as sensorProfile, simulateCapture,
   simulateDisplayView, type SimulateCaptureOptions, type SimulateCaptureResult } from "../src/index.js";
 import { sensorProfileSaturationIso } from "../src/equipment/sensor-profile-body.js";
 import { scaledTimeout } from "./helpers/test-timeout.js";
@@ -74,7 +74,8 @@ describe("sensor profile catalogue (#554)", () => {
     // A pitch other than the profile's scales its full well with the area, as the tiers do from 6 µm.
     const scaled = await capture({ profile: sensorProfile("aps-c-26mp-bsi-2020s"), pixelPitchMicrometers: 7.52 });
     expect(scaled.sensor.fullWellElectrons).toBeCloseTo(200000, 6);
-    await expect(capture({ profile: sensorProfile("full-frame-24mp-stacked-sports-2020s") }, { exposure: { mode: "manual", iso: 100 } })).rejects.toThrow(InvalidScientificInputError);
+    await expect(capture({ profile: sensorProfile("full-frame-24mp-stacked-sports-2020s") }, { exposure: { mode: "manual", iso: 100 } }))
+      .rejects.toThrow(new InvalidConfigurationError("exposure.iso 100 is outside the body's ISO range, ISO 125 to 102400."));
     expect(() => sensorProfile("nope")).toThrow("resolveSensorProfile: the id must be one of");
   }, scaledTimeout(60_000));
 

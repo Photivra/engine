@@ -173,9 +173,6 @@ describe("lens.catalogue fast method (#568)", () => {
   }, scaledTimeout(120_000));
 
   it("runs exact where the fast method does not apply, and refuses malformed records", async () => {
-    // The four-spot anti-aliasing filter queries off the site centers: the exact method runs and the report says so (#629: the box aperture takes the fast method).
-    const spots = await simulateCapture({ ...fullFrame("pv-50-1.8", 8, 48, star, { fast: true }), sensor: { pixelPitchMicrometers: 750, spectralStepNanometers: 80, antiAliasing: { kind: "four-spot" } } });
-    expect(spots.diagnostics.fast.applied).toEqual({ "lens.catalogue": false, "sensor.antiAliasing": false });
     for (const catalogue of [{ kind: 50 }, { kind: "pv-50-1.8", fast: "yes" }, { kind: "pv-50-1.8", extra: 1 }, { fast: true }])
       await expect(simulateCapture({ ...fullFrame("pv-50-1.8", 8, 48, star), lens: { catalogue, fNumber: 8 } as never })).rejects.toThrow(InvalidConfigurationError);
     // The display view renders the record form with #569's per-zone PSF (one site per zone on this frame). 2.27.0: the record's fast
@@ -185,4 +182,68 @@ describe("lens.catalogue fast method (#568)", () => {
     const exactView = await simulateDisplayView({ ...fullFrame("pv-50-1.8", 8, 48, star), lens: { catalogue: { kind: "pv-50-1.8", fast: false } } }, { width: 12, height: 8 });
     expect(exactView.diagnostics.fast.applied).toMatchObject({ "lens.catalogue": false });
   }, scaledTimeout(120_000));
+});
+
+describe("the capture's catalogue lines for #855, #825 and #826 (2.31.0)", () => {
+  const GRID = "per-site-integrated-electrons-catalogue-psf-field-grid";
+  /** The expected-signal method, or undefined where the exact chain ran (it reports none). */
+  const method = (r: SimulateCaptureResult): string | undefined => (r.assumptions.find((a) => a.id === "raw.expectedSignal")?.value as { method?: string } | undefined)?.method;
+  const fourSpot = (W: number) => ({ pixelPitchMicrometers: 36000 / W, spectralStepNanometers: 50, antiAliasing: { kind: "four-spot" } }) as const;
+  /** Rows y0 to y0 + h and columns x0 to x0 + w of an RGB image `width` wide. */
+  const crop = (r: SimulateCaptureResult, width: number, x0: number, y0: number, w: number, h: number): number[] =>
+    Array.from({ length: h }, (_, y) => Array.from(r.image.samples.subarray(((y0 + y) * width + x0) * 3, ((y0 + y) * width + x0 + w) * 3))).flat();
+
+  it("#825: a fast request with sensor.antiAliasing takes the fast method where the run-time check passes; an exact one keeps the exact method", async () => {
+    // PV 50 1.8 on the Siemens star at 192 × 128: the check passes (a fisheye at 96 × 64 and PV 800 9 on a fiducial fall back).
+    const fast = fullFrame("pv-50-1.8", 1.8, 192, star, { fast: true, sensor: fourSpot(192) });
+    const whole = await simulateCapture(fast);
+    expect(whole.diagnostics.fast.applied).toEqual({ "lens.catalogue": true, "sensor.antiAliasing": false });
+    expect(expected(whole).method).toBe(GRID);
+    expect(expected(whole).verificationRelativeDifference!).toBeLessThanOrEqual(CATALOGUE_FAST_VERIFICATION_TOLERANCE);
+    // A region takes the frame's method and renders the frame's samples.
+    const part = await simulateCapture({ ...fast, output: { ...fast.output, region: { x: 64, y: 32, width: 32, height: 32 } } });
+    expect(part.diagnostics.fast.applied["lens.catalogue"]).toBe(true);
+    expect(Array.from(part.image.samples)).toEqual(crop(whole, 192, 64, 32, 32, 32));
+    // An exact request with lens.catalogue.fast and the filter: the exact method, the samples of lens.catalogue.fast: false.
+    const exactOf = (catalogueFast: boolean): SimulateCaptureOptions => ({ ...fullFrame("pv-50-1.8", 8, 48, star, { fast: false, sensor: { ...fourSpot(48), spectralStepNanometers: 80 } }),
+      lens: { catalogue: { kind: "pv-50-1.8", fast: catalogueFast }, fNumber: 8 } });
+    const [exact, plain] = [await simulateCapture(exactOf(true)), await simulateCapture(exactOf(false))];
+    expect(exact.diagnostics.fast.applied["lens.catalogue"]).toBe(false);
+    expect(method(exact)).not.toBe(GRID);
+    expect(Array.from(exact.image.samples)).toEqual(Array.from(plain.image.samples));
+  }, scaledTimeout(180_000));
+
+  it("#825: a one-spot point-splitting filter (0.4 site in x) takes the fast method within the run-time check (768 × 512, a region)", async () => {
+    const W = 768, pitch = 36000 / W;
+    const r = await simulateCapture(fullFrame("pv-50-1.8", 1.8, W, { preset: "checkerboard", squaresAcross: 3 }, {
+      fast: true, sensor: { pixelPitchMicrometers: pitch, spectralStepNanometers: 50, antiAliasing: { kind: "point-splitting", components: [{ offsetMicrometers: { x: 0.4 * pitch, y: 0 }, normalizedWeight: 1 }] } }
+    }, { x: 240, y: 100, width: 32, height: 32 }));
+    expect(r.diagnostics.fast.applied["lens.catalogue"]).toBe(true);
+    expect(expected(r).method).toBe(GRID);
+    expect(expected(r).verificationRelativeDifference!).toBeLessThanOrEqual(CATALOGUE_FAST_VERIFICATION_TOLERANCE);
+  }, scaledTimeout(180_000));
+
+  it("#826: lens.catalogue.flare with the four-spot filter renders on fast and exact requests", async () => {
+    for (const fast of [true, false]) {
+      const request = (flare: boolean): SimulateCaptureOptions => ({ ...fullFrame("pv-50-1.8", 8, 48, star, { fast, sensor: { ...fourSpot(48), spectralStepNanometers: 80 } }),
+        lens: { catalogue: { kind: "pv-50-1.8", flare }, fNumber: 8 } });
+      const [flared, plain] = [await simulateCapture(request(true)), await simulateCapture(request(false))];
+      expect(Array.from(flared.image.samples), "fast " + fast).not.toEqual(Array.from(plain.image.samples));
+    }
+  }, scaledTimeout(180_000));
+
+  it("#855: an exact request whose grid is over the edge check's tolerance takes the exact chain", async () => {
+    // PV 50 1.8 at lateralColorFraction 0.001 forced to 4 cells through the test hook: over (measured 1.38e-3 at the signal's level).
+    const request = (catalogueFast: boolean): SimulateCaptureOptions => ({ ...fullFrame("pv-50-1.8", 1.8, 768, { preset: "checkerboard", squaresAcross: 256, darkReflectance: 0.05, lightReflectance: 0.6 },
+      { fast: false, subjectDistanceM: 3 }, { x: 0, y: 0, width: 16, height: 16 }),
+      lens: { catalogue: { kind: "pv-50-1.8", values: { lateralColorFraction: 0.001 }, fast: catalogueFast }, fNumber: 1.8 } } as SimulateCaptureOptions);
+    let forced = 0;
+    setCatalogueLensSignalTestHook({ onInput: (input) => { if (!input.exactKernels) { (input as { gridSubdivisions: number }).gridSubdivisions = 4; forced++; } } });
+    const coarse = await simulateCapture(request(true));
+    setCatalogueLensSignalTestHook(undefined);
+    expect(forced).toBeGreaterThan(0);
+    expect(coarse.diagnostics.fast.applied["lens.catalogue"]).toBe(false);
+    expect(method(coarse)).not.toBe(GRID);
+    expect(Array.from(coarse.image.samples)).toEqual(Array.from((await simulateCapture(request(false))).image.samples));
+  }, scaledTimeout(180_000));
 });

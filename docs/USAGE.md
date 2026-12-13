@@ -5687,6 +5687,10 @@ anchor to a shorter shutter (the same N²/(t·S) at its base ISO); its line has 
 measured from that anchor, recorded under the id `"facade-generic-program-line-base-iso"` (#673). An approximation of a generic
 program, not a manufacturer's.
 
+A scene that meters 0 cd/m² (no light, or reflectance 0) gives an automatic mode or Auto ISO nothing to set the exposure
+from, so `simulateCapture()` refuses it with `InvalidConfigurationError` naming `exposure.mode` and `exposure.iso`; manual
+mode with a fixed ISO renders it black (#909).
+
 ## Program Auto and Full Auto exposure
 
 Program Auto and Full Auto exposure both need a declared, versioned **program line**: a curve that says which aperture and shutter to use at each brightness level. The engine does not invent one "correct" aperture/shutter pair.
@@ -8395,6 +8399,9 @@ console.log(kernel.value.side, kernel.value.kernelRadiusSites, kernel.value.meth
 `motion.angularVelocityRadPerSec` rotates the camera during the exposure (8 time midpoints by
 default). `motion.shutter: "rolling"` derives each site's exposure window from the body's rolling
 readout, with `resolveElectronicRollingShutterExposureSchedule`. See [Motion](QUICK_START.md#motion).
+A rotation (with `motion.handheld` included) that turns part of the frame 90° or more from where the exposure started
+leaves that part no scene plane to read, and the request is refused with `InvalidConfigurationError` naming the motion
+options and `exposure.shutterSeconds` (#908).
 
 ```ts
 import { simulateCapture } from "@photivra/engine";

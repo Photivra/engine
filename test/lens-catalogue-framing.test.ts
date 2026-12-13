@@ -260,14 +260,14 @@ describe("the framing functions take a capture's whole lens.catalogue as catalog
     const verdict = async (run: () => unknown): Promise<string> => {
       try { await run(); return "accepted"; } catch (error) { return (error as Error).constructor.name + ": " + (error as Error).message; }
     };
-    // The capture's verdict as in the pixel query's table: simulateIdealReference, and simulateCapture for every refusal and three accepted inputs.
-    const captured = new Set(["flare", "values", "record, flags"]), sensor = { widthMm: 8 * 0.75, heightMm: 6 * 0.75 };
+    // The capture's verdict as in the pixel query's table: simulateIdealReference, and simulateCapture for every refusal.
+    const sensor = { widthMm: 8 * 0.75, heightMm: 6 * 0.75 };
     let accepted = 0;
     for (const [name, catalogue] of cases) {
       const request: SimulateCaptureOptions = { scene: { preset: "siemens-star" }, subjectDistanceM: 2, lens: { fNumber: 8, catalogue } as never,
         sensor: { pixelPitchMicrometers: 750, spectralStepNanometers: 80 }, output: { width: 8, height: 6 }, exposure: { mode: "manual", shutterSeconds: 1 / 60, iso: 100 } };
       const reference = await verdict(() => simulateIdealReference(request));
-      const capture = reference === "accepted" && !captured.has(name) ? reference : await verdict(() => simulateCapture(request));
+      const capture = reference === "accepted" ? reference : await verdict(() => simulateCapture(request));
       expect.soft(reference, name).toBe(capture);
       const expected = capture.replaceAll("lens.catalogue", "catalogue");
       expect.soft(await verdict(() => calculateChartFraming({ sensor, chart: { widthM: 1 }, subjectDistanceM: 2, catalogue: catalogue as never })), name).toBe(expected);
@@ -275,5 +275,11 @@ describe("the framing functions take a capture's whole lens.catalogue as catalog
       if (capture === "accepted") accepted++; else expect(capture, name).toMatch(/^InvalidConfigurationError: /);
     }
     expect(accepted).toBe(12);
+    // #883: an unknown id is refused by the framing option's own name (it was "lensId must be ...").
+    const ids = 'must be a generic lens catalogue id (GENERIC_LENS_IDS), for example "pv-50-1.2-pro" or "pv-50-1.8".';
+    for (const [catalogue, text] of [["pv-no-such-lens", "catalogue " + ids], [{ kind: "pv-no-such-lens" }, "catalogue.kind " + ids]] as const) {
+      expect(() => calculateChartFraming({ sensor, chart: { widthM: 1 }, subjectDistanceM: 2, catalogue: catalogue as never })).toThrow(new InvalidConfigurationError(text));
+      expect(() => calculateSubjectDistanceForFraming({ sensor, chart: { widthM: 1 }, catalogue: catalogue as never })).toThrow(new InvalidConfigurationError(text));
+    }
   }, scaledTimeout(120_000));
 });

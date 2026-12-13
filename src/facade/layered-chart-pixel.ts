@@ -30,7 +30,7 @@ import { prepareDefocusImageSpaceGeometry } from "./defocus-image-space-provider
 import { createLayeredLatticeGeometry, createLayeredLensMap } from "./layered-lattice-geometry.js";
 import { calculateLayeredChartSurfaceAt, type LayeredChartSurfaceAt } from "./layered-chart-query.js";
 import type { LayeredChartScene } from "./layered-chart-scene.js";
-import { resolveCatalogueLens, resolveGenericLensRecord } from "../equipment/generic-lens-catalogue-record.js";
+import { genericLensEntry, resolveCatalogueLens, resolveGenericLensRecord } from "../equipment/generic-lens-catalogue-record.js";
 import { resolveGenericLensRecordFor } from "../equipment/generic-lens-record.js";
 import { checkGenericLensRecord, mergeGenericLensValues } from "../equipment/generic-lens-record-check.js";
 import { genericLensBreathingScale } from "../equipment/generic-lens-framing.js";
@@ -193,6 +193,8 @@ function catalogueLens(sensorInput: unknown, lensInput: unknown, subjectDistance
   // The capture's resolution (generic-lens-capture.ts, genericLensResolver) without its labels: a checked or merged record through
   // resolveGenericLensRecordFor, an id through resolveCatalogueLens. Not that module itself, which is the capture's on-demand catalogue chunk:
   // a bundle with simulateCapture and this query would then load it at start. Only the labels differ (evidence, limitations), which are not read here.
+  // #883: an id is refused by the caller's option, as in the capture.
+  if (option[1] === undefined) genericLensEntry(option[0], option[6]);
   const [checked] = catalogueLensRecord(option, checkGenericLensRecord, mergeGenericLensValues, resolveGenericLensRecord);
   const area = view ? { widthMm: view.sensorWidthMm, heightMm: view.sensorHeightMm } : { widthMm: W * pitch / 1000, heightMm: H * pitch / 1000 };
   const resolved = checked ? resolveGenericLensRecordFor(checked, area, undefined, undefined) : resolveCatalogueLens(option[0], area);

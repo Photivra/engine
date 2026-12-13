@@ -115,12 +115,12 @@ describe("2.30.0 release review: focusMask() options and results (#821)", () => 
   it("refuses each bad option by name, hands out its own array each time, and gives a region as the whole mask's crop", async () => {
     const prepared = await prepareDisplayView(options, { gpu: "off" });
     const mask = (view: unknown): unknown => prepared.focusMask(view as never);
-    for (const width of [0, -24, 24.5, NaN, Infinity, "24", 1e9, 97, undefined]) expect(() => mask({ width, height: 16 }), String(width)).toThrow("view.width must be an integer from 1 to 96.");
+    for (const width of [0, -24, 24.5, NaN, Infinity, "24", 1e9, 97, undefined]) expect(() => mask({ width, height: 16 }), String(width)).toThrow("focusMask.width must be an integer from 1 to 96.");
     for (const view of [undefined, null, {}]) expect(() => mask(view), String(view)).toThrow(InvalidConfigurationError);
-    expect(() => mask({ width: 24, height: 16, extra: 1 })).toThrow("Unknown view field: extra.");
+    expect(() => mask({ width: 24, height: 16, extra: 1 })).toThrow("Unknown focusMask field: extra.");
     for (const region of [{ x: -1, y: 0, width: 8, height: 8 }, { x: NaN, y: 0, width: 8, height: 8 }, { x: 0.5, y: 0, width: 8, height: 8 }, { x: 20, y: 0, width: 8, height: 8 }, { x: 0, y: 0, width: 0, height: 8 }, null, { x: 0, y: 0, width: 8, height: 8, z: 1 }])
-      expect(() => mask({ width: 24, height: 16, region }), JSON.stringify(region)).toThrow(/^(view\.region|Unknown view\.region field)/u);
-    for (const circleOfConfusionMm of [0, -1, NaN, Infinity, "0.03", null]) expect(() => mask({ width: 24, height: 16, circleOfConfusionMm }), String(circleOfConfusionMm)).toThrow("view.focusMask.circleOfConfusionMm must be a positive finite number.");
+      expect(() => mask({ width: 24, height: 16, region }), JSON.stringify(region)).toThrow(/^(focusMask\.region|Unknown focusMask\.region field)/u);
+    for (const circleOfConfusionMm of [0, -1, NaN, Infinity, "0.03", null]) expect(() => mask({ width: 24, height: 16, circleOfConfusionMm }), String(circleOfConfusionMm)).toThrow("focusMask.circleOfConfusionMm must be a positive finite number.");
     // The extremes of a valid circle of confusion: finite scores within [0, 1].
     for (const circleOfConfusionMm of [1e-300, 1e300]) for (const score of prepared.focusMask({ width: 24, height: 16, circleOfConfusionMm }).score) expect(score >= 0 && score <= 1).toBe(true);
     const whole = prepared.focusMask({ width: 24, height: 16 }), expected = Array.from(whole.score);
