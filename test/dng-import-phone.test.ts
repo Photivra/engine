@@ -12,7 +12,7 @@ import {
 import { writeTiff, type TagSpec } from "./helpers/dng-test-writer.js";
 import { encodeLosslessJxl, encodeTestPng, encodeBaselineJpeg, opcodeList, areaSpec, BigEndianBytes } from "./helpers/phone-dng-fixtures.js";
 
-// jxl-oxide-wasm (MIT OR Apache-2.0, a devDependency; THIRD_PARTY.md): the prebuilt WebAssembly decoder the owner chose (#598).
+// jxl-oxide-wasm (MIT OR Apache-2.0, a devDependency; THIRD_PARTY.md): the prebuilt WebAssembly decoder #598 takes.
 const require = createRequire(import.meta.url);
 initSync({ module: readFileSync(join(dirname(require.resolve("jxl-oxide-wasm/package.json")), "jxl_oxide_wasm_bg.wasm")) });
 const jxl = createJxlOxideDngDecoder({ JxlImage } as never);
@@ -244,7 +244,7 @@ describe("DNG opcodes (#598, #600)", () => {
     chunks: { offsetTag: 273, countTag: 279, data: [strip] } }]);
     const dng = parseDngRawImage({ bytes });
     const stage = developDngStageImage(dng);
-    // Owner (2026-11-11): fast by default, full quality whenever the format is an export.
+    // 2026-11-11: fast by default, full quality whenever the format is an export.
     expect(stage).toMatchObject({ width: 6, height: 4, planes: 1, stage: 2, fast: { requested: true, defaultedFrom: "format" } });
     for (const format of ["dng", "jpeg", "png"] as const) expect(developDngStageImage(dng, { format }).fast).toEqual({ requested: false, defaultedFrom: "format" });
     expect(developDngStageImage(dng, { format: "png", fast: true }).fast).toEqual({ requested: true, defaultedFrom: "request" });

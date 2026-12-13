@@ -11,7 +11,7 @@ const srgb = resolveRgbColorSpace("srgb").value;
 const { labOfLinearSrgb, deltaEOfLinearSrgb, compareExpectedImages } = createAcceptanceMetrics({ deltaE2000, cielabOfXyz, srgb });
 
 /*
- * No published CIEDE2000 test pairs are asserted (owner decision, THIRD_PARTY.md: the Sharma et al. data file carries no
+ * No published CIEDE2000 test pairs are asserted (THIRD_PARTY.md: the Sharma et al. data file carries no
  * licence). The colour checks below are identities computed in the test from the definitions: the engine's own CIEDE2000
  * is the formula under test for the harness only in that the harness calls it.
  */

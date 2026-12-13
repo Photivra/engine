@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 
 /**
- * The JPEG and PNG writers of the caller's text metadata (2.4, #388), split from `text-metadata.ts` in 2.26.0 (owner decision
- * 2026-11-16, "Move export code out") so the capture worker loads them with the export kit only for JPEG or PNG output. The bytes
+ * The JPEG and PNG writers of the caller's text metadata (2.4, #388), split from `text-metadata.ts` in 2.26.0 (2026-11-16,
+ * "Move export code out") so the capture worker loads them with the export kit only for JPEG or PNG output. The bytes
  * are unchanged; the specifications and validation are described in `text-metadata.ts`.
  */
 

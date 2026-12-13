@@ -28,7 +28,7 @@ describe("Auto ISO in whole stops on every sensor profile (#672)", () => {
     for (const mode of MODES) {
       const bright = await capture(2e6, { sensor: { profile: p } }, autoIso(mode)), dark = await capture(0.5, { sensor: { profile: p } }, autoIso(mode));
       for (const r of [bright, dark]) expect(settings).toContain(r.exposure.settings.iso);
-      // The base ISO stays in the whole-stop list (owner decision of 2026-11-21).
+      // The base ISO stays in the whole-stop list (2026-11-21).
       expect(bright.exposure.settings.iso, mode).toBe(p.baseIso);
       // Within a stop of the profile's Auto ISO maximum (base 125 reaches 64 000 of 102 400).
       if (mode !== "program") expect(dark.exposure.settings.iso * 2, mode).toBeGreaterThan(dark.exposure.autoIso!.autoIsoMaximum!);

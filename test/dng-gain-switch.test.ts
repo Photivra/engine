@@ -4,7 +4,7 @@ import type { DngGainSwitchEntry } from "../src/capture/dng-gain-switch.js";
 import { scaledTimeout } from "./helpers/test-timeout.js";
 
 /*
- * 2.24.0 (owner decision 2026-11-11): the what-if takes a camera's dual-gain switch from the cited catalog when the caller passes
+ * 2.24.0 (2026-11-11): the what-if takes a camera's dual-gain switch from the cited catalog when the caller passes
  * none. The shipped catalog is empty (no reviewed source states a photo-mode switch point clearly), so the lookup is tested with a
  * test-only entry for the engine's own virtual camera, whose switch the capture reports (ISO 800, professional tier).
  */

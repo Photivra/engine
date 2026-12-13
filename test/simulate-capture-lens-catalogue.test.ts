@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 /**
- * #549: `simulateCapture` with `lens.catalogue`. Each characteristic of the owner's table is measured on its chart, and the
+ * #549: `simulateCapture` with `lens.catalogue`. Each characteristic of #549's table is measured on its chart, and the
  * professional lens is better than the consumer one where the table says so:
  * - sharpness across the frame: slanted edges at the centre and the corner of a full frame (10–90 % edge rise);
  * - coma: a point at the corner (outward centroid shift wide open minus stopped down, which leaves only coma: lateral colour

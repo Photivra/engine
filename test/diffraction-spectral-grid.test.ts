@@ -11,7 +11,7 @@ import { SMALL_FRAME, SMALL_VIEW, compareDisplayViews, displayViewGpuFixture, re
 import { scaledTimeout } from "./helpers/test-timeout.js";
 
 /*
- * 2.15.0 regression (owner report, 2026-11-06, from the app): the color chart with lens.diffraction failed with
+ * 2.15.0 regression (reported 2026-11-06 from the app): the color chart with lens.diffraction failed with
  * "wavelengthsNm must list 1 to 64 wavelengths." The app renders the `color-patches` chart with sensor.spectralStepNanometers 5,
  * as docs/COLOR_PATCHES.md recommends for color work. The sensor quadrature then has 80 spectral nodes over 380–780 nm, and
  * lens.diffraction builds one Airy kernel per node (createDiffractionLimitedPsfProfile), which refused more than 64. So every

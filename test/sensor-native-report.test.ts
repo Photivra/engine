@@ -68,7 +68,7 @@ describe("native-photosite sensor figures (#595)", () => {
     expect(linked.sensor.fullWellElectrons).toBeCloseTo(160000, 6);
     const unlinked = await capture({ pixelPitchMicrometers: 12, fullWell: { electrons: 40000, link: "none" }, readNoise: { lowGainElectrons: 3 } });
     expect(unlinked.sensor.native.fullWellElectrons).toBeCloseTo(40000, 6);
-    // sensor.readNoise is per physical photosite (owner decision 2026-11-11): the 12 µm site sums N = 4 photosites, so its read noise is ×2.
+    // sensor.readNoise is per physical photosite (2026-11-11): the 12 µm site sums N = 4 photosites, so its read noise is ×2.
     expect(unlinked.sensor.native.readNoiseElectrons).toBe(3);
     expect(unlinked.sensor.readNoise.lowGainElectrons).toBeCloseTo(6, 12);
     expect((await capture({}, { fast: true })).sensor.native.midGrey).toBeUndefined();

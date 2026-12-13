@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 /**
- * `foundation-06` (#699, owner decision 2026-11-21): automatic exposure takes its log2 and exp2 (and the meter policies' pow) from the
+ * `foundation-06` (#699, 2026-11-21): automatic exposure takes its log2 and exp2 (and the meter policies' pow) from the
  * engine's portable functions (src/core/portable-math.ts), so the settings it resolves have the same bits on every supported Node.js
  * line; V8's Math.log2 and Math.pow differ in the last bits between V8 12, 13 and 14. Before 2.28.0 four of 76 requests of the review's
  * sweep (24 × 16 Siemens star, DNG) resolved to other last bits on Node 22 than on Node 24 and 26; two of them are below. The other two

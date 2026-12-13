@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// #670 (2.28.0 step 6, owner decision 2026-11-21): the pre-integrated per-tap sum (`preintegratedSite`, expected-signal.ts) adds four
+// #670 (2.28.0 step 6, 2026-11-21): the pre-integrated per-tap sum (`preintegratedSite`, expected-signal.ts) adds four
 // spectral nodes at a time in their own accumulators. Each node's additions are the same and in the same order, so every bit is the
 // same: these digests of the samples and of the float64 expected values were recorded on 2.28.0 step 5's tree (8405ae2) before the
 // change, with 20 spectral nodes (a multiple of four) and with 81 (5 nm; the remainder loop), on x64 (Node 24.1) and arm64 (Node 26.13):

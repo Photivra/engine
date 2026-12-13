@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 /**
- * The equivalence test of the 2.27.0 plan (rule 4, owner decision 3): two methods that form the same sum in another order are one
+ * The equivalence test of the 2.27.0 plan (rule 4, item 3): two methods that form the same sum in another order are one
  * path when every site's expected electrons agree within 1e-9 relative and the 8-bit samples within one code, and a region of a
  * view equals the same pixels of the whole view bit for bit (rule 5). The tolerance is the one
  * `test/display-view-defocus-regrouped.test.ts` uses for #612 and #642.

@@ -2,7 +2,7 @@
 /**
  * #605 (2.23.0): the Quality kernels, fast, with `highlightMode: "reconstruct-neighbors"` on the float32 emulation against the
  * CPU reference: band 2 of 2 of the whole view (rows 68–134). The case is split into 2 bands of whole rows, one per file, so that each CI
- * job fits its 20-minute limit (owner decision 2026-11-12); together the bands check the same pixels
+ * job fits its 20-minute limit (2026-11-12); together the bands check the same pixels
  * (test/helpers/display-view-neighbor-gpu-check.ts, `neighborBands`). The other bands: test/display-view-neighbors-gpu-quality-*.test.ts.
  */
 import { describe, it } from "vitest";

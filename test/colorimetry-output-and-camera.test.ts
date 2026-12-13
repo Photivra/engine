@@ -113,7 +113,7 @@ describe("RGB colour spaces and transfer functions", () => {
   });
 
   it("does not export the BT.2100 PQ or HLG transfer functions (not part of 2.0)", () => {
-    // Removed by owner decision (2026-10-17): licence-on-request patent declarations only (THIRD_PARTY.md).
+    // Removed on 2026-10-17: licence-on-request patent declarations only (THIRD_PARTY.md).
     for (const name of ["evaluatePqEotf", "evaluatePqInverseEotf", "PQ_CONSTANTS", "evaluateHlgOetf", "evaluateHlgInverseOetf", "HLG_CONSTANTS",
       "calculateHlgSystemGamma", "prepareHlgReferenceDisplay"]) expect(Object.hasOwn(engine, name), name).toBe(false);
   });

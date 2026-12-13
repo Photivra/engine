@@ -112,7 +112,7 @@ describe("calculateLateralColorFringe (#580)", () => {
     const pro = predicted("pv-24-1.4-pro"), consumer = predicted("pv-24-1.8");
     expect(consumer.channelWavelengthsNm).toBeNull();
     expect(consumer.channelDispersion).toEqual({ red: channelDispersion.red, blue: channelDispersion.blue });
-    // Re-measured against RAW (owner decision): 0.232 and 0.797 px (0.833 of the single-wavelength 0.278 and 0.957 px).
+    // Re-measured against RAW: 0.232 and 0.797 px (0.833 of the single-wavelength 0.278 and 0.957 px).
     expect(pro.blueMinusRedPixels.x).toBeCloseTo(0.232, 2);
     expect(consumer.blueMinusRedPixels.x).toBeCloseTo(0.797, 2);
     expect(Math.abs(pro.blueMinusRedPixels.x - 0.22)).toBeLessThan(0.02);

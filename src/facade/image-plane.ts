@@ -212,7 +212,7 @@ export async function resolveImagePlaneScene(value: unknown, aspect: number,
     return interpolate(cu, cv, reader);
   }
   /**
-   * One pixel's channel signals, integrated from its reconstructed spectrum (owner decision 2026-11-09): per spectral node n its
+   * One pixel's channel signals, integrated from its reconstructed spectrum (2026-11-09): per spectral node n its
    * reflectance ρ_n (its cell's eight node spectra at λ_n blended with the trilinear weights, then the paper) times the white
    * radiance W_n, then per channel Σ_n A_c(λ_n)·ρ_n·W_n. Written to out[at..at + 2].
    */

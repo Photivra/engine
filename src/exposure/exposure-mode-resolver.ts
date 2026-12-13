@@ -32,7 +32,7 @@ import {
 } from "./program-line.js";
 import { rejectUnknownFields, requireConfigRecord, requireInputFinite, requireInputFiniteAtLeastZero, requireInputKeys, requireTrimmedConfigString as requireNonEmptyString, requireInputPositiveFinite as requirePositiveFinite } from "../core/record-validation.js";
 import { InvalidConfigurationError } from "../core/configuration-error.js";
-// foundation-06 (#699, 2.28.0, owner decision): the settings' log2 and exp2 are the engine's portable functions, so an automatic
+// foundation-06 (#699, 2.28.0): the settings' log2 and exp2 are the engine's portable functions, so an automatic
 // exposure resolves to the same bits on every Node.js line (V8's log2 and pow differ in the last bits between V8 lines).
 import { portableExp2, portableLog2 } from "../core/portable-math.js";
 

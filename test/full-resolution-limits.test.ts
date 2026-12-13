@@ -16,7 +16,7 @@ import { sensorStageInput } from "./helpers/sensor-stage-fixtures.js";
 import { scaledTimeout } from "./helpers/test-timeout.js";
 
 const CEILING = FULL_RESOLUTION_CEILING_PIXELS;
-/** 100 MP sensor rasters from the owner's goal, and one native raster just above the 24 MP default. */
+/** 100 MP sensor rasters (a stated goal), and one native raster just above the 24 MP default. */
 const TARGETS = [[12_252, 8_168], [11_552, 8_664]] as const;
 const ABOVE_DEFAULT = [6_000, 4_001] as const;
 const EVIDENCE = [{ sourceOrigin: "photivra", sourceReference: "test:full-resolution-limits", reuseStatus: "photivra-owned" }] as const;

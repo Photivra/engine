@@ -313,7 +313,7 @@ describe("C2PA manifest store framing and the data hash", () => {
     await expect(calculateC2paDataHash({ file, exclusions: [{ start: 1, length: 0 }] })).rejects.toThrow(InvalidConfigurationError);
   });
 
-  it("names the owner's digital source type", () => {
+  it("names #165's digital source type", () => {
     expect(C2PA_ALGORITHMIC_MEDIA_SOURCE_TYPE).toBe("http://cv.iptc.org/newscodes/digitalsourcetype/algorithmicMedia");
   });
 });

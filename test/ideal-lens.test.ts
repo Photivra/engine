@@ -123,7 +123,7 @@ describe("lens.ideal (#576)", () => {
     expect(view.exposure.settings.fNumber).toBe(1.2);
   }, scaledTimeout(60_000));
 
-  it("narrows the f-number range with widestFNumber and narrowestFNumber for every exposure mode (owner, 2026-11-09)", async () => {
+  it("narrows the f-number range with widestFNumber and narrowestFNumber for every exposure mode (2026-11-09)", async () => {
     const base = { scene: { preset: "uniform" as const }, output: { width: 16, height: 16 }, illuminanceLux: 2000 };
     // Shutter priority at 1/4000 s and ISO 100 in 2000 lx needs a very wide aperture: the whole range opens below f/1.4, the narrowed one stops at f/1.4.
     const fast = { mode: "shutter-priority" as const, shutterSeconds: 1 / 4000, iso: 100 };

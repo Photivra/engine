@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 /**
- * 2.24.0 (#607, owner decision 2026-11-11): the curated, cited list of cameras' dual-gain switch points that
+ * 2.24.0 (#607, 2026-11-11): the curated, cited list of cameras' dual-gain switch points that
  * `simulateDngRawWhatIf` uses when the caller does not pass `highGainFromIso`. A DNG does not state its camera's conversion-gain
  * switch, and an ISO what-if is offered only within the photo's own gain mode, so a model not on this list (and without a
  * caller-supplied value) refuses the higher-ISO what-if with `gain-mode-unknown`; a darker exposure needs no entry.

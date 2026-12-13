@@ -216,7 +216,7 @@ describe("display view GPU option (#481)", () => {
     prepared.dispose();
   });
 
-  // #594 (owner, 2026-11-10): cases of code a renderer loads on demand (the Quality kernels) run before the first render that
+  // #594 (2026-11-10): cases of code a renderer loads on demand (the Quality kernels) run before the first render that
   // needs them, not at the device's first render; a failure there keeps that render and every later one on the CPU.
   it("on-demand cases run once, before the first render that needs them; their failure keeps the rest of the view on the CPU", async () => {
     const base: DisplayViewGpuConformanceCase = { id: "preview:base", run: async () => true };
@@ -255,7 +255,7 @@ describe("display view GPU option (#481)", () => {
     required.dispose();
   });
 
-  // #594 (owner, 2026-11-10): on-demand code that does not load runs that render on the CPU, labelled; it is not sticky.
+  // #594 (2026-11-10): on-demand code that does not load runs that render on the CPU, labelled; it is not sticky.
   it("on-demand code that fails to load falls back for that render, labelled quality-code-unavailable, and loads on the next request", async () => {
     let fail = true, runs = 0;
     const extra: DisplayViewGpuConformanceCase = { id: "preview:on-demand", run: async () => { runs++; return true; } };
@@ -464,7 +464,7 @@ describe("display view GPU option (#481)", () => {
     }
   });
 
-  // #692 (owner decision 2026-11-21): the self-check does not compile every pipeline a render uses. A kernel the device refuses
+  // #692 (2026-11-21): the self-check does not compile every pipeline a render uses. A kernel the device refuses
   // after the check (the fake starts refusing pipelines after its k-th dispatch) runs the CPU reference under "auto", labelled
   // gpu-validation, and is not compiled again; "require" throws. The review's two scenes, a Quality view of each.
   it("a kernel that fails to compile after the self-check falls back under auto (gpu-validation, remembered) and throws under require", async () => {
