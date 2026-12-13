@@ -321,4 +321,37 @@ describe("layered sum tiles per reader (#848)", () => {
     expect(ahead(8)).toBe(31);
     expect(ahead(7)).toBe(0);
   }, scaledTimeout(60_000));
+
+  // 2.31.0 release review (pass C, probe p2): the band reads' equal bits on the paths the planar scene above does not take: a lens map
+  // (fisheye), a cat's eye, a moving camera (time-dependent geometry, S in tiles of 8) and a catalogue lens. Each at the store size of the
+  // probe's three where the surface tiles hold the nodes in chunks (fisheye, cat's eye, catalogue) or drop most tiles (moving camera).
+  const lensOf = { focalLengthMm: 50, fNumber: 4, focusDistanceM: 2 };
+  const pathCases: [string, SimulateCaptureOptions, number, { nodes: number; chunk: number; tile: number }][] = [
+    ["a fisheye lens map", { lens: { ...lensOf, projection: "fisheye-equisolid-angle" } } as never, 2 << 20, { nodes: 80, chunk: 36, tile: 32 }],
+    ["a cat's eye", { fast: false, lens: { ...lensOf, defocus: { model: "geometric-disc", blades: { count: 6 }, catsEye: { apertures: [{ radiusMm: 9, shiftPerTanFieldMm: 40 }] } } } } as never,
+      2 << 20, { nodes: 80, chunk: 36, tile: 32 }],
+    ["a moving camera", { sensor: { pixelPitchMicrometers: 3, spectralStepNanometers: 10 }, motion: { angularVelocityRadPerSec: { yaw: 0.2 } } } as never, 200 << 10, { nodes: 40, chunk: 40, tile: 8 }],
+    ["a catalogue lens", { lens: { catalogue: "pv-50-1.8", fNumber: 1.8, focusDistanceM: 2 }, sensor: { pixelPitchMicrometers: 60, spectralStepNanometers: 5 } } as never, 600 << 10,
+      { nodes: 80, chunk: 32, tile: 32 }]];
+  for (const [name, change, capacityBytes, shape] of pathCases) it(`blocks have the bits of sumAt through ${name}`, async () => {
+    made.length = 0;
+    await simulateCapture({ ...options, subjectDistanceM: 2, lens: lensOf, sensor: { pixelPitchMicrometers: 2, spectralStepNanometers: 5 },
+      output: { width: 96, height: 64, region: { x: 40, y: 24, width: 8, height: 8 } }, ...change });
+    const { input } = made[0]!, a = createLayeredSceneLattice({ ...input, capacityBytes }), b = createLayeredSceneLattice(input), N = a.nodes;
+    expect({ nodes: N, chunk: a.tiles.surfaces.nodes, tile: a.tiles.surfaces.tile }).toEqual(shape);
+    // A moving camera's geometry depends on the instant: read one inside the exposure.
+    const instant = a.parts.geometry.timeDependent ? 0.003 : undefined, ga = a.groupOf(0, 0, instant as never), gb = b.groupOf(0, 0, instant as never), one = new Float64Array(N);
+    let points = 0;
+    for (const [x0, y0, w, h] of [[20, 14, 9, 5], [44, 30, 5, 7], [-3, -2, 6, 5], [60, 28, 7, 9], [30, 60, 4, 6]] as const) {
+      const out = new Float64Array(w * h * N);
+      a.parts.edgeSum.sumRows(ga, x0, y0, w, h, out);
+      for (let j = 0, i = 0; j < h; j++) for (let c = 0; c < w; c++, i++) {
+        one.fill(0);
+        b.parts.edgeSum.sumAt(gb, x0 + c, y0 + j, one, 0);
+        for (let n = 0; n < N; n++) if (!Object.is(one[n], out[i * N + n])) throw new Error(`point ${x0 + c}, ${y0 + j} differs at node ${n}`);
+        points++;
+      }
+    }
+    expect(points).toBe(197);
+  }, scaledTimeout(60_000));
 });
