@@ -1912,23 +1912,24 @@ export interface ParsedDisplayView { width: number; height: number; samplesPerAx
   /** #752: the focus mask asked for: its circle of confusion in mm, or 0 for the default. */
   focusMask?: number }
 /** Internal: validates a display view against the capture's output size and fills its defaults. */
-export function parseDisplayViewOption(value: unknown, frameWidth: number, frameHeight: number): ParsedDisplayView {
+export function parseDisplayViewOption(value: unknown, frameWidth: number, frameHeight: number, n = "view"): ParsedDisplayView {
   if (value === undefined) fail("simulateDisplayView needs a view, for example { width: 384, height: 256 }.");
-  const v = allowKeys(value, "view", ["width", "height", "samplesPerAxis", "format", "region", "focusMask"]);
-  const width = integerIn(v.width, "view.width", 1, frameWidth), height = integerIn(v.height, "view.height", 1, frameHeight);
+  // #840: focusMask() (n "focusMask") takes width, height, region and circleOfConfusionMm only, and its refusals name them.
+  const mask = n !== "view", v = allowKeys(value, n, mask ? ["width", "height", "region", "circleOfConfusionMm"] : ["width", "height", "samplesPerAxis", "format", "region", "focusMask"]);
+  const width = integerIn(v.width, n + ".width", 1, frameWidth), height = integerIn(v.height, n + ".height", 1, frameHeight);
   const samplesPerAxis = v.samplesPerAxis === undefined ? SIMULATE_DISPLAY_VIEW_DEFAULT_SAMPLES_PER_AXIS : integerIn(v.samplesPerAxis, "view.samplesPerAxis", 1, 32);
   const format = v.format === undefined ? "srgb-8" : v.format;
   if (format !== "srgb-8" && format !== "srgb-16") fail("view.format must be srgb-8 or srgb-16.");
   let region: ParsedDisplayView["region"];
   if (v.region !== undefined) {
-    const r = allowKeys(v.region, "view.region", ["x", "y", "width", "height"]);
-    const x = integerIn(r.x, "view.region.x", 0, width - 1), y = integerIn(r.y, "view.region.y", 0, height - 1);
-    region = { x, y, width: integerIn(r.width, "view.region.width", 1, width - x), height: integerIn(r.height, "view.region.height", 1, height - y) };
+    const at = n + ".region", r = allowKeys(v.region, at, ["x", "y", "width", "height"]);
+    const x = integerIn(r.x, at + ".x", 0, width - 1), y = integerIn(r.y, at + ".y", 0, height - 1);
+    region = { x, y, width: integerIn(r.width, at + ".width", 1, width - x), height: integerIn(r.height, at + ".height", 1, height - y) };
   }
   // #752: true or a record (its circle of confusion; 0 for the default); false is none.
-  const m = v.focusMask, c = m === true || m === false || m === undefined ? undefined : allowKeys(m, "view.focusMask", ["circleOfConfusionMm"]).circleOfConfusionMm;
+  const m = mask || v.focusMask, c = mask ? v.circleOfConfusionMm : m === true || m === false || m === undefined ? undefined : allowKeys(m, "view.focusMask", ["circleOfConfusionMm"]).circleOfConfusionMm;
   return { width, height, samplesPerAxis, bitDepth: format === "srgb-8" ? 8 : 16, format: format as "srgb-8" | "srgb-16", ...(region ? { region } : {}),
-    ...(m === undefined || m === false ? {} : { focusMask: c === undefined ? 0 : positive(c, "view.focusMask.circleOfConfusionMm") }) };
+    ...(m === undefined || m === false ? {} : { focusMask: c === undefined ? 0 : positive(c, mask ? n + ".circleOfConfusionMm" : "view.focusMask.circleOfConfusionMm") }) };
 }
 
 /**
