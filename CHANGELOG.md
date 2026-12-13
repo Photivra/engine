@@ -257,28 +257,33 @@ Each item is described in its entry below.
 
 Measured on the capture worker's shape (`test/capture-bundle.test.ts`) and the bundles of `test/framing-bundle.test.ts`,
 `test/typical-processing-bundle.test.ts` and `test/calculation-bundles.test.ts` with rolldown 1.2.14, Node 24.22.3, gzip level 9,
-on the integration tree; the 2.30.0 column is measured again on the tag `v2.30.0` with the same bundles. No limit is raised or
-lowered. Two rows are new, each limited at its measured size: the exact catalogue grid (#855), an on-demand chunk loaded only on
-exact catalogue requests and no longer counted in the fast worker, and `resolveGenericLensById` (#854).
+on the integration tree; the 2.30.0 column is measured again on the tag `v2.30.0` with the same bundles. No limit is raised; the
+fast-worker and layered limits are lowered to the measured rows (#844). Three rows are new, each limited at its measured size: the
+exact catalogue grid (#855), an on-demand chunk loaded only on exact catalogue requests and no longer counted in the fast worker,
+`resolveGenericLensById` (#854), and a bundle of the layered preset's exports (#844).
 
 | Row | 2.30.0 | 2.31.0 | Limit |
 | --- | --- | --- | --- |
-| fast worker | 338,893 B | **338,647 B** | 338,893 B |
+| fast worker | 338,893 B | **338,641 B** | 338,641 B (was 338,893 B) |
 | exact catalogue grid (#855, new) | — | **1,765 B** | 1,765 B |
 | on demand | 51,980 B | **51,967 B** | 51,980 B (#658's budget) |
 | export kit | 10,395 B | **10,354 B** | 10,400 B |
 | lens passes | 9,778 B | **9,784 B** | 10,200 B |
 | false-color body; entry delta | 5,094 B; 374 B | **5,094 B; 376 B** | 5,100 B; 400 B |
 | false-color noise | 3,572 B | **3,572 B** | 3,600 B |
-| layered chunk | 22,788 B | **22,518 B** | 22,800 B |
+| layered chunk | 22,788 B | **22,518 B** | 22,518 B (was 22,800 B) |
 | layered preset | 2,737 B | **2,621 B** | 2,737 B |
+| the layered preset's exports (#844, new) | 2,253 B | **2,835 B** | 2,835 B |
 | layered GPU chunk | 8,301 B | **8,218 B** | 8,400 B |
-| typical processing: body; entry delta | 17,891 B; 1,360 B | **17,894 B; 1,356 B** | 17,900 B; 1,400 B |
+| typical processing: body; entry delta | 17,891 B; 1,360 B | **17,894 B; 1,353 B** | 17,900 B; 1,400 B |
 | `calculateProgramLine` | 14,500 B | **14,548 B** | 14,600 B |
 | `calculateIdealLensDetailLimit`; `calculateDetailLimit` | 4,956 B; 10,292 B | **4,956 B; 9,947 B** | 5,000 B; 10,300 B |
 | framing: thin lens; full | 5,930 B; 13,413 B | **4,232 B; 12,410 B** | 6,500 B; 13,500 B |
 | `resolveGenericLensById` (#854, new) | — | **5,713 B** | 5,713 B |
-| display view added to a capture bundle: minified; gzip | 45,333 B; 17,222 B | **45,311 B; 18,401 B** | 46,500 B; 18,550 B |
+| display view added to a capture bundle: minified; gzip | 45,333 B; 17,222 B | **45,309 B; 18,402 B** | 46,500 B; 18,550 B |
+
+The display view's row is the difference of two bundles' eager gzip: it rose because the capture bundle alone shrank more
+(264,297 B → 263,049 B) than the same bundle with the view (281,519 B → 281,451 B); neither grew.
 
 ### Layered chart scenes
 
