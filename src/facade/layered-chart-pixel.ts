@@ -55,9 +55,9 @@ function pitchOf(value: unknown): number {
   if (pitch < 0.5 || pitch > 1000) fail("sensor.pixelPitchMicrometers must be 0.5-1000.");
   return pitch;
 }
-/** 2.31.0 (#923): a subject or focus distance, positive and at most 1e7 m (the capture's and the framing functions' bound). */
+/** 2.31.0 (#923): a subject or focus distance, positive and at most 1e7 m, with the capture's and the framing functions' bound and text. */
 function distance(value: unknown, name: string): number {
-  if (positive(value, name) > 1e7) fail(name + " must be at most 1e7 m.");
+  if (typeof value !== "number" || !(value > 0 && value <= 1e7)) fail(name + " must be a positive finite number, at most 1e7.");
   return value as number;
 }
 function whole(value: unknown, name: string, low: number, high: number): number {
