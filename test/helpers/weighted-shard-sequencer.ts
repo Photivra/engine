@@ -19,7 +19,9 @@ import weights from "../shard-weights.json" with { type: "json" };
  * part past its limit. Start order cannot help a part that draws several new slow files at the
  * median's weight, so a test fails while a test file has no recorded time: a pull request that
  * adds one enters an estimate in test/shard-weights.json by hand (its local time under coverage
- * times about 2.8, the CI-to-local ratio of the 2.27.0 record). Measured times replace the table
+ * times the CI-to-local ratio of the machine it was timed on: about 2.8 on Apple silicon with
+ * --maxWorkers=4, the 2.27.0 record; about 1.5 on a 4-CPU Intel Xeon with --maxWorkers=2, seven
+ * files unchanged since 2.30.0, 1.05 to 1.98, December 13, 2026). Measured times replace the table
  * at the next full re-record from all ten `coverage-timings-k` artifacts of one run
  * (scripts/record-shard-weights.mjs rewrites the whole table).
  */
