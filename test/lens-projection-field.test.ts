@@ -109,4 +109,14 @@ describe("lens.defocus's field variation on a projection lens whose field ends i
     await refused(simulateCapture(defocus(220, yaw)), ROTATION, "yaw, 220 µm");
     await refused(simulateCapture(defocus(225, yaw)), FIELD, "yaw, 225 µm");
   }, scaledTimeout(120_000));
+
+  it("refuses by name where the grid leaves a projection's image circle or domain", async () => {
+    // Before: InvalidScientificInputError "Image radius lies outside the fisheye-orthographic image circle." and "imagePointMm lies outside
+    // the equirectangular longitude/latitude domain.", thrown by the grid's rays.
+    for (const [projection, inside, outside] of [["fisheye-orthographic", 125, 150], ["equirectangular", 275, 325]] as const) {
+      const request = (pitch: number): SimulateCaptureOptions => defocus(pitch, { lens: lens(projection, { focusDistanceM: 3, defocus: { model: "geometric-disc" } }) });
+      await renders(simulateCapture(request(inside)), projection + ", " + inside + " µm");
+      await refused(simulateCapture(request(outside)), FIELD, projection + ", " + outside + " µm");
+    }
+  }, scaledTimeout(60_000));
 });

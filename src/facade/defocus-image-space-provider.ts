@@ -511,10 +511,15 @@ export function calculateDefocusFieldVariation(input: { geometry: PreparedDefocu
   const { geometry, lensMapping, pitchMicrometers: pitch, nativeWidth: W, nativeHeight: H, subjectDistanceM: d, diameterSites, discAt } = input;
   const G = 9, points: { x: number; y: number }[] = [];
   for (let j = 0; j < G; j++) for (let i = 0; i < G; i++) points.push({ x: (i / (G - 1) - 0.5) * W * pitch / 1000, y: (j / (G - 1) - 0.5) * H * pitch / 1000 });
-  // The grid reaches the raster's edges, half a site past the outer sites' centres: a projection lens's field can end between the two.
-  const still = lensMapping && lensMapping.mapping.projectionModel !== "rectilinear" ? points.map((p) => geometry.lookOf(p.x, p.y, 0)) : undefined;
-  if (still?.some((look) => !(look.z > 0))) throw new InvalidConfigurationError("lens.defocus with lens.projection: the frame's edge passes the lens's field, and the disc's field " +
-    "variation is evaluated on the frame's edges. Use a longer lens.focalLengthMm or a smaller frame.");
+  // The grid reaches the raster's edges, half a site past the outer sites' centres: a projection lens's field (its rays toward the scene
+  // plane, its image circle or its domain) can end between the two.
+  const pastField = (): never => {
+    throw new InvalidConfigurationError("lens.defocus with lens.projection: the frame's edge passes the lens's field, and the disc's field " +
+      "variation is evaluated on the frame's edges. Use a longer lens.focalLengthMm or a smaller frame.");
+  };
+  let still: ReturnType<typeof geometry.lookOf>[] | undefined;
+  try { still = lensMapping && lensMapping.mapping.projectionModel !== "rectilinear" ? points.map((p) => geometry.lookOf(p.x, p.y, 0)) : undefined; } catch { pastField(); }
+  if (still?.some((look) => !(look.z > 0))) pastField();
   let rotation: number | null = null;
   if (geometry.timeDependent) {
     rotation = 0;
