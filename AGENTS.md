@@ -26,6 +26,11 @@ optics, exposure, sensor, RAW and image-formation science. It runs in browsers a
    measurements "on" them) in files, commits, issues, pull requests or release notes. Say
    "a pre-release build of the app" when a measurement needs that context.
    `npm run check:identity` fails on any host name containing "staging".
+5. **A bug found is fixed in the release in progress.** Any bug found while working, in the
+   code being changed or not, is fixed in the release in progress. Never defer it, list it as a
+   known limit or move it to the backlog; only the owner moves a bug out of a release. Report it
+   with a reproduction (a failing test, or the exact commands and their output) and file an issue
+   in the release's milestone. The fix carries a test that fails without it.
 
 ## Setup and commands
 
