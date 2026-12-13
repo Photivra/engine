@@ -14,12 +14,12 @@
  */
 import { loadavg } from "node:os";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { GENERIC_LENS_CATALOGUE, resolveGenericLens, resolveSensorProfile, type SimulateCaptureOptions } from "../src/index.js";
+import { GENERIC_LENS_CATALOGUE, resolveSensorProfile, type SimulateCaptureOptions } from "../src/index.js";
 import { catalogueFastAssumptions, createCatalogueLensSignal, setCatalogueLensSignalTestHook, type CatalogueLensSignalInput } from "../src/facade/catalogue-lens-signal.js";
 import { catalogueExactGrid } from "../src/facade/catalogue-lens-grid-exact.js";
-import { genericLensVeilStep } from "../src/equipment/generic-lens-framing.js";
 import { scaledTimeout } from "./helpers/test-timeout.js";
-import { catalogueSignalInput, describeDifference, exactValues, exactValuesTogether, gridDifference, partSites, type SitePart } from "./helpers/catalogue-grid-bound.js";
+import { catalogueSignalInput, describeDifference, exactValues, exactValuesTogether, gridDifference, partSites } from "./helpers/catalogue-grid-bound.js";
+import { bound, CHARTS, glare, PARTS_768, request, WHOLE, withSpots } from "./helpers/catalogue-anti-aliasing-bound.js";
 
 /** The recorded measurement's switch (see its describe block); unset, the suite runs as usual. */
 const MEASURE = process.env.PHOTIVRA_ANTI_ALIASING_MEASURE;
@@ -38,64 +38,6 @@ vi.mock("../src/optics/lens-psf-profile.js", async (importOriginal) => {
 });
 
 afterEach(() => setCatalogueLensSignalTestHook(undefined));
-
-const CHARTS = {
-  fine: { preset: "checkerboard" as const, squaresAcross: 256, darkReflectance: 0.05, lightReflectance: 0.6 },
-  check64: { preset: "checkerboard" as const, squaresAcross: 64, darkReflectance: 0.02, lightReflectance: 0.9 }
-};
-/** A full frame W pixels wide; a 16 × 16 region renders it (the grid's input is the frame's). */
-function request(lensId: string, fNumber: number, W: number, scene: SimulateCaptureOptions["scene"], fast: boolean, box: number, subjectDistanceM: number): SimulateCaptureOptions {
-  return { scene, subjectDistanceM, fast, output: { width: W, height: W * 2 / 3, format: "srgb-16", maximumPixels: 2 ** 27, region: { x: 0, y: 0, width: 16, height: 16 } },
-    sensor: { pixelPitchMicrometers: 36000 / W, spectralStepNanometers: 50, ...(box > 1 ? { pixelAperture: { kind: "box", samplesPerAxis: box } } : {}) } as never,
-    lens: { catalogue: { kind: lensId, fast: true }, fNumber } as never, exposure: { mode: "manual", shutterSeconds: (fNumber / 8) ** 2 / 125, iso: 100 } };
-}
-/** The default four-spot filter's spots (± half a site each way, weight 1/4 each) joined to the input's aperture nodes. */
-function withSpots(input: CatalogueLensSignalInput): CatalogueLensSignalInput {
-  const nodes = input.queryOffsets ?? [{ x: 0, y: 0, weight: 1 }], h = 0.5;
-  return { ...input, queryOffsets: nodes.flatMap((o) => [[-h, -h], [h, -h], [-h, h], [h, h]].map(([sx, sy]) => ({ x: o.x - sx!, y: o.y - sy!, weight: o.weight * 0.25 }))) };
-}
-const WHOLE: SitePart[] = [{ x0: 0, y0: 0, x1: 1 << 20, y1: 1 << 20 }];
-/** Native columns 560 to 612 and rows 100 to 140 of a 768 × 512 frame (as in the exact-grid tests). */
-const PARTS_768: SitePart[] = [{ x0: 560, y0: 0, x1: 613, y1: 1 << 20 }, { x0: 0, y0: 100, x1: 1 << 20, y1: 141 }];
-
-/** The lens's veiling-glare fraction g (#632). */
-const glare = (lensId: string): number => resolveGenericLens({ lensId, activeImagingArea: { widthMm: 36, heightMm: 24 } }).character.strayLight.veilingGlareFraction;
-/** #826: the grid's veiled values (`input` with `change`, the veil step of the request) against the exact request's veiled values, in the bound's form. */
-function veiledDifference(input: CatalogueLensSignalInput, g: number, fast: boolean, change: Partial<CatalogueLensSignalInput>, sites: Int32Array, exactVeiled: Float64Array,
-  floor: number): { ofPeak: number; relative: number; samples: number } {
-  const W = input.nativeWidth, H = input.nativeHeight, grid = createCatalogueLensSignal({ ...input, ...change, veil: { fraction: g, step: genericLensVeilStep(W, H, fast) } });
-  let peak = 0, worst = 0, relative = 0;
-  for (const e of exactVeiled) peak = Math.max(peak, e);
-  for (let i = 0; i < sites.length; i++) {
-    const x = sites[i]! % W, y = Math.floor(sites[i]! / W), e = exactVeiled[i]!, d = Math.abs(grid.veiled!(grid.site(x, y), x, y) - e);
-    worst = Math.max(worst, d);
-    if (e >= floor * peak) relative = Math.max(relative, d / e);
-  }
-  return { ofPeak: worst / peak, relative, samples: grid.veilMean!.samples };
-}
-
-/**
- * The fast request's 4-cell grid with the filter's spots against each offset's exact kernels at every site of `parts`, both charts; without
- * the box aperture also the veiled values (#826) against the exact request's (each spot's exact kernels, the frame mean over every site).
- */
-async function bound(lensId: string, fNumber: number, distance: number, W: number, box: number, parts: SitePart[]): Promise<void> {
-  const inputs: CatalogueLensSignalInput[] = [];
-  for (const chart of Object.values(CHARTS)) inputs.push(withSpots(await catalogueSignalInput(request(lensId, fNumber, W, chart, true, box, distance))));
-  const sites = partSites(parts, inputs[0]!.nativeWidth, inputs[0]!.nativeHeight), exact = exactValuesTogether(inputs, sites);
-  Object.keys(CHARTS).forEach((chart, k) => {
-    const name = `${lensId} f/${fNumber} ${W} box ${box} ${chart}`, input = inputs[k]!, d = gridDifference(input, sites, exact[k]!, 1 / 15);
-    console.log(describeDifference(name + " fast", d));
-    expect(d.ofPeak, name).toBeLessThanOrEqual(2e-3);
-    expect(d.relative, name).toBeLessThanOrEqual(0.03);
-    if (box > 1) return; // the veil is refused with the box pixel aperture (#632)
-    const g = glare(lensId), exactSignal = createCatalogueLensSignal({ ...input, exactKernels: true, veil: { fraction: g, step: 1 } }), Wn = input.nativeWidth;
-    const exactVeiled = exact[k]!.map((v, i) => exactSignal.veiled!(v, sites[i]! % Wn, Math.floor(sites[i]! / Wn)));
-    const v = veiledDifference(input, g, true, {}, sites, exactVeiled, 1 / 15);
-    console.log(`${name} veiled (g ${g}, ${v.samples} mean points): ${v.ofPeak.toExponential(2)} of peak, ${(v.relative * 100).toFixed(3)} %`);
-    expect(v.ofPeak, name + " veiled").toBeLessThanOrEqual(2e-3);
-    expect(v.relative, name + " veiled").toBeLessThanOrEqual(0.03);
-  });
-}
 
 describe("#825: exact kernels with query offsets", () => {
   it("sum each offset's own kernels and tap points: offsets two sites apart equal the plain exact values there", async () => {
@@ -123,19 +65,20 @@ describe("#825: exact kernels with query offsets", () => {
   }, scaledTimeout(120_000));
 });
 
+// The whole 192 × 128 frames of this bound are in test/simulate-capture-lens-catalogue-anti-aliasing-frames.test.ts.
 describe("#825, #826: the fast grid with the filter's spots holds the fast bound against each offset's exact kernels, with and without the veil", () => {
-  it("whole 192 × 128 frames, PV 50 1.8 f/1.8, PV 15 2.8 Fisheye f/2.8 and PV 800 9 f/9 at 20 m, both charts", async () => {
-    for (const [lensId, fNumber, distance] of [["pv-50-1.8", 1.8, 3], ["pv-15-2.8-fisheye-pro", 2.8, 3], ["pv-800-9", 9, 20]] as const)
-      await bound(lensId, fNumber, distance, 192, 1, WHOLE);
-  }, scaledTimeout(300_000));
+  // The stated parts (PARTS_768): the columns, and the rows cut at x = 384, each read once (the rows leave out the columns' sites).
+  it("768 × 512, the stated columns, PV 50 1.8 f/1.8, both charts", async () => {
+    await bound("pv-50-1.8", 1.8, 3, 768, 1, [PARTS_768[0]!]);
+  }, scaledTimeout(100_000));
 
-  it("with the box pixel aperture (2 × 2 nodes): whole 192 × 128 frames, PV 50 1.8 f/1.8, both charts", async () => {
-    await bound("pv-50-1.8", 1.8, 3, 192, 2, WHOLE);
-  }, scaledTimeout(300_000));
+  it("768 × 512, the stated rows left of x = 384, PV 50 1.8 f/1.8, both charts", async () => {
+    await bound("pv-50-1.8", 1.8, 3, 768, 1, [{ ...PARTS_768[1]!, x1: 384 }]);
+  }, scaledTimeout(100_000));
 
-  it("768 × 512, the stated parts, PV 50 1.8 f/1.8, both charts", async () => {
-    await bound("pv-50-1.8", 1.8, 3, 768, 1, PARTS_768);
-  }, scaledTimeout(300_000));
+  it("768 × 512, the stated rows from x = 384, outside the stated columns, PV 50 1.8 f/1.8, both charts", async () => {
+    await bound("pv-50-1.8", 1.8, 3, 768, 1, [{ ...PARTS_768[1]!, x0: 384, x1: PARTS_768[0]!.x0 }, { ...PARTS_768[1]!, x0: PARTS_768[0]!.x1 }]);
+  }, scaledTimeout(100_000));
 });
 
 describe("#825: why an exact request with the filter keeps the exact method (2.31.0)", () => {
