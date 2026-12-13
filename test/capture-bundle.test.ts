@@ -195,11 +195,17 @@ const isOnDemand = (chunk: Bundle["chunks"][number]): boolean => QUALITY_ON_DEMA
  * its own measured row ("lens"), not part of the fast or on-demand rows, with its own limit: its measurement rounded up to the next 100 B.
  */
 const isLens = (chunk: Bundle["chunks"][number]): boolean => chunk.modules.has("gpu/display-view-lens-gpu.ts");
+/**
+ * #855 ("New on-demand chunk", 2026-12-12): the exact requests' kink lines and edge check are one chunk that loads only
+ * for an exact catalogue request. It is its own measured row ("exact grid"), not part of the fast row, with its measured size as its limit.
+ */
+const isExactGrid = (chunk: Bundle["chunks"][number]): boolean => chunk.modules.has("facade/catalogue-lens-grid-exact.ts");
 describe("the app's capture-worker shape", () => {
   it("keeps the fast worker, the on-demand Quality chunks and the export kit within their measured sizes", async () => {
     const worker = await bundle(WORKER_SHAPE);
     const onDemand = worker.chunks.filter(isOnDemand), exportKit = worker.chunks.filter(isExport), lensKit = worker.chunks.filter(isLens);
-    const fast = worker.chunks.filter((c) => !isOnDemand(c) && !isExport(c) && !isLens(c));
+    const exactGrid = worker.chunks.filter(isExactGrid);
+    const fast = worker.chunks.filter((c) => !isOnDemand(c) && !isExport(c) && !isLens(c) && !isExactGrid(c));
     const sum = (chunks: Bundle["chunks"]): number => chunks.reduce((total, c) => total + c.gzip, 0);
     // Owner decision 2026-11-16 ("Raise limits slightly"), for 2.25.0's named-lens work (#628-#633): measured
     // 338,815 B fast and 47,358 B on demand, limits set to those rounded up to the next 100 B.
@@ -248,7 +254,17 @@ describe("the app's capture-worker shape", () => {
     // #661: the lens row, measured at 10,200 B; limit its measurement rounded up to the next 100 B.
     expect(lensKit).toHaveLength(1);
     expect(sum(lensKit)).toBeLessThanOrEqual(10_200);
-    expect(sum(fast) + sum(onDemand) + sum(exportKit) + sum(lensKit)).toBe(worker.totalGzip);
+    // #855: the exact-grid row, measured at 1,765 B; loaded by the catalogue-lens chunk only.
+    expect(exactGrid).toHaveLength(1);
+    expect(sum(exactGrid)).toBeLessThanOrEqual(1_765);
+    expect(worker.chunks.filter((c) => c.imports.includes(exactGrid[0]!.fileName))).toEqual([]);
+    expect(sum(fast) + sum(onDemand) + sum(exportKit) + sum(lensKit) + sum(exactGrid)).toBe(worker.totalGzip);
+    // 2.31.0 (size pass): the RAW readout and its fixed-pattern noise are in the entry chunk, not in a chunk of their own that only the
+    // entry imports (1,390 to 1,514 B more on five trees measured). src/index.ts keeps them there by exporting
+    // ./sensor/capture-color-sampling-binding.js and ./facade/sensor-figures.js first; if this fails after the exports were reordered,
+    // restore that order.
+    const entryChunk = worker.chunks.find((c) => c.isEntry)!;
+    for (const id of ["sensor/raw-readout.ts", "sensor/fixed-pattern-noise.ts"]) expect(entryChunk.modules.has(id), id).toBe(true);
     // #581: the image-plane scene's module, lattice data and GPU module are reachable only through prepareImagePlaneScenes().
     expect([...worker.lazyModules, ...worker.modules.keys()].filter((id) => /image-plane(?!-support)/u.test(id))).toEqual([]);
     // #652: the layered chart scene code (the scene module, its provider, setup and sum) is reachable only through
