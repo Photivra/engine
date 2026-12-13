@@ -14,8 +14,8 @@ This call is synchronous; any supplied provider must follow its explicit synchro
 
 ## DNG_WHAT_IF_MINIMUM_MEASURED_TO_PROFILE
 
-A measured σ below this fraction of the NoiseProfile's means the file's noise was reduced after capture (design threshold, owner
-decision 2026-11-11; #607 phone RAW: 0.084). 32 engine RAWs of smooth and textured scenes at ISO 100–12800 measure 0.95 or more on
+A measured σ below this fraction of the NoiseProfile's means the file's noise was reduced after capture (design threshold,
+2026-11-11; #607 phone RAW: 0.084). 32 engine RAWs of smooth and textured scenes at ISO 100–12800 measure 0.95 or more on
 the green plane (test/dng-raw-analysis.test.ts), so none is refused.
 
 ```ts
