@@ -73,7 +73,7 @@ Each item is described in its entry below.
   exposure started for part of the frame: lower the rotation or exposure.shutterSeconds." It failed with InvalidScientificInputError
   ("Inverse camera rotation maps ..." or a `lens.defocus` text). The layered display view and prepared render refuse it the same
   way, and so do `simulateDisplayView` and a prepared view's `render()` with `lens.projection` when the ray at a corner the view
-  reads points toward the scene at the exposure's start and not at a later instant (they read "simulateDisplayView with
+  reads points toward the scene at the exposure's start and not at a later instant (before, they read "simulateDisplayView with
   lens.projection, camera rotation reads the scene through the lens ... its ray does not point toward the scene plane."). In a
   capture with rotation, "Planar scene query does not point toward the scene plane." and "lens.defocus: a lattice point's ray does
   not point toward the scene plane." become the same text.
@@ -93,7 +93,7 @@ Each item is described in its entry below.
   the equirectangular domain), the request is refused with "lens.defocus with lens.projection: the frame's edge passes the lens's
   field, and the disc's field variation is evaluated on the frame's edges. Use a longer lens.focalLengthMm or a smaller frame."
   Before, it failed with InvalidScientificInputError "subjectDistanceM must be a finite number greater than zero." or the
-  projection's own text (for example a 1 mm equidistant fisheye on 8 × 8 sites of 224 to 245 µm). Requests that rendered render
+  projection's own text (for example a 1 mm equidistant fisheye on 8 × 8 sites of 224 to 245 µm at focus 3 m). Requests that rendered render
   with the same field variation, bit for bit. Rendering this band is #911.
 - **`lens.vignetting` and `lens.psf` are checked when the request is read (#908).** A `lens.vignetting` profile without
   coefficients, with a kind of its own, with wrong types, a negative radius or a throughput reaching zero is refused with
@@ -105,11 +105,11 @@ Each item is described in its entry below.
   field-axis failure, by " The profile's field grid must cover the frame's sites (to <x> mm by <y> mm from the axis)."; it failed
   in the calculation with "fieldPointMm.x lies outside the declared PSF profile grid; extrapolation is not permitted." or the
   rotational form. A catalogue lens's built profile and the ideal reference are not checked. Every request that rendered renders.
-- **A circular catalogue fisheye past 90° of rotation (#908).** A point outside the image circle sees no scene at every instant,
+- **A catalogue fisheye past 90° of rotation (#908).** A point outside the lens's image circle sees no scene at every instant,
   as for a still camera; before, its ray turned with the camera and, past 90°, read the scene. Values change at and near the
   edge of the image circle (sites within the PSF's reach of it) in the display view, its rolling-shutter form and the
-  rolling-shutter fast capture; before 90° nothing changes. The global capture and the build-up, which failed with "Defocus query
-  is off the sensor site lattice; the image-space convolution does not apply.", now render (PV 8 3.5 Fisheye Pro on 60 × 40 sites
+  rolling-shutter fast capture; before 90° nothing changes. Captures and the build-up that failed with "Defocus query
+  is off the sensor site lattice; the image-space convolution does not apply." now render (PV 8 3.5 Fisheye Pro on 60 × 40 sites
   of 600 µm at yaw 0.1 rad/s over 30 s; PV 15 2.8 Fisheye Pro from 17 s at 0.1 rad/s).
 - **Light levels (#828, #880, #879).** The flash's `luxSeconds × distanceM²` is held to 1e9 cd·s, the `candelaSeconds` limit. A
   point source's intensity in both forms, the flash's output in every form, its `powerFraction` and each blend source's
@@ -226,18 +226,18 @@ Each item is described in its entry below.
   ISO profile's `camera.body.iso.autoIso` (or, where the profile has a policy for the capture's mode, "native-still",
   `camera.body.iso.captureModePolicies[i].autoIso`). Auto ISO now needs both to be "supported"; a profile that states
   "unsupported" or "unknown" is refused with 'exposure.iso "auto" needs a body with Auto ISO; camera.body.iso.autoIso.availability
-  is "unsupported".' (with the policy's path where one applies). The Auto ISO range is the body's ISO range intersected with the
+  is "unsupported".' or '… is "unknown".' (with the policy's path where one applies). The Auto ISO range is the body's ISO range intersected with the
   profile's `standardExposureIndexRange`: it narrows, never widens, and `exposure.autoIso.limits` outside it are refused by the
   existing limits text. A range that holds none of the body's settings is refused with
   "camera.body.iso.autoIso.standardExposureIndexRange (ISO 101 to 120) holds none of camera.body.exposure.iso's settings." In whole
   stops, where no whole stop lies inside the range, Auto ISO steps over every setting inside it (a profile Auto ISO of 120 to 180
   gives ISO 125 or 160). Migration: a caller preset whose ISO profile declares a narrower Auto ISO range, or no Auto ISO, now gets
   what it declares; before, Auto ISO used the whole `body.exposure.iso` range (a profile Auto ISO of 100 to 800 gave ISO 25600 in
-  the dark, now 800; 150 to 900 gives ISO 200 to 800). With a continuous `body.exposure.iso` grid and a profile Auto ISO of 150 to
-  900, Auto ISO picks ISO 150 or 900, which the profile's discrete grid does not hold, and is refused by #906's text
-  ("camera.body.exposure.iso offers ISO 150, which ... do not resolve"); before, such a preset rendered Auto ISO only when the pick
-  was ISO 100 or 25600. A fixed ISO renders on each of these presets, and the tier presets and the sensor profiles give the same
-  results.
+  the dark, now 800; 150 to 900 gives ISO 200 to 800). With a continuous `body.exposure.iso` grid and a profile Auto ISO of 150 to 900, Auto ISO picks ISO 150, ISO
+  900 or an ISO between them, none of which the profile's discrete grid holds, and is refused by #906's text
+  ("camera.body.exposure.iso offers ISO 150, which ... do not resolve"); before, such a preset rendered Auto ISO only when the
+  pick was ISO 100 or 25600. A fixed ISO on the profile's grid renders on each of these presets, and the tier presets and the
+  sensor profiles give the same results.
 
 ### New API
 
