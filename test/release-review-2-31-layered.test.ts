@@ -32,7 +32,13 @@ describe("#922: the layered digest tells tabulated spectra apart between whole n
     ["a card's reflectance", (s): LayeredChartScene => ({ kind: "layered-chart", cards: [card(s)], backPlane: { distanceM: 3 } })],
     ["the back plane's reflectance", (s): LayeredChartScene => ({ kind: "layered-chart", cards: [card()], backPlane: { distanceM: 3, reflectance: s as never } })],
     ["a point light's spectrum", (s): LayeredChartScene => ({ kind: "layered-chart", cards: [card()], backPlane: { distanceM: 1.2,
-      pointLights: { seed: 1, columns: 4, rows: 3, luminousIntensityCandela: 1e5, spectrum: { kind: "spectrum", spectrum: s } as never } } })]];
+      pointLights: { seed: 1, columns: 4, rows: 3, luminousIntensityCandela: 1e5, spectrum: { kind: "spectrum", spectrum: s } as never } } })],
+    // Daylight is tabulated at its basis's wavelengths: a basis whose S0 differs at 437.5 nm only.
+    ["a daylight point light's basis", (s): LayeredChartScene => {
+      const s0 = (s as { samples: { wavelengthNanometers: number }[] }).samples, zero = s0.map((p) => ({ wavelengthNanometers: p.wavelengthNanometers, value: 0 }));
+      return { kind: "layered-chart", cards: [card()], backPlane: { distanceM: 1.2, pointLights: { seed: 1, columns: 4, rows: 3, luminousIntensityCandela: 1e5,
+        spectrum: { kind: "daylight", correlatedColorTemperatureKelvin: 6500, basis: { datasetId: "test-basis", s0, s1: zero, s2: zero } } as never } } };
+    }]];
   it("an enumerable property a page adds to Array.prototype does not shift the inputs", async () => {
     // A neutral card, then a card with the spectrum: each material's input stays its own.
     const two = (s: unknown): LayeredChartScene => ({ kind: "layered-chart", cards: [card(), { ...card(s), distanceM: 1 }], backPlane: { distanceM: 3 } });
@@ -48,6 +54,8 @@ describe("#922: the layered digest tells tabulated spectra apart between whole n
   for (const [name, scene] of where) {
     it(name, async () => {
       const flat = await digestOf(scene(tabulated(0.2)));
+      // The same request twice: one digest.
+      expect(await digestOf(scene(tabulated(0.2)))).toBe(flat);
       expect(await digestOf(scene(tabulated(0.9)))).not.toBe(flat);
       // The samples' key order does not change it.
       expect(await digestOf(scene(tabulated(0.2, true)))).toBe(flat);
