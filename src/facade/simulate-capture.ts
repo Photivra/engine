@@ -2260,8 +2260,6 @@ async function runCaptureBody(options: SimulateCaptureOptions, run: CaptureRun,
     if (p.kind !== "sampled-local") fail("lens.psf.kind must be sampled-local.");
     requireInputObject(p.configuration, "lens.psf.configuration");
     if (pupil) fail("lens.psf cannot be combined with lens.pupilSampling: geometric defocus would be counted twice.");
-    // The profile, at the request, as lens.vignetting's is (its field grid once the frame is known, below).
-    try { parseLensSampledPsfProfile((p.configuration as { psf?: { profile?: unknown } }).psf?.profile); } catch (error) { fail("lens.psf: " + (error as Error).message); }
     lensPsf = p as unknown as typeof lensPsf;
   }
   // Diffraction (2.1): validated here, built once the f-number is resolved.
@@ -2671,6 +2669,9 @@ async function runCaptureBody(options: SimulateCaptureOptions, run: CaptureRun,
   // #652: a layered chart scene's refusals, scene and route (layered-scene-setup.ts, loaded only for it); #761: chartSize places its cards.
   const layered = sceneKind === "layered-chart" ? (layeredSceneSupport() ?? fail("Call prepareLayeredChartScenes() first.")).resolveLayeredRequest({ top, lens: lensOptions, aspect, displayView,
     chartSize, metresPerFrameUnit }) : undefined;
+  // lens.psf's profile, at the request, as lens.vignetting's is (its field grid once the frame is known, below): after the refusals of
+  // lens.psf with another option, the display view or a layered scene, which hold whatever the profile is.
+  if (lensPsf) try { parseLensSampledPsfProfile((lensPsf.configuration as { psf?: { profile?: unknown } }).psf?.profile); } catch (error) { fail("lens.psf: " + (error as Error).message); }
   if (layered?.multi) defocusModel = undefined;
   const defocusDistanceM = layered?.distanceM ?? subjectDistanceM;
   // #632: with breathing the frame spans breathingScale times the plane (1 otherwise, so these are the thin-lens values exactly).
