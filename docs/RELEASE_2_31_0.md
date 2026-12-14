@@ -1,7 +1,7 @@
 # 2.31.0 release
 
-> **Prepared December 13, 2026; not yet published.** npm publishing runs only from the `v2.31.0` tag
-> ([Before the tag](#before-the-tag)).
+> **Published December 14, 2026 (01:53 UTC).** The `v2.31.0` tag is on `b445b62` (`main` after #934); npm publishing ran
+> from the tag ([Publication](#publication)).
 
 ## At a glance
 
@@ -318,17 +318,16 @@ count only when its head tree is `main`'s tree after the squash.
 
 ## Before the tag
 
-<!-- pending: the items below, each recorded here with its result when it has run. -->
-
 Not run: the quiet-machine timings (they test no fix;
 [Benchmarks](#benchmarks)) and a local run of the consumer check on the final commit (the pull request's CI and the publish
 workflow run it).
 
-- [x] The hardware GPU run, on the owner's Mac (Apple M5 Pro, Metal) at `c0a9de97`, December 14, 2026 (00:33–00:47 UTC):
+- [x] The hardware GPU run, on the owner's Mac (Apple M5 Pro, Metal) at `c0a9de97`, December 14, 2026 (from 00:33 UTC):
   `test:webgpu:hardware` passed 213 of 213 in 9 files, none skipped, `softwareAdapter: false`; the catalogue-lens file alone
   passed 7 of 7 (`catalogueMilliseconds` 16.5, `primeMilliseconds` 28.7, `catalogueOverPrime` 0.57); the preview acceptance's
   `app-lens` case (`accept:gpu:hardware -- --charts app-lens --options speed`) passed 2 of 2 on `webgpu-f32`, every pixel
-  identical to the browser CPU reference's. Recorded in [WEBGPU_DEVICES.md](WEBGPU_DEVICES.md). #935 and #936 change the site only.
+  identical to the browser CPU reference's. Recorded in [WEBGPU_DEVICES.md](WEBGPU_DEVICES.md). #935 and #936 change the site only;
+  the commits from `c0a9de97` to the release commit `b445b62` change no file under `src/`.
 - [x] The screenshots for #853 (body text against `strong`): taken in WebKit (Playwright's build of Safari's engine) and
   Chromium, headless, at 1280 px and 2× on `/guides/agent-guide/`: body text at weight 400, `strong` at 700, both antialiased;
   the two read clearly apart. Safari itself was not captured; by the owner's decision of
@@ -340,5 +339,25 @@ workflow run it).
   640 px and browser zoom were not run in this pass; the site checks' browser pass covers sideways scrolling at 320 px and
   640 px. It found #935 and #936, fixed above. The screen reader part was not run, by the owner's decision of December 13,
   2026.
-- [ ] The pull request's CI run and the WebGPU conformance run on the release commit, with their run numbers.
-- [ ] The owner's approval to tag `v2.31.0` (AGENTS.md rule 3), and publication.
+- [x] The pull request's CI run and the WebGPU conformance run on the release commit, with their run numbers: #934's CI
+  ([run 49189767962](https://github.com/Photivra/engine/actions/runs/49189767962)) and WebGPU conformance
+  ([run 49189768022](https://github.com/Photivra/engine/actions/runs/49189768022)) on `122c24cd`, whose tree is `b445b62`'s,
+  and `main`'s runs on `b445b62` ([Publication](#publication)).
+- [x] The owner's approval to tag `v2.31.0` (AGENTS.md rule 3), and publication.
+- [x] After publication:
+  - [x] npm version, dist-tag, integrity and provenance verified;
+  - [x] GitHub release notes published;
+  - [x] publication dates updated in `CHANGELOG.md`, `README.md`, `SECURITY.md`, `docs/DEVELOPERS.md` and this record.
+
+## Publication
+
+| Fact | Value |
+| --- | --- |
+| Tag | `v2.31.0` (annotated, `0c56221`) → `b445b6241e697433b694aff26624f58c643e7a24` (#934 on `main`), created 01:43:02 UTC. #934's head `122c24cd` has the same tree as `b445b62`; its 37 checks passed (3 skipped), from its CI ([run 49189767962](https://github.com/Photivra/engine/actions/runs/49189767962)), WebGPU ([49189768022](https://github.com/Photivra/engine/actions/runs/49189768022)), native performance ([49189767969](https://github.com/Photivra/engine/actions/runs/49189767969)) and Pages ([49189768004](https://github.com/Photivra/engine/actions/runs/49189768004)) runs, each passed on attempt 1 before the merge. `main` on `b445b62`: CI [49193461670](https://github.com/Photivra/engine/actions/runs/49193461670), WebGPU [49193461638](https://github.com/Photivra/engine/actions/runs/49193461638), Pages [49193461822](https://github.com/Photivra/engine/actions/runs/49193461822) and native performance [49193461587](https://github.com/Photivra/engine/actions/runs/49193461587), each passed on attempt 1 |
+| Hardware GPU run | The owner's `test:webgpu:hardware` on the release branch at `c0a9de97` before the tag (Apple M5 Pro, `apple` / `metal-3`, the installed Chrome, headless, hardware adapter required), December 14, 2026 (from 00:33 UTC): 213 of 213 passed in 9 files, `softwareAdapter: false`; the preview acceptance's `app-lens` case passed 2 of 2. The commits from `c0a9de97` to `b445b62` change no file under `src/` ([WEBGPU_DEVICES.md](WEBGPU_DEVICES.md)) |
+| Publish workflow | [Publish npm run 49193539846](https://github.com/Photivra/engine/actions/runs/49193539846), attempt 1 (started 01:43:06 UTC): the `WebGPU conformance proofs` job, the ten coverage shards, the coverage gate and `verify` passed; the publish step ran 01:48:00 to 01:48:07 UTC |
+| npm | `@photivra/engine@2.31.0`, dist-tag `latest`, registry time 01:53:16 UTC, December 14, 2026; npm accepted the upload at 01:48:07 UTC and reported the package as being processed |
+| Integrity | `sha512-45akZGuntiiVRNxTZL6s0sVu/eLLONwqaveufJiJRes5uUR+vK7U6Sxf9PYUbNP2wlgHJwqhSek+TgRl43wEpw==` (shasum `e359f3b6776b18bda4fa706b20ab309fe8540983`, 1,392 files) |
+| Provenance | SLSA provenance v1 attestation for `.github/workflows/publish.yml` at `refs/tags/v2.31.0`, commit `b445b62`, recorded in the Sigstore transparency log (log index 4385406869) |
+| GitHub release | [`v2.31.0`](https://github.com/Photivra/engine/releases/tag/v2.31.0), "@photivra/engine 2.31.0", the changelog's summary of 2.31.0, published 01:56:59 UTC |
+| Documentation site | The Pages run on the push of `b445b62` ([49193461822](https://github.com/Photivra/engine/actions/runs/49193461822)) built and checked the site and deployed nothing: the changelog still read as prepared. The Pages run after the publish ([49194101780](https://github.com/Photivra/engine/actions/runs/49194101780)) built, checked and deployed the site at 02:02:53 UTC |
