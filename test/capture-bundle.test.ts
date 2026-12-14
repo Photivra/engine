@@ -244,7 +244,7 @@ describe("the app's capture-worker shape", () => {
     // 2.30.0 (the release's last merge; #658's savings, #808's fast corrected view and #790, and the lens record ranges frozen all the
     // way down, #683): 51,980 B on the release tree (2.29.0:
     // 51,743 B), limit lowered to the measured row. The #658 target stays 49,400 B.
-    // 2.32.0 (#938, #939, #940; pending the owner's review): the sensor profile check reads a frozen copy and holds the switch ISO's
+    // 2.32.0 (#938, #939, #940; the owner accepted the raise on 2026-12-14): the sensor profile check reads a frozen copy and holds the switch ISO's
     // charge, in the opt-in kit with the parser: 52,033 B on the branch (2.31.0: 51,970 B). The read-once copy itself is shared with the
     // lens record check in the entry chunk (the fast row stays within its limit). Limit set to the measured row; the #658 target stays 49,400 B.
     expect(sum(onDemand)).toBeLessThanOrEqual(52_033);

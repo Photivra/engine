@@ -18,8 +18,8 @@
     #882), and a getter can no longer pass the check with one value and reach the capture with another.
   - *A profile whose ISO range ends below ISO 100 (#941)* defaults to its highest ISO, with the exposure anchor at that ISO; before,
     it rendered only with a manual `exposure.iso`.
-- **Sizes.** The capture worker's on-demand row measures 52,033 B gzip (2.31.0: 51,970 B), its limit set to that row (pending
-  the owner's review); the fast row stays within its limit (338,636 B). The lens record check and the sensor profile check share one
+- **Sizes.** The capture worker's on-demand row measures 52,033 B gzip (2.31.0: 51,970 B), its limit set to that row (the owner
+  accepted the raise); the fast row stays within its limit (338,636 B). The lens record check and the sensor profile check share one
   read-once copy function.
 - **Refusal text.** An unknown field of a sensor profile record is refused as `sensor.profile has unknown field "x".` (was
   `Unknown sensor.profile field: x.`), as the other record parsers refuse it.
