@@ -1,6 +1,6 @@
 # Changelog
 
-## 2.31.0 — unreleased (prepared December 13, 2026)
+## 2.31.0 — published December 14, 2026
 
 A minor release: refusals that name the caller's option in place of late failures, for camera presets and Auto ISO, settings,
 light and scene levels, spectral steps, camera rotation, projection lenses, `lens.psf` and `lens.vignetting` (#879, #880,
