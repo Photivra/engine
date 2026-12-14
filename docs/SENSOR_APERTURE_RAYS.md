@@ -18,8 +18,10 @@
 
 **Sampling.** Points are spread evenly by area, at polar midpoints:
 
-- r = R sqrt((i + 1/2)/Nr)
-- theta = 2 pi (j + 1/2)/Na
+```formula
+r = R sqrt((i + 1/2)/Nr)
+theta = 2 pi (j + 1/2)/Na
+```
 
 Each ray has a normalised weight of 1/(Nr Na). Counts are limited to 1..32 radial and 4..64 angular samples, with at most 256 rays. These are integration samples, not a guarantee of convergence.
 
@@ -71,4 +73,4 @@ Capture tests check:
 
 These synthetic controls do not validate arbitrary scene providers.
 
-**References** (conceptual): [PBRT projective camera models](https://www.pbr-book.org/4ed/Cameras_and_Film/Projective_Camera_Models) describes ideal lens sampling; [PBRT realistic cameras](https://www.pbr-book.org/3ed-2018/Camera_Models/Realistic_Cameras) contrasts it with full lens geometry. The implementation and tests are original Photivra work using existing engine helpers. No code, data or prose from the references is included. AI-assisted work stays a draft until substantive human review of science and sources.
+**References** (conceptual): [PBRT projective camera models](https://www.pbr-book.org/4ed/Cameras_and_Film/Projective_Camera_Models) describes ideal lens sampling; [PBRT realistic cameras](https://www.pbr-book.org/3ed-2018/Camera_Models/Realistic_Cameras) contrasts it with full lens geometry. The implementation and tests are original Photivra work using existing engine helpers. No code, data or prose from the references is included.

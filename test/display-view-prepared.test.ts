@@ -81,3 +81,37 @@ describe("prepared display view (#387)", () => {
     expect((await prepared.render({ width: 4, height: 4 })).image.width).toBe(4);
   }, testTimeout(30_000));
 });
+
+describe("focusMask() takes its own options (#840)", () => {
+  // focusMask() takes width, height, region and circleOfConfusionMm. Before, it passed other keys to the render's view parser: samplesPerAxis
+  // and format were checked and ignored, a focusMask key was replaced without a message, and refusals named view.* options.
+  it("refuses every other key, and names its own options in each refusal", async () => {
+    const prepared = await prepareDisplayView({ scene: { preset: "siemens-star" }, sensor: { spectralStepNanometers: 80 }, output: { width: 48, height: 32 } }, { gpu: "off" });
+    const mask = (options: unknown): unknown => prepared.focusMask(options as never);
+    for (const [key, value] of [["samplesPerAxis", 3], ["format", "srgb-16"], ["focusMask", { circleOfConfusionMm: 0.02 }], ["focusMask", true], ["view", {}], ["extra", 1]] as const) {
+      expect(() => mask({ width: 24, height: 16, [key]: value }), key).toThrow(InvalidConfigurationError);
+      expect(() => mask({ width: 24, height: 16, [key]: value }), key).toThrow("Unknown focusMask field: " + key + ".");
+    }
+    const refusals: [unknown, string][] = [
+      [{ width: 0, height: 16 }, "focusMask.width must be an integer from 1 to 48."],
+      [{ width: 24 }, "focusMask.height must be an integer from 1 to 32."],
+      [{ width: 24, height: 16, region: { x: 24, y: 0, width: 1, height: 1 } }, "focusMask.region.x must be an integer from 0 to 23."],
+      [{ width: 24, height: 16, region: { x: 0, y: 0, width: 25, height: 1 } }, "focusMask.region.width must be an integer from 1 to 24."],
+      [{ width: 24, height: 16, region: { x: 0, y: 0, width: 1, height: 1, z: 1 } }, "Unknown focusMask.region field: z."],
+      [{ width: 24, height: 16, region: null }, "focusMask.region must be an object."],
+      [{ width: 24, height: 16, circleOfConfusionMm: -1 }, "focusMask.circleOfConfusionMm must be a positive finite number."],
+      [{ width: 24, height: 16, circleOfConfusionMm: null }, "focusMask.circleOfConfusionMm must be a positive finite number."],
+      [undefined, "focusMask.width must be an integer from 1 to 48."],
+      [5, "focusMask must be an object."]
+    ];
+    for (const [options, text] of refusals) expect(() => mask(options), JSON.stringify(options)).toThrow(text);
+    // The render's view keeps its own names.
+    await expect(prepared.render({ width: 24, height: 16, extra: 1 } as never)).rejects.toThrow("Unknown view field: extra.");
+    await expect(prepared.render({ width: 0, height: 16 })).rejects.toThrow("view.width must be an integer from 1 to 48.");
+    // A circle of confusion given to focusMask() is the one render uses for the same view.
+    const view = { width: 24, height: 16, region: { x: 2, y: 3, width: 5, height: 4 } };
+    expect(Array.from(prepared.focusMask({ ...view, circleOfConfusionMm: 0.02 }).score)).toEqual(Array.from((await prepared.render({ ...view, focusMask: { circleOfConfusionMm: 0.02 } })).view.focusMask!.score));
+    expect(prepared.focusMask({ ...view, circleOfConfusionMm: 0.02 }).circleOfConfusionMm).toBe(0.02);
+    prepared.dispose();
+  }, testTimeout(30_000));
+});

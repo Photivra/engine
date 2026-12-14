@@ -240,7 +240,7 @@ describe("webgpu-f32 composite chart kernel vs float64 reference (#477)", () => 
 });
 
 /**
- * 2.11.0 (the owner's M5 Pro run of October 27, 2026, every composite case refused by the probe): the probe's record on this device
+ * 2.11.0 (an Apple M5 Pro run of October 27, 2026, every composite case refused by the probe): the probe's record on this device
  * (its class, the product path it picks, whether `fma` is fused, the differing components and inputs), both product paths' shaders
  * compiled (the composite kernel and the display view's Speed and Quality-lattice shaders with the composite module), and the
  * composite kernel run with each path the probe found exact: every value is the realm's reference rounded once.

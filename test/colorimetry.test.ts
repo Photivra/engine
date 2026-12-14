@@ -437,7 +437,7 @@ describe("chromatic adaptation", () => {
     expect(() => calculateChromaticAdaptationMatrix({ transform: "bradford", sourceWhiteXyz: { x: 0, y: 1, z: 0 }, destinationWhiteXyz: d50 })).toThrow();
   });
   it("rejects the von Kries-HPE transform and has no CIECAM02 degree-of-adaptation helper (not part of 2.0)", () => {
-    // No free source we could confirm prints the HPE matrix or the CIECAM02 D formula (owner decision, 2026-10-17).
+    // No free source we could confirm prints the HPE matrix or the CIECAM02 D formula (2026-10-17).
     expect(CHROMATIC_ADAPTATION_TRANSFORMS).toEqual(["bradford", "cat16", "xyz-scaling"]);
     expect(() => calculateChromaticAdaptationMatrix({ transform: "von-kries-hpe" as "cat16", sourceWhiteXyz: d65, destinationWhiteXyz: d50 }))
       .toThrow(/transform must be one of/);

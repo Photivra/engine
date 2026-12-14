@@ -68,6 +68,9 @@ const BAND_ROWS = 32;
 const CACHED_BANDS = 4;
 const LATTICE_TOLERANCE_SITES = 1e-6;
 
+/** @internal The refusal of a diffraction PSF whose kernel does not sample the site pitch (shared with the Quality kit's defocus provider). */
+export const DIFFRACTION_KERNEL_PITCH = "Diffraction kernels must sample the site pitch exactly.";
+
 export interface DiffractedPlanarProviderInput {
   base: PlanarSceneRadianceProvider;
   /** The optical state of the sampled PSF, as for `resolveLensSampledPsf`, without field point and wavelength. Unused with `siteKernels`. */
@@ -136,7 +139,7 @@ export function createDiffractedPlanarProvider(input: DiffractedPlanarProviderIn
   const siteKernels = input.siteKernels, large = input.largeKernel;
   if (!siteKernels && !input.psf && !large) throw new InvalidConfigurationError("The object-space convolution needs a PSF or site kernels.");
   const kernels = large ? [] : wavelengthsNm.map((wavelengthNm) => siteKernels ? checkedSiteKernel(siteKernels(wavelengthNm), R) :
-    loadedKit(qualityKit)[QK_SITE_DIFFRACTION_KERNEL](input.psf!, wavelengthNm, pitch, R, "Diffraction kernels must sample the site pitch exactly."));
+    loadedKit(qualityKit)[QK_SITE_DIFFRACTION_KERNEL](input.psf!, wavelengthNm, pitch, R, DIFFRACTION_KERNEL_PITCH));
   // #492: each site kernel's non-zero taps as grid offsets, in the gather's order.
   const taps = siteKernels && !large ? kernels.map((kernel) => kernelTaps(kernel, R, NW + 2 * R)) : [];
   const gridWidth = NW + 2 * R;

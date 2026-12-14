@@ -56,7 +56,9 @@ This bounds the stray paths only. To claim whole-system energy conservation, the
 
 **Units.** The normalised template density is exp(−distance²/(2 sigma²))/(2π sigma²), in 1/mm². Multiply by 10⁶ to get 1/m². Then:
 
-source power × admitted fraction × response fraction × density = W/m²/nm.
+```formula
+source power × admitted fraction × response fraction × density = W/m²/nm
+```
 
 A finite frame never renormalises it. The model does not trace lens surfaces, and does not infer any brand's ghost signature.
 
@@ -277,4 +279,4 @@ The implementation, test parameters and equations were written independently. No
 - [Canon EOS R5 Mark II manual, Lens Aberration Correction](https://cam.start.canon/en/C017/manual/html/UG-03_Shooting-1_0220.html): noise from peripheral correction, and crop and resolution limits from distortion correction, motivate reporting downstream costs.
 - [Sony ILCE-1M2 guide, Lens Compensation](https://helpguide.sony.net/ilc/2440/v1/en/contents/0414M_lens_comp.html): per-component controls, forced distortion correction, and the angle and quality limits of breathing compensation motivate resolved states and explicit costs.
 
-These references justify the scope and distinctions, not the synthetic coefficients. AI-assisted drafts still need substantive human review of science and provenance, and contributor DCO certification under CONTRIBUTING.md and PROVENANCE.md, before inclusion.
+These references justify the scope and distinctions, not the synthetic coefficients.

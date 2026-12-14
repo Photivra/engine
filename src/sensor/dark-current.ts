@@ -591,27 +591,32 @@ function resolveDarkCurrentRate(
   };
 }
 
+/**
+ * @internal Whether the EQE exposure is an unmodified photo-signal-only result: a temporal photo signal is parsed first, then the
+ * kind, `temporalIntegrationApplied`, with `duration` also `exposureDurationApplied`, the completeness and the three charge flags
+ * are read in that order. The check of the dark-current composition (`duration`) and of the accumulated-charge composition; each
+ * caller keeps its own refusal.
+ */
+export function photoSignalOnly(exposure: SensorEqePhotoExposure, duration: boolean): boolean {
+  if (exposure.kind === "eqe-temporal-photo-signal") parseSensorEqeTemporalPhotoSignal(exposure);
+  return !(
+    (exposure.kind !== "eqe-expected-counts" && exposure.kind !== "eqe-temporal-photo-signal") ||
+    exposure.temporalIntegrationApplied !== true ||
+    (duration && exposure.exposureDurationApplied !== true) ||
+    exposure.accumulatedSignalCompleteness !== "photo-signal-only" ||
+    exposure.darkChargeIncluded !== false ||
+    exposure.otherChargeIncluded !== false ||
+    exposure.physicalFullWellAssessmentAuthorized !== false
+  );
+}
+
 function validateExposure(
   exposure:
     SensorEqePhotoExposure
 ): void {
   requireInputObject(exposure, "exposure input");
   requireInputObject(exposure.site, "exposure.site");
-  if (exposure.kind === "eqe-temporal-photo-signal") parseSensorEqeTemporalPhotoSignal(exposure);
-  if (
-    (exposure.kind !== "eqe-expected-counts" && exposure.kind !== "eqe-temporal-photo-signal") ||
-    exposure.temporalIntegrationApplied !==
-      true ||
-    exposure.exposureDurationApplied !==
-      true ||
-    exposure.accumulatedSignalCompleteness !==
-      "photo-signal-only" ||
-    exposure.darkChargeIncluded !== false ||
-    exposure.otherChargeIncluded !== false ||
-    exposure
-      .physicalFullWellAssessmentAuthorized !==
-      false
-  ) {
+  if (!photoSignalOnly(exposure, true)) {
     throw new InvalidScientificInputError(
       "Dark-current composition requires an unmodified photo-signal-only EQE exposure integration."
     );

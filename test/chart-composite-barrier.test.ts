@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 /**
- * The rounding barrier of the composite chart arithmetic (2.11.0, the owner's M5 Pro runs of October 27, 2026): every
+ * The rounding barrier of the composite chart arithmetic (2.11.0, an Apple M5 Pro runs of October 27, 2026): every
  * operation of the double-float32 error-free transforms, and every value of the bound arithmetic, is wrapped in `ob`, whose
  * bits are XORed with a word the host sets to 0, so a compiler can neither reassociate nor fuse across it (W3C WGSL § 15.7.5
  * permits both). Before the barrier, Metal's compiler simplified the transforms (probe class `reassociated`); with it, the probe

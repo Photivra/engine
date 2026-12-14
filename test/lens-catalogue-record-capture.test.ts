@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import { describe, expect, it } from "vitest";
-import { InvalidConfigurationError, prepareDisplayView, prepareLayeredChartScenes, resolveGenericLensRecord, simulateCapture, simulateDisplayView, type GenericLensRecord,
+import { InvalidConfigurationError, prepareDisplayView, prepareLayeredChartScenes, resolveGenericLensRecord, simulateCapture, simulateDisplayView, simulateIdealReference, type GenericLensRecord,
   type LayeredChartScene, type SimulateCaptureOptions } from "../src/index.js";
 import { createFakeGpu } from "./helpers/fake-webgpu.js";
 import { SMALL_FRAME, SMALL_VIEW } from "./helpers/display-view-gpu-fixture.js";
@@ -83,4 +83,39 @@ describe("lens.catalogue.record (#809)", () => {
     lens.catalogue.record.equivalentFocalLengthMm = 24;
     expect(samples(await running)).toEqual(samples(await simulateCapture(options)));
   }, scaledTimeout(60_000));
+  // #868: an own "__proto__" key (as JSON.parse makes it) is refused as an unknown field at its level, and no copy takes a prototype
+  // from the caller's data (the capture's copy read a field through it, so a record missing "summary" was accepted).
+  it("refuses an own __proto__ key in the record, values and bokeh as an unknown field (#868)", async () => {
+    const base = resolveGenericLensRecord("pv-50-1.8"), { summary, ...rest } = base;
+    /** `json` (an object's JSON) with an own "__proto__" key holding `inner` added at its end. */
+    const withProto = (value: object, inner: object): unknown => JSON.parse(JSON.stringify(value).slice(0, -1) + (Object.keys(value).length ? "," : "") +
+      "\"__proto__\":" + JSON.stringify(inner) + "}") as unknown;
+    const refused: [Record<string, unknown>, string][] = [
+      [{ record: withProto(rest, { summary }) }, "lens.catalogue.record has unknown field \"__proto__\"."],
+      [{ record: { ...base, values: withProto(base.values, {}) } }, "lens.catalogue.record.values has unknown field \"__proto__\"."],
+      [{ record: { ...base, bokeh: withProto(base.bokeh, {}) } }, "lens.catalogue.record.bokeh has unknown field \"__proto__\"."],
+      [{ record: { ...base, bokeh: { ...base.bokeh, blades: withProto(base.bokeh.blades, {}) } } }, "lens.catalogue.record.bokeh.blades has unknown field \"__proto__\"."],
+      [{ kind: "pv-50-1.8", values: withProto({}, { comaWaves: 3 }) }, "lens.catalogue.values has unknown field \"__proto__\"."],
+      [{ kind: "pv-50-1.8", bokeh: withProto({}, { catsEye: true }) }, "lens.catalogue.bokeh has unknown field \"__proto__\"."],
+      [{ kind: "pv-50-1.8", bokeh: { blades: withProto({}, { count: 5 }) } }, "lens.catalogue.bokeh.blades has unknown field \"__proto__\"."]
+    ];
+    for (const [catalogue, text] of refused) await expect(simulateCapture(small({ catalogue })), text).rejects.toThrow(new InvalidConfigurationError(text));
+  });
+
+  // #882: the capture's copy takes the record's own enumerable fields only, so an inherited or non-enumerable field counts as missing;
+  // parseGenericLensRecord gives the same texts under its own path (test/generic-lens-record.test.ts).
+  it("refuses a record whose fields are inherited or not enumerable as missing them (#882)", async () => {
+    const base = resolveGenericLensRecord("pv-24-1.8"), hidden = { ...base };
+    Object.defineProperty(hidden, "lensId", { enumerable: false, value: base.lensId });
+    const refused: [object, string][] = [
+      [Object.create(base) as object, "lensId is required."],
+      [{ ...base, values: Object.create(base.values) as object }, "values.sphericalWaves is required."],
+      [{ ...base, bokeh: Object.create(base.bokeh) as object }, "bokeh.blades is required."],
+      [{ ...base, bokeh: { ...base.bokeh, blades: Object.create(base.bokeh.blades) as object } }, "bokeh.blades.count is required."],
+      [hidden, "lensId is required."]
+    ];
+    for (const [record, text] of refused) {
+      await expect(simulateIdealReference(small({ catalogue: { record } })), text).rejects.toThrow(new InvalidConfigurationError("lens.catalogue.record." + text));
+    }
+  });
 });

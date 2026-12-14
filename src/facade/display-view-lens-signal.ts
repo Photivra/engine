@@ -65,6 +65,7 @@
 
 import type { createOffsetExpansion } from "./display-view-offset-expansion.js";
 import { InvalidConfigurationError } from "../core/configuration-error.js";
+import { ROTATION_PAST_90 } from "./refusal-texts.js";
 import { createSiteKernelRunsLattice } from "../optics/site-kernel-runs.js";
 import type { PreparedDefocusImageSpaceGeometry } from "./defocus-image-space-provider.js";
 import { resolveLensSampledPsfKernel, type ResolveLensSampledPsfInput } from "../optics/lens-psf-profile.js";
@@ -73,7 +74,8 @@ import { createRollingRegroupedLensSignal, regroupedLensDefocusCheaper, rollingL
 
 export { regroupedLensDefocusCheaper, rollingLensBands, rollingScanLines, type RollingLensBands } from "./display-view-lens-regroup.js";
 /** #655 step 4: the view's lens geometry takes the Newton inverse of a radial distortion (`prepareDefocusImageSpaceGeometry`'s `undistort`). */
-export { undistortedImagePointNewton } from "../optics/radial-distortion-newton.js";
+import { undistortedImagePointNewton } from "../optics/radial-distortion-newton.js";
+export { undistortedImagePointNewton };
 
 /** #569: field zones along the native raster's longer side. */
 export const DISPLAY_VIEW_LENS_PSF_ZONES = 64;
@@ -326,6 +328,10 @@ export function prepareDisplayViewLensSignal(lens: DisplayViewLensSetup, nativeW
   const reach = reachSites + (lens.offsetExpansion ? 1 : 0), xMm = (nativeWidth / 2 + reach) * lens.pitch / 1000, yMm = (nativeHeight / 2 + reach) * lens.pitch / 1000;
   for (const [x, y] of [[-xMm, -yMm], [xMm, -yMm], [-xMm, yMm], [xMm, yMm]] as const) for (const t of lens.timesAt?.(x < 0 ? 0 : nativeWidth - 1, y < 0 ? 0 : nativeHeight - 1) ?? lens.times) {
     try { if (!(lens.geometry.lookOf(x, y, t).z > 0) && !lens.zeroBeyondHorizon) throw new InvalidConfigurationError("its ray does not point toward the scene plane."); } catch (error) {
+      // #908: a corner the still camera sees (the ray at the exposure's start) and the rotation turns away is refused by the motion options.
+      let still = false;
+      try { still = lens.geometry.lookOf(x, y, 0).z > 0; } catch { /* the still ray is refused below */ }
+      if (still) throw new InvalidConfigurationError(ROTATION_PAST_90);
       throw new InvalidConfigurationError("simulateDisplayView with " + options + " reads the scene through the lens up to " + (reachSites + 0.5) + " sites beyond the native " +
         "raster's outer site centres (the kernel radius and the query offsets), and there (" + Math.hypot(x, y).toFixed(3) + " mm from the axis) " + (error as Error).message);
     }
@@ -776,3 +782,9 @@ function createLargeLensSignal(input: DisplayViewExpectedSignalInput, inFocusTil
     pilot
   };
 }
+
+/**
+ * The capture's on-demand load of this module (simulate-capture.ts, `viewLensKit`), read by position as the CPU kits are (#658):
+ * 0 createDisplayViewLensPsf, 1 prepareDisplayViewLensSignal, 2 undistortedImagePointNewton. The named exports stay for the other importers.
+ */
+export const VIEW_LENS_KIT = [createDisplayViewLensPsf, prepareDisplayViewLensSignal, undistortedImagePointNewton] as const;

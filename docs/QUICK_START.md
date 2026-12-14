@@ -63,7 +63,7 @@ modelling choices (such as "no lens PSF") as `kind: "model"`.
 
 | Option | Default | Notes |
 | --- | --- | --- |
-| `camera` | `"professional"` | A generic tier id (`"consumer"`, `"prosumer"`, `"professional"`) or a full `GenericEquipmentTierPreset` record. A record must have exactly the preset shape (unknown fields at the top level, in `body`, `lens` or `lens.matchedReference` are rejected) and each profile is re-checked by its own parser. Tier values are synthetic educational designs, not real cameras. |
+| `camera` | `"professional"` | A generic tier id (`"consumer"`, `"prosumer"`, `"professional"`) or a full `GenericEquipmentTierPreset` record. A record must have exactly the preset shape (unknown fields at the top level, in `body`, `lens` or `lens.matchedReference` are rejected) and each profile is re-checked by its own parser. Tier values are synthetic educational designs, not real cameras. From 2.31.0 a record's ranges are checked when the request is read (#879, #906): a preset's shortest shutter is at least 1 ns and its longest at most 1e12 s, its widest f-number at least f/0.5 and its narrowest at most f/1000, `lens.matchedReference.transmission` from 0 to 1, and its ISO range from 1 to 1e9; it must offer ISO 100, f/8 and 1/125 s, the capture's exposure reference. Each is refused by the field's name. |
 | `lens.focalLengthMm` | 50 | Must lie in the lens capability; the generic primes are 50 mm. |
 | `lens.prime` | off | 2.3: a generic prime by full-frame-equivalent focal length (see [Generic prime lenses](#generic-prime-lenses-23)). |
 | `lens.catalogue` | off | #549: a generic catalogue lens by id, or (#809) a whole lens as `{ record }` (docs/LENS_CATALOGUE.md, "Lens records"), with its rendered character (see [Generic lens catalogue](#generic-lens-catalogue-549)). |
@@ -87,7 +87,7 @@ modelling choices (such as "no lens PSF") as `kind: "model"`.
 | `subjectDistanceM` | 5 | Distance of the scene plane. |
 | `chartSize` | fill the frame | 2.3: `{ widthM, heightM?, surroundReflectance? }` places the chart at its physical size (see [Fixed-size chart](#fixed-size-chart-23)). |
 | `illuminant` | Planckian 6500 K | Also `"cie-a"`, `{ kind: "planckian", temperatureKelvin }`, `{ kind: "daylight", correlatedColorTemperatureKelvin, basis }` or `{ kind: "spectrum", spectrum }`. |
-| `illuminanceLux` | 21 481 (π·80 000/11.7) | See [Exposure](#exposure). |
+| `illuminanceLux` | 21 481 (π·80 000/11.7) | From 1e-80 to 1e7 lux (below 1e-80 refused from 2.31.0, #880; not checked with `illumination`, whose lights have their own bounds). See [Exposure](#exposure). |
 | `illumination` | off | 2.22 (#550): mixed lighting, two to eight sources (`{ illuminant, illuminanceLux }`) blended across the chart by a linear gradient, a radial falloff or regions, and point sources (`points`) with inverse-square falloff, instead of `illuminant` and `illuminanceLux`. The frame center's light sets the grey card and its strongest source the `"scene-illuminant"` white balance (see [Mixed lighting](https://github.com/Photivra/engine/blob/main/docs/MIXED_ILLUMINATION.md)). |
 | `output.width`, `output.height` | 64 × 64 | Output pixels, 1–4094 each. The sensor has one extra site on each side for demosaicing (see `output.borderHandling`). |
 | `output.maximumPixels` | off | Opt-in large images (2.2): the most native sensor sites the capture may allocate, up to `NATIVE_RAW_LIMITS.ceilingPixels` (2^27). Sides may then reach 16 384 sites including the margin (see [Large images](#large-images)). |
@@ -199,8 +199,9 @@ same lens for any sensor size. `lens.focalLengthMm` keeps working as before and 
 
 ### Generic lens catalogue (#549)
 
-`lens.catalogue` picks one of the engine's 30 generic lenses by id: two sets of primes, Professional ("PV 50 1.2 Pro",
-`pv-50-1.2-pro`) and Consumer ("PV 50 1.8", `pv-50-1.8`), from the 8 mm circular fisheye to 1200 mm, listed in
+`lens.catalogue` picks one of the engine's 33 generic lenses by id: 30 primes in two sets, Professional ("PV 50 1.2 Pro",
+`pv-50-1.2-pro`) and Consumer ("PV 50 1.8", `pv-50-1.8`), from the 8 mm circular fisheye to 1200 mm, and (#554) three phone
+lenses that go only with a phone `sensor.profile`, listed in
 `GENERIC_LENS_CATALOGUE` and [docs/LENS_CATALOGUE.md](https://github.com/Photivra/engine/blob/main/docs/LENS_CATALOGUE.md). They are Photivra's own designs, not real products,
 and every number is a labelled approximation.
 
@@ -211,7 +212,7 @@ and every number is a labelled approximation.
   lateral colour) through the environment PSF quadrature, its radial distortion, its vignetting and, for the fisheyes, the
   equisolid projection (beyond 90° there is no scene, so the 8 mm's circle is black outside). Flare and focus breathing are
   reported in the assumption `lens.catalogue.character`, not rendered.
-- **Professional lenses are better** where the owner's table says so: sharper centres and corners, less coma, lateral colour,
+- **Professional lenses are better** where the catalogue's table says so: sharper centres and corners, less coma, lateral colour,
   distortion and vignetting, better close focus and focus consistency. The measurements are in the catalogue page.
 - **Combinations:** `lens.defocus` convolves the lens's own bokeh kernel (#567: its blades, its W040 and, on the fast wides
   and normals, a cat's eye, which is lens.catalogue's exact method: on when the request resolves to exact (`fast: false`, the
@@ -318,9 +319,11 @@ cropped on its other side). The result reports the magnification, image distance
 equivalent focal length if there is one, the prime family's minimum focus distance at that focal length
 and `belowMinimumFocus`, plus assumptions in the same form as `simulateCapture`. It is the same framing
 `simulateCapture` uses, so `chartSize` at the returned distance gives `frameWidthFraction` 1 (tested). For the coverage at any other distance, see
-[Chart coverage at any distance](#chart-coverage-at-any-distance-25). With a catalogue lens, pass `catalogue` (its id, or
-`{ kind, breathing? }`) instead of the focal length (#631): a fisheye then frames through its equisolid projection and distortion, as
-`simulateCapture` renders it, and the result's `lens` block gives its field of view
+[Chart coverage at any distance](#chart-coverage-at-any-distance-25). With a catalogue lens, pass `catalogue` (an id, or
+a capture's whole `lens.catalogue` record, #884) instead of the focal length (#631): a fisheye then frames through its equisolid projection and
+distortion, as `simulateCapture` renders it, and the result's `lens` block gives its field of view. `catalogue` is read and refused as a
+capture reads `lens.catalogue`: `values.breathingFraction` (with `breathing: true`) and a fisheye's `values.distortionMagnitude` change the
+framing as they change the render, and `fast`, `flare`, `bokeh` and the other values are checked and ignored
 ([Chart framing through the fisheyes](https://github.com/Photivra/engine/blob/main/docs/LENS_CATALOGUE.md#chart-framing-through-the-fisheyes-631)).
 
 An A3 chart (0.42 × 0.28 m) on a full-frame sensor: 0.127 m at 10 mm, 0.633 m at 50 mm, 2.53 m at
@@ -656,9 +659,12 @@ The facade meters the scene like a reflected-light meter:
 DC-004 ties the reference level to an 18 % grey (Explanation 1 and 2.2). The default illuminance
 puts an 18 % Lambertian grey card, whose luminance is L = 0.18·E/π, exactly at that luminance:
 
-```text
-E = π·L/0.18 = π·10·N²/(0.65·t·S·0.18)
-  = π·10·64·125/(0.65·100·0.18) = π·80 000/11.7 ≈ 21 480.98 lux
+```formula
+E = π·L/0.18
+= π·10·N²/(0.65·t·S·0.18)
+= π·10·64·125/(0.65·100·0.18)
+= π·80 000/11.7
+≈ 21 480.98 lux
 ```
 
 Before 2.0.0 was released, the default was π·K·N²/(t·S·0.18) ≈ 17 453.29 lux, with the
@@ -990,8 +996,7 @@ in-house zlib, and the colour encoding signalled in the file.
 | `"display-p3"` | Linear colour converted to Display P3 primaries (W3C CSS Color 4 `display-p3`, D65), sRGB transfer. | cICP 12/13/0/1 |
 | `"rec2020"` | Linear colour converted to ITU-R BT.2020 primaries, BT.2020 OETF (the BT.709 curve). | cICP 9/1/0/1 |
 
-The BT.2100 PQ and HLG encodings are not part of 2.0: their patent holders offer only
-licence-on-request declarations (see the patent review in `THIRD_PARTY.md`).
+The BT.2100 PQ and HLG encodings are not part of 2.0.
 
 What is converted, and where:
 
@@ -1191,7 +1196,7 @@ vignetting correction, residual longitudinal CA, halo overshoot, nothing beyond 
   up to 5 away); `request.development` keeps the bilinear kernels, which validate the development but do
   not produce the pixels.
 
-The Malvar–He–Cutler kernels are not offered (a patent is still in force; see
+The Malvar–He–Cutler kernels are not offered (see
 [PROCESSING.md](https://github.com/Photivra/engine/blob/main/docs/PROCESSING.md)).
 
 `output.borderHandling` decides how edge pixels get their neighbours:
@@ -1237,8 +1242,10 @@ The optics options feed only what the environment site contract accepts:
     lit circular pupil (scalar Fraunhofer diffraction), aberration-free and in focus, with pupil diameter
     f/N and the thin-lens image distance (working f-number N·v/f). Each kernel holds the PSF energy of
     site-sized cells, one kernel per spectral node.
-  - Every spectral step works (2.15.0): the 1–100 nm range of `sensor.spectralStepNanometers` gives 4–400 nodes,
-    and each node gets its own exact kernel. Before 2.15.0 a step under 6.25 nm (more than 64 nodes, for example
+  - Every spectral step works with diffraction (2.15.0), and every step runs (2.31.0): the 1–100 nm range of
+    `sensor.spectralStepNanometers` gives 4–400 nodes, and each node gets its own exact kernel. Until 2.31.0, 39 of the 100
+    integer steps (3, 7, 12–15, 17, 19, 23, 24, 27–33 and 58–79 nm) were refused with "Requested wavelength range must remain
+    inside the usable spectral-response range" (#891). Before 2.15.0 a step under 6.25 nm (more than 64 nodes, for example
     the 5 nm step recommended for color work) failed with "wavelengthsNm must list 1 to 64 wavelengths." Time and
     memory are linear in the node count; measurements are in [PSF foundation](https://github.com/Photivra/engine/blob/main/docs/PSF_FOUNDATION.md#spectral-nodes-2150).
   - Sources: the Airy pattern is the textbook Fraunhofer diffraction pattern of a circular aperture
@@ -1250,7 +1257,7 @@ The optics options feed only what the environment site contract accepts:
     Creath 1992, §II, eqs. 1–4, free). The Bessel-function relations and expansions come from the
     NIST DLMF (free). Full references are under [Sources](#sources).
   - The kernel window reaches the third dark ring at the longest node by default on an exact request (2, 4 and 7 sites at
-    f/4, f/8 and f/16 with 6 µm pixels); set `kernelRadiusSamples` (0–32) to change it. 2.28.0 (#732, owner decision): on a
+    f/4, f/8 and f/16 with 6 µm pixels); set `kernelRadiusSamples` (0–32) to change it. 2.28.0 (#732): on a
     fast request (sRGB captures and display views by default) the default reaches the second dark ring (j₁,₂ = 7.0156,
     NIST DLMF Table 10.21.1; 15 → 10 sites at 1.4 µm f/8, 4 → 3 at 6 µm f/8), where that is fewer sites;
     `diagnostics.fast.applied["lens.diffraction"]` is then `true` and the `fast.lens.diffraction` assumption's `window` gives both
@@ -1545,7 +1552,7 @@ object-space, image-space #548 and tabulated paths) and in `simulateDisplayView`
   | The same view on one thread, extrapolated from the 8 parts (mean × 294) | 14 s | 431 s | | 98 s | 296 s |
   | Peak resident memory of that view process | 260 MiB | 217 MiB | | 394 MiB | 390 MiB |
 
-  The disc of the owner's case (R = 179) costs the capture 1.6 s here, against 6–7 s for the direct convolution at R = 64;
+  The disc of #564's case (R = 179) costs the capture 1.6 s here, against 6–7 s for the direct convolution at R = 64;
   the display view's whole-view estimate is 98 s, against 431 s at R = 64. The view's parts are rendered on the CPU (the GPU
   does not take these discs) and can be spread across workers as today.
 
@@ -1556,7 +1563,7 @@ object-space, image-space #548 and tabulated paths) and in `simulateDisplayView`
   - The cost grows with R, not R²: about 12·R reads per output plus a fixed part per tile. Measured with
     `RADII=0,64,65,179,512 REPEATS=2 node scripts/benchmark-large-defocus.mjs capture` (and `kernel`, `view`).
 - **Why 512.** It bounds the reads per site (6,145, below the 16,641 of the direct gather at 64), the kernel's memory and
-  each tile's source, at a measured cost (above). It covers the owner's case (R = 179), and at 6 µm a 50 mm or 85 mm f/1.2
+  each tile's source, at a measured cost (above). It covers #564's case (R = 179), and at 6 µm a 50 mm or 85 mm f/1.2
   focused at infinity with the subject at 1 m or farther (R ≤ 502). A blur past it fails with a short message (above); the disc is never clipped.
 
 #### Bokeh character (#553)
@@ -2195,12 +2202,12 @@ the whole frame again on one worker.
 
 `simulateExposureBuildUp(options, { fractions })` renders fractions of one exposure as one accumulating process, the way a
 camera's live readout of a long exposure shows the light building up. Each fraction is read out and developed as its own
-photo, and the fraction at 1 is `simulateCapture(options)`, byte for byte (owner decision, 2026-11-06).
+photo, and the fraction at 1 is `simulateCapture(options)`, byte for byte (2026-11-06).
 
 - **Signal.** Each fraction fⱼ below 1 is a capture of the same request in manual mode at the whole exposure's resolved
   f-number and ISO and the shutter fⱼ·t. So its expected signal at every site is integrated from the spectrum over the window
   [0, fⱼ·t] by the capture itself. That includes camera rotation, `motion.subject` (#551), mixed lighting (#550, which does not
-  change over time) and, with a rolling shutter, each row's own window. No per-channel signal is precomputed (owner rule).
+  change over time) and, with a rolling shutter, each row's own window. No per-channel signal is precomputed.
 - **Charge.** Photon and dark-charge arrivals are Poisson processes with any rate over time. Given a count n over [0, t], the
   count over [0, s] is Binomial(n, Λ(s)/Λ(t)), with Λ the expected count (R. G. Gallager, *Discrete Stochastic Processes*,
   chapter 2, sections 2.4 and 2.5, MIT OpenCourseWare 6.262, free). The whole exposure keeps its ordinary draws. Going down
@@ -2337,7 +2344,9 @@ Both are developed as the display view develops a noise-free value: each site no
 white-balance gains, the highlight clip, the camera → linear sRGB matrix, the tone curve and the clip to [0, 1]. Per output
 pixel the measure is the chroma and hue part of the CIE 1976 color difference in CIELAB (linear sRGB → XYZ, D65 white):
 
-d = √((a\*₁ − a\*₂)² + (b\*₁ − b\*₂)²)
+```formula
+d = √((a*₁ − a*₂)² + (b*₁ − b*₂)²)
+```
 
 since ΔE\*ab² = ΔL\*² + d². Lightness errors (resolution loss, zipper) are not false color; `colorDifference.meanDeltaE76`
 reports the full ΔE\*ab for context. This is the usual way demosaicing methods are compared: a full-color image is sampled

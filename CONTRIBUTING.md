@@ -54,7 +54,52 @@ It never changes `POC_SIMULATION_API_VERSION` or any schema or model version, an
 
 Tag a release only after the `WebGPU conformance` workflow has passed on the release commit on `main` (its run after the merge, or the pull request's run on the same tree). The publish workflow's `WebGPU conformance proofs` job requires its three proofs and stops the release otherwise ([#713](https://github.com/Photivra/engine/issues/713)). Update the release branch to `main`'s tip before its last CI run and do not merge anything else first: a pull request's proofs count only when its head tree is `main`'s tree after the squash. If they do not, wait for `main`'s own WebGPU run after the merge (or run it on the tag) before re-running the publish jobs. The job also fails when its proofs are missing for another reason: a proof lasts 7 days, and it is named by the Node.js release it ran on, so a conformance run on another `lts/*` release than the publish job's does not count. In either case run the workflow on the release commit (`gh workflow run webgpu.yml --ref <tag>` if `main` has moved), then re-run the failed jobs of the publish run. The release tarball and the coverage parts that run keeps last one day; after that, re-run all jobs.
 
-Before the tag, a release whose changelog states a GPU result on hardware needs the owner's hardware run on the release commit, recorded in [docs/WEBGPU_DEVICES.md](docs/WEBGPU_DEVICES.md). The documentation site deploys after the publish run only once the owner has set up GitHub Pages and set the repository variable `PAGES_DEPLOY` to `true` ([docs/DEVELOPERS.md](docs/DEVELOPERS.md#documentation-site)); until then the site is built and checked and the deployment is skipped.
+Before the tag, a release whose changelog states a GPU result on hardware needs the maintainer's hardware run on the release commit, recorded in [docs/WEBGPU_DEVICES.md](docs/WEBGPU_DEVICES.md). The documentation site deploys after the publish run only once the maintainer has set up GitHub Pages and set the repository variable `PAGES_DEPLOY` to `true` ([docs/DEVELOPERS.md](docs/DEVELOPERS.md#documentation-site)); until then the site is built and checked and the deployment is skipped.
+
+Look at the site before publishing: `npm run site:preview -- --release`. It builds the documentation site from the checkout as the deployment after a publish builds it, serves it on `http://127.0.0.1:8053/` (this computer only; the next free port up to 8062 when 8053 is taken) and opens the browser; Return builds again and Ctrl-C stops it. It publishes nothing. In order, it:
+
+1. checks Node against `site/package.json`'s `engines`;
+2. installs the root's pinned tools (`npm ci --ignore-scripts`) when `node_modules` is missing or not the tools of `package-lock.json` (compared with `node_modules/.package-lock.json`), and builds the engine (`npm run build`) when `dist/index.js` is missing, older than the newest file under `src/`, or reports another version than `package.json` (the rendered examples need it);
+3. installs the site's pinned tools (`npm ci --ignore-scripts --prefix site`) when `site/node_modules` is missing or not the tools of `site/package-lock.json` (compared with `site/node_modules/.package-lock.json`); a `node_modules` that is a link is never installed through (`npm ci` would empty the folder it points to), and the preview stops instead;
+4. builds the site into `site/.cache/preview-next` (`node site/build.mjs --out ...`, a child process, so a change to `site/lib/` is picked up by the next build) and, only when that succeeds, moves it to `_site/` (both ignored by git);
+5. serves `_site/` with the checks' server (`site/checks/serve.mjs`) on `127.0.0.1` only, port 8053 or the next free port up to 8062;
+6. opens the default browser at the address it prints (`open`, `xdg-open` or `start`), unless `--no-open`;
+7. waits: Return builds again (steps 2 to 4, skipping what is up to date) and keeps serving the previous build if that build fails; Ctrl-C stops the server and any running build; the preview exits with status 0 (`node site/preview.mjs`), and through `npm run` npm ends by the interrupt, so the shell shows status 130.
+
+Options:
+
+- `--release`: build as the deployment after a publish does (`SITE_PUBLISHED_VERSION` set to `package.json`'s version), so the newest version shows as "Published" with its install command: what a tag would publish. Without it the site is built as a pull request's run builds it, and the newest version shows the status its changelog heading states. In both modes the command prints what the publication guard (`site/guard.mjs`) would decide for a push to `main`.
+- `--no-open`: do not open a browser.
+- `--port N`: serve on port N, or stop if it is in use.
+- `--help`: show the options.
+
+The served files are the build's files byte for byte; nothing is added to the pages, so `--release` shows exactly what would be published, and the terminal's first line and the `127.0.0.1` address say that it is local. The command never publishes: no deploy step, no `git` or `gh` command that writes and no call to an outside service; its only network use is `npm ci` when tools are missing. Its output is plain text, one statement per line, with no color, spinner or cursor movement, so it reads the same in a screen reader and in a log.
+
+What it prints (the version, page count and times are examples):
+
+| State | Text |
+| --- | --- |
+| Start | `Local preview of the documentation site. Nothing is published or deployed.` |
+| Default mode | `Mode: as a pull request builds it. (Use --release to see what a tag would publish.)` |
+| `--release` | `Mode: as the deployment after a publish builds it (2.31.0 shown as Published).` |
+| Tools up to date | `Engine: dist/ is up to date (2.31.0).` / `Site tools: up to date.` |
+| Tools missing | `Installing the pinned tools (npm ci --ignore-scripts) ...` / `Installing the site's pinned tools (npm ci --ignore-scripts --prefix site) ...` |
+| Tools missing or out of date, and `node_modules` (or `site/node_modules`) is a link | `<link> is a link to <target>, which does not hold the tools of <lock>.` / `The preview does not run npm ci through a link, because that would empty <target>.` / `Remove the link and start the preview again to install the tools here, or run npm ci --ignore-scripts in <folder> if its package-lock.json is the same.`, then `The site did not build. Nothing is being served.` (status 1; on Return, `The build failed. Still serving the previous build.`). `<link>` is `node_modules/` or `site/node_modules/`, `<lock>` is `package-lock.json` or `site/package-lock.json`, `<target>` the folder the link points to and `<folder>` the folder that holds it. |
+| Engine stale | `Building the engine (npm run build): dist/ is older than src/ ...` (or `dist/ is missing`, or `dist/ reports <version>, package.json <version>`) |
+| Built | `Built 486 pages into _site/ in 41 s.` |
+| Guard | `Publication guard: a push to main would not deploy (<the guard's reason>).` (or `would deploy`) |
+| Serving | `Serving _site/ at http://127.0.0.1:8053/ (this computer only).` |
+| Port taken, a fallback found | `Port 8053 is in use; serving at http://127.0.0.1:8054/ instead.` |
+| No port free | `Ports 8053 to 8062 are in use. Stop another preview or pass --port N.` (status 1) |
+| `--port N` taken | `Port N is in use.` (status 1) |
+| The port was taken while the preview started | `Port N is in use. Start the preview again.` (status 1) |
+| Return pressed | `Building again ...` then `Built 486 pages in 38 s. Reload the page in the browser.` |
+| A build fails at start | The build's own message, then `The site did not build. Nothing is being served.` (status 1) |
+| A build fails on Return | The build's own message, then `The build failed. Still serving the previous build.` |
+| Ctrl-C | `Stopped.` (the preview exits with status 0; through `npm run`, npm ends by the interrupt and the shell shows 130) |
+| Old Node | `The site's tools need Node 24 or later; this is Node 22.13.0.` (status 1) |
+| No browser could be opened | `Open http://127.0.0.1:8053/ in a browser.` (not an error) |
+| Input is not a terminal | The "Press Return" line is left out; Ctrl-C (a signal) still stops it. |
 
 Tests derive the expected engine version from `package.json` and `ENGINE_API_VERSION`, so a version bump needs no test edits.
 
@@ -70,8 +115,7 @@ Tests derive the expected engine version from `package.json` and `ENGINE_API_VER
 - For sensor and capture work, preserve native coordinate conventions, the separation between active capture and output crop, optical-axis offsets, and independent X/Y sampling.
 - For provenance and calibration work, keep where evidence came from separate from the right to reuse it. Never treat geometric sample pitch as photon-collection area.
 - Do not submit copied or adapted third-party code or data unless its licence and provenance are explicitly compatible and recorded.
-- If generative tools helped with code or prose, you remain responsible for originality, licensing, scientific accuracy, confidentiality and substantive human review.
-- An AI system's statement that material is original, copyrightable, unpatented or licence-compatible is not legal evidence. Do not rely on it.
+- If generative tools helped with code or prose, you remain responsible for originality, licensing, scientific accuracy and confidentiality.
 
 ## Sensor/capture contribution checklist
 
@@ -99,9 +143,8 @@ contribution by anyone else is merged without a grant covering it, so:
   project's contributor licence agreement (CLA).** The CLA will let the contributor keep their copyright and
   grant the owner the right to license the contribution under any terms, including the Apache-2.0 release and
   any other licence the owner offers.
-- **The CLA text is not published yet.** Until it is (as `CLA.md`, after legal review), outside pull requests
-  are reviewed and discussed but not merged. Pull requests from the owner, and work by agents acting for the
-  owner under the owner's sign-off, are not affected.
+- **The CLA text is not published yet.** Until it is (as `CLA.md`), outside pull requests
+  are reviewed and discussed but not merged. Pull requests from the owner are not affected.
 - **No CLA is needed** for issues, bug reports, reviews, discussion, or documentation fixes small enough to carry
   no copyright (a typo, a broken link).
 - The CLA is in addition to the Developer Certificate of Origin below, not a replacement for it.

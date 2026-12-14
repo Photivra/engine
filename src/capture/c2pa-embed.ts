@@ -14,7 +14,7 @@
  * - JPEG (§A.3.1): the store is the data of APP11 marker segments (JPEG XT, ISO/IEC 18477-3), split per ISO 19566-5:2023 D.2,
  *   written in order and contiguous. Each segment carries CI = "JP", En (box instance number) and Z (packet sequence number,
  *   from 1); every continuation segment repeats the box's LBox and TBox. The engine writes what the C2PA reference SDK
- *   (c2pa-rs, `jpeg_io.rs`) writes, owner decision on #165: 64,000-byte pieces of the store, En = 0x0211, and the segments
+ *   (c2pa-rs, `jpeg_io.rs`) writes (#165): 64,000-byte pieces of the store, En = 0x0211, and the segments
  *   right after the last APP0 segment, or right after SOI when there is none.
  * - PNG (§A.3.2): the store is the data of one ancillary, private, not-safe-to-copy chunk 'caBX' (PNG 3rd edition §4.7.2), which
  *   should precede IDAT. As c2pa-rs (`png_io.rs`) does, the engine puts it right after IHDR.
@@ -30,7 +30,7 @@
  *   the bound bytes, fills in the data hash and signature, and writes the final store "without changing the size". The engine
  *   enforces that last step: `setC2paManifestStore` refuses a store of any other length, so no offset in the file ever moves.
  *
- * The digital source type for an image the engine simulates is IPTC `algorithmicMedia` (owner decision on #165, 2026-11-10);
+ * The digital source type for an image the engine simulates is IPTC `algorithmicMedia` (#165, 2026-11-10);
  * `C2PA_ALGORITHMIC_MEDIA_SOURCE_TYPE` holds it for the caller's `c2pa.created` action (§18.15). The engine does not write it.
  * This module is imported by nothing in the capture path, so a bundler leaves it out unless an application uses it.
  * @see docs/CONTENT_CREDENTIALS.md for the workflow, the byte layouts and what is still to be validated externally.

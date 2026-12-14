@@ -8,6 +8,70 @@
  * @see docs/DEVELOPERS.md for equations, coordinate/unit conventions, blockers and support limits.
  */
 
+// Code size (2.31.0): these two exports come before the others for the order of the minified names it gives, not for less code, so a
+// later change can undo it. With the video-sequence export first the fast row measured 840 B gzip less (338,174 B against 339,014 B), with
+// the same 24 chunks. With the flash export before it (2.31.0 release review, size step) the fast row measures 406 B gzip less (338,398 B
+// against 338,804 B) and the typical-processing stub 47 B less (1,361 B against 1,408 B).
+export {
+  FLASH_SYNC_CAPABILITY_SCHEMA_VERSION,
+  MANUAL_FLASH_PROFILE_SCHEMA_VERSION,
+  FLASH_SYNC_CAPABILITY_HSS_SCHEMA_VERSION,
+  HIGH_SPEED_SYNC_MODEL,
+  createHighSpeedSyncIlluminationOverlay,
+  createManualFlashIlluminationOverlay,
+  parseFlashSyncCapabilityProfile,
+  parseManualFlashProfile,
+  resolveHighSpeedFlashSync,
+  resolveManualFlashSync,
+  type FlashOverlaySyncRegistration,
+  type ResolveHighSpeedFlashSyncInput,
+  type ResolvedHighSpeedFlashSync,
+  type CreateManualFlashIlluminationOverlayInput,
+  type FlashSyncCapabilityProfile,
+  type ManualFlashIlluminationOverlay,
+  type ManualFlashProfile,
+  type ManualFlashPulseProfile,
+  type ManualFlashSyncMode,
+  type RequestedFlashSyncMode,
+  type ResolveManualFlashSyncInput,
+  type ResolvedManualFlashSync
+} from "./exposure/flash.js";
+
+export {
+  VIDEO_FRAME_SEED_STREAM_ID,
+  VIDEO_FRAME_SEQUENCE_MAXIMUM_FRAMES,
+  VIDEO_FRAME_SEQUENCE_VERSION,
+  assessShutterAngleRule,
+  calculateShutterAngleExposureSeconds,
+  calculateShutterAngleFromExposureSeconds,
+  resolveVideoFrameSequence,
+  type ResolveVideoFrameSequenceInput,
+  type ShutterAngleRuleAssessment,
+  type VideoFrameSequence
+} from "./motion/video-sequence.js";
+
+// Code size (2.31.0): these two exports come first so that the bundler keeps the RAW readout and its fixed-pattern noise in the capture
+// worker's entry chunk instead of a chunk of their own (1,390 to 1,514 B gzip less in the fast row; test/capture-bundle.test.ts checks it).
+// The order of the exports changes nothing else.
+export {
+  parseNativeEffectiveRasterColorSamplingBindingProfile,
+  resolveCaptureModeColorSamplingContributors,
+  resolveNativeEffectiveRasterColorSamplingBinding,
+  type CaptureModeFullFrameSampleIndex,
+  type ColorSamplingChannelComposition,
+  type ColorSamplingChannelSiteCount,
+  type ColorSamplingSiteGridDimensions,
+  type ColorSamplingSiteRect,
+  type GroupedCaptureModeSamplingAnchorDeclaration,
+  type NativeEffectiveRasterColorSamplingBindingProfile,
+  type NativeEffectiveSampleRect,
+  type ResolveCaptureModeColorSamplingContributorsInput,
+  type ResolvedCaptureModeColorSamplingContributors,
+  type ResolvedNativeEffectiveRasterColorSamplingBinding
+} from "./sensor/capture-color-sampling-binding.js";
+
+export { calculateSensorFigures, type CalculateSensorFiguresInput, type SensorFigures } from "./facade/sensor-figures.js";
+
 export { GENERIC_EQUIPMENT_TIER_PRESET_VERSION, GENERIC_EQUIPMENT_TIER_PRESET_VERSIONS, GENERIC_EQUIPMENT_TIERS, resolveGenericEquipmentTierCatalog,
   createGenericEquipmentTierSelection, parseGenericEquipmentTierSelection, resolveGenericEquipmentTierLensProfiles,
   type GenericEquipmentTierProfileReference, type GenericEquipmentTierSelection, type ResolvedGenericTierLensProfiles } from "./equipment/generic-tier-presets.js";
@@ -539,23 +603,6 @@ export {
   type SensorColorSamplingLayout,
   type SensorColorSamplingProfile
 } from "./sensor/color-sampling.js";
-
-export {
-  parseNativeEffectiveRasterColorSamplingBindingProfile,
-  resolveCaptureModeColorSamplingContributors,
-  resolveNativeEffectiveRasterColorSamplingBinding,
-  type CaptureModeFullFrameSampleIndex,
-  type ColorSamplingChannelComposition,
-  type ColorSamplingChannelSiteCount,
-  type ColorSamplingSiteGridDimensions,
-  type ColorSamplingSiteRect,
-  type GroupedCaptureModeSamplingAnchorDeclaration,
-  type NativeEffectiveRasterColorSamplingBindingProfile,
-  type NativeEffectiveSampleRect,
-  type ResolveCaptureModeColorSamplingContributorsInput,
-  type ResolvedCaptureModeColorSamplingContributors,
-  type ResolvedNativeEffectiveRasterColorSamplingBinding
-} from "./sensor/capture-color-sampling-binding.js";
 
 export {
   parseSensorOpticalStackProfile,
@@ -1200,8 +1247,6 @@ export {
   type ProgramLineNode,
   type ProgramLineSelection
 } from "./facade/program-line-for-lens.js";
-export { calculateSensorFigures, type CalculateSensorFiguresInput, type SensorFigures } from "./facade/sensor-figures.js";
-
 export {
   calculateIlluminationVignetting,
   type CalculateIlluminationVignettingInput,
@@ -1439,31 +1484,6 @@ export {
 } from "./motion/capture-rotation-temporal-quadrature.js";
 
 export {
-  FLASH_SYNC_CAPABILITY_SCHEMA_VERSION,
-  MANUAL_FLASH_PROFILE_SCHEMA_VERSION,
-  FLASH_SYNC_CAPABILITY_HSS_SCHEMA_VERSION,
-  HIGH_SPEED_SYNC_MODEL,
-  createHighSpeedSyncIlluminationOverlay,
-  createManualFlashIlluminationOverlay,
-  parseFlashSyncCapabilityProfile,
-  parseManualFlashProfile,
-  resolveHighSpeedFlashSync,
-  resolveManualFlashSync,
-  type FlashOverlaySyncRegistration,
-  type ResolveHighSpeedFlashSyncInput,
-  type ResolvedHighSpeedFlashSync,
-  type CreateManualFlashIlluminationOverlayInput,
-  type FlashSyncCapabilityProfile,
-  type ManualFlashIlluminationOverlay,
-  type ManualFlashProfile,
-  type ManualFlashPulseProfile,
-  type ManualFlashSyncMode,
-  type RequestedFlashSyncMode,
-  type ResolveManualFlashSyncInput,
-  type ResolvedManualFlashSync
-} from "./exposure/flash.js";
-
-export {
   TTL_FLASH_MODEL,
   createTtlScaledFlashProfile,
   calculateFlashGuideNumber,
@@ -1627,19 +1647,6 @@ export {
   type ResolvedReleaseFrame,
   type ResolvedReleaseSequence
 } from "./capture/release-sequence.js";
-
-export {
-  VIDEO_FRAME_SEED_STREAM_ID,
-  VIDEO_FRAME_SEQUENCE_MAXIMUM_FRAMES,
-  VIDEO_FRAME_SEQUENCE_VERSION,
-  assessShutterAngleRule,
-  calculateShutterAngleExposureSeconds,
-  calculateShutterAngleFromExposureSeconds,
-  resolveVideoFrameSequence,
-  type ResolveVideoFrameSequenceInput,
-  type ShutterAngleRuleAssessment,
-  type VideoFrameSequence
-} from "./motion/video-sequence.js";
 
 export {
   GENERIC_BODY_METERING_CAPABILITY_SCHEMA_VERSION,
@@ -1927,7 +1934,9 @@ export { GENERIC_LENS_CATALOGUE, GENERIC_LENS_IDS, GENERIC_LENS_SET_BASELINES, r
   GENERIC_LENS_RECORD_RANGES, parseGenericLensRecord, resolveGenericLensRecord, resolveGenericLensFromRecord, type GenericLensRecord,
   type ResolveGenericLensFromRecordInput,
   // 2.30.0 (#810): a request's values merged over the lens's own record.
-  type GenericLensValues } from "./equipment/generic-lens-catalogue.js";
+  type GenericLensValues,
+  // 2.31.0 (#854): a catalogue lens resolved by its id alone, without the lens record check.
+  resolveGenericLensById, type ResolveGenericLensByIdInput } from "./equipment/generic-lens-catalogue.js";
 export { calculateCameraChannelResponse, type CalculateCameraChannelResponseInput, type CameraChannelResponse } from "./output/camera-channel-response.js";
 export { calculateChannelEffectiveDispersion, createGenericLensCorrectionProfile, GENERIC_LENS_CORRECTION_CHANNEL_WAVELENGTHS_NM, type CalculateChannelEffectiveDispersionInput, type ChannelDispersion,
   type CreateGenericLensCorrectionProfileInput } from "./output/generic-lens-corrections.js";
@@ -1958,7 +1967,8 @@ export { calculateLayeredChartDepths, LAYERED_CHART_LIMITS, LAYERED_VIEW_CPU_SEC
   type ResolvedLayeredChartScene, type ResolvedLayeredSurface, type LayeredFrameRectangle, calculateLayeredChartKernelRadii,
   type LayeredChartKernelRadius } from "./facade/layered-chart-scene.js";
 // 2.29.0 (#747, #752): the surface at a frame point or an output pixel (tap to focus) and the display view's in-focus mask.
-// 2.30.0 (#812, #813, #816, #818, #819): the staircase preset and the card prints load as their own chunk with prepareLayeredChartScenes().
+// 2.30.0 (#812, #813, #816, #818, #819): the staircase preset. 2.31.0 (#844): prepareLayeredChartScenes() loads the card prints and the
+// scene.layers assumption text from this module as their own chunk, not the preset's functions; a bundle that calls the preset carries them.
 export { resolveLayeredChartPreset, LAYERED_CHART_PRESET_SCALES, LAYERED_CHART_PRESET_STEP_RATIO, calculateLayeredChartPresetFocusLimit,
   type LayeredChartPresetSpacing, type LayeredChartPresetDepthRange, type LayeredChartPresetCard, type LayeredChartPresetScene } from "./facade/layered-chart-preset.js";
 export { calculateLayeredChartSurfaceAt, type LayeredChartSurfaceAt } from "./facade/layered-chart-query.js";

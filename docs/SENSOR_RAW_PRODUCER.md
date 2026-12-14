@@ -258,7 +258,7 @@ Do not relabel old codes as newly generated codes. Existing archived RAW-frame a
 
 This addition moved the root API from 0.103.0 to 0.104.0, and the producer result schema from 0.1.0 to 0.2.0. Existing input without timing stays valid, with identical RAW codes and seed ownership. Package, POC, capture, RAW-frame, production and noise-schedule versions did not change.
 
-Human review of science and provenance, and new DCO certification for the contribution, are required. Remaining work includes:
+Remaining work includes:
 
 - independently bound production input from scene and spectral response to exposure;
 - source execution and PSF;

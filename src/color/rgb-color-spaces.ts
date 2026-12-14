@@ -9,8 +9,7 @@
  *   P3 primaries with D65 white as specified for `display-p3` in W3C CSS Color 4 (also SMPTE EG 432-1:2010);
  *   BT.2020: ITU-R BT.2020-2. All use D65 (0.3127, 0.3290).
  * - Transfer functions: sRGB (W3C CSS Color 4; also IEC 61966-2-1; also Display P3), BT.709 OETF, BT.1886 EOTF
- *   (ITU-R BT.1886). The BT.2100 PQ and HLG transfer functions are not part of 2.0 (owner decision,
- *   2026-10-17: their patent holders offer only licence-on-request declarations; see THIRD_PARTY.md).
+ *   (ITU-R BT.1886). The BT.2100 PQ and HLG transfer functions are not implemented.
  * Constants are the published values of those standards.
  * @see docs/COLORIMETRY.md for equations, coordinate/unit conventions and limits.
  */

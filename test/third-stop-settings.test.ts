@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 /**
- * 2.14 (owner's round 5, item 8): third-stop exposure grids.
+ * 2.14 (round 5, item 8): third-stop exposure grids.
  * - The generic tier presets 2.1.0 list third-stop ISO settings; 2.0.0 stays resolvable and unchanged (its manifest pin).
  * - Auto ISO keeps whole stops unless `exposure.autoIso.isoSteps: "third-stop"`, so its default choices are 2.13's.
  * - `GENERIC_THIRD_STOP_SHUTTER_SECONDS` is the standard third-stop shutter series.
@@ -11,7 +11,7 @@ import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { GENERIC_EQUIPMENT_TIER_PRESET_VERSION, GENERIC_EQUIPMENT_TIER_PRESET_VERSIONS, GENERIC_THIRD_STOP_ISO_SETTINGS, GENERIC_THIRD_STOP_SHUTTER_SECONDS,
-  GENERIC_WHOLE_STOP_ISO_SETTINGS, InvalidConfigurationError, InvalidScientificInputError, createGenericEquipmentTierSelection, parseGenericEquipmentTierSelection,
+  GENERIC_WHOLE_STOP_ISO_SETTINGS, InvalidConfigurationError, createGenericEquipmentTierSelection, parseGenericEquipmentTierSelection,
   resolveGenericEquipmentTierCatalog, simulateCapture, simulateIdealReference, type SimulateCaptureOptions, type SimulateCaptureResult } from "../src/index.js";
 
 const small = { output: { width: 8, height: 8 } } as const;
@@ -58,9 +58,9 @@ describe("third-stop ISO settings (preset 2.1.0)", () => {
     const capture = await simulateCapture({ camera: "professional", scene: { preset: "uniform" }, exposure: { iso: 160 }, ...small });
     expect(capture.exposure.settings.iso).toBe(160);
     expect(capture.provenance.cameraPresetVersion).toBe("2.1.0");
-    await expect(simulateCapture({ camera: structuredClone(v200[2]!), scene: { preset: "uniform" }, exposure: { iso: 160 }, ...small })).rejects.toThrow(InvalidScientificInputError);
+    await expect(simulateCapture({ camera: structuredClone(v200[2]!), scene: { preset: "uniform" }, exposure: { iso: 160 }, ...small })).rejects.toThrow(InvalidConfigurationError);
     // Above a body's maximum, still refused.
-    await expect(simulateCapture({ camera: "consumer", scene: { preset: "uniform" }, exposure: { iso: 8000 }, ...small })).rejects.toThrow(InvalidScientificInputError);
+    await expect(simulateCapture({ camera: "consumer", scene: { preset: "uniform" }, exposure: { iso: 8000 }, ...small })).rejects.toThrow(InvalidConfigurationError);
   });
 
   it("whole-stop requests are byte-identical to the 2.0.0 presets", async () => {

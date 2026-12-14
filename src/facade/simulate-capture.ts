@@ -32,11 +32,11 @@
 
 import { markInternalNativeTileReader, markInternalSceneRadianceEvaluator, registerInternalRadianceAccess } from "../core/internal-radiance-evaluator.js";
 import { InvalidConfigurationError } from "../core/configuration-error.js";
-import { formatDistance, type DistanceErrorDetails } from "../core/distance-text.js";
+import { formatDistance } from "../core/distance-text.js";
 import { InvalidScientificResultError } from "../core/validation.js";
 import { requireInputObject } from "../core/record-validation.js";
 import { ENGINE_API_VERSION } from "../core/version.js";
-import type { EvidenceProvenance } from "../core/evidence-provenance.js";
+import { parseEvidenceList, type EvidenceProvenance } from "../core/evidence-provenance.js";
 import { GENERIC_TIER_ASSETS, type GenericEquipmentTier, type GenericEquipmentTierPreset } from "../equipment/generic-tier-assets.js";
 import { parseCallerCameraPreset } from "./camera-preset.js";
 import type { SensorProfile } from "../equipment/sensor-profile-body.js";
@@ -46,12 +46,12 @@ import { fastFormatDefault, resolveFast } from "./fast-resolution.js";
 import { SPECTRAL_SPIKINESS_THRESHOLD, spectralSpikiness } from "../color/spectral-spikiness.js";
 import { nativeSensorReport } from "../sensor/native-sensor-report.js";
 import { SCENE_TO_SENSOR_BRIDGE_SCOPE } from "../optics/scene-to-sensor-irradiance.js";
-import { resolveGenericEquipmentExposureCapabilities, type ResolvedGenericEquipmentExposureCapabilities } from "../equipment/exposure-capabilities.js";
+import { type ResolvedNumericSettingGrid, resolveGenericEquipmentExposureCapabilities, type ResolvedGenericEquipmentExposureCapabilities } from "../equipment/exposure-capabilities.js";
 import { resolveGenericIsoSignalChain } from "../sensor/iso-signal-chain.js";
 import { meterRelativeExposure } from "../exposure/metering.js";
 import { createExposureMeterTargetFromMeteringResult, setExposureCompensationOnMeterTarget } from "../exposure/metering-target.js";
 import { resolveManualExposureMode, resolveAperturePriorityExposureMode, resolveAperturePriorityAutoIsoExposureMode, resolveShutterPriorityExposureMode,
-  resolveProgramAutoExposureMode, type AutoIsoBaselinePolicy, type AutoIsoLimits, type ExposureResolutionConstraint } from "../exposure/exposure-mode-resolver.js";
+  resolveProgramAutoExposureMode, settingEquals, type AutoIsoBaselinePolicy, type AutoIsoLimits, type ExposureResolutionConstraint } from "../exposure/exposure-mode-resolver.js";
 import { estimateAutoIsoSlowestShutter, GENERIC_HANDHELD_ANGULAR_VELOCITY_RAD_PER_SEC } from "../exposure/auto-iso-slowest-shutter.js";
 import { GREY_CARD_REFLECTANCE, sosReferenceLuminance } from "../exposure/standard-exposure.js";
 import { FACADE_EXPOSURE_ANCHOR, facadeExposureAnchor, facadeLensRangeExposure, facadeProgramLine } from "./program-exposure.js";
@@ -88,11 +88,12 @@ import { resolveCaptureColorModel } from "../color/capture-color.js";
 import { evaluateBt709Oetf, evaluateSrgbEncoding, resolveRgbColorSpace } from "../color/rgb-color-spaces.js";
 import type { PngColourEncoding } from "../output/png-encoder.js";
 import { parseOutputTextMetadata, type OutputTextMetadata } from "../output/text-metadata.js";
-import { parseLensProjectionModel, type LensProjectionModel } from "../camera/lens-projection.js";
-import { prepareEnvironmentLensFieldMapping, type EnvironmentLensFieldMapping } from "../optics/sensor-environment-query.js";
+import { LENS_PROJECTION_MODELS, lensProjectionDirectionValue, type LensProjectionModel } from "../camera/lens-projection.js";
+import { prepareEnvironmentLensFieldMapping, undistortedImagePoint, type EnvironmentLensFieldMapping } from "../optics/sensor-environment-query.js";
 import type { RadialDistortionProfile } from "../optics/radial-distortion.js";
 import type { BrownConradyDistortionProfile } from "../optics/brown-conrady-distortion.js";
-import type { IlluminationVignettingProfile } from "../optics/illumination-vignetting.js";
+import { prepareIlluminationVignettingThroughput, type IlluminationVignettingProfile } from "../optics/illumination-vignetting.js";
+import { parseLensSampledPsfProfile, resolveLensSampledPsfKernel, type LensSampledPsfProfile } from "../optics/lens-psf-profile.js";
 import type { CalculateSensorPsfIrradianceQuadratureInput } from "../optics/sensor-psf-quadrature.js";
 import type { CalculateEnvironmentSensorPhotoSignalInput } from "../sensor/environment-photo-signal.js";
 import { createRollingShutterCaptureExposureSchedule, resolveElectronicRollingShutterExposureSchedule,
@@ -125,9 +126,11 @@ import { sumFixedPatternSites } from "../sensor/fixed-pattern-noise.js";
 import { sensorProfileFrame } from "../equipment/sensor-profile-frame.js";
 import type { SimulateCaptureSubjectMotion, SubjectMotion } from "../motion/subject-motion.js";
 import type { HandShakeOptions } from "../motion/hand-shake.js";
-import { exportKit, kitLoader, loadedKit, OK_CATALOGUE_OPTICS_ASSUMPTIONS, OK_CREATE_SUBJECT_MOTION_PROVIDER, OK_FLASH_ALONE_SHUTTER, OK_HAND_SHAKE_ASSUMPTION, OK_HAND_SHAKE_QUADRUPLES, OK_MERGE_LENS_VALUES, OK_METER_FLASH, OK_PARSE_LENS_RECORD, OK_PARSE_SENSOR_PROFILE, OK_REBIND_FLASH_ASSUMPTIONS, OK_REQUIRE_FLASH_ROWS, OK_RESOLVE_HAND_SHAKE, OK_RESOLVE_LENS_FILTER, OK_RESOLVE_MIXED_ILLUMINATION, OK_SENSOR_PROFILE_BODY, OK_SENSOR_PROFILE_SATURATION_ISO, OK_SOLVE_FLASH_SHUTTER, OK_SUBJECT_TRAVEL_M, optInKit, QK_CALCULATE_DEFOCUS_FIELD_VARIATION, QK_CREATE_AHD_DEMOSAIC_TASK, QK_CREATE_DEFOCUS_BOKEH_SITE_KERNEL, QK_CREATE_DEFOCUS_IMAGE_SPACE_PROVIDER, QK_CREATE_DIFFRACTION_LIMITED_PSF_PROFILE, QK_CREATE_OFFSET_EXPANSION, QK_NEIGHBOR_HIGHLIGHT_RING, QK_NEIGHBOR_HIGHLIGHT_THRESHOLD, QK_PLAN_DEFOCUS_BOKEH_ZONES, QK_PREPARE_DEFOCUS_IMAGE_SPACE_GEOMETRY, QK_RECONSTRUCT_HIGHLIGHTS_FROM_NEIGHBORS, QK_REGISTER_DIFFRACTION_PSF_KEY, QK_RESOLVE_DEFOCUS_BOKEH_OPTIONS, QK_RESOLVE_LENS_PSF_KERNELS_AT, QK_SITE_DIFFRACTION_KERNEL, qualityKit } from "./on-demand-kits.js";
+import { allowKeys, callerDataCopy, catalogueLensRecord, fail, fastOverride, parseCatalogueLensOption } from "./catalogue-lens-option.js";
+export { allowKeys, fail };
+import { exportKit, kitLoader, loadedKit, OK_CATALOGUE_OPTICS_ASSUMPTIONS, OK_CREATE_SUBJECT_MOTION_PROVIDER, OK_FLASH_ALONE_SHUTTER, OK_HAND_SHAKE_ASSUMPTION, OK_HAND_SHAKE_QUADRUPLES, OK_MERGE_LENS_VALUES, OK_METER_FLASH, OK_PARSE_LENS_RECORD, OK_PARSE_SENSOR_PROFILE, OK_REBIND_FLASH_ASSUMPTIONS, OK_REQUIRE_FLASH_ROWS, OK_RESOLVE_HAND_SHAKE, OK_RESOLVE_LENS_FILTER, OK_RESOLVE_MIXED_ILLUMINATION, OK_SENSOR_PROFILE_BODY, OK_SENSOR_PROFILE_SATURATION_ISO, OK_SOLVE_FLASH_SHUTTER, OK_SUBJECT_TRAVEL_M, optInKit, QK_CALCULATE_DEFOCUS_FIELD_VARIATION, QK_CREATE_AHD_DEMOSAIC_TASK, QK_CREATE_DEFOCUS_BOKEH_SITE_KERNEL, QK_CREATE_DEFOCUS_IMAGE_SPACE_PROVIDER, QK_CREATE_DIFFRACTION_LIMITED_PSF_PROFILE, QK_CREATE_OFFSET_EXPANSION, QK_NEIGHBOR_HIGHLIGHT_RING, QK_NEIGHBOR_HIGHLIGHT_THRESHOLD, QK_PLAN_DEFOCUS_BOKEH_ZONES, QK_PREPARE_DEFOCUS_IMAGE_SPACE_GEOMETRY, QK_RECONSTRUCT_HIGHLIGHTS_FROM_NEIGHBORS, QK_REGISTER_DIFFRACTION_PSF_KEY, QK_RESOLVE_DEFOCUS_BOKEH_OPTIONS, QK_RESOLVE_LENS_PSF_KERNELS_AT, QK_SITE_DIFFRACTION_KERNEL, qualityKit, LK_APPLY_DEVELOPED_LENS_CORRECTION, LK_CATALOGUE_FAST_ASSUMPTIONS, LK_CATALOGUE_FAST_GRID_SUBDIVISIONS, LK_CATALOGUE_FAST_VERIFICATION_TOLERANCE, LK_CHANNEL_EFFECTIVE_DISPERSION, LK_CREATE_CATALOGUE_LENS_SIGNAL, LK_CREATE_DISPLAY_VIEW_LENS_CORRECTION, LK_CREATE_DNG_LENS_CORRECTION_OPCODES, LK_CREATE_GENERIC_LENS_PSF_PROFILE, LK_DEVELOPED_LENS_CORRECTION_SOURCE_RECT, LK_FISHEYE_CHART_IMAGE_MM, LK_GENERIC_LENS_BOKEH_KERNEL, LK_GENERIC_LENS_BREATHING_SCALE, LK_GENERIC_LENS_DISTORTION_PROFILE, LK_GENERIC_LENS_ENTRY, LK_GENERIC_LENS_EVIDENCE, LK_GENERIC_LENS_FOCUS_ERROR_FOR, LK_GENERIC_LENS_PSF_KERNEL_RADIUS, LK_GENERIC_LENS_PSF_MAXIMUM_COMBINED_RADIUS_SITES, LK_GENERIC_LENS_RESOLVER, LK_GENERIC_LENS_VEIL_STEP, LK_GENERIC_LENS_VIGNETTING_PROFILE, LK_LOAD_CATALOGUE_EXACT_GRID, LK_PREPARE_DEVELOPED_LENS_CORRECTION, LK_PUPIL_GEOMETRY, LK_RESOLVE_GENERIC_LENS_RECORD, type LensKit } from "./on-demand-kits.js";
 import { characterizeReadout, parseSensorCharacteristics, sensorReport, SENSOR_CHARACTERISTIC_KEYS, type SimulateCaptureSensorCharacteristics, type SimulateCaptureSensorReport } from "../sensor/sensor-characteristics.js";
-import { resolveChartScene, chartMaterialInputs, CHART_SCENE_PRESETS, type ChartScene, type ResolvedChartScene } from "./chart-scenes.js";
+import { resolveChartScene, chartMaterialInputs, integerIn, CHART_SCENE_PRESETS, type ChartScene, type ResolvedChartScene } from "./chart-scenes.js";
 import { resolveChartMaterialLayers, type ChartMaterialLayerScene, type ResolvedChartMaterialLayers } from "./chart-material-layers.js";
 import { imagePlaneSupport, layeredSceneSupport } from "./image-plane-support.js";
 import type { LayeredRequest } from "./layered-scene-setup.js";
@@ -137,7 +140,9 @@ import { resolveCaptureIlluminant, calculateIlluminantIrradianceScale, buildPlan
   resolveChartSizeOption, type ChartSizeOption,
   PHOTOPIC_MAXIMUM_LUMINOUS_EFFICACY_LM_PER_W, type CaptureIlluminant, type CallerMaterialScene, type CallerRadianceScene, type CallerReflectanceScene, type ImagePlaneScene, type ResolvedCallerScene,
   planarProviderMaterialOfDirection, planarRadianceSpectrumOf, type PlanarSceneRadianceProvider, type ResolvedCallerMaterialScene, type ResolvedCaptureIlluminant } from "./scene-radiance.js";
+import { ROTATION_PAST_90 } from "./refusal-texts.js";
 
+const LENS_FIELD_HINT = " The frame reaches past what this lens projects onto the scene plane: use a longer lens.focalLengthMm or a smaller frame.";
 /** Version of how the facade builds requests. It changes whenever the same input would build a different request. */
 export const SIMULATE_CAPTURE_FACADE_VERSION = "1.0.0" as const;
 
@@ -442,7 +447,13 @@ export interface SimulateCaptureMotion {
 }
 
 export interface SimulateCaptureOptions {
-  /** Generic tier preset id or a full preset record (for example a modified copy of a catalog entry). Default "professional". */
+  /**
+   * Generic tier preset id or a full preset record (for example a modified copy of a catalog entry). Default "professional". A record's
+   * shortest shutter is at least 1e-9 s and its longest at most 1e12 s, its widest f-number at least 0.5 and its narrowest at most 1000,
+   * its ISO range from 1 to 1e9, and `lens.matchedReference.transmission` is a number from 0 to 1 (#879, #906). `exposure.iso: "auto"` needs
+   * both `body.exposure.iso.autoIso` and the ISO profile's Auto ISO (`body.iso.autoIso`, or its policy for the "native-still" capture mode)
+   * to be "supported", and stays inside the profile's `standardExposureIndexRange`.
+   */
   camera?: GenericEquipmentTier | GenericEquipmentTierPreset;
   lens?: {
     /** Must lie in the lens capability (the generic primes are 50 mm). Default: the lens's shortest focal length. */
@@ -605,7 +616,7 @@ export interface SimulateCaptureOptions {
   chartSize?: ChartSizeOption;
   /** Default: Planckian 6500 K (a blackbody stand-in for daylight; CIE D65 is not bundled). */
   illuminant?: CaptureIlluminant;
-  /** Illuminance on the scene plane, lux. Default about 21 481 lux (see `SIMULATE_CAPTURE_DEFAULT_ILLUMINANCE_LUX` and the assumptions). */
+  /** Illuminance on the scene plane, from 1e-80 to 1e7 lux. Default about 21 481 lux (see `SIMULATE_CAPTURE_DEFAULT_ILLUMINANCE_LUX` and the assumptions). */
   illuminanceLux?: number;
   /**
    * 2.22 (#550), opt-in mixed lighting: two or more sources blended across the chart (docs/MIXED_ILLUMINATION.md), instead of
@@ -1036,12 +1047,20 @@ function standardExposureDeviationStops(fNumber: number, shutterSeconds: number,
  * has no standard exposure: null.
  */
 function standardExposureIlluminanceLux(fNumber: number, shutterSeconds: number, iso: number, meteredLuminance: number, illuminanceLux: number,
-  radianceScalesWithIlluminance: boolean): number | null {
+  radianceScalesWithIlluminance: boolean, filtered: unknown): number | null {
   if (!radianceScalesWithIlluminance || !(meteredLuminance > 0)) return null;
   const lux = illuminanceLux * sosReferenceLuminance(fNumber, shutterSeconds, iso) / meteredLuminance;
-  if (!Number.isFinite(lux)) throw new InvalidScientificResultError("exposure.standardExposureIlluminanceLux is not finite (metered scene luminance " +
-    meteredLuminance + " cd/m²).");
+  // #885: E·L_ref/L = π·L_ref/ρ for a mean reflectance ρ: under any light, a ρ below about 1e-301 leaves the float range.
+  if (!Number.isFinite(lux)) refuseDimScene(meteredLuminance, filtered, "too low for exposure.standardExposureIlluminanceLux", "");
   return lux;
+}
+/**
+ * #885: a metered luminance above 0 that the exposure cannot hold is refused by name (it failed after validation; 0 renders black).
+ * Through lens.filter when the request has one. #921: `word` is "radiance" for a radiance-function scene, which the light does not change.
+ */
+function refuseDimScene(luminance: number, filtered: unknown, cause: string, lights: string, word = "reflectance"): never {
+  return fail("The scene's metered luminance (" + luminance + " cd/m²" + (filtered ? ", through lens.filter" : "") + ") is " + cause + ": raise " + lights + "the scene's " + word +
+    (filtered ? ", or lessen lens.filter" : "") + "; a " + word + " of 0 renders black in manual mode with a fixed ISO.");
 }
 /**
  * 2.14: deviation, in stops, of the settings from the standard exposure of an 18 % Lambertian grey card under illuminance E:
@@ -1104,14 +1123,15 @@ const DIFFRACTION_PROFILE_CACHE_SIZE = 8;
 const DIFFRACTION_PROFILE_CACHE_KERNEL_VALUES = 8 * 64 * 65 * 65;
 const kernelValuesOf = (profile: DiffractionLimitedPsfProfile): number => profile.wavelengths.length * (2 * profile.kernelRadiusSamples + 1) ** 2;
 const diffractionProfileCache = new Map<string, DiffractionLimitedPsfProfile>();
-/** A copy of plain data (records, arrays, primitives; typed arrays are sliced), built from ordinary literals. */
-function plainDataCopy<T>(value: T): T {
-  if (Array.isArray(value)) return value.map(plainDataCopy) as T;
-  if (ArrayBuffer.isView(value)) return (value as unknown as { slice(): T }).slice();
-  if (value === null || typeof value !== "object") return value;
-  const copy: Record<string, unknown> = {};
-  for (const key of Object.keys(value)) copy[key] = plainDataCopy((value as Record<string, unknown>)[key]);
-  return copy as T;
+/**
+ * A copy of plain data (records, arrays, primitives; typed arrays are sliced), `depth` levels deep: of the kept diffraction profiles, and
+ * (#920) of a caller's lens.psf and camera preset, each field read once (an own "__proto__" key kept as an own field). 16 levels hold the
+ * deepest of these (a tier preset has 12); below that a value is left as it is, so a cyclic one is refused by its parser, not a RangeError.
+ */
+function plainDataCopy<T>(value: T, depth = 16): T {
+  return (!depth || value === null || typeof value !== "object" ? value : ArrayBuffer.isView(value) ? (value as unknown as { slice(): T }).slice() :
+    Array.isArray(value) ? value.map((item) => plainDataCopy(item, depth - 1)) :
+    Object.fromEntries(Object.keys(value).map((key) => [key, plainDataCopy((value as Record<string, unknown>)[key], depth - 1)]))) as T;
 }
 /** The profile of `input` (a pure function of the input record): a copy of the kept one when the same input was built before. */
 function cachedDiffractionProfile(input: Parameters<typeof createDiffractionLimitedPsfProfile>[0]): DiffractionLimitedPsfProfile {
@@ -1134,12 +1154,6 @@ function cachedDiffractionProfile(input: Parameters<typeof createDiffractionLimi
 const AA_DEFAULT_SEPARATION_SITES = 1;
 interface ParsedAntiAliasing { kind: SimulateCaptureSensorAntiAliasing["kind"]; separationSites?: number; axis?: "horizontal" | "vertical";
   components: AntiAliasingPointSplitComponent[] }
-/** #395: the `fast` override of an option record (undefined when absent), which must be a Boolean. */
-function fastOverride(record: Record<string, unknown>, path: string): boolean | undefined {
-  const value = record.fast;
-  if (value !== undefined && typeof value !== "boolean") fail(path + ".fast must be true or false.");
-  return value as boolean | undefined;
-}
 /** Parses `sensor.antiAliasing` into engine point-splitting components (offsets in µm, +x right, +y down). */
 function parseAntiAliasing(value: unknown, pitch: number): ParsedAntiAliasing {
   requireInputObject(value, "sensor.antiAliasing");
@@ -1212,8 +1226,6 @@ const XYZ_TO_CAMERA = [[EQE_SCALE.red / EQE_SCALE.green, 0, 0], [0, 1, 0], [0, 0
 export const DARK_CURRENT_ELECTRONS_PER_SECOND = 1;
 const OPERATING_TEMPERATURE_C = 20;
 
-/** Throws the facade's InvalidConfigurationError; #820: with `details` when the message states a distance. */
-export function fail(message: string, details?: DistanceErrorDetails): never { throw Object.assign(new InvalidConfigurationError(message), details && { details }); }
 /** Where `output.metadata` goes in each file format (reported in the `output.metadata` assumption). */
 const TEXT_METADATA_LAYOUT = /* @__PURE__ */ Object.freeze({
   jpeg: "XMP packet in APP1 (dc:description, xmp:CreatorTool, dc:rights, exif:UserComment), plus a COM segment holding the comment",
@@ -1223,19 +1235,10 @@ const TEXT_METADATA_LAYOUT = /* @__PURE__ */ Object.freeze({
 type ReadoutProfile = GenericEquipmentTierPreset["body"]["readout"][number]["profile"];
 /** Diagnostic clock for the 2.1 stage timings: `performance.now()` where the host has it. Never affects output. */
 export function clockMs(): number { return globalThis.performance?.now() ?? Date.now(); }
-function positive(value: unknown, name: string): number {
-  if (typeof value !== "number" || !Number.isFinite(value) || value <= 0) fail(name + " must be a positive finite number.");
+/** A positive finite number; with `distance` (#923) at most 1e7 (m), the framing functions' bound (larger distances overflowed in the lens). */
+function positive(value: unknown, name: string, distance?: boolean): number {
+  if (typeof value !== "number" || !Number.isFinite(value) || value <= 0 || distance && value > 1e7) fail(name + " must be a positive finite number" + (distance ? ", at most 1e7." : "."));
   return value as number;
-}
-function integerIn(value: unknown, name: string, minimum: number, maximum: number): number {
-  if (typeof value !== "number" || !Number.isSafeInteger(value) || value < minimum || value > maximum) fail(name + " must be an integer from " + minimum + " to " + maximum + ".");
-  return value as number;
-}
-export function allowKeys(value: unknown, name: string, keys: readonly string[]): Record<string, unknown> {
-  if (value === undefined) return {};
-  requireInputObject(value, name);
-  for (const key of Object.keys(value as object)) if (!keys.includes(key)) fail("Unknown " + name + " field: " + key + ".");
-  return value as Record<string, unknown>;
 }
 function sampled(values: readonly { nm: number; value: number }[]): { wavelengthUnit: "nm"; wavelengthBasis: "vacuum"; interpolation: "piecewise-linear";
   outsideRangeBehavior: "fail-closed"; evidence: readonly EvidenceProvenance[]; samples: { wavelengthNanometers: number; value: number }[] } {
@@ -1301,7 +1304,8 @@ function wholeStopIsoCapabilities(capabilities: ResolvedGenericEquipmentExposure
   const from = at(values);
   if (at(whole) < 0 && from >= 0 && values.every((iso, i) => !i || Math.abs(3 * Math.log2(iso / values[i - 1]!) - 1) < .1))
     whole = values.filter((_, i) => !i || (i - from) % 3 === 0);
-  if (whole.length === values.length || whole.length === 0) return capabilities;
+  // #906: a grid with no whole-stop series through the reference ISO (a lowest ISO of 64 under 100) keeps every setting.
+  if (whole.length === values.length || at(whole) < 0) return capabilities;
   return { ...capabilities, iso: { ...capabilities.iso, settingGrid: { kind: "discrete-values", values: Object.freeze(whole) } } };
 }
 /** The white balance measured from a perfect white diffuser under the scene illuminant ("scene-illuminant"). */
@@ -1815,6 +1819,8 @@ export interface DisplayViewHighlightDiagnostics {
 
 /** Internal: the resolved request state that the display view's renderer (simulate-display-view.ts) reads. */
 export interface DisplayViewRunContext {
+  /** #919: the caller's lens.vignetting coverage check (simulateCapture's `shade`), read by a layered scene's lattice. */
+  shade: ((xMm: number, yMm: number) => void) | undefined;
   ahd: boolean;
   fastReport: SimulateCaptureFastReport;
   antiAliasing: ParsedAntiAliasing | undefined;
@@ -1924,23 +1930,24 @@ export interface ParsedDisplayView { width: number; height: number; samplesPerAx
   /** #752: the focus mask asked for: its circle of confusion in mm, or 0 for the default. */
   focusMask?: number }
 /** Internal: validates a display view against the capture's output size and fills its defaults. */
-export function parseDisplayViewOption(value: unknown, frameWidth: number, frameHeight: number): ParsedDisplayView {
+export function parseDisplayViewOption(value: unknown, frameWidth: number, frameHeight: number, n = "view"): ParsedDisplayView {
   if (value === undefined) fail("simulateDisplayView needs a view, for example { width: 384, height: 256 }.");
-  const v = allowKeys(value, "view", ["width", "height", "samplesPerAxis", "format", "region", "focusMask"]);
-  const width = integerIn(v.width, "view.width", 1, frameWidth), height = integerIn(v.height, "view.height", 1, frameHeight);
+  // #840: focusMask() (n "focusMask") takes width, height, region and circleOfConfusionMm only, and its refusals name them.
+  const mask = n !== "view", v = allowKeys(value, n, mask ? ["width", "height", "region", "circleOfConfusionMm"] : ["width", "height", "samplesPerAxis", "format", "region", "focusMask"]);
+  const width = integerIn(v.width, n + ".width", 1, frameWidth), height = integerIn(v.height, n + ".height", 1, frameHeight);
   const samplesPerAxis = v.samplesPerAxis === undefined ? SIMULATE_DISPLAY_VIEW_DEFAULT_SAMPLES_PER_AXIS : integerIn(v.samplesPerAxis, "view.samplesPerAxis", 1, 32);
   const format = v.format === undefined ? "srgb-8" : v.format;
   if (format !== "srgb-8" && format !== "srgb-16") fail("view.format must be srgb-8 or srgb-16.");
   let region: ParsedDisplayView["region"];
   if (v.region !== undefined) {
-    const r = allowKeys(v.region, "view.region", ["x", "y", "width", "height"]);
-    const x = integerIn(r.x, "view.region.x", 0, width - 1), y = integerIn(r.y, "view.region.y", 0, height - 1);
-    region = { x, y, width: integerIn(r.width, "view.region.width", 1, width - x), height: integerIn(r.height, "view.region.height", 1, height - y) };
+    const at = n + ".region", r = allowKeys(v.region, at, ["x", "y", "width", "height"]);
+    const x = integerIn(r.x, at + ".x", 0, width - 1), y = integerIn(r.y, at + ".y", 0, height - 1);
+    region = { x, y, width: integerIn(r.width, at + ".width", 1, width - x), height: integerIn(r.height, at + ".height", 1, height - y) };
   }
   // #752: true or a record (its circle of confusion; 0 for the default); false is none.
-  const m = v.focusMask, c = m === true || m === false || m === undefined ? undefined : allowKeys(m, "view.focusMask", ["circleOfConfusionMm"]).circleOfConfusionMm;
+  const m = mask || v.focusMask, c = mask ? v.circleOfConfusionMm : m === true || m === false || m === undefined ? undefined : allowKeys(m, "view.focusMask", ["circleOfConfusionMm"]).circleOfConfusionMm;
   return { width, height, samplesPerAxis, bitDepth: format === "srgb-8" ? 8 : 16, format: format as "srgb-8" | "srgb-16", ...(region ? { region } : {}),
-    ...(m === undefined || m === false ? {} : { focusMask: c === undefined ? 0 : positive(c, "view.focusMask.circleOfConfusionMm") }) };
+    ...(m === undefined || m === false ? {} : { focusMask: c === undefined ? 0 : positive(c, mask ? n + ".circleOfConfusionMm" : "view.focusMask.circleOfConfusionMm") }) };
 }
 
 /**
@@ -2042,8 +2049,23 @@ type CaptureRun = "capture" | "ideal-reference" | "display-view" | "dng-from-par
 /**
  * Internal: the request path shared by {@link simulateCapture}, {@link simulateIdealReference} and the display view, whose renderer is
  * passed in; for a display view the renderer's value is returned (a result, or a prepared view with DISPLAY_VIEW_WITHOUT_VIEW).
+ * #908: a camera rotation that takes part of the frame to or past 90° from where the exposure started has no scene plane to read; the
+ * engine's rotation mapping refuses the ray, and the request is refused here by the options that set the turn.
  */
-export async function runCapture(options: SimulateCaptureOptions, run: CaptureRun,
+export async function runCapture(options: SimulateCaptureOptions, run: CaptureRun, viewOption?: unknown,
+  renderView?: (context: DisplayViewRunContext) => Promise<unknown>): Promise<unknown> {
+  try {
+    return await runCaptureBody(options, run, viewOption, renderView);
+  } catch (error) {
+    const message = (error as Error | null)?.message as string;
+    if (/ to or behind the reference camera plane\.$/.test(message)) fail(ROTATION_PAST_90);
+    // A projection lens's ray past the scene plane that the request's still check (checkLensField) passed: the rotation's, also
+    // through the lattice taps' provider. options.motion is read only here: runCapture also takes null options.
+    if (/^Planar scene .* does not point|^lens\.defocus: a lattice point's ray/.test(message) && (options.motion?.angularVelocityRadPerSec || options.motion?.handheld)) fail(ROTATION_PAST_90);
+    throw error;
+  }
+}
+async function runCaptureBody(options: SimulateCaptureOptions, run: CaptureRun,
   /** The display view option, the parts, or (#534) for a capture an exposure build-up's callback, which sees each native RAW input. */
   viewOption?: unknown,
   renderView?: (context: DisplayViewRunContext) => Promise<unknown>):
@@ -2072,7 +2094,8 @@ export async function runCapture(options: SimulateCaptureOptions, run: CaptureRu
     "Generic Photivra tier preset 2.0.0 (synthetic educational values, not a real camera).");
   let preset: GenericEquipmentTierPreset;
   if (typeof cameraOption === "string") preset = GENERIC_TIER_ASSETS.find((p) => p.tier === cameraOption) ?? fail("Unknown camera tier.");
-  else preset = parseCallerCameraPreset(cameraOption);
+  // #920: the parser checks a copy and returns it, so the capture uses the values it checked.
+  else preset = parseCallerCameraPreset(plainDataCopy(cameraOption));
   // #554: a sensor profile record (the catalogue is never imported) replaces the body's sensor assets; its other capabilities and
   // the lens are kept. The parser and body builder are a static import (2.21.0 size pass): as a lazy chunk they made the bundler
   // split the core modules into a shared chunk of their own, which cost more than the 1.7 KB they keep out of the entry.
@@ -2106,10 +2129,16 @@ export async function runCapture(options: SimulateCaptureOptions, run: CaptureRu
   const lensFilter = lensOptions.filter === undefined ? undefined : (await optInKit.load())[OK_RESOLVE_LENS_FILTER](lensOptions.filter, FACADE_SPECTRAL_RANGE_NANOMETERS);
   // Generic prime (2.3): resolved on the simulated frame's size, which the output and sensor sections validate again below.
   let prime: GenericPrimeLens | undefined;
+  // The pixel pitch's check, where the frame is first resolved (a catalogue lens or a prime on the frame, #924) and again below.
+  const pitchOf = (value: unknown): number => {
+    const p = positive(value, "sensor.pixelPitchMicrometers");
+    if (p < 0.5 || p > SIMULATE_CAPTURE_PIXEL_PITCH_MAXIMUM_MICROMETERS) fail("sensor.pixelPitchMicrometers must be 0.5-" + SIMULATE_CAPTURE_PIXEL_PITCH_MAXIMUM_MICROMETERS + ".");
+    return p;
+  };
   // The simulated frame in mm (output width × height × pixel pitch), validated again below.
   const frameMm = (): { widthMm: number; heightMm: number } => {
     const o = (typeof top.output === "object" && top.output !== null ? top.output : {}) as Record<string, unknown>, sn = (typeof top.sensor === "object" && top.sensor !== null ? top.sensor : {}) as Record<string, unknown>;
-    const frameW = positive(o.width ?? DEFAULTS.width, "output.width"), frameH = positive(o.height ?? DEFAULTS.height, "output.height"), framePitch = positive(sn.pixelPitchMicrometers ?? profilePitch, "sensor.pixelPitchMicrometers");
+    const frameW = positive(o.width ?? DEFAULTS.width, "output.width"), frameH = positive(o.height ?? DEFAULTS.height, "output.height"), framePitch = pitchOf(sn.pixelPitchMicrometers ?? profilePitch);
     return { widthMm: frameW * framePitch / 1000, heightMm: frameH * framePitch / 1000 };
   };
   if (lensOptions.prime !== undefined) {
@@ -2128,7 +2157,7 @@ export async function runCapture(options: SimulateCaptureOptions, run: CaptureRu
     for (const key of ["prime", "catalogue", "focalLengthMm"]) if (lensOptions[key] !== undefined) fail("lens.ideal cannot be combined with lens." + key + ".");
     const io = allowKeys(lensOptions.ideal, "lens.ideal", ["focalLengthMm", "widestFNumber", "narrowestFNumber"]), f = io.focalLengthMm, { focalLengthMm: b, fNumber: n } = IDEAL_LENS_LIMITS;
     if (!(typeof f === "number" && f >= b.minimum && f <= b.maximum)) fail("lens.ideal.focalLengthMm must be " + b.minimum + "–" + b.maximum + " mm (IDEAL_LENS_LIMITS).");
-    // #576 (owner, 2026-11-09): an optional f-number range within IDEAL_LENS_LIMITS, for the automatic exposure modes; default the whole range.
+    // #576 (2026-11-09): an optional f-number range within IDEAL_LENS_LIMITS, for the automatic exposure modes; default the whole range.
     const ranged = io.widestFNumber !== undefined || io.narrowestFNumber !== undefined, lo = io.widestFNumber === undefined ? n.minimum : io.widestFNumber, hi = io.narrowestFNumber === undefined ? n.maximum : io.narrowestFNumber;
     if (!(typeof lo === "number" && typeof hi === "number" && lo >= n.minimum && hi <= n.maximum && lo <= hi))
       fail("lens.ideal.widestFNumber and narrowestFNumber must be f-numbers in f/" + n.minimum + "–f/" + n.maximum + " (IDEAL_LENS_LIMITS), the widest no larger than the narrowest.");
@@ -2139,34 +2168,24 @@ export async function runCapture(options: SimulateCaptureOptions, run: CaptureRu
   }
   // Generic lens catalogue (#549): resolved on the simulated frame like the prime; its character is built once the f-number is known.
   let catalogue: ResolvedGenericLens | undefined, catalogueFrame: { widthMm: number; heightMm: number } | undefined;
-  let lensKit: typeof import("./generic-lens-capture.js") | undefined, resolveCatalogue: ReturnType<typeof import("./generic-lens-capture.js")["genericLensResolver"]> | undefined;
-  // #568: the shorthand id or the record { kind: <id>, fast }; #809: or { record: <lens record> }, copied here (before any await, so a
+  let lensKit: LensKit | undefined, resolveCatalogue: ReturnType<LensKit[typeof LK_GENERIC_LENS_RESOLVER]> | undefined;
+  // #568: the shorthand id or the record { kind: <id>, fast }; #809: or { record: <lens record> }, copied (before any await, so a
   // caller's later change cannot reach it) and checked once by the opt-in kit's parser; #810: or { kind, values, bokeh }, copied likewise,
-  // merged over the id's record and checked once by the kit.
-  let catalogueId: string | undefined, catalogueRecord: unknown, catalogueFast: boolean | undefined, catalogueFlare = false, catalogueBreathing = false;
-  let catalogueOver: [values: unknown, bokeh: unknown] | undefined, catalogueGiven: readonly string[] | undefined;
-  if (lensOptions.catalogue !== undefined && typeof lensOptions.catalogue === "object" && lensOptions.catalogue !== null) {
-    const record = allowKeys(lensOptions.catalogue, "lens.catalogue", ["kind", "record", "values", "bokeh", "fast", "flare", "breathing"]);
-    catalogueRecord = plainDataCopy(record.record);
-    if (record.values !== undefined || record.bokeh !== undefined) catalogueOver = [plainDataCopy(record.values), plainDataCopy(record.bokeh)];
-    if (catalogueRecord !== undefined && catalogueOver) fail("lens.catalogue.values and .bokeh change a catalogue lens (kind); a record gives its own.");
-    if (catalogueRecord !== undefined ? record.kind !== undefined : typeof record.kind !== "string")
-      fail(catalogueRecord !== undefined ? "lens.catalogue takes kind or record, not both." : "lens.catalogue.kind must be a catalogue lens id (GENERIC_LENS_IDS).");
-    catalogueId = record.kind as string | undefined; catalogueFast = fastOverride(record, "lens.catalogue");
-    for (const key of ["flare", "breathing"]) if (record[key] !== undefined && typeof record[key] !== "boolean") fail("lens.catalogue." + key + " must be a boolean.");
-    catalogueFlare = record.flare === true; catalogueBreathing = record.breathing === true;
-  } else if (lensOptions.catalogue !== undefined) catalogueId = lensOptions.catalogue as string;
+  // merged over the id's record and checked once by the kit. #838: read by the parser the layered pixel query uses (catalogue-lens-option.ts).
+  const catalogueOption = parseCatalogueLensOption(lensOptions.catalogue), catalogueId = catalogueOption[0], catalogueFast = catalogueOption[3], catalogueFlare = catalogueOption[4], catalogueBreathing = catalogueOption[5];
+  let catalogueRecord: GenericLensRecord | undefined, catalogueGiven: readonly string[] | undefined;
   if (lensOptions.catalogue !== undefined) {
     for (const key of ["prime", "focalLengthMm", "projection", "distortion", "vignetting", "psf", "diffraction", "pupilSampling"])
       if (lensOptions[key] !== undefined) fail("lens.catalogue cannot be combined with lens." + key + ": the catalogue lens sets its own optics.");
     // #554: with a sensor profile, the lens is resolved on the profile's sensor (sensor.profileView), the capture being its centred frame.
     catalogueFrame = profileSensor ?? frameMm();
-    if (catalogueRecord !== undefined) catalogueRecord = (await optInKit.load())[OK_PARSE_LENS_RECORD](catalogueRecord, "lens.catalogue.record");
+    const kit = catalogueOption[1] !== undefined || catalogueOption[2] ? await optInKit.load() : undefined;
     // #730 facade-18: through the kit loader, so a failed load is ImageKernelExecutionError "quality-code-unavailable" as documented.
-    lensKit = await kitLoader("catalogue lens", () => import("./generic-lens-capture.js")).load();
-    if (catalogueOver)
-      ({ record: catalogueRecord, given: catalogueGiven } = (await optInKit.load())[OK_MERGE_LENS_VALUES](lensKit.resolveGenericLensRecord(catalogueId as string), ...catalogueOver, "lens.catalogue", true));
-    resolveCatalogue = lensKit.genericLensResolver(catalogueId, catalogueRecord as GenericLensRecord | undefined, catalogueGiven);
+    lensKit = await kitLoader("catalogue lens", () => import("./generic-lens-capture.js").then((kit) => kit.LENS_KIT)).load();
+    // #883: an id is refused by the caller's option (lens.catalogue, or lens.catalogue.kind), before the values are merged.
+    if (catalogueOption[1] === undefined) lensKit[LK_GENERIC_LENS_ENTRY](catalogueId, catalogueOption[6]);
+    if (kit) [catalogueRecord, catalogueGiven] = catalogueLensRecord(catalogueOption, kit[OK_PARSE_LENS_RECORD], kit[OK_MERGE_LENS_VALUES], lensKit[LK_RESOLVE_GENERIC_LENS_RECORD]);
+    resolveCatalogue = lensKit[LK_GENERIC_LENS_RESOLVER](catalogueId, catalogueRecord, catalogueGiven);
     catalogue = resolveCatalogue(catalogueFrame);
     // #554: the phone lenses are fixed to a phone sensor profile, and it takes only them.
     if ((catalogue.set === "phone") !== (profile?.fixedLenses === "phone")) fail("lens.catalogue: the phone lenses go only with a phone sensor.profile (fixedLenses \"phone\"), which takes only them.");
@@ -2184,11 +2203,15 @@ export async function runCapture(options: SimulateCaptureOptions, run: CaptureRu
   const focalDefault = lensExposure.focalLengthMmRange.value.minimum;
   const focalLengthMm = lensRange ? lensRange.focalLengthMm :
     positive(pick(lensOptions, "focalLengthMm", "lens.focalLengthMm", focalDefault, "The preset lens's focal length (the generic primes are 50 mm)."), "lens.focalLengthMm");
-  const capabilities = resolveGenericEquipmentExposureCapabilities({ bodyProfile: body.exposure, lensProfile: lensExposure, selectedFocalLengthMm: focalLengthMm });
-  const subjectDistanceM = positive(pick(top, "subjectDistanceM", "subjectDistanceM", DEFAULTS.subjectDistanceM, "Scene plane 5 m in front of the camera (the generic tiers' reference focus distance)."), "subjectDistanceM");
+  // #886: the camera's own lens takes only its focal lengths (the resolver names selectedFocalLengthMm).
+  const focalRange = lensExposure.focalLengthMmRange.value;
+  if (focalLengthMm < focalRange.minimum || focalLengthMm > focalRange.maximum) fail("lens.focalLengthMm " + focalLengthMm + " is outside the camera's lens range, " + focalRange.minimum + " mm to " +
+    focalRange.maximum + " mm; lens.ideal, lens.prime and lens.catalogue set other lenses.");
+  let capabilities = resolveGenericEquipmentExposureCapabilities({ bodyProfile: body.exposure, lensProfile: lensExposure, selectedFocalLengthMm: focalLengthMm });
+  const subjectDistanceM = positive(pick(top, "subjectDistanceM", "subjectDistanceM", DEFAULTS.subjectDistanceM, "Scene plane 5 m in front of the camera (the generic tiers' reference focus distance)."), "subjectDistanceM", true);
   // #569: twice the focal length itself is admitted (magnification 1, the catalogue Macro's close focus f·(1 + 1/1)).
   if (subjectDistanceM * 1000 < focalLengthMm * 2) fail("subjectDistanceM must be at least twice the focal length.");
-  let focusDistanceM = positive(pick(lensOptions, "focusDistanceM", "lens.focusDistanceM", subjectDistanceM, "Focused on the scene plane."), "lens.focusDistanceM");
+  let focusDistanceM = positive(pick(lensOptions, "focusDistanceM", "lens.focusDistanceM", subjectDistanceM, "Focused on the scene plane."), "lens.focusDistanceM", true);
   if (focusDistanceM * 1000 <= focalLengthMm) fail("lens.focusDistanceM must exceed the focal length.");
   // #820: a refused distance in the unit rule's text and as data (the option that is too close, its value and the limit).
   const closeFocus = (name: string, limitM: number, magnification: number): void => {
@@ -2201,7 +2224,7 @@ export async function runCapture(options: SimulateCaptureOptions, run: CaptureRu
   // (1 + Δ)·tan θ would, so the frame spans 1 + Δ times the plane (scene coordinates and every other use of the subject distance unchanged).
   // #632: the opt-in kit holds the opt-in optics' reports.
   if (catalogueFlare || catalogueBreathing) await optInKit.load();
-  const breathing = catalogueBreathing && !idealReference, breathingScale = breathing ? lensKit!.genericLensBreathingScale(catalogue!, focusDistanceM) : 1;
+  const breathing = catalogueBreathing && !idealReference, breathingScale = breathing ? lensKit![LK_GENERIC_LENS_BREATHING_SCALE](catalogue!, focusDistanceM) : 1;
   const planeDistanceM = breathing ? subjectDistanceM * breathingScale : subjectDistanceM;
   if (catalogue) closeFocus(catalogue.name, catalogue.minimumFocusDistanceM, catalogue.maximumMagnification);
   let pupil: { radialSamples: number; angularSamples: number } | undefined;
@@ -2216,7 +2239,7 @@ export async function runCapture(options: SimulateCaptureOptions, run: CaptureRu
   }
   // 2.0 optics hooks: only what the environment site contract accepts.
   const projection: LensProjectionModel | undefined = lensOptions.projection === undefined ? (catalogue && catalogue.projection !== "rectilinear" ? catalogue.projection : undefined) :
-    parseLensProjectionModel(lensOptions.projection);
+    (LENS_PROJECTION_MODELS as readonly unknown[]).includes(lensOptions.projection) ? lensOptions.projection as LensProjectionModel : fail("lens.projection must be one of " + LENS_PROJECTION_MODELS.join(", ") + ".");
   let distortion: SimulateCaptureLensDistortion | undefined;
   if (lensOptions.distortion !== undefined) {
     const d = allowKeys(lensOptions.distortion, "lens.distortion", ["kind", "profile"]);
@@ -2225,7 +2248,7 @@ export async function runCapture(options: SimulateCaptureOptions, run: CaptureRu
   }
   // #549: a catalogue lens's distortion (and the fisheyes' projection) is set once its field reach is known (below); the mapping
   // stands in for it in the combination checks until then.
-  if (catalogue) distortion = { kind: "radial", profile: lensKit!.genericLensDistortionProfile(catalogue.character.distortion.corner, catalogue.halfDiagonalMm) };
+  if (catalogue) distortion = { kind: "radial", profile: lensKit![LK_GENERIC_LENS_DISTORTION_PROFILE](catalogue.character.distortion.corner, catalogue.halfDiagonalMm) };
   let lensFieldMapping: EnvironmentLensFieldMapping | undefined = projection === undefined && distortion === undefined ? undefined :
     { projectionModel: projection ?? "rectilinear", distortion: distortion ?? { kind: "none" }, radiometricAreaCorrection: "inverse-distortion-jacobian" };
   if (lensFieldMapping) {
@@ -2233,10 +2256,19 @@ export async function runCapture(options: SimulateCaptureOptions, run: CaptureRu
     try { prepareEnvironmentLensFieldMapping(lensFieldMapping); } catch (error) { fail("Invalid lens projection or distortion: " + (error as Error).message); }
   }
   let vignetting: IlluminationVignettingProfile | undefined;
-  if (lensOptions.vignetting !== undefined) { requireInputObject(lensOptions.vignetting, "lens.vignetting"); vignetting = lensOptions.vignetting as IlluminationVignettingProfile; }
+  if (lensOptions.vignetting !== undefined) {
+    // #928: a copy (each field read once, an own "__proto__" kept as a field) that the check and the render use, with the profile's own
+    // fields and its three coefficients only.
+    const v = allowKeys(callerDataCopy(lensOptions.vignetting), "lens.vignetting", ["normalizationRadiusMm", "maximumNormalizedRadius", "coefficients"]);
+    if (v.coefficients !== undefined) allowKeys(v.coefficients, "lens.vignetting.coefficients", ["r2", "r4", "r6"]);
+    vignetting = v as unknown as IlluminationVignettingProfile;
+    // The whole profile, at the request, as lens.projection and lens.distortion are.
+    try { prepareIlluminationVignettingThroughput(vignetting); } catch (error) { fail("lens.vignetting: " + (error as Error).message); }
+  }
   let lensPsf: NonNullable<NonNullable<SimulateCaptureOptions["lens"]>["psf"]> | undefined;
   if (lensOptions.psf !== undefined) {
-    const p = allowKeys(lensOptions.psf, "lens.psf", ["kind", "configuration"]);
+    // #920: a copy, so the checks below and the render read the same values.
+    const p = allowKeys(plainDataCopy(lensOptions.psf), "lens.psf", ["kind", "configuration"]);
     if (p.kind !== "sampled-local") fail("lens.psf.kind must be sampled-local.");
     requireInputObject(p.configuration, "lens.psf.configuration");
     if (pupil) fail("lens.psf cannot be combined with lens.pupilSampling: geometric defocus would be counted twice.");
@@ -2343,7 +2375,7 @@ export async function runCapture(options: SimulateCaptureOptions, run: CaptureRu
   const height = integerIn(pick(outputOptions, "height", "output.height", DEFAULTS.height, "64 × 64 output pixels."), "output.height", 1, maximumSide);
   const format = pick<SimulateCaptureOutputFormat>(outputOptions, "format", "output.format", DEFAULTS.format, "8-bit sRGB samples.");
   if (!["srgb-8", "srgb-16", "jpeg", "png", "dng"].includes(format)) fail("output.format must be srgb-8, srgb-16, jpeg, png or dng.");
-  // 2.26.0 (owner decision 2026-11-16): the JPEG and PNG writers (and their text metadata) are the export kit, loaded on demand.
+  // 2.26.0 (2026-11-16): the JPEG and PNG writers (and their text metadata) are the export kit, loaded on demand.
   if (format === "jpeg" || format === "png") await exportKit.load();
   // #570 and #587: which of the catalogue lens's corrections an option selects; none on is no option at all.
   type Selection = { distortion: boolean; lateralColor: boolean; vignetting: boolean };
@@ -2424,10 +2456,9 @@ export async function runCapture(options: SimulateCaptureOptions, run: CaptureRu
     "Constant JPEG quantization step 1 (not a manufacturer quality scale)."), "output.jpegQuantizationStep", 1, 255) : undefined;
   if (format !== "jpeg" && outputOptions.jpegQuantizationStep !== undefined) fail("output.jpegQuantizationStep applies only to output.format \"jpeg\".");
   const sensorOptions = allowKeys(top.sensor, "sensor", ["pixelPitchMicrometers", "spectralStepNanometers", "temporalSampleCount", "noiseSeed", "antiAliasing", "pixelAperture", "profile", ...SENSOR_CHARACTERISTIC_KEYS]);
-  const pitch = positive(pick(sensorOptions, "pixelPitchMicrometers", "sensor.pixelPitchMicrometers", profilePitch,
+  const pitch = pitchOf(pick(sensorOptions, "pixelPitchMicrometers", "sensor.pixelPitchMicrometers", profilePitch,
     (profileSensor ? "The profile's sensor across the output (sensor.profileView)" : profile ? "The profile's pitch" : "6 µm pixels (about a 24 MP full-frame sensor)") +
-    ". The simulated sensor is width × pitch wide, so small images are a central crop of a large sensor, not a downscaled full frame."), "sensor.pixelPitchMicrometers");
-  if (pitch < 0.5 || pitch > SIMULATE_CAPTURE_PIXEL_PITCH_MAXIMUM_MICROMETERS) fail("sensor.pixelPitchMicrometers must be 0.5-" + SIMULATE_CAPTURE_PIXEL_PITCH_MAXIMUM_MICROMETERS + ".");
+    ". The simulated sensor is width × pitch wide, so small images are a central crop of a large sensor, not a downscaled full frame."));
   // #395: exact or fast per option: the option record's `fast`, else the top-level one, else (2.20.0) the format's default: fast for
   // sRGB samples and the display view, exact for the exports (DNG, JPEG, PNG) and the ideal reference. Fast methods report true when they run.
   if (top.fast !== undefined && typeof top.fast !== "boolean") fail("fast must be true or false.");
@@ -2447,7 +2478,7 @@ export async function runCapture(options: SimulateCaptureOptions, run: CaptureRu
     " at 20 nm, above " + SPECTRAL_SPIKINESS_THRESHOLD + " (a design threshold), so an exact request takes 5 nm. " + (fastTop ? "This fast request keeps 20 nm (4× fewer spectral queries): colors may carry a cast (measured up to " +
     "about 0.1 Δu′v′ on white under the tri-phosphor fluorescent source). Pass fast: false or sensor.spectralStepNanometers: 5 for the exact colors." : "The step costs 4× the spectral queries of 20 nm."));
   if (spectralStep < 1 || spectralStep > 100) fail("sensor.spectralStepNanometers must be 1-100.");
-  // 2.24.0 (owner decision 2026-11-12): the default count under motion follows the request's quality: 8 fast, 16 exact.
+  // 2.24.0 (2026-11-12): the default count under motion follows the request's quality: 8 fast, 16 exact.
   const motionTemporalDefault = fastTop ? ROTATING_TEMPORAL_SAMPLE_COUNT : EXACT_MOTION_TEMPORAL_SAMPLE_COUNT, motionWord = fastTop ? "Eight" : "Sixteen";
   let temporalSampleCount = integerIn(rotating || subject ? pick(sensorOptions, "temporalSampleCount", "sensor.temporalSampleCount", motionTemporalDefault,
     rotating ? motionWord + " temporal midpoints across each site's exposure window sample the camera rotation (motion blur; 8 on a fast request, 16 on an exact one); raise it for long exposures or fast rotation." :
@@ -2481,7 +2512,7 @@ export async function runCapture(options: SimulateCaptureOptions, run: CaptureRu
   const antiAliasing = sensorOptions.antiAliasing === undefined ? undefined : parseAntiAliasing(sensorOptions.antiAliasing, pitch);
   const antiAliasingFast = antiAliasing ? fastOverride(sensorOptions.antiAliasing as Record<string, unknown>, "sensor.antiAliasing") : undefined;
   // Pixel aperture (2.3): N × N midpoint nodes over the square photosite; 1 = the default centre sample.
-  // 2.24.0 (owner decision 2026-11-12): the default N follows the box's flag (its record's fast, else the request's): 4 fast, 8 exact.
+  // 2.24.0 (2026-11-12): the default N follows the box's flag (its record's fast, else the request's): 4 fast, 8 exact.
   let boxSamples = 1, boxFast: boolean | undefined, boxSamplesDefaulted = false;
   if (sensorOptions.pixelAperture !== undefined && sensorOptions.pixelAperture !== "point") {
     const a = sensorOptions.pixelAperture;
@@ -2569,13 +2600,13 @@ export async function runCapture(options: SimulateCaptureOptions, run: CaptureRu
   // Geometry: the demosaic border (if any) on each side; output crop is the active area.
   const nativeWidth = width + 2 * margin, nativeHeight = height + 2 * margin;
   // Lens corrections (#570): the catalogue lens's corrections on the developed linear colour; all off is no option at all.
-  let lensCorrection: ReturnType<NonNullable<typeof lensKit>["prepareDevelopedLensCorrection"]> | undefined;
+  let lensCorrection: ReturnType<LensKit[typeof LK_PREPARE_DEVELOPED_LENS_CORRECTION]> | undefined;
   const lensCorrectionSelection = correctionSelection(outputOptions.lensCorrections, "output.lensCorrections");
   if (lensCorrectionSelection) {
     if (idealReference) fail("simulateIdealReference does not take output.lensCorrections: a reference has no camera development.");
     // #589: the channel scales follow the capture's own channels, known only once the sensor is built (below); until then they
     // span every channel's possible dispersion, so the developed rectangle a region reads holds the sources of any of them.
-    lensCorrection = lensKit!.prepareDevelopedLensCorrection(catalogue!, lensCorrectionSelection, width, height, pitch / 1000);
+    lensCorrection = lensKit![LK_PREPARE_DEVELOPED_LENS_CORRECTION](catalogue!, lensCorrectionSelection, width, height, pitch / 1000);
   }
   // Region (2.3): a rectangle of the whole frame. Its native sites are the region plus the demosaic reach on each side
   // (clipped to the raster, where mirror borders apply exactly as in the whole render), with the origin rounded down to
@@ -2586,7 +2617,7 @@ export async function runCapture(options: SimulateCaptureOptions, run: CaptureRu
     const x = integerIn(r.x, "output.region.x", 0, width - 1), y = integerIn(r.y, "output.region.y", 0, height - 1);
     region = { x, y, width: integerIn(r.width, "output.region.width", 1, width - x), height: integerIn(r.height, "output.region.height", 1, height - y) };
     // #570: a corrected region develops the frame pixels its corrected pixels read.
-    if (lensCorrection) { imageRegion = region; region = lensKit!.developedLensCorrectionSourceRect(lensCorrection, region); }
+    if (lensCorrection) { imageRegion = region; region = lensKit![LK_DEVELOPED_LENS_CORRECTION_SOURCE_RECT](lensCorrection, region); }
     const reach = margin > 0 ? margin : ahd ? AHD_MARGIN : builtInDemosaic ? builtInDemosaic.kernelReachSites : MARGIN;
     let x0 = Math.max(0, region.x + margin - reach), y0 = Math.max(0, region.y + margin - reach);
     x0 -= x0 % 2; y0 -= y0 % 2;
@@ -2649,6 +2680,24 @@ export async function runCapture(options: SimulateCaptureOptions, run: CaptureRu
   // #652: a layered chart scene's refusals, scene and route (layered-scene-setup.ts, loaded only for it); #761: chartSize places its cards.
   const layered = sceneKind === "layered-chart" ? (layeredSceneSupport() ?? fail("Call prepareLayeredChartScenes() first.")).resolveLayeredRequest({ top, lens: lensOptions, aspect, displayView,
     chartSize, metresPerFrameUnit }) : undefined;
+  // lens.psf's profile, at the request, as lens.vignetting's is (its field grid once the frame is known, below): after the refusals of
+  // lens.psf with another option, the display view or a layered scene, which hold whatever the profile is.
+  // #931: and the configuration around it: its fields, the spatial model and wavelength basis the quadrature takes, and kernel taps at a
+  // finite distance (each failed in the calculation without naming lens.psf).
+  if (lensPsf) {
+    const path = "lens.psf.configuration", c = allowKeys(lensPsf.configuration, path, ["psf", "psfWavelengthBasis", "spatialModel"]) as Record<string, Record<string, unknown> | undefined>;
+    allowKeys(c.psf, path + ".psf", ["profile", "focalLengthMm", "focus", "apertureFNumber", "signedDefocusImagePlaneMicrometers"]);
+    let nodes: LensSampledPsfProfile["nodes"] = [];
+    try { nodes = parseLensSampledPsfProfile(c.psf?.profile).nodes; } catch (error) { fail("lens.psf: " + (error as Error).message); }
+    for (const { kernel: k } of nodes) if (!Number.isFinite(k.widthSamples * k.samplePitchMicrometersX + k.heightSamples * k.samplePitchMicrometersY))
+      fail("lens.psf: a kernel's taps must lie a finite distance from its centre.");
+    const s = c.spatialModel, b = c.psfWavelengthBasis;
+    if (s?.kind !== "destination-local-shift-invariant-approximation" || !(typeof s.limitation === "string" && s.limitation.trim()))
+      fail(path + '.spatialModel needs kind "destination-local-shift-invariant-approximation" and a limitation.');
+    parseEvidenceList(s.evidence, path + ".spatialModel.evidence");
+    if (b?.value !== "vacuum") fail(path + '.psfWavelengthBasis.value must be "vacuum".');
+    parseEvidenceList(b.evidence, path + ".psfWavelengthBasis.evidence");
+  }
   if (layered?.multi) defocusModel = undefined;
   const defocusDistanceM = layered?.distanceM ?? subjectDistanceM;
   // #632: with breathing the frame spans breathingScale times the plane (1 otherwise, so these are the thin-lens values exactly).
@@ -2668,7 +2717,7 @@ export async function runCapture(options: SimulateCaptureOptions, run: CaptureRu
       imageWidthPixels: chartSize.widthM * 1e6 * magnification / pitch, imageHeightPixels: chartSize.heightM * 1e6 * magnification / pitch };
     // #631: a fisheye's chart image through its equisolid projection and distortion, along the frame's axes (calculateChartFraming's).
     if (catalogue?.kind === "fisheye") {
-      const { width: w, height: h } = lensKit!.fisheyeChartImageMm(catalogue, imageDistanceMm, subjectDistanceM, breathingScale, chartSize.widthM, chartSize.heightM);
+      const { width: w, height: h } = lensKit![LK_FISHEYE_CHART_IMAGE_MM](catalogue, imageDistanceMm, subjectDistanceM, breathingScale, chartSize.widthM, chartSize.heightM);
       Object.assign(chartReport, { frameWidthFraction: w / (width * pitch / 1000), frameHeightFraction: h / (height * pitch / 1000), imageWidthMm: w, imageHeightMm: h,
         imageWidthPixels: w * 1000 / pitch, imageHeightPixels: h * 1000 / pitch });
     }
@@ -2696,7 +2745,7 @@ export async function runCapture(options: SimulateCaptureOptions, run: CaptureRu
   // Radiance queries per native site: spectral subintervals × temporal midpoints × pupil rays × PSF taps.
   const psfTaps = lensPsf ? Math.max(1, ...((lensPsf.configuration.psf.profile.nodes ?? []) as readonly { kernel?: { widthSamples?: unknown; heightSamples?: unknown } }[])
     .map((node) => Number(node.kernel?.widthSamples) * Number(node.kernel?.heightSamples)).filter((taps) => Number.isSafeInteger(taps) && taps > 0)) : 1;
-  // #730 facade-19: the factors after the temporal samples, named by a refusal.
+  // #730 facade-19: the factors after the temporal samples, named by a refusal; the spectral count holds one spare spectral node (#895).
   const queryFactors = [Math.ceil((FACADE_SPECTRAL_RANGE_NANOMETERS.maximum - FACADE_SPECTRAL_RANGE_NANOMETERS.minimum) / spectralStep) + 1,
     pupil ? pupil.radialSamples * pupil.angularSamples : 1, antiAliasing ? antiAliasing.components.length : 1, boxSamples * boxSamples];
   let queriesPerSite = temporalSampleCount * queryFactors.reduce((a, b) => a * b) * psfTaps;
@@ -2722,6 +2771,8 @@ export async function runCapture(options: SimulateCaptureOptions, run: CaptureRu
   let illuminant = strongest ? strongest.illuminant : resolveCaptureIlluminant(illuminantOption);
   let illuminanceLux = mixed ? mixed.center.illuminanceLux : positive(pick(top, "illuminanceLux", "illuminanceLux", SIMULATE_CAPTURE_DEFAULT_ILLUMINANCE_LUX,
     "π·10·N²/(0.65·t·S·0.18) lux at f/8, 1/125 s, ISO 100 (CIPA DC-004 standard output sensitivity H = 10/S and camera equation H = 0.65·L·t/N²): an 18 % grey card then gets the reference exposure for the default settings. It does not follow the caller's exposure settings."), "illuminanceLux");
+  // #880: at least 1e-80 lux; 1e-320 lux failed after validation. With `illumination` the lights carry their own bounds (#828).
+  if (!mixed && illuminanceLux < 1e-80) fail("illuminanceLux must be at least 1e-80 lux.");
   let irradianceScale = strongest ? strongest.irradianceScale : calculateIlluminantIrradianceScale(illuminant.shape, illuminanceLux);
   if (mixed) assume("scene.illumination", "model", { lights: mixed.sources.map((s) => s.report), blend: mixed.blend,
     coordinates: chartSize ? "chart-local" : "frame", center: mixed.center },
@@ -2826,7 +2877,7 @@ export async function runCapture(options: SimulateCaptureOptions, run: CaptureRu
   const compensation = exposureOptions.compensationStops === undefined ? DEFAULTS.compensationStops : exposureOptions.compensationStops;
   if (typeof compensation !== "number" || !Number.isFinite(compensation) || Math.abs(compensation) > 10) fail("exposure.compensationStops must be within ±10.");
   if (exposureOptions.compensationStops === undefined) assume("exposure.compensationStops", "default", 0, "No exposure compensation.");
-  // #730 facade-04 (owner decision 2026-11-23: note, not refuse): manual mode with a fixed ISO sets no exposure from the target.
+  // #730 facade-04 (2026-11-23: a note, not a refusal): manual mode with a fixed ISO sets no exposure from the target.
   else if (compensation && mode === "manual" && !automaticIso) assume("exposure.compensationStops", "model", compensation,
     "Manual mode with a fixed ISO: the compensation moves only the meter target (exposure.resolution.targetResidual), not the settings.");
   // #569: a lens whose range excludes f/8 (the catalogue's PV 800 9, f/9–f/32; an ideal lens with a narrowed range) takes the same reference
@@ -2836,6 +2887,21 @@ export async function runCapture(options: SimulateCaptureOptions, run: CaptureRu
   // An f-number clamped to the lens's range (#583 limits the program line's f/4 and f/16 with it).
   // #554: a profile whose range starts above ISO 100 takes the same N²/(t·S) at its base ISO (a shorter t). #614 shares the code (program-exposure.ts).
   const { clamp, sameShutter, reference } = facadeExposureAnchor(lensRange, capabilities.shutter.minimumSeconds, profile?.baseIso), referenceAperture = reference.aperture;
+  // #886 (#730 facade-05): a fixed setting outside the camera's range or setting grid is refused by its option and range; the
+  // resolvers name their own fields (manualAperture, manualShutterSeconds, isoControl.iso). `offer` replaces both sentences. A caller
+  // preset without the reference's aperture or shutter failed in the resolvers in every mode ("referenceExposure.aperture lies outside
+  // the resolved equipment capability range."); it is refused by the preset's fields, with the resolvers' test.
+  // #917: an ISO matches its grid exactly (`Object.is`), as the ISO signal chain does; f-numbers and shutters within 32 ulp, as the resolvers do.
+  const checkSetting = (value: number, name: string, minimum: number, maximum: number, grid: ResolvedNumericSettingGrid, range: string, offer?: string,
+    equal: (a: number, b: number) => boolean = settingEquals): void => {
+    if (value < minimum || value > maximum) fail(offer ?? name + " " + value + " is outside the " + range + ".");
+    if (grid.kind === "discrete-values" && !grid.values.some((setting) => equal(setting, value)))
+      fail(offer ?? name + " " + value + " is not one of the camera's settings: " + grid.values.join(", ") + ".");
+  };
+  checkSetting(referenceAperture, "", capabilities.aperture.widestAvailableFNumber, capabilities.aperture.narrowestAvailableFNumber, capabilities.aperture.settingGrid, "",
+    "camera.lens.exposure.aperture must offer f/" + referenceAperture + ", the capture's exposure reference.");
+  checkSetting(reference.shutterSeconds, "", capabilities.shutter.minimumSeconds, capabilities.shutter.maximumSeconds, capabilities.shutter.settingGrid, "",
+    "camera.body.exposure.shutter must offer 1/" + 1 / reference.shutterSeconds + " s (" + reference.shutterSeconds + " s), the capture's exposure reference.");
   const referenceLuminance = sosReferenceLuminance(reference.aperture, reference.shutterSeconds, reference.iso);
   assume("exposure.referenceExposure", "model", { ...reference, meteredLuminanceCdPerSquareMeter: referenceLuminance },
     "Exposure anchor: f/8, 1/125 s, ISO 100 gives the CIPA DC-004 standard output sensitivity reference exposure H = 10/S = 0.1 lx·s for an average scene luminance of 10·N²/(0.65·t·S) ≈ 1230.77 cd/m² (camera equation H = 0.65·L·t/N²)" +
@@ -2857,7 +2923,17 @@ export async function runCapture(options: SimulateCaptureOptions, run: CaptureRu
     }
     return [luminanceSum / (zones * zones), filteredLuminanceSum / (zones * zones), through];
   };
-  const meter = meterZones(provider), through = meter[2];
+  // #885: a metered luminance above 0 and below 1e-290 cd/m² failed after validation (the exposure left the float range); 0 renders black.
+  // The reading through lens.filter is the one the exposure uses. The flash's first reading is over a 1 s window: at the resolved shutter
+  // it is up to 1/(the shortest shutter) higher. The resolvers between the two readings need L >= 3.8e-305 cd/m² at every shutter they
+  // try, so the first is held to 1e-302 × the body's longest shutter (s), and the reading at the resolved shutter to 1e-290.
+  const metered = (reading: [number, number, number[]], least: number): [number, number, number[]] => {
+    const radiance = callerScene?.kind === "radiance-function";
+    if (reading[1] > 0 && reading[1] < least) refuseDimScene(reading[1], lensFilter, "below 1e-290 cd/m²", radiance ? "" : "illuminanceLux or the lights of illumination, or ",
+      radiance ? "radiance" : undefined);
+    return reading;
+  };
+  const meter = metered(meterZones(provider), flash ? 1e-302 * capabilities.shutter.maximumSeconds : 1e-290), through = meter[2];
   let [meteredLuminance, filteredMean] = meter;
   for (let j = 0; j < zones; j++) for (let i = 0; i < zones; i++) zoneSamples.push({ sampleId: "zone-" + i + "-" + j, positionOrientedCaptureUv: { u: (i + 0.5) / zones, v: (j + 0.5) / zones },
     relativeLinearSignal: meterProfile.target.targetRelativeSignal * through[j * zones + i]! / referenceLuminance, areaWeight: 1 });
@@ -2894,8 +2970,8 @@ export async function runCapture(options: SimulateCaptureOptions, run: CaptureRu
   let resolution!: { status: string; resolvedSettings?: { aperture?: number; shutterSeconds?: number; iso?: number } };
   let fNumber: number, shutterSeconds: number;
   const checkFNumber = (): void => {
-    if (clamp(fNumber) !== fNumber)
-      fail("lens.fNumber " + fNumber + " is outside the " + lensRange!.name + " range f/" + lensRange!.widestFNumber + "–f/" + lensRange!.narrowestFNumber + ".");
+    const { widestAvailableFNumber: widest, narrowestAvailableFNumber: narrowest, settingGrid } = capabilities.aperture;
+    checkSetting(fNumber, "lens.fNumber", widest, narrowest, settingGrid, (lensRange ? lensRange.name : "camera's lens") + " range f/" + widest + "–f/" + narrowest);
   };
   if (mode === "manual" || mode === "aperture-priority") {
     // #554: a fixed-aperture lens (the phone lenses) defaults to its one f-number.
@@ -2908,10 +2984,14 @@ export async function runCapture(options: SimulateCaptureOptions, run: CaptureRu
   }
   if (mode === "manual" || mode === "shutter-priority") {
     shutterSeconds = positive(pick(exposureOptions, "shutterSeconds", "exposure.shutterSeconds", DEFAULTS.shutterSeconds, "1/125 s."), "exposure.shutterSeconds");
+    checkSetting(shutterSeconds, "exposure.shutterSeconds", capabilities.shutter.minimumSeconds, capabilities.shutter.maximumSeconds, capabilities.shutter.settingGrid,
+      "body's shutter range, " + capabilities.shutter.minimumSeconds + " s to " + capabilities.shutter.maximumSeconds + " s");
   } else {
     if (exposureOptions.shutterSeconds !== undefined) fail("exposure.shutterSeconds is resolved automatically in " + mode + " mode; omit it.");
     shutterSeconds = NaN;
   }
+  if (!automaticIso) checkSetting(iso, "exposure.iso", capabilities.iso.minimum, capabilities.iso.maximum, capabilities.iso.settingGrid,
+    "body's ISO range, ISO " + capabilities.iso.minimum + " to " + capabilities.iso.maximum, undefined, Object.is);
   // #516: the resolvers' Auto ISO policies; their baseline is the lowest selectable ISO in the body's Auto ISO range.
   const autoIsoBaseline: AutoIsoBaselinePolicy = { isoBaseline: "minimum-selectable", isoQuantizationPolicy: "nearest-log2-lower-on-tie" };
   let autoIsoAperturePriority: { slowestPreferredShutterSeconds: number; afterMaximumIso: SimulateCaptureAutoIsoAfterMaximum } | undefined;
@@ -2931,7 +3011,18 @@ export async function runCapture(options: SimulateCaptureOptions, run: CaptureRu
     if (autoIsoOptions.isoSteps !== undefined && autoIsoOptions.isoSteps !== "whole-stop" && autoIsoOptions.isoSteps !== "third-stop")
       fail('exposure.autoIso.isoSteps must be "whole-stop" or "third-stop".');
     if (autoIsoOptions.isoSteps === "third-stop") autoIsoIsoSteps = "third-stop";
-    if (autoIsoIsoSteps === "whole-stop") resolverCapabilities = wholeStopIsoCapabilities(capabilities, reference.iso);
+    // #906: the ISO profile's Auto ISO, by the capture mode's policy when the profile has one: both descriptions must support it, and
+    // its range narrows the body's (never widens it).
+    const policy = body.iso.captureModePolicies.findIndex((entry) => entry.captureModeId === IDS.mode), profileAuto = (body.iso.captureModePolicies[policy] ?? body.iso).autoIso;
+    const autoPath = "camera.body.iso." + (policy < 0 ? "" : "captureModePolicies[" + policy + "].") + "autoIso";
+    if (profileAuto.availability !== "supported") fail('exposure.iso "auto" needs a body with Auto ISO; ' + autoPath + '.availability is "' + profileAuto.availability + '".');
+    const autoMinimum = Math.max(capabilities.iso.minimum, profileAuto.standardExposureIndexRange.minimum), autoMaximum = Math.min(capabilities.iso.maximum, profileAuto.standardExposureIndexRange.maximum);
+    const inAuto = (c: typeof capabilities): boolean => c.iso.settingGrid.kind === "discrete-values" ? c.iso.settingGrid.values.some((v) => v >= autoMinimum && v <= autoMaximum) : autoMinimum <= autoMaximum;
+    if (!inAuto(capabilities)) fail(autoPath + ".standardExposureIndexRange (ISO " + profileAuto.standardExposureIndexRange.minimum + " to " + profileAuto.standardExposureIndexRange.maximum +
+      ") holds none of camera.body.exposure.iso's settings.");
+    if (autoMinimum !== capabilities.iso.minimum || autoMaximum !== capabilities.iso.maximum) capabilities = { ...capabilities, iso: { ...capabilities.iso, autoIsoMinimum: autoMinimum, autoIsoMaximum: autoMaximum } };
+    resolverCapabilities = capabilities;
+    if (autoIsoIsoSteps === "whole-stop") { const whole = wholeStopIsoCapabilities(capabilities, reference.iso); if (inAuto(whole)) resolverCapabilities = whole; }
     if (mode !== "aperture-priority" && mode !== "program") for (const key of ["slowestPreferredShutterSeconds", "afterMaximumIso", "automaticSlowestShutter"])
       if (autoIsoOptions[key] !== undefined) fail("exposure.autoIso." + key + ' applies only to exposure.mode "aperture-priority" or "program"; omit it.');
     if (autoIsoOptions.limits !== undefined) autoIsoLimits = parseAutoIsoLimitsOption(autoIsoOptions.limits, resolverCapabilities.iso);
@@ -2997,8 +3088,13 @@ export async function runCapture(options: SimulateCaptureOptions, run: CaptureRu
       isoControl: automaticIso ? { kind: "automatic", policy: { kind: "minimum-iso-aperture-first", apertureSelectionPolicy: "not-wider-than-target", ...autoIsoBaseline, ...limitsPolicy } } :
         { kind: "manual", iso, apertureQuantizationPolicy: "nearest-log2-narrower-on-tie" } });
   } else {
-    // #583: a lens range without f/4–f/16 limits the line to it; every other request keeps the line and its assumption.
-    const programLine = facadeProgramLine(clamp(4), clamp(16), reference, FACADE_EVIDENCE);
+    // #583: a lens range without f/4–f/16 limits the line to it; every other request keeps the line and its assumption. #916: a caller
+    // preset whose own lens or shutter range leaves out an end of the line failed in the resolver; it is refused by the preset's fields.
+    const wide = clamp(4), narrow = clamp(16);
+    if (wide < capabilities.aperture.widestAvailableFNumber || narrow > capabilities.aperture.narrowestAvailableFNumber || capabilities.shutter.minimumSeconds > 1 / 2000 ||
+      capabilities.shutter.maximumSeconds < 128 / 125) fail('exposure.mode "program" needs camera.lens.exposure.aperture to offer f/' + wide + " to f/" + narrow +
+      " and camera.body.exposure.shutter 1/2000 s to 1.024 s, the program line's ends; use another exposure.mode.");
+    const programLine = facadeProgramLine(wide, narrow, reference, FACADE_EVIDENCE);
     // A limited line (#583) records its nodes under the profile id "facade-generic-program-line-lens-range"; #673: a line anchored at a
     // base ISO above 100, under "facade-generic-program-line-base-iso".
     if (!calls) assume("exposure.programLine", "model", programLine.nodes.length > 4 ? programLine.profileId : programLine,
@@ -3010,14 +3106,20 @@ export async function runCapture(options: SimulateCaptureOptions, run: CaptureRu
   calls++;
   return resolution.resolvedSettings?.shutterSeconds ?? t;
   };
-  // #639 (owner decision 2026-11-16): with no ambient reading every shutter gives the same exposure, so an automatic mode takes 1/125 s
+  // #639 (2026-11-16): with no ambient reading every shutter gives the same exposure, so an automatic mode takes 1/125 s
   // (within the body's range) and resolves the rest at it: aperture priority as manual (Auto ISO from the reading), program as shutter priority.
   if (flashAt && (mode === "aperture-priority" || mode === "program") && flashAt.alone) {
     as = mode === "program" ? "shutter-priority" : "manual";
     resolveAt(shutterSeconds = loadedKit(optInKit)[OK_FLASH_ALONE_SHUTTER](capabilities.shutter.minimumSeconds, capabilities.shutter.maximumSeconds, assume));
   } else if (!flashAt || mode === "manual" || mode === "shutter-priority") resolveAt(shutterSeconds);
   else loadedKit(optInKit)[OK_SOLVE_FLASH_SHUTTER](resolveAt, capabilities.shutter.minimumSeconds, capabilities.shutter.maximumSeconds);
-  if (resolution.status !== "resolved" || !resolution.resolvedSettings) fail("Exposure could not be resolved (" + resolution.status + "); the scene may have no signal.");
+  // #909: a reading of exactly 0 leaves an automatic mode or Auto ISO nothing to set; the refusal names the options that decide it
+  // (#921: a radiance-function scene's own radiance, which the light does not change).
+  if (resolution.status !== "resolved" || !resolution.resolvedSettings) fail(target.status === "no-signal" ?
+    'The scene meters 0 cd/m², so exposure.mode "' + mode + '"' + (automaticIso ? ' with exposure.iso "auto"' : "") + " has nothing to set the exposure from: raise " +
+    (callerScene?.kind === "radiance-function" ? "the scene's radiance" : "illuminanceLux, the lights of illumination or the scene's reflectance") +
+    ', or use exposure.mode "manual" with a fixed exposure.iso, which renders black.' :
+    "Exposure could not be resolved (" + resolution.status + ").");
   fNumber = resolution.resolvedSettings.aperture ?? fNumber;
   shutterSeconds = resolution.resolvedSettings.shutterSeconds ?? shutterSeconds;
   const resolvedIso = resolution.resolvedSettings.iso ?? iso;
@@ -3030,7 +3132,7 @@ export async function runCapture(options: SimulateCaptureOptions, run: CaptureRu
     illuminanceLux = mixed.center.illuminanceLux;
     sceneProvider = provider = buildProvider(illuminant, irradianceScale, mixed);
     if (materialEvaluator) markInternalSceneRadianceEvaluator(provider.evaluateRadiance);
-    [meteredLuminance, filteredMean] = meterZones(provider);
+    [meteredLuminance, filteredMean] = metered(meterZones(provider), 1e-290);
     loadedKit(optInKit)[OK_REBIND_FLASH_ASSUMPTIONS](assumptions, mixed);
   }
   // #551: motion.subject's fast method: with the default count and a still camera, one midpoint per site of the streak, plus one.
@@ -3056,18 +3158,20 @@ export async function runCapture(options: SimulateCaptureOptions, run: CaptureRu
   const sceneAverageThrough = lensFilter ? filteredMean : meteredLuminance;
   const exposureDeviationStops = standardExposureDeviationStops(fNumber, shutterSeconds, resolvedIso, sceneAverageThrough);
   const exposureIlluminanceLux = standardExposureIlluminanceLux(fNumber, shutterSeconds, resolvedIso, sceneAverageThrough, illuminanceLux,
-    callerScene?.kind !== "radiance-function");
+    callerScene?.kind !== "radiance-function", lensFilter);
   const exposureGreyCardDeviationStops = callerScene?.kind === "radiance-function" ? null : greyCardDeviationStops(fNumber, shutterSeconds, resolvedIso, illuminanceLux * cardTransmission());
   // #549: the catalogue lens's character at the resolved f-number and focus: focus scatter, the defocus disc folded into its PSF, then
   // its distortion and vignetting profiles over the field the PSF and the queries reach, and its PSF profile.
   let catalogueTaps: number | undefined, catalogueDefocusApplied = false, catalogueKernelRadius = 0, catalogueCornerStops = 0, catalogueWorkingFNumber: number | undefined;
   if (catalogue && lensKit) {
-    const { GENERIC_LENS_EVIDENCE, genericLensDistortionProfile, genericLensVignettingProfile, createGenericLensPsfProfile,
-      genericLensPsfKernelRadius, GENERIC_LENS_PSF_MAXIMUM_COMBINED_RADIUS_SITES, genericLensBokehKernel } = lensKit;
+    const GENERIC_LENS_EVIDENCE = lensKit[LK_GENERIC_LENS_EVIDENCE], genericLensDistortionProfile = lensKit[LK_GENERIC_LENS_DISTORTION_PROFILE],
+      genericLensVignettingProfile = lensKit[LK_GENERIC_LENS_VIGNETTING_PROFILE], createGenericLensPsfProfile = lensKit[LK_CREATE_GENERIC_LENS_PSF_PROFILE],
+      genericLensPsfKernelRadius = lensKit[LK_GENERIC_LENS_PSF_KERNEL_RADIUS], GENERIC_LENS_PSF_MAXIMUM_COMBINED_RADIUS_SITES = lensKit[LK_GENERIC_LENS_PSF_MAXIMUM_COMBINED_RADIUS_SITES],
+      genericLensBokehKernel = lensKit[LK_GENERIC_LENS_BOKEH_KERNEL];
     checkFNumber();
     if (lensOptions.focusScatter !== undefined) {
       const scatterOptions = allowKeys(lensOptions.focusScatter, "lens.focusScatter", ["seed", "shotIndex"]);
-      const sample = lensKit.genericLensFocusErrorFor(resolveCatalogue!(catalogueFrame!, fNumber, focusDistanceM), scatterOptions.seed, scatterOptions.shotIndex, undefined);
+      const sample = lensKit[LK_GENERIC_LENS_FOCUS_ERROR_FOR](resolveCatalogue!(catalogueFrame!, fNumber, focusDistanceM), scatterOptions.seed, scatterOptions.shotIndex, undefined);
       assume("lens.focusScatter", "model", { ...sample },
         "Seeded autofocus error (an approximation of focus consistency): image-side error z·σ·2Nc with z a standard normal draw from the seed and shot index, σ = " + sample.depthOfFocusFraction +
         " of the depth of focus 2·N·c (c = the frame diagonal / 1500), read back through the thin lens. The focus distance " + formatDistance(sample.intendedFocusDistanceM) + " becomes " + formatDistance(sample.focusDistanceM) +
@@ -3076,7 +3180,7 @@ export async function runCapture(options: SimulateCaptureOptions, run: CaptureRu
     }
     const character = resolveCatalogue!(catalogueFrame!, fNumber, focusDistanceM);
     // #630: the working f-number z/D of the lens's own uniform circular pupil (D = f/N), the one its PSF diffracts through.
-    catalogueWorkingFNumber = lensKit.pupilGeometry(character, focusDistanceM).workingF;
+    catalogueWorkingFNumber = lensKit[LK_PUPIL_GEOMETRY](character, focusDistanceM).workingF;
     // The vignetting depends on the f-number only (output.lensCorrections reads it).
     catalogueCornerStops = character.character.vignetting.cornerStops;
     let extraKernel: ReturnType<typeof genericLensBokehKernel> | undefined;
@@ -3165,6 +3269,44 @@ export async function runCapture(options: SimulateCaptureOptions, run: CaptureRu
   // site lattice (defocus-image-space-provider.ts). #563: the display view reads the same geometry in any focus (display-view-lens-signal.ts).
   const imageSpaceOptions = [...(lensFieldMapping ? [lensOptions.distortion !== undefined ? (lensOptions.projection !== undefined ? "lens.projection, lens.distortion" : "lens.distortion") : "lens.projection"] : []),
     ...(vignetting ? ["lens.vignetting"] : []), ...(rotating ? ["camera rotation"] : []), ...(subject ? ["motion.subject"] : [])];
+  // A still projection lens must see the scene plane at every point the corner sites rendered read: their centres, the query offsets,
+  // lens.psf's kernel taps and, with `r`, lens.diffraction's (lens.defocus has its own check). Not the display view, the ideal reference
+  // or a layered scene, which have their own; a catalogue fisheye sees nothing beyond its horizon. #919: a caller's lens.vignetting
+  // profile must cover the same points (it failed in the calculation), in any projection and in a layered scene; the radius is taken
+  // 2^-40 larger, so that a point the calculation forms in its own arithmetic is never outside a profile that this check passed.
+  // The sites rendered: the frame's native raster, or output.region's native rectangle (site indices; centres at i − c sites).
+  const readX0 = regionNative ? regionNative.x : 0, readX1 = regionNative ? readX0 + regionNative.width - 1 : nativeWidth - 1, readCx = (nativeWidth - 1) / 2;
+  const readY0 = regionNative ? regionNative.y : 0, readY1 = regionNative ? readY0 + regionNative.height - 1 : nativeHeight - 1, readCy = (nativeHeight - 1) / 2;
+  // #919: with a caller lens.vignetting, refuses by that option a sensor point (mm from the axis) its profile does not cover. checkLensField
+  // asks it of the frame's corners; a layered scene, whose lattice reads its own reach, asks it of each point it reads (layered-scene-setup.ts).
+  const shading = lensOptions.vignetting !== undefined ? prepareIlluminationVignettingThroughput(vignetting!) : undefined;
+  const shade = shading && ((x: number, y: number): void => {
+    try { shading.atRadius(Math.hypot(x, y) * (1 + 2 ** -40)); } catch {
+      fail("lens.vignetting covers " + vignetting!.normalizationRadiusMm * vignetting!.maximumNormalizedRadius + " mm from the axis (normalizationRadiusMm × maximumNormalizedRadius), " +
+        "and the capture reads the lens " + Math.hypot(x, y).toFixed(4) + " mm from the axis: extend the profile, or narrow the frame (output.width, output.height, " +
+        "sensor.pixelPitchMicrometers or output.region).");
+    }
+  });
+  const checkLensField = (r: number): void => {
+    const field = lensFieldMapping && lensFieldMapping.projectionModel !== "rectilinear" && catalogue?.kind !== "fisheye" && !layered ? lensFieldMapping : undefined;
+    if (!field && !shade || displayView || idealReference) return;
+    const prepared = field && prepareEnvironmentLensFieldMapping(field), mm = pitch / 1000;
+    // lens.psf's farthest tap from its destination, mm (sensorPsfSourcePoint); a malformed profile is refused where it is parsed.
+    let px = 0, py = 0;
+    if (lensPsf) for (const { kernel: k } of lensPsf.configuration.psf.profile.nodes) {
+      px = Math.max(px, Math.max(k.centerSampleX, k.widthSamples - 1 - k.centerSampleX) * k.samplePitchMicrometersX / 1000);
+      py = Math.max(py, Math.max(k.centerSampleY, k.heightSamples - 1 - k.centerSampleY) * k.samplePitchMicrometersY / 1000);
+    }
+    for (const sx of [-1, 1]) for (const sy of [-1, 1]) for (const q of queryOffsetsSites) {
+      const x = ((sx < 0 ? readX0 : readX1) - readCx + sx * r + q.x) * mm + sx * px, y = ((sy < 0 ? readY0 : readY1) - readCy + sy * r + q.y) * mm + sy * py;
+      shade?.(x, y);
+      if (!prepared) continue;
+      let cause = "A ray does not point toward the scene plane.";
+      try { const { ideal } = undistortedImagePoint(prepared, { x, y: -y }); if (lensProjectionDirectionValue(field.projectionModel, imageDistanceMm, ideal.x, ideal.y).z > 0) continue; } catch (error) { cause = (error as Error).message; }
+      fail(imageSpaceOptions[0] + ": " + cause + LENS_FIELD_HINT);
+    }
+  };
+  checkLensField(0);
   // #565, #588: the in-focus diffraction PSF's and a catalogue lens's PSF quadrature read each tap's source on this lattice (the two are
   // never combined). With rotation or a moving subject (#551) under a rolling shutter (each row has its own instants, so a band per
   // instant, about 1.1–1.2× the time) that is the option's exact method, and each tap's own point its fast one (lens.diffraction,
@@ -3274,8 +3416,14 @@ export async function runCapture(options: SimulateCaptureOptions, run: CaptureRu
   const regimeByChannel = {} as Record<Channel, { readoutProfile: ReadoutProfile; regimeId: string }>;
   for (const channel of CHANNELS) {
     const asset = body.readout.find((a) => a.profile.channelId === channel) ?? fail("Camera readout lacks channel " + channel + ".");
-    const chain = resolveGenericIsoSignalChain({ profile: body.signalChain, isoCapability: body.iso, requestedIsoSetting: { kind: "standard", exposureIndex: resolvedIso },
-      captureModeId: IDS.mode, readoutProfile: asset.profile });
+    // #906: an ISO the body's exposure profile offers and its ISO profile, signal chain or readout does not resolve is refused by the preset's fields.
+    let chain;
+    try {
+      chain = resolveGenericIsoSignalChain({ profile: body.signalChain, isoCapability: body.iso, requestedIsoSetting: { kind: "standard", exposureIndex: resolvedIso },
+        captureModeId: IDS.mode, readoutProfile: asset.profile });
+    } catch (error) {
+      fail("camera.body.exposure.iso offers ISO " + resolvedIso + ", which camera.body.iso, camera.body.signalChain and camera.body.readout do not resolve: " + (error as Error).message);
+    }
     regimeByChannel[channel] = { readoutProfile: characterizeReadout(asset.profile, chargeScale, characteristics, tierReadNoiseScale), regimeId: chain.readout.regime.regimeId };
   }
   const capacityOf = (scale: number): number => {
@@ -3286,7 +3434,7 @@ export async function runCapture(options: SimulateCaptureOptions, run: CaptureRu
   // #595: the same readout at the native photosite (a tier's 6 µm reference, a profile's own pitch): the area rule (or the full well's link) at
   // that pitch, and the read noise of one photosite (a profile's body carries the view's √N, removed here).
   const nativeScale = chargeScaleAt(nativePitch);
-  // sensor.readNoise is per photosite on a tier and a profile alike (owner decision 2026-11-11): the native report takes it as given.
+  // sensor.readNoise is per photosite on a tier and a profile alike (2026-11-11): the native report takes it as given.
   const nativeSensor = { profile: characterizeReadout(body.readout.find((a) => a.profile.channelId === "green")!.profile, nativeScale, characteristics, 1 / profileReadNoiseScale),
     capacityElectrons: capacityOf(nativeScale), pixelPitchMicrometers: nativePitch, framePhotosites: width * height * (pitch / nativePitch) ** 2 };
   assume("sensor.capacityElectrons", "derived", capacityElectrons, "Physical charge capacity set to the body's largest declared pre-ADC saturation (its base-ISO saturation signal), so storage never clips before the declared readout white.");
@@ -3477,13 +3625,19 @@ export async function runCapture(options: SimulateCaptureOptions, run: CaptureRu
 
   // Shared per-site environment pieces (identical objects for every site keep the native task's shared-state fast path).
   const range = { ...FACADE_SPECTRAL_RANGE_NANOMETERS };
-  // EQE breakpoints coincide with the quadrature subintervals, so the quadrature is not split further.
-  const eqeSpacing = (range.maximum - range.minimum) / Math.ceil((range.maximum - range.minimum) / spectralStep);
-  const eqeSamples = (channel: Channel): { nm: number; value: number }[] => {
-    const out: { nm: number; value: number }[] = [];
-    for (let nm = range.minimum; nm <= range.maximum + 1e-9; nm += eqeSpacing) out.push({ nm, value: EQE_SCALE[channel] * estimateCie1931ColorMatchingFunctions(nm)[CMF_KEY[channel]] * 555 / nm * qeScale });
-    return out;
-  };
+  // EQE breakpoints are the quadrature's subintervals: ceil(400 / step) of them, one node each.
+  // #891: the running sum can end just below the range's end (by at most 1.5e-11 nm); that breakpoint is the end itself.
+  // #892: the sum rounds, so a subinterval can be wider than the step by at most 1.3e-11 nm (steps equal to 400 / N). The
+  // quadrature and the operating range get the widest subinterval as their bound; for every other step that is the step.
+  const eqeSpacing = (range.maximum - range.minimum) / Math.ceil((range.maximum - range.minimum) / spectralStep), eqeNm: number[] = [];
+  let eqeWidth = spectralStep;
+  for (let at: number = range.minimum, last = at; at <= range.maximum + 1e-9; at += eqeSpacing) {
+    const edge = at > range.maximum - 1e-9 ? range.maximum : at;   // the quadrature's boundary
+    eqeWidth = Math.max(eqeWidth, edge - last);
+    eqeNm.push(last = Math.max(at, edge));                         // the breakpoints of #891's candidate A
+  }
+  const eqeSamples = (channel: Channel): { nm: number; value: number }[] =>
+    eqeNm.map((nm) => ({ nm, value: EQE_SCALE[channel] * estimateCie1931ColorMatchingFunctions(nm)[CMF_KEY[channel]] * 555 / nm * qeScale }));
   const operatingConditions = { temperatureC: 25, incidenceAngleDegreesFromNormal: 0, polarization: "unpolarized" as const };
   // One single-channel response profile per CFA channel keeps each site's response data small.
   const spectralResponseProfiles = Object.fromEntries(CHANNELS.map((only) => [only, { schemaVersion: "0.1.0" as const, profileId: IDS.spectral, colorSamplingProfileId: IDS.cfa, evidence,
@@ -3509,11 +3663,15 @@ export async function runCapture(options: SimulateCaptureOptions, run: CaptureRu
     operatingRangeProfile: { schemaVersion: "0.1.0" as const, profileId: "facade-linearity-" + channelId, responseApplicationProfileId: "facade-application-" + channelId,
       spectralResponseProfileId: IDS.spectral, colorSamplingProfileId: IDS.cfa, channelId, scientificStatus: "approximation" as const,
       uncertainty: { kind: "not-quantified" as const, limitation: "Declared linear photo response for the idealized sensor." }, evidence,
-      inputRange: { kind: "wavelength-integrated-geometric-aperture-radiant-power" as const, unit: "W" as const, minimumInclusive: 0, maximumInclusive: 1 },
+      // #879: with `illumination` a light close to the plane can put more than 1 W on a pixel; the request renders overexposed. The most
+      // the tier presets allow (a flash of 1e9 cd·s and eight points of 1e9 cd, all 1 mm from a reflectance-1 plane with a 771–780 nm
+      // spectrum, 1/8000 s, f/0.5, 1000 µm sites) measured between 1e4 and 1e5 W per pixel; 1e15 W is ten decades above it.
+      // A caller camera preset's shortest shutter is at least 1 ns (camera-preset.ts), where the same lights give about 1.25e10 W.
+      inputRange: { kind: "wavelength-integrated-geometric-aperture-radiant-power" as const, unit: "W" as const, minimumInclusive: 0, maximumInclusive: mixed ? 1e15 : 1 },
       wavelengthApplicability: { wavelengthBasis: "vacuum" as const, minimumNanometers: range.minimum, maximumNanometers: range.maximum, containment: "requested-range-must-be-contained" as const },
       linearityCriterion: { maximumAbsoluteRelativeDeviation: 0.01 },
       spatialLinearityModel: { kind: "linear-superposition-over-geometric-aperture" as const, scientificStatus: "approximation" as const, evidence, limitation: "Declared linear superposition." },
-      spectralInputModel: { kind: "per-spectral-bin" as const, maximumBinWidthNanometers: Math.max(spectralStep, 20), scientificStatus: "approximation" as const, evidence, limitation: "Declared per-bin linearity." },
+      spectralInputModel: { kind: "per-spectral-bin" as const, maximumBinWidthNanometers: Math.max(eqeWidth, 20), scientificStatus: "approximation" as const, evidence, limitation: "Declared per-bin linearity." },
       referenceConditions: operatingConditions, referenceConditionPolicy: { kind: "exact-match-required" as const } } }])) as Record<Channel, { responseApplication: unknown; operatingRangeProfile: unknown }>;
   const localExposure = { bindingProfile, exposureWindowInput: { ...exposureWindow, nativeRaster } };
   const sceneBindings = {
@@ -3554,7 +3712,7 @@ export async function runCapture(options: SimulateCaptureOptions, run: CaptureRu
     limitation: "Caller-declared radial relative illumination applied by the capture facade; not a measured lens." } :
     { kind: "unity" as const, evidence, limitation: "No vignetting or field throughput loss applied by the facade." };
   const spectralSamplingByChannel = Object.fromEntries(CHANNELS.map((channelId) => [channelId, { channelId, wavelengthBasis: "vacuum" as const, wavelengthRangeNanometers: range,
-    maximumSubintervalWidthNanometers: spectralStep }])) as Record<Channel, unknown>;
+    maximumSubintervalWidthNanometers: eqeWidth }])) as Record<Channel, unknown>;
   // Diffraction (2.1): Airy kernels at the resolved f-number on the site pitch, one per spectral node of the sensor quadrature.
   // #741: a layered scene's lattice holds a catalogue lens's PSF (the environment declares none).
   let diffraction: DiffractionLimitedPsfProfile | undefined, diffractionPsf: typeof lensPsf | undefined, diffractionLattice = !!layered?.catalogue;
@@ -3570,7 +3728,7 @@ export async function runCapture(options: SimulateCaptureOptions, run: CaptureRu
     // The default reach is capped at the 32-site convolution limit; a capped window ends inside the third dark ring, and the
     // larger tail energy outside it is listed per wavelength like any other (2.2.1 states the cap in the explanation).
     const thirdRingSites = Math.max(1, Math.ceil(AIRY_THIRD_ZERO_PER_LAMBDA_N * lambdaN / pitch)), third = Math.min(32, thirdRingSites);
-    // #732 (owner decision 2026-11-21): a fast request without an explicit radius takes the window to the second dark ring.
+    // #732 (2026-11-21): a fast request without an explicit radius takes the window to the second dark ring.
     const second = Math.min(32, Math.ceil(AIRY_SECOND_ZERO_PER_LAMBDA_N * lambdaN / pitch)), window = diffractionRadiusOption === null && resolveFast(diffractionFast, fastTop) && second < third;
     const kernelRadiusSamples = diffractionRadiusOption ?? (window ? second : third);
     // #761, #762: where the lattice taps' quadrature (#565) would pass the bound of 100000 scene queries per site (a request refused before
@@ -3669,6 +3827,33 @@ export async function runCapture(options: SimulateCaptureOptions, run: CaptureRu
       }
     }
   }
+  // lens.diffraction's kernel taps too, once its radius is known (#908).
+  if (diffraction) checkLensField(diffraction.kernelRadiusSamples);
+  // A caller lens.psf's kernel is resolved at each rendered site's query points (the centre plus the query offsets): at each corner site, the points
+  // it reads farthest along x, along y and from the axis (the 2-D grid brackets each axis alone, the rotational mode the radius), and the
+  // point read nearest the axis, for the first and last spectral node. The resolver keeps the rotational and wavelength rules. Not for the ideal reference (no lens PSF) or a
+  // catalogue lens, whose built 5 × 5 grid spans the native raster plus its kernel radius, the query reach and a site (above), so it
+  // covers these points by construction: the check would only take time.
+  if (lensPsf && !catalogue && !idealReference) {
+    const w = quadratureWavelengths(), points: { x: number; y: number }[] = [];
+    for (const sx of [-1, 1]) for (const sy of [-1, 1]) {
+      const at = (q: { x: number; y: number }): { x: number; y: number } => ({ x: ((sx < 0 ? readX0 : readX1) - readCx + q.x) * pitch / 1000, y: ((sy < 0 ? readY0 : readY1) - readCy + q.y) * pitch / 1000 });
+      const farthest = (score: (p: { x: number; y: number }) => number): { x: number; y: number } =>
+        queryOffsetsSites.map(at).reduce((best, p) => (score(p) > score(best) ? p : best));
+      points.push(farthest((p) => sx * p.x), farthest((p) => sy * p.y), farthest((p) => Math.hypot(p.x, p.y)));
+    }
+    // The read point nearest the axis (a rotational profile's radii may start above zero): for each offset, the site whose centre is nearest
+    // its negative along each axis (centres at i − (n − 1)/2 sites, i within the rendered rectangle); the nearest over the offsets.
+    const nearest = (lo: number, hi: number, c: number, v: number): number => (Math.min(hi, Math.max(lo, Math.round(c - v))) - c + v) * pitch / 1000;
+    points.push(queryOffsetsSites.map((q) => ({ x: nearest(readX0, readX1, readCx, q.x), y: nearest(readY0, readY1, readCy, q.y) }))
+      .reduce((best, p) => (Math.hypot(p.x, p.y) < Math.hypot(best.x, best.y) ? p : best)));
+    try { for (const { x, y } of points) for (const wavelengthNm of [w[0]!, w[w.length - 1]!]) resolveLensSampledPsfKernel({ ...lensPsf.configuration.psf, wavelengthNm, fieldPointMm: { x, y: -y } }); } catch (error) {
+      const message = (error as Error).message;
+      // The field axes' text (fieldPointMm.x or .y, or in the rotational mode the field radius); not the wavelength axis's.
+      fail("lens.psf: " + message + (/^(fieldPointMm\.|The field radius)/u.test(message) ? " The profile's field grid must cover the frame's sites (to " +
+        +Math.max(...points.map((p) => Math.abs(p.x))).toPrecision(6) + " mm by " + +Math.max(...points.map((p) => Math.abs(p.y))).toPrecision(6) + " mm from the axis)." : ""));
+    }
+  }
   const psf = lensPsf ?? (diffractionObjectSpace ? { kind: "not-applied" as const, evidence,
     limitation: "No environment PSF: lens diffraction is applied upstream by the scene provider as an object-space convolution (request.diffraction)." } : undefined) ??
     (defocusSiteKernels && defocusImageSpace ? { kind: "not-applied" as const, evidence, limitation: "No environment PSF: lens defocus" + (diffraction ? " (with lens.diffraction)" : "") +
@@ -3758,8 +3943,11 @@ export async function runCapture(options: SimulateCaptureOptions, run: CaptureRu
   // #733, #791: the tabulated check's provider for the frame's 2 × 2 block at (x, y), so every region takes the frame's method.
   const frameChecks = (x: number, y: number): PlanarSceneRadianceProvider["evaluateRadiance"] => diffractedProvider({ x, y, width: 2, height: 2 }).evaluateRadiance;
   // #730 facade-19: a capture over the bound is refused here, with its factors (before: only with the filter; the display view keeps that).
-  if ((antiAliasing || !displayView) && perSite > 1e5) fail("These options need " + perSite + " scene queries per site (temporal samples × spectral nodes × pupil rays × filter spots × " +
-    "pixel-aperture nodes × PSF taps: " + [temporalSampleCount, ...queryFactors, perSite / queriesPerSite * psfTaps].join(" × ") + "); the environment admits at most 100000.");
+  // #895: the estimate holds one spare spectral node (the tiles, the lattice switch and the declared maximum keep it, so no working
+  // request or digest moves); the bound and its refusal take the quadrature's own count, ⌈400/step⌉ nodes.
+  const spectralNodes = queryFactors[0]! - 1, needed = perSite / queryFactors[0]! * spectralNodes;
+  if ((antiAliasing || !displayView) && needed > 1e5) fail("These options need " + needed + " scene queries per site (temporal samples × spectral nodes × pupil rays × filter spots × " +
+    "pixel-aperture nodes × PSF taps: " + [temporalSampleCount, spectralNodes, ...queryFactors.slice(1), perSite / queriesPerSite * psfTaps].join(" × ") + "); the environment admits at most 100000.");
   const evaluations = nativeWidth * nativeHeight * perSite;
   // The native task admits at most 100 000 radiance queries per tile.
   const tileWidth = Math.max(1, Math.min(256, Math.floor(100_000 / perSite)));
@@ -3833,15 +4021,16 @@ export async function runCapture(options: SimulateCaptureOptions, run: CaptureRu
   // #632: lens.catalogue's veiling glare (flare; not in the ideal reference) and breathing, opt-in; the ghosts are reported, not rendered.
   if (catalogueBreathing && subject) fail("lens.catalogue.breathing cannot be combined with motion.subject.");
   const veil = catalogueFlare && catalogueTaps !== undefined ? { fraction: catalogue!.character.strayLight.veilingGlareFraction,
-    step: lensKit!.genericLensVeilStep(nativeWidth, nativeHeight, catalogueFastRequested) } : undefined;
-  if (veil && (rotating || subject || boxSamples !== 1 || antiAliasing || mixed || provider.chartMaterialAt === undefined || provider.materialRadiance === undefined))
-    fail("lens.catalogue.flare needs a still camera and a chart or material scene under uniform light, without sensor.antiAliasing or sensor.pixelAperture.");
+    step: lensKit![LK_GENERIC_LENS_VEIL_STEP](nativeWidth, nativeHeight, catalogueFastRequested) } : undefined;
+  if (veil && (rotating || subject || boxSamples !== 1 || mixed || provider.chartMaterialAt === undefined || provider.materialRadiance === undefined))
+    fail("lens.catalogue.flare needs a still camera and a chart or material scene under uniform light, without sensor.pixelAperture.");
   if (catalogueFlare || breathing) loadedKit(optInKit)[OK_CATALOGUE_OPTICS_ASSUMPTIONS](assume, catalogue!, breathing ? { scale: breathingScale, planeDistanceM } : undefined, catalogueFlare, veil);
   // #744: a layered view maps its own lattice through the lens geometry (layered-scene-setup.ts), not through the lens signal.
-  const viewLensKit = displayView && lensGeometry && !layered?.multi ? await kitLoader("display view lens", () => import("./display-view-lens-signal.js")).load() : undefined;
+  // VIEW_LENS_KIT by position: [0] createDisplayViewLensPsf, [1] prepareDisplayViewLensSignal, [2] undistortedImagePointNewton.
+  const viewLensKit = displayView && lensGeometry && !layered?.multi ? await kitLoader("display view lens", () => import("./display-view-lens-signal.js").then((kit) => kit.VIEW_LENS_KIT)).load() : undefined;
   // 2.20.0: the field zones are lens.catalogue's fast method in the view; exact resolves the PSF at every site (zones of one site).
   const displayViewLensPsf = viewLensKit && catalogue && lensPsf ?
-    viewLensKit.createDisplayViewLensPsf(lensPsf.configuration.psf as Parameters<typeof viewLensKit.createDisplayViewLensPsf>[0], catalogueKernelRadius, nativeWidth, nativeHeight, pitch,
+    viewLensKit[0](lensPsf.configuration.psf as Parameters<typeof viewLensKit[0]>[0], catalogueKernelRadius, nativeWidth, nativeHeight, pitch,
       // #760: the Quality kit's batch resolver (the same kernels), loaded with the lens geometry.
       catalogueFastRequested ? undefined : Math.max(nativeWidth, nativeHeight), qualityKit.loaded?.[QK_RESOLVE_LENS_PSF_KERNELS_AT]) : undefined;
     // #655 step 6: the uniform-window fast method (lens.catalogue's fast) on chart and material scenes; it runs on the CPU.
@@ -3858,7 +4047,7 @@ export async function runCapture(options: SimulateCaptureOptions, run: CaptureRu
   // #661: the raw geometry and the lens signal's setup are kept for the GPU lens passes (setup.gpu.lens), which evaluate the raw coefficients.
   const viewLensRaw = viewLensKit && lensFieldMapping?.distortion?.kind === "radial" ? { focalLengthMm, focusDistanceM,
     angularVelocityRadPerSec: angular, ...(handShake ? { handShake } : {}), lensMapping: prepareEnvironmentLensFieldMapping(lensFieldMapping), ...(vignetting ? { vignetting } : {}),
-    undistort: viewLensKit.undistortedImagePointNewton } : undefined;
+    undistort: viewLensKit[2] } : undefined;
   // #746: a layered scene's lattice turns with the camera (layered-scene-setup.ts), at the environment's temporal midpoints: (i + ½)·shutter/T under a global shutter.
   if (rotating && layered) layered.motion = [angular, handShake, Array.from({ length: temporalSampleCount }, (_, i) => (i + 0.5) * (shutterSeconds / temporalSampleCount)),
     rollingRotation && rollingSiteTimes(), regionNative];
@@ -3866,7 +4055,7 @@ export async function runCapture(options: SimulateCaptureOptions, run: CaptureRu
     times: rotating || subject ? Array.from({ length: temporalSampleCount }, (_, i) => (i + 0.5) * (shutterSeconds / temporalSampleCount)) : [0], timesAt: rollingRotation ? rollingSiteTimes() : undefined,
     distanceM: planeDistanceM, metresPerFrameUnit,
     pitch, imagingArea, boxSamples, spots: antiAliasing ? antiAliasing.components : [{ offsetMicrometers: { x: 0, y: 0 } }], psf: displayViewLensPsf, zeroBeyondHorizon: catalogue?.kind === "fisheye", ...(veil ? { veil } : {}) };
-  const lensSignal = viewLensKit ? viewLensKit.prepareDisplayViewLensSignal(viewLensSetup!, nativeWidth, nativeHeight,
+  const lensSignal = viewLensKit ? viewLensKit[1](viewLensSetup!, nativeWidth, nativeHeight,
   (diffraction ? diffraction.kernelRadiusSamples : 0) + (displayViewDefocus ? (bokehAxisKernel?.radius ?? defocusDiscKernelRadius(displayViewDefocus.diameterSites)) : 0) + catalogueKernelRadius +
     Math.max(0, ...queryOffsetsSites.map((o) => Math.max(Math.abs(o.x), Math.abs(o.y)))) - 0.5, catalogue ? "lens.catalogue" : imageSpaceOptions.join(", ")) : undefined;
   // #535: the green channel's expected charge from an 18 % Lambertian grey patch (radiance 0.18·E·S(λ)/π) next to the axis, and the sensor report;
@@ -3879,19 +4068,19 @@ export async function runCapture(options: SimulateCaptureOptions, run: CaptureRu
       readoutSeconds: characteristics?.readoutSeconds ?? (body as { rollingReadoutTiming?: { profile: { spatialSamplingSkewSeconds?: { value: number } } } }).rollingReadoutTiming?.profile.spatialSamplingSkewSeconds?.value ?? null }, sitePattern);
   // #589: each channel's effective dispersion (its own response × the illuminant at the capture's spectral nodes) for the catalogue
   // lens's lateral-colour corrections: the developed ones, in a DNG the opcodes (#587), and (#628) the display view's, so all use the same channel scales.
-  let channelDispersion: ReturnType<NonNullable<typeof lensKit>["channelEffectiveDispersion"]> | undefined;
+  let channelDispersion: ReturnType<LensKit[typeof LK_CHANNEL_EFFECTIVE_DISPERSION]> | undefined;
   const captureChannelDispersion = (): NonNullable<typeof channelDispersion> => {
     if (channelDispersion) return channelDispersion;
     const { electronsPerRadiance, wavelengths } = axisChannelResponse("simulateCapture");
-    return channelDispersion = lensKit!.channelEffectiveDispersion(wavelengths, CHANNELS.map((c) => wavelengths.map((nm) => electronsPerRadiance[c].get(nm) ?? 0)), wavelengths.map((nm) => illuminant.shape.evaluate(nm)));
+    return channelDispersion = lensKit![LK_CHANNEL_EFFECTIVE_DISPERSION](wavelengths, CHANNELS.map((c) => wavelengths.map((nm) => electronsPerRadiance[c].get(nm) ?? 0)), wavelengths.map((nm) => illuminant.shape.evaluate(nm)));
   };
   // #628: the display view's lens corrections and sharpening (display-view-detail.ts), with the capture's own correction and mask.
   const viewDetail = displayView && (lensCorrectionSelection || sharpening) ? { fast: fastTop, ...(sharpening ? { sharpening } : {}),
-    ...(lensCorrectionSelection ? { lens: { correction: lensKit!.prepareDevelopedLensCorrection(catalogue!, lensCorrectionSelection, width, height, pitch / 1000, captureChannelDispersion()),
-      cornerStops: lensCorrectionSelection.vignetting ? catalogueCornerStops : null, selection: lensCorrectionSelection, create: lensKit!.createDisplayViewLensCorrection } } : {}) } : undefined;
+    ...(lensCorrectionSelection ? { lens: { correction: lensKit![LK_PREPARE_DEVELOPED_LENS_CORRECTION](catalogue!, lensCorrectionSelection, width, height, pitch / 1000, captureChannelDispersion()),
+      cornerStops: lensCorrectionSelection.vignetting ? catalogueCornerStops : null, selection: lensCorrectionSelection, create: lensKit![LK_CREATE_DISPLAY_VIEW_LENS_CORRECTION] } } : {}) } : undefined;
   // #595: the native photosite's figures (their own module, so a bundler can split them off the default path).
   sensor.native = nativeSensorReport(sensor, regimeByChannel.green.regimeId, greyElectrons, DARK_CURRENT_ELECTRONS_PER_SECOND * shutterSeconds, nativeSensor, fixedPattern);
-  const context: DisplayViewRunContext = { sensor, viewFast: { uniformSampling: fastTop, rendering: fastTop, layers: fastTop }, layered, lensGeometry, defocusBokeh, queryOffsetsSites, irradianceScale, viewDetail, gamutHandling, lens: lensSignal, lensPsf: displayViewLensPsf, lensUniformWindows: uniformWindows, lensGpu: viewLensRaw && { lens: viewLensSetup!, geometry: viewLensRaw }, movingScene, ahd, fastReport, antiAliasing, aspect, assume, assumptions, axisChannelResponse, boxSamples, buildProvider, callerScene, chart, materialLayers, chartReport, chartSize, diffraction, defocus: displayViewDefocus, diffractionPsf, fNumber, focalLengthMm, focusDistanceM, height, highlightMode, exposureGain, illuminanceLux, illuminant, illuminantOption, imagingArea, intentOf, metresPerFrameUnit, framedWidthM, noiseSeed, outputOptions, parsedView, pitch, preset, provider, regimeByChannel, resolvedIso, isoReport, standardExposureDeviationStops: exposureDeviationStops, standardExposureIlluminanceLux: exposureIlluminanceLux, greyCardDeviationStops: exposureGreyCardDeviationStops, metering, sceneOption, scenePreset, shutterSeconds, started, subjectDistanceM, toneCurve, whiteBalanceOption, whiteBalanceState, width, checkAbort, margin, mode, nativeHeight, nativeWidth, sourceSha256, yieldControl, kelvinWhiteBalanceInput,
+  const context: DisplayViewRunContext = { sensor, viewFast: { uniformSampling: fastTop, rendering: fastTop, layers: fastTop }, layered, lensGeometry, shade, defocusBokeh, queryOffsetsSites, irradianceScale, viewDetail, gamutHandling, lens: lensSignal, lensPsf: displayViewLensPsf, lensUniformWindows: uniformWindows, lensGpu: viewLensRaw && { lens: viewLensSetup!, geometry: viewLensRaw }, movingScene, ahd, fastReport, antiAliasing, aspect, assume, assumptions, axisChannelResponse, boxSamples, buildProvider, callerScene, chart, materialLayers, chartReport, chartSize, diffraction, defocus: displayViewDefocus, diffractionPsf, fNumber, focalLengthMm, focusDistanceM, height, highlightMode, exposureGain, illuminanceLux, illuminant, illuminantOption, imagingArea, intentOf, metresPerFrameUnit, framedWidthM, noiseSeed, outputOptions, parsedView, pitch, preset, provider, regimeByChannel, resolvedIso, isoReport, standardExposureDeviationStops: exposureDeviationStops, standardExposureIlluminanceLux: exposureIlluminanceLux, greyCardDeviationStops: exposureGreyCardDeviationStops, metering, sceneOption, scenePreset, shutterSeconds, started, subjectDistanceM, toneCurve, whiteBalanceOption, whiteBalanceState, width, checkAbort, margin, mode, nativeHeight, nativeWidth, sourceSha256, yieldControl, kelvinWhiteBalanceInput,
     mixedIllumination: mixedKit && lightKit };
   // #652: result.scene.layers and the layered kernels, at the resolved f-number.
   layered?.report(context);
@@ -3954,9 +4143,9 @@ export async function runCapture(options: SimulateCaptureOptions, run: CaptureRu
       const mapping = perceptual ? prepareRgbGamutMapping({ colorSpace: colorEncoding!, method: "cielab-hue-preserving-chroma-compression", kneeFraction: PERCEPTUAL_GAMUT_KNEE_FRACTION }) : undefined;
       samples = encodeSdrFromLinear(rgb, colorEncoding!, pngBitDepth!, mapping).samples;
     }
-    const encodedPng = format === "png" ? loadedKit(exportKit).serializePngImage({ width: outputWidth, height: outputHeight, bitDepth: pngBitDepth!, samples, colourEncoding: pngColourEncoding(colorEncoding!),
-      ...(raisedPixels === undefined || outputWidth * outputHeight <= loadedKit(exportKit).PNG_ENCODER_LIMITS.maximumPixels ? {} : { maximumPixels: raisedPixels }) }) : undefined;
-    const png = encodedPng && textMetadata ? loadedKit(exportKit).addPngTextMetadata(encodedPng, textMetadata) : encodedPng;
+    const encodedPng = format === "png" ? loadedKit(exportKit)[2]({ width: outputWidth, height: outputHeight, bitDepth: pngBitDepth!, samples, colourEncoding: pngColourEncoding(colorEncoding!),
+      ...(raisedPixels === undefined || outputWidth * outputHeight <= loadedKit(exportKit)[3].maximumPixels ? {} : { maximumPixels: raisedPixels }) }) : undefined;
+    const png = encodedPng && textMetadata ? loadedKit(exportKit)[5](encodedPng, textMetadata) : encodedPng;
     if (png) assumeTextMetadata(TEXT_METADATA_LAYOUT.png);
     const referenceMs = clockMs() - referenceStarted;
     assume("reference.kind", "model", "ideal-reference",
@@ -4026,10 +4215,11 @@ export async function runCapture(options: SimulateCaptureOptions, run: CaptureRu
   let tabulated: Awaited<ReturnType<typeof renderTabulatedNativeRaw>>, perTapSum = false;
   // #568: lens.catalogue's fast method: expected electrons integrated per site at use, with the PSF blended over a field grid (catalogue-lens-signal.ts), for a
   // still camera, site-centre queries and a chart or material scene; verified per CFA phase against the exact chain within its tolerance.
-  let catalogueFastRun: { columns: number; rows: number; resolved: number; verificationRelativeDifference: number; subdivisions: number; boxSamples: number } | undefined;
+  let catalogueFastRun: { columns: number; rows: number; resolved: number; verificationRelativeDifference: number; subdivisions: number; boxSamples: number; spots?: number | undefined } | undefined;
   const catalogueFastEligible = (catalogueFastRequested || veil !== undefined) && catalogueTaps !== undefined && lensKit !== undefined && lensPsf !== undefined && dngParts === undefined && tabulatedScene &&
-    // #629: the box pixel aperture takes the fast method; flare (#632) keeps its exact kernels on the point aperture.
-    !pupil && !rotating && !subject && (boxSamples === 1 || veil === undefined) && !antiAliasing && distortion?.kind === "radial" && provider.chartMaterialAt !== undefined && provider.materialRadiance !== undefined;
+    // #629: the box pixel aperture takes the fast method; flare (#632) keeps its exact kernels on the point aperture. #825: sensor.antiAliasing
+    // takes it on a fast request; an exact request with the filter keeps the exact method (#826: flare too).
+    !pupil && !rotating && !subject && (boxSamples === 1 || veil === undefined) && distortion?.kind === "radial" && provider.chartMaterialAt !== undefined && provider.materialRadiance !== undefined;
   // The tabulated paths' channel response per spectral node and material tables (the fast catalogue path and the expected-signal path).
   // #550: under mixed lighting a point's radiance is not its material's, so the tables read the provider's radiance instead (materials undefined).
   const tabulatedTables = (): { wavelengths: number[]; perNode: [Float64Array, Float64Array, Float64Array]; materials: Parameters<typeof buildExpectedSignalInput>[0]["materials"] } => {
@@ -4046,9 +4236,9 @@ export async function runCapture(options: SimulateCaptureOptions, run: CaptureRu
     const { signalInput } = buildExpectedSignalInput({ nativeWidth, nativeHeight, width, wavelengths, perNode, apertureNodes: apertureNodeOffsets(1), boxSamples: 1, antiAliasing: undefined, pitch,
       materials, radianceAt: provider.radianceAt, imagingArea, focalLengthMm, focusDistanceM, subjectDistanceM: planeDistanceM, metresPerFrameUnit, caller: "simulateCapture" });
     const radial = (distortion as Extract<SimulateCaptureLensDistortion, { kind: "radial" }>).profile;
-    // #603: the grid follows the request's quality: 2.20.0's faster grid on a fast request (but for the measured lenses that keep the
-    // full one), the full one on an exact one.
-    const gridSubdivisions = lensKit!.catalogueFastGridSubdivisions(catalogue!.lensId, fastTop);
+    // #603: the grid follows the request's quality: on a fast request the faster grid, or (#839) the finer one for a fisheye projection;
+    // on an exact one (#855) the exact grid's 20 cells.
+    const gridSubdivisions = lensKit![LK_CATALOGUE_FAST_GRID_SUBDIVISIONS](catalogue!.kind === "fisheye", fastTop);
     // #733: the check reads the whole frame's top-left and centre 2 × 2 blocks (a region's own provider covers only the region, so
     // there each block is read through a provider windowed to it; the window never changes a value), so every region takes the frame's method.
     // #632: with flare, an exact request takes each site's exact kernels (the exact method's sum), and a fast one whose check fails does too.
@@ -4059,17 +4249,20 @@ export async function runCapture(options: SimulateCaptureOptions, run: CaptureRu
       catch { return undefined; }
     };
     const render = async (exactKernels: boolean): Promise<typeof tabulated> => {
-      const signal = lensKit!.createCatalogueLensSignal({ nativeWidth, nativeHeight, pitch, psf: lensPsf!.configuration.psf, wavelengthsNm: wavelengths, electronsPerRadiance: perNode, gridSubdivisions,
+      if (!exactKernels && antiAliasing && !fastTop) return undefined;
+      const signal = lensKit![LK_CREATE_CATALOGUE_LENS_SIGNAL]({ nativeWidth, nativeHeight, pitch, psf: lensPsf!.configuration.psf, wavelengthsNm: wavelengths, electronsPerRadiance: perNode, gridSubdivisions,
         scene: signalInput.scene as Extract<typeof signalInput.scene, { kind: "materials" }>, channelAt: signalInput.channelAt,
         distortion: { normalizationRadiusMm: radial.normalizationRadiusMm, coefficients: { k1: radial.coefficients.k1, k2: radial.coefficients.k2 ?? 0, k3: radial.coefficients.k3 ?? 0 } },
         ...(vignetting ? { vignetting } : {}), projection: projection === "fisheye-equisolid-angle" ? projection : "rectilinear", outsideImageCircleSeesNothing: catalogue!.kind === "fisheye",
-        focalLengthMm, focusDistanceM, distanceM: planeDistanceM, metresPerFrameUnit, ...(exactKernels ? { exactKernels } : {}), ...(veil ? { veil: { ...veil, key: veilKey() } } : {}),
-        // #629: the box pixel aperture's N × N nodes (midpoint rule, equal weights), folded into each lattice point's scene value.
-        ...(boxSamples > 1 ? { queryOffsets: apertureNodeOffsets(boxSamples).map((o) => ({ ...o, weight: 1 / (boxSamples * boxSamples) })) } : {}) });
+        focalLengthMm, focusDistanceM, distanceM: planeDistanceM, metresPerFrameUnit, ...(exactKernels ? { exactKernels } : fastTop ? {} : { exactGrid: (await kitLoader("catalogue lens", lensKit![LK_LOAD_CATALOGUE_EXACT_GRID]).load()).catalogueExactGrid }), ...(veil ? { veil: { ...veil, key: veilKey() } } : {}),
+        // #629: the box pixel aperture's N × N nodes (midpoint rule, equal weights) and #825 the filter's spots (their weights), folded into each
+        // lattice point's scene value. #855: an exact request's grid takes the kink lines and the edge check; over its tolerance, the exact chain.
+        ...(antiAliasing || boxSamples > 1 ? { queryOffsets: queryOffsetsSites.map((o, k) => ({ ...o, weight: (antiAliasing ? antiAliasing.components[k % antiAliasing.components.length]!.normalizedWeight : 1) / (boxSamples * boxSamples) })) } : {}) });
+      if (signal.grid.exact?.over) return undefined;
       const out = await renderTabulatedNativeRaw({ input: environmentRaw, region: regionNative, siteInput, evaluateRadiance: rawProvider().evaluateRadiance,
-        electrons: signal, relativeTolerance: lensKit!.CATALOGUE_FAST_VERIFICATION_TOLERANCE, frameChecks, onTile: rawTick, tileWidth, yieldControl: () => yieldControl(), checkAbort,
+        electrons: signal, relativeTolerance: lensKit![LK_CATALOGUE_FAST_VERIFICATION_TOLERANCE], frameChecks, onTile: rawTick, tileWidth, yieldControl: () => yieldControl(), checkAbort,
         ...(signal.veiled ? { adjust: signal.veiled } : {}) });
-      if (out && !exactKernels) catalogueFastRun = { ...signal.grid, verificationRelativeDifference: out.verificationRelativeDifference, subdivisions: gridSubdivisions, boxSamples };
+      if (out && !exactKernels) catalogueFastRun = { ...signal.grid, verificationRelativeDifference: out.verificationRelativeDifference, subdivisions: gridSubdivisions, boxSamples, spots: antiAliasing?.components.length };
       return out;
     };
     tabulated = await render(!catalogueFastRequested);
@@ -4099,7 +4292,7 @@ export async function runCapture(options: SimulateCaptureOptions, run: CaptureRu
     }
     // #791: the verification reads the whole frame's top-left and centre 2 × 2 blocks (as #733), each through a provider windowed
     // to that block, so a region and the whole frame take the same path; the window never changes a value (see diffraction-provider.ts).
-    // #731 (owner decision 2026-11-21: fast and exact requests): with kernels, a chart or material scene's sites take the display view's
+    // #731 (2026-11-21: fast and exact requests): with kernels, a chart or material scene's sites take the display view's
     // per-tap sum of the pre-integrated spectral radiance (#643, #653), one set of (2R + 1)² taps per site instead of one per lattice
     // group (N² groups for an N × N box): the same sum regrouped, within the verification's 1e-9.
     perTapSum = signalInput.kernels !== undefined && signalInput.scene.kind === "materials" && !signalInput.largeKernel;
@@ -4117,13 +4310,13 @@ export async function runCapture(options: SimulateCaptureOptions, run: CaptureRu
   }
   else if (tabulated && veil && !catalogueFastRun) {
     rawOutput = { raw: tabulated.raw, providerEvaluationCount: tabulated.providerEvaluationCount };
-    assume("raw.expectedSignal", "model", { method: "per-site-integrated-electrons-catalogue-psf-exact-kernels", verificationSites: 8, tolerance: lensKit!.CATALOGUE_FAST_VERIFICATION_TOLERANCE },
+    assume("raw.expectedSignal", "model", { method: "per-site-integrated-electrons-catalogue-psf-exact-kernels", verificationSites: 8, tolerance: lensKit![LK_CATALOGUE_FAST_VERIFICATION_TOLERANCE] },
       "#632: the exact method's sum per site (each site's own PSF), checked against the exact chain at the frame's top-left and centre 2 × 2 blocks.");
   }
   else if (tabulated && catalogueFastRun) {
     rawOutput = { raw: tabulated.raw, providerEvaluationCount: tabulated.providerEvaluationCount };
     markFast("lens.catalogue");
-    for (const a of lensKit!.catalogueFastAssumptions(catalogueFastRun)) assume(a.id, "model", a.value, a.explanation);
+    for (const a of lensKit![LK_CATALOGUE_FAST_ASSUMPTIONS](catalogueFastRun)) assume(a.id, "model", a.value, a.explanation);
   }
   else if (tabulated) {
     rawOutput = { raw: tabulated.raw, providerEvaluationCount: tabulated.providerEvaluationCount };
@@ -4204,7 +4397,7 @@ export async function runCapture(options: SimulateCaptureOptions, run: CaptureRu
       return [channel, { conversionGainElectronsPerCode: resolved.regime.systemConversionGainElectronsPerCode.value / (resolved.regime.adc.digitalGain ?? 1),
         readNoiseRmsElectrons: resolved.combinedReadNoiseRmsElectrons }];
     }));
-    const dngStarted = clockMs(), opcodes = dngOpcodeSelection && lensKit!.createDngLensCorrectionOpcodes(resolveCatalogue!(catalogueFrame!, fNumber),
+    const dngStarted = clockMs(), opcodes = dngOpcodeSelection && lensKit![LK_CREATE_DNG_LENS_CORRECTION_OPCODES](resolveCatalogue!(catalogueFrame!, fNumber),
       dngOpcodeSelection, width, height, pitch / 1000, captureChannelDispersion());
     dng = await serializeNativeRawDng({ raw: rawOutput.raw, colorProfile, noise, ...(dngCapturedAtUtc === undefined ? {} : { capturedAtUtc: dngCapturedAtUtc }),
       ...(textMetadata ? { textMetadata } : {}), ...(opcodes ? { opcodeList3: opcodes.opcodeList3 } : {}) });
@@ -4256,7 +4449,7 @@ export async function runCapture(options: SimulateCaptureOptions, run: CaptureRu
   let cornerStops: number | null = null;
   if (lensCorrection) {
     const channelDispersion = captureChannelDispersion();
-    lensCorrection = lensKit!.prepareDevelopedLensCorrection(catalogue!, lensCorrectionSelection!, width, height, pitch / 1000, channelDispersion);
+    lensCorrection = lensKit![LK_PREPARE_DEVELOPED_LENS_CORRECTION](catalogue!, lensCorrectionSelection!, width, height, pitch / 1000, channelDispersion);
     const s = lensCorrectionSelection!, c = lensCorrection, k = (channel: number): number => c.scales[channel]!;
     if (s.vignetting) cornerStops = catalogueCornerStops;
     assume("output.lensCorrections", "model", { profileId: "photivra-" + catalogue!.lensId + ":corrections", ...s, k1: c.k1, channelDispersion, channelScales: { red: k(0), green: k(1), blue: k(2) },
@@ -4288,7 +4481,7 @@ export async function runCapture(options: SimulateCaptureOptions, run: CaptureRu
     }
     if (lensCorrection) {
       const into = imageRegion ?? { x: 0, y: 0, width, height };
-      rgb = lensKit!.applyDevelopedLensCorrection(lensCorrection, rgb, region ?? into, into, cornerStops);
+      rgb = lensKit![LK_APPLY_DEVELOPED_LENS_CORRECTION](lensCorrection, rgb, region ?? into, into, cornerStops);
       outputWidth = into.width; outputHeight = into.height;
     }
     return rgb;
@@ -4361,10 +4554,10 @@ export async function runCapture(options: SimulateCaptureOptions, run: CaptureRu
     const source = { captureId: IDS.capture, imageStateId: "facade-developed", artifactId: "facade-developed-srgb8", sha256: jpegSha, width: outputWidth, height: outputHeight, encoding: "encoded-srgb-8-rgb" as const };
     // The encoder reads every pixel once, in source tiles of at most 256 × 32 aligned to the crop origin.
     const reads = Math.ceil(outputHeight / 32) * Math.ceil(outputWidth / 256), jpegTick = progress("jpeg", reads);
-    const kit = loadedKit(exportKit), jpegTask = kit.createPrintJpegTask({ source, crop: { x: 0, y: 0, width: outputWidth, height: outputHeight }, outputWidth, outputHeight, quantizationStep: jpegStep!,
+    const kit = loadedKit(exportKit), jpegTask = kit[0]({ source, crop: { x: 0, y: 0, width: outputWidth, height: outputHeight }, outputWidth, outputHeight, quantizationStep: jpegStep!,
       maximumEncodedBytes: Math.max(65536, outputWidth * outputHeight * 6), maximumProviderReads: reads,
       // The JPEG records its admission plan, so the raised limit is passed (and recorded) only when the image needs it.
-      ...(raisedPixels === undefined || outputWidth * outputHeight <= kit.PRINT_JPEG_LIMITS.maximumPixels ? {} : { maximumPixels: raisedPixels }) }, {
+      ...(raisedPixels === undefined || outputWidth * outputHeight <= kit[1].maximumPixels ? {} : { maximumPixels: raisedPixels }) }, {
       readTile: async (request) => {
         jpegTick();
         const out = new Uint8Array(request.width * request.height * 3);
@@ -4374,7 +4567,7 @@ export async function runCapture(options: SimulateCaptureOptions, run: CaptureRu
     const jpegEncodeStarted = clockMs();
     await runTask(jpegTask);
     jpeg = jpegTask.takeOutput().bytes;
-    if (textMetadata) jpeg = kit.addJpegTextMetadata(jpeg, textMetadata);
+    if (textMetadata) jpeg = kit[4](jpeg, textMetadata);
     assumeTextMetadata(TEXT_METADATA_LAYOUT.jpeg);
     encodeMs = clockMs() - jpegEncodeStarted;
     assume("output.jpeg", "model", { encoder: "photivra-print-jpeg", iccProfile: "photivra-srgb" }, "Baseline JPEG from the existing print JPEG encoder with an embedded sRGB ICC profile; the source digest covers a sample prefix, length and scene digest.");
@@ -4384,9 +4577,9 @@ export async function runCapture(options: SimulateCaptureOptions, run: CaptureRu
   if (format === "png") {
     const pngStarted = clockMs();
     const kit = loadedKit(exportKit);
-    png = kit.serializePngImage({ width: outputWidth, height: outputHeight, bitDepth: pngBitDepth!, samples: developed.integerSamples, colourEncoding: pngColourEncoding(colorEncoding!),
-      ...(raisedPixels === undefined || outputWidth * outputHeight <= kit.PNG_ENCODER_LIMITS.maximumPixels ? {} : { maximumPixels: raisedPixels }) });
-    if (textMetadata) png = kit.addPngTextMetadata(png, textMetadata);
+    png = kit[2]({ width: outputWidth, height: outputHeight, bitDepth: pngBitDepth!, samples: developed.integerSamples, colourEncoding: pngColourEncoding(colorEncoding!),
+      ...(raisedPixels === undefined || outputWidth * outputHeight <= kit[3].maximumPixels ? {} : { maximumPixels: raisedPixels }) });
+    if (textMetadata) png = kit[5](png, textMetadata);
     assumeTextMetadata(TEXT_METADATA_LAYOUT.png);
     encodeMs = clockMs() - pngStarted;
     assume("output.png", "model", { encoder: "serializePngImage", bitDepth: pngBitDepth, colourEncoding: pngColourEncoding(colorEncoding!) },

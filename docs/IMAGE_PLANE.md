@@ -71,7 +71,7 @@ gloss, paper texture, halftone, curl or fluorescence.
 
 ## The print reflectance lattice
 
-Each pixel's color becomes a reflectance spectrum through a lattice of 5 × 5 × 5 spectra (owner decision, 2026-11-09):
+Each pixel's color becomes a reflectance spectrum through a lattice of 5 × 5 × 5 spectra (2026-11-09):
 
 1. **Nodes.** Per channel, the nodes sit at the sRGB code values 0, ¼, ½, ¾ and 1: uniform in encoded sRGB, so denser in the shadows.
    Their linear values are 0, 0.0508, 0.2140, 0.5225 and 1.
@@ -142,12 +142,6 @@ The cost, measured in Node on one thread (a 6000 × 4000 synthetic photo on a 0.
   library refused the request) or Jakob & Hanika (above the fetch size limit). Their claims here come from the authors' project
   pages and are not used by the method.
 
-**Patents.** A basic free search on 2026-11-09 (Google Patents and web search, with the terms reflectance curve sRGB hyperbolic
-tangent, spectral upsampling RGB reflectance lookup table trilinear interpolation, and converting RGB to reflectance spectrum
-smoothest spectrum lattice) found no patent on smoothest-reflectance reconstruction from RGB or on interpolating precomputed
-spectra in an RGB lattice. The nearest hit, US 7,835,032 B2 (Canon, priority 2006, listed "Expired - Fee Related"), computes
-colorant amounts for a printer's color-separation table from measured reflectances, which is a different task. This is not a
-freedom-to-operate opinion.
 
 ## Accuracy
 
@@ -185,12 +179,12 @@ stratified footprint, or a kernel table above the device's storage limit. Its pi
 (`src/gpu/display-view-image-material-module.ts`; [WebGPU, Display view (Speed)](WEBGPU.md#display-view-speed-on-the-gpu)):
 
 - **Host side.** The host integrates every pixel's three channel signals from its reconstructed spectrum in float64 and rounds
-  them once to float32 (12 bytes per pixel). It builds and writes them 4 MiB of rows at a time and keeps none of them (owner decision, 2026-11-09), so a 24 MP
+  them once to float32 (12 bytes per pixel). It builds and writes them 4 MiB of rows at a time and keeps none of them (2026-11-09), so a 24 MP
   photo needs about 4 MiB of host memory for them instead of 288 MB per scene (two scenes were kept, 576 MB).
   - **When they fit one storage binding**, they are uploaded once per scene and kept on the device.
   - **Otherwise each band** of display rows uploads only the pixel rows its native site rows reach. That is the print-local v of
     the band's first and last site rows at every query offset, plus two rows either side. The renderer caps a band's display rows
-    so that those rows fit the binding (owner decision, 2026-11-09), down to one display row: a band is never smaller. A large photo
+    so that those rows fit the binding (2026-11-09), down to one display row: a band is never smaller. A large photo
     therefore fits in bands unless the photo rows that one display row reaches do not fit one binding (a strongly reduced, very
     wide photo): the render is then refused by name, `insufficient-limits` ("A band's pixel signals exceed the device's storage
     binding limit."), and under `gpu: "auto"` the view runs on the CPU reference labelled with that reason (`gpu-09` in
@@ -207,7 +201,7 @@ stratified footprint, or a kernel table above the device's storage limit. Its pi
 - **The bound.** The kernel's a-priori bound grows by the module's ten roundings: γ₇₄ instead of γ₆₄ on the expected value,
   doubled.
 
-**Quality** (diffraction, `lens.defocus`, the anti-aliasing filter's spots, AHD; owner decision, 2026-11-09) uses the print's own
+**Quality** (diffraction, `lens.defocus`, the anti-aliasing filter's spots, AHD; 2026-11-09) uses the print's own
 passes 1 and 2 (`src/gpu/display-view-image-quality.ts`; [WebGPU, Image-plane prints in the Quality passes](WEBGPU.md#image-plane-prints-in-the-quality-passes-581)).
 
 - **Pass 1.** Per lattice point, the print's radiance at every spectral node. It is computed from per-pixel lattice records (cell

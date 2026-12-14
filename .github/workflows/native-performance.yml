@@ -113,7 +113,7 @@ jobs:
         run: npm run qualify:native-reference-progressive
 
   optional-tests:
-    # The two opt-in tests no other workflow runs (owner decision 2026-11-21, ci-13 in #703): the one-megapixel native RAW
+    # The two opt-in tests no other workflow runs (2026-11-21, ci-13 in #703): the one-megapixel native RAW
     # exposure and the app's scene as material layers on the float32 emulation (#491). Nightly and on manual dispatch only,
     # never on pull requests or pushes. Measured on a local Apple silicon host (2026-11-21): 44 s and 8.3 min.
     name: optional tests

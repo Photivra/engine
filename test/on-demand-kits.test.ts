@@ -29,6 +29,20 @@ import * as catalogueOptics from "../src/facade/catalogue-lens-optics.js";
 import * as detail from "../src/facade/display-view-detail.js";
 import * as handShake from "../src/motion/hand-shake.js";
 import * as lensRecordCheck from "../src/equipment/generic-lens-record-check.js";
+import * as lensCapture from "../src/facade/generic-lens-capture.js";
+import * as lensRecord from "../src/equipment/generic-lens-record.js";
+import * as lensCatalogueRecord from "../src/equipment/generic-lens-catalogue-record.js";
+import * as lensFraming from "../src/equipment/generic-lens-framing.js";
+import * as lensPsf from "../src/optics/generic-lens-psf.js";
+import * as catalogueSignal from "../src/facade/catalogue-lens-signal.js";
+import * as lensCorrections from "../src/output/developed-lens-corrections.js";
+import * as lensOpcodes from "../src/capture/dng-lens-correction-opcodes.js";
+import * as viewLensSignal from "../src/facade/display-view-lens-signal.js";
+import { undistortedImagePointNewton } from "../src/optics/radial-distortion-newton.js";
+import * as exportKitModule from "../src/facade/export-kit.js";
+import * as printJpeg from "../src/output/print-jpeg.js";
+import * as pngEncoder from "../src/output/png-encoder.js";
+import * as textMetadataWriters from "../src/output/text-metadata-writers.js";
 
 const { loadedKit, optInKit, qualityKit } = kits;
 import { scaledTimeout } from "./helpers/test-timeout.js";
@@ -97,6 +111,21 @@ describe("on-demand CPU kits (#594)", () => {
       vi.resetModules();
     }
   }, scaledTimeout(60_000));
+  // #914: the exact catalogue grid's chunk (an exact request with lens.catalogue.fast) fails as the kits do; it rejected with the raw import error.
+  it("turn a failed load of the exact catalogue grid into quality-code-unavailable", async () => {
+    try {
+      vi.resetModules();
+      vi.doMock("../src/facade/catalogue-lens-grid-exact.js", () => { throw new Error("module catalogue-lens-grid-exact moved away"); });
+      const engine = await import("../src/index.js");
+      const failed = await engine.simulateCapture({ scene: { preset: "siemens-star" }, fast: false, output: { width: 24, height: 16 }, sensor: { spectralStepNanometers: 50 },
+        lens: { catalogue: { kind: "pv-50-1.8", fast: true } } }).then(() => "resolved", (error: unknown) => error);
+      expect(failed).toBeInstanceOf(engine.ImageKernelExecutionError);
+      expect((failed as InstanceType<typeof engine.ImageKernelExecutionError>).reason).toBe("quality-code-unavailable");
+    } finally {
+      vi.doUnmock("../src/facade/catalogue-lens-grid-exact.js");
+      vi.resetModules();
+    }
+  }, scaledTimeout(60_000));
   // #658: each kit is one tuple read by position; every position constant names the export it stands for, and every slot is used.
   it("read every export at the position its constant names", () => {
     const positions = kits as unknown as Record<string, number>;
@@ -105,6 +134,12 @@ describe("on-demand CPU kits (#594)", () => {
       for (const [name, constant] of pairs) expect(tuple[positions[constant]!], name).toBe(modules[name]);
     };
     check(qualityKitModule.QUALITY_KIT, { ...diffractionProfile, ...siteDiffraction, ...demosaic, ...bokehKernel, ...bokehZones, ...largeLattice, ...imageSpace, ...rendering, ...neighbors, ...offsetExpansion, ...lensPsfKernels }, [["createDiffractionLimitedPsfProfile", "QK_CREATE_DIFFRACTION_LIMITED_PSF_PROFILE"], ["registerDiffractionPsfKey", "QK_REGISTER_DIFFRACTION_PSF_KEY"], ["siteDiffractionKernel", "QK_SITE_DIFFRACTION_KERNEL"], ["createAhdDemosaicTask", "QK_CREATE_AHD_DEMOSAIC_TASK"], ["createDefocusBokehSiteKernel", "QK_CREATE_DEFOCUS_BOKEH_SITE_KERNEL"], ["resolveDefocusBokehOptions", "QK_RESOLVE_DEFOCUS_BOKEH_OPTIONS"], ["planDefocusBokehZones", "QK_PLAN_DEFOCUS_BOKEH_ZONES"], ["LARGE_DEFOCUS_CACHE_BYTES", "QK_LARGE_DEFOCUS_CACHE_BYTES"], ["createLargeDefocusNodeLattice", "QK_CREATE_LARGE_DEFOCUS_NODE_LATTICE"], ["calculateDefocusFieldVariation", "QK_CALCULATE_DEFOCUS_FIELD_VARIATION"], ["createDefocusImageSpaceProvider", "QK_CREATE_DEFOCUS_IMAGE_SPACE_PROVIDER"], ["prepareDefocusImageSpaceGeometry", "QK_PREPARE_DEFOCUS_IMAGE_SPACE_GEOMETRY"], ["createDisplayViewCoupledRendering", "QK_CREATE_DISPLAY_VIEW_COUPLED_RENDERING"], ["NEIGHBOR_HIGHLIGHT_RING", "QK_NEIGHBOR_HIGHLIGHT_RING"], ["NEIGHBOR_HIGHLIGHT_THRESHOLD", "QK_NEIGHBOR_HIGHLIGHT_THRESHOLD"], ["reconstructHighlightsFromNeighbors", "QK_RECONSTRUCT_HIGHLIGHTS_FROM_NEIGHBORS"], ["createOffsetExpansion", "QK_CREATE_OFFSET_EXPANSION"], ["resolveLensSampledPsfKernelsAt", "QK_RESOLVE_LENS_PSF_KERNELS_AT"]] as const);
-    check(optInKitModule.OPT_IN_KIT, { ...profileBody, ...mixed, ...subjectMotion, ...lensFilter, ...catalogueOptics, ...detail, ...handShake, ...lensRecordCheck }, [["parseSensorProfile", "OK_PARSE_SENSOR_PROFILE"], ["sensorProfileBody", "OK_SENSOR_PROFILE_BODY"], ["sensorProfileSaturationIso", "OK_SENSOR_PROFILE_SATURATION_ISO"], ["flashAloneShutter", "OK_FLASH_ALONE_SHUTTER"], ["meterFlash", "OK_METER_FLASH"], ["rebindFlashAssumptions", "OK_REBIND_FLASH_ASSUMPTIONS"], ["requireFlashRows", "OK_REQUIRE_FLASH_ROWS"], ["resolveMixedIllumination", "OK_RESOLVE_MIXED_ILLUMINATION"], ["solveFlashShutter", "OK_SOLVE_FLASH_SHUTTER"], ["createSubjectMotionProvider", "OK_CREATE_SUBJECT_MOTION_PROVIDER"], ["subjectTravelM", "OK_SUBJECT_TRAVEL_M"], ["resolveLensFilter", "OK_RESOLVE_LENS_FILTER"], ["catalogueOpticsAssumptions", "OK_CATALOGUE_OPTICS_ASSUMPTIONS"], ["renderDisplayViewDetail", "OK_RENDER_DISPLAY_VIEW_DETAIL"], ["handShakeAssumption", "OK_HAND_SHAKE_ASSUMPTION"], ["handShakeQuadruples", "OK_HAND_SHAKE_QUADRUPLES"], ["resolveHandShake", "OK_RESOLVE_HAND_SHAKE"], ["parseGenericLensRecord", "OK_PARSE_LENS_RECORD"], ["mergeGenericLensValues", "OK_MERGE_LENS_VALUES"]] as const);
+    check(optInKitModule.OPT_IN_KIT, { ...profileBody, ...mixed, ...subjectMotion, ...lensFilter, ...catalogueOptics, ...detail, ...handShake, ...lensRecordCheck }, [["parseSensorProfile", "OK_PARSE_SENSOR_PROFILE"], ["sensorProfileBody", "OK_SENSOR_PROFILE_BODY"], ["sensorProfileSaturationIso", "OK_SENSOR_PROFILE_SATURATION_ISO"], ["flashAloneShutter", "OK_FLASH_ALONE_SHUTTER"], ["meterFlash", "OK_METER_FLASH"], ["rebindFlashAssumptions", "OK_REBIND_FLASH_ASSUMPTIONS"], ["requireFlashRows", "OK_REQUIRE_FLASH_ROWS"], ["resolveMixedIllumination", "OK_RESOLVE_MIXED_ILLUMINATION"], ["solveFlashShutter", "OK_SOLVE_FLASH_SHUTTER"], ["createSubjectMotionProvider", "OK_CREATE_SUBJECT_MOTION_PROVIDER"], ["subjectTravelM", "OK_SUBJECT_TRAVEL_M"], ["resolveLensFilter", "OK_RESOLVE_LENS_FILTER"], ["catalogueOpticsAssumptions", "OK_CATALOGUE_OPTICS_ASSUMPTIONS"], ["renderDisplayViewDetail", "OK_RENDER_DISPLAY_VIEW_DETAIL"], ["handShakeAssumption", "OK_HAND_SHAKE_ASSUMPTION"], ["handShakeQuadruples", "OK_HAND_SHAKE_QUADRUPLES"], ["resolveHandShake", "OK_RESOLVE_HAND_SHAKE"], ["checkGenericLensRecord", "OK_PARSE_LENS_RECORD"], ["mergeGenericLensValues", "OK_MERGE_LENS_VALUES"]] as const);
+    check(lensCapture.LENS_KIT, { ...lensRecord, ...lensCatalogueRecord, ...lensFraming, ...lensPsf, ...catalogueSignal, ...lensCorrections, ...lensOpcodes, genericLensResolver: lensCapture.genericLensResolver }, [["GENERIC_LENS_EVIDENCE", "LK_GENERIC_LENS_EVIDENCE"], ["genericLensDistortionProfile", "LK_GENERIC_LENS_DISTORTION_PROFILE"], ["genericLensVignettingProfile", "LK_GENERIC_LENS_VIGNETTING_PROFILE"], ["resolveGenericLensRecord", "LK_RESOLVE_GENERIC_LENS_RECORD"], ["fisheyeChartImageMm", "LK_FISHEYE_CHART_IMAGE_MM"], ["genericLensBreathingScale", "LK_GENERIC_LENS_BREATHING_SCALE"], ["genericLensVeilStep", "LK_GENERIC_LENS_VEIL_STEP"], ["createGenericLensPsfProfile", "LK_CREATE_GENERIC_LENS_PSF_PROFILE"], ["genericLensBokehKernel", "LK_GENERIC_LENS_BOKEH_KERNEL"], ["genericLensPsfKernelRadius", "LK_GENERIC_LENS_PSF_KERNEL_RADIUS"], ["GENERIC_LENS_PSF_MAXIMUM_COMBINED_RADIUS_SITES", "LK_GENERIC_LENS_PSF_MAXIMUM_COMBINED_RADIUS_SITES"], ["pupilGeometry", "LK_PUPIL_GEOMETRY"], ["catalogueFastGridSubdivisions", "LK_CATALOGUE_FAST_GRID_SUBDIVISIONS"], ["CATALOGUE_FAST_VERIFICATION_TOLERANCE", "LK_CATALOGUE_FAST_VERIFICATION_TOLERANCE"], ["catalogueFastAssumptions", "LK_CATALOGUE_FAST_ASSUMPTIONS"], ["createCatalogueLensSignal", "LK_CREATE_CATALOGUE_LENS_SIGNAL"], ["applyDevelopedLensCorrection", "LK_APPLY_DEVELOPED_LENS_CORRECTION"], ["channelEffectiveDispersion", "LK_CHANNEL_EFFECTIVE_DISPERSION"], ["createDisplayViewLensCorrection", "LK_CREATE_DISPLAY_VIEW_LENS_CORRECTION"], ["developedLensCorrectionSourceRect", "LK_DEVELOPED_LENS_CORRECTION_SOURCE_RECT"], ["prepareDevelopedLensCorrection", "LK_PREPARE_DEVELOPED_LENS_CORRECTION"], ["createDngLensCorrectionOpcodes", "LK_CREATE_DNG_LENS_CORRECTION_OPCODES"], ["genericLensFocusErrorFor", "LK_GENERIC_LENS_FOCUS_ERROR_FOR"], ["genericLensResolver", "LK_GENERIC_LENS_RESOLVER"], ["genericLensEntry", "LK_GENERIC_LENS_ENTRY"], ["loadCatalogueExactGrid", "LK_LOAD_CATALOGUE_EXACT_GRID"]] as const);
+    // The view's lens code for the capture (simulate-capture.ts reads viewLensKit[0], [1], [2]).
+    expect(viewLensSignal.VIEW_LENS_KIT).toEqual([viewLensSignal.createDisplayViewLensPsf, viewLensSignal.prepareDisplayViewLensSignal, undistortedImagePointNewton]);
+    // The export kit (simulate-capture.ts reads loadedKit(exportKit)[0] to [5]).
+    expect(exportKitModule.EXPORT_KIT).toEqual([printJpeg.createPrintJpegTask, printJpeg.PRINT_JPEG_LIMITS, pngEncoder.serializePngImage, pngEncoder.PNG_ENCODER_LIMITS,
+      textMetadataWriters.addJpegTextMetadata, textMetadataWriters.addPngTextMetadata]);
   });
 });

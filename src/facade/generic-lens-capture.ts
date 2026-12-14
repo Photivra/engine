@@ -7,16 +7,14 @@
  */
 
 // #810: not generic-lens-catalogue.ts, whose resolveGenericLens imports the record check; the capture loads that with the opt-in kit.
-import { resolveCatalogueLens } from "../equipment/generic-lens-catalogue-record.js";
-import { callerLensRecord, callerLensValues, resolveGenericLensRecordFor, type GenericLensRecord, type ResolvedGenericLens } from "../equipment/generic-lens-record.js";
-
-export { GENERIC_LENS_EVIDENCE, genericLensDistortionProfile, genericLensVignettingProfile } from "../equipment/generic-lens-record.js";
-export { resolveGenericLensRecord } from "../equipment/generic-lens-catalogue-record.js";
-export { fisheyeChartImageMm, genericLensBreathingScale, genericLensVeilStep } from "../equipment/generic-lens-framing.js";
-export { createGenericLensPsfProfile, genericLensBokehKernel, genericLensPsfKernelRadius, GENERIC_LENS_PSF_MAXIMUM_COMBINED_RADIUS_SITES, pupilGeometry } from "../optics/generic-lens-psf.js";
-export { catalogueFastGridSubdivisions, CATALOGUE_FAST_VERIFICATION_TOLERANCE, catalogueFastAssumptions, createCatalogueLensSignal } from "./catalogue-lens-signal.js";
-export { applyDevelopedLensCorrection, channelEffectiveDispersion, createDisplayViewLensCorrection, developedLensCorrectionSourceRect, prepareDevelopedLensCorrection } from "../output/developed-lens-corrections.js";
-export { createDngLensCorrectionOpcodes } from "../capture/dng-lens-correction-opcodes.js";
+import { genericLensEntry, resolveCatalogueLens, resolveGenericLensRecord } from "../equipment/generic-lens-catalogue-record.js";
+import { callerLensRecord, callerLensValues, GENERIC_LENS_EVIDENCE, genericLensDistortionProfile, genericLensFocusErrorFor, genericLensVignettingProfile, resolveGenericLensRecordFor, type GenericLensRecord,
+  type ResolvedGenericLens } from "../equipment/generic-lens-record.js";
+import { fisheyeChartImageMm, genericLensBreathingScale, genericLensVeilStep } from "../equipment/generic-lens-framing.js";
+import { createGenericLensPsfProfile, genericLensBokehKernel, genericLensPsfKernelRadius, GENERIC_LENS_PSF_MAXIMUM_COMBINED_RADIUS_SITES, pupilGeometry } from "../optics/generic-lens-psf.js";
+import { catalogueFastGridSubdivisions, CATALOGUE_FAST_VERIFICATION_TOLERANCE, catalogueFastAssumptions, createCatalogueLensSignal, loadCatalogueExactGrid } from "./catalogue-lens-signal.js";
+import { applyDevelopedLensCorrection, channelEffectiveDispersion, createDisplayViewLensCorrection, developedLensCorrectionSourceRect, prepareDevelopedLensCorrection } from "../output/developed-lens-corrections.js";
+import { createDngLensCorrectionOpcodes } from "../capture/dng-lens-correction-opcodes.js";
 
 type Area = { widthMm: number; heightMm: number };
 /**
@@ -31,4 +29,36 @@ export function genericLensResolver(id: unknown, checked: GenericLensRecord | un
     callerLensRecord(resolveGenericLensRecordFor(checked, area, fNumber, focusDistanceM))) :
     (area, fNumber, focusDistanceM): ResolvedGenericLens => resolveCatalogueLens(id, area, fNumber, focusDistanceM);
 }
-export { genericLensFocusErrorFor } from "../equipment/generic-lens-record.js";
+
+/**
+ * The chunk's one export besides genericLensResolver: a tuple read by position (the `LK_*` constants of src/facade/on-demand-kits.ts),
+ * as the CPU kits are (#658), so the capture's uses carry no export names. New entries go at the end; test/on-demand-kits.test.ts checks every position.
+ */
+export const LENS_KIT = [
+  GENERIC_LENS_EVIDENCE,
+  genericLensDistortionProfile,
+  genericLensVignettingProfile,
+  resolveGenericLensRecord,
+  fisheyeChartImageMm,
+  genericLensBreathingScale,
+  genericLensVeilStep,
+  createGenericLensPsfProfile,
+  genericLensBokehKernel,
+  genericLensPsfKernelRadius,
+  GENERIC_LENS_PSF_MAXIMUM_COMBINED_RADIUS_SITES,
+  pupilGeometry,
+  catalogueFastGridSubdivisions,
+  CATALOGUE_FAST_VERIFICATION_TOLERANCE,
+  catalogueFastAssumptions,
+  createCatalogueLensSignal,
+  applyDevelopedLensCorrection,
+  channelEffectiveDispersion,
+  createDisplayViewLensCorrection,
+  developedLensCorrectionSourceRect,
+  prepareDevelopedLensCorrection,
+  createDngLensCorrectionOpcodes,
+  genericLensFocusErrorFor,
+  genericLensResolver,
+  genericLensEntry,
+  loadCatalogueExactGrid
+] as const;

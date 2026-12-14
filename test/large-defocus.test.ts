@@ -111,7 +111,7 @@ describe("the run convolution equals the direct gather of the same disc on each 
 });
 
 describe("simulateCapture with a large disc (#564)", () => {
-  // 50 mm f/4 on a plane at 2 m focused at 0.298 m: about 357 sites across at 6 µm, kernel radius 179 (the owner's disc size).
+  // 50 mm f/4 on a plane at 2 m focused at 0.298 m: about 357 sites across at 6 µm, kernel radius 179 (#564's disc size).
   const lens = { focalLengthMm: 50, fNumber: 4, focusDistanceM: 0.298, defocus };
 
   it("a vertical edge between lattice columns gives the exact circular-segment fraction (relative 1e-12) at radius 179", async () => {

@@ -62,7 +62,7 @@
       "heading": "Search",
       "description": "Find an export, module, task or guide section of @photivra/engine.",
       "hint": "Matches names of exports, modules, tasks and guide sections. Several words must all match.",
-      "noScript": "Filtering as you type needs JavaScript, which is off or has not loaded. Everything is still here: this page lists every task, module, export and guide section. Use the links below or your browser's Find."
+      "noScript": "Filtering as you type needs JavaScript, which is off. Everything is still here: this page lists every task, module, export and guide section. Use the links below or your browser's Find."
     },
     "releases": {
       "title": "Release notes · Photivra engine",

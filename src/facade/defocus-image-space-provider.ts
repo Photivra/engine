@@ -48,6 +48,8 @@
 
 // #564: a defocus kernel above 64 sites (`largeKernel`) takes the run lattice of large-defocus-lattice.ts instead of the bands:
 // the samples F·L at the same lattice points, convolved by runs in fixed tiles, then divided by each queried point's own F.
+import { DEFOCUS_PAST_LENS_FIELD } from "./refusal-texts.js";
+import { IRRADIANCE_SAMPLE_REFUSAL } from "../optics/site-kernel-runs.js";
 import { InvalidConfigurationError } from "../core/configuration-error.js";
 import { hypot3 } from "../core/portable-math.js";
 import { isInternalSceneRadianceEvaluator, markInternalSceneRadianceEvaluator, registerInternalRadianceAccess } from "../core/internal-radiance-evaluator.js";
@@ -56,7 +58,7 @@ import { insideRadialImageCircle, lensProjectionDirectionValue, lensProjectionIm
 import { applyPhysicalCameraRotation, resolveProjectionDistanceMm, shakenAngularVelocity, type CameraAngularVelocityRadPerSec } from "../motion/camera-rotation.js";
 import { prepareIlluminationVignettingThroughput, type IlluminationVignettingProfile } from "../optics/illumination-vignetting.js";
 import { distortedImagePoint, undistortedImagePoint, type PreparedEnvironmentLensFieldMapping } from "../optics/sensor-environment-query.js";
-import { checkedSiteKernel, createZonedGather, gatherInterior, kernelTaps, type SiteKernelFieldZones } from "./diffraction-provider.js";
+import { checkedSiteKernel, createZonedGather, DIFFRACTION_KERNEL_PITCH, gatherInterior, kernelTaps, type SiteKernelFieldZones } from "./diffraction-provider.js";
 import { siteDiffractionKernel } from "../optics/site-diffraction-kernel.js";
 import type { PlanarSceneRadianceProvider } from "./scene-radiance.js";
 import { LARGE_DEFOCUS_CACHE_BYTES, createLargeDefocusNodeLattice, type LargeDefocusKernel, type LargeDefocusNodeLattice } from "./large-defocus-lattice.js";
@@ -147,7 +149,8 @@ export function prepareDefocusImageSpaceGeometry(geometry: DefocusImageSpaceGeom
         if (!(reference.z > 0)) throw new InvalidConfigurationError("lens.defocus: a lattice point's ray points to or behind the reference camera plane.");
         lx = pd * (reference.x / reference.z); ly = pd * (reference.y / reference.z); lz = pd;
       } else {
-        const reference = toReference(backward && !insideRadialImageCircle(model, pd, Math.hypot(ix, iy)) ? { x: 0, y: 0, z: -1 } : lensProjectionDirectionValue(model, pd, ix, iy), t);
+        // Outside the image circle the ray looks straight back whatever the camera's rotation: such a point sees no scene at any instant.
+        const reference = backward && !insideRadialImageCircle(model, pd, Math.hypot(ix, iy)) ? { x: 0, y: 0, z: -1 } : toReference(lensProjectionDirectionValue(model, pd, ix, iy), t);
         lx = reference.x; ly = reference.y; lz = reference.z;
       }
       const length = hypot3(lx, ly, lz);
@@ -254,7 +257,7 @@ export function createDefocusImageSpaceProvider(input: DefocusImageSpaceProvider
   if (!(lx0 < lx1 && ly0 < ly1)) throw new InvalidConfigurationError("Defocus window must overlap the native raster.");
   const NW = lx1 - lx0, gridWidth = NW + 2 * R;
   const large = input.largeKernel;
-  const psf = input.diffractionPsf, kernels = large ? [] : wavelengthsNm.map((nm) => psf ? siteDiffractionKernel(psf, nm, input.sitePitchMicrometers, R, "Diffraction kernels must sample the site pitch exactly.") :
+  const psf = input.diffractionPsf, kernels = large ? [] : wavelengthsNm.map((nm) => psf ? siteDiffractionKernel(psf, nm, input.sitePitchMicrometers, R, DIFFRACTION_KERNEL_PITCH) :
     checkedSiteKernel(unitTaps ? UNIT_KERNEL : input.siteKernels!(nm), R));
   const taps = kernels.map((kernel) => kernelTaps(kernel, R, gridWidth));
   const zonedGather = input.fieldZones ? createZonedGather(input.fieldZones, R, gridWidth, W, H, M) : undefined;
@@ -349,7 +352,7 @@ export function createDefocusImageSpaceProvider(input: DefocusImageSpaceProvider
         }), y0, rows);
         return wavelengthsNm.map((nm) => {
           const radiance = present.map((m) => materialRadiance!(m, nm)), out = new Float64Array(rows * NW);
-          for (const value of radiance) if (!(value >= 0 && value <= 2 ** 100)) throw new InvalidConfigurationError("Irradiance samples must be finite, non-negative and within the declared magnitude.");
+          for (const value of radiance) if (!(value >= 0 && value <= 2 ** 100)) throw new InvalidConfigurationError(IRRADIANCE_SAMPLE_REFUSAL);
           for (let k = 0; k < out.length; k++) {
             let sum = 0;
             for (let i = 0; i < present.length; i++) sum += radiance[i]! * perMaterial[i]![k]!;
@@ -511,6 +514,11 @@ export function calculateDefocusFieldVariation(input: { geometry: PreparedDefocu
   const { geometry, lensMapping, pitchMicrometers: pitch, nativeWidth: W, nativeHeight: H, subjectDistanceM: d, diameterSites, discAt } = input;
   const G = 9, points: { x: number; y: number }[] = [];
   for (let j = 0; j < G; j++) for (let i = 0; i < G; i++) points.push({ x: (i / (G - 1) - 0.5) * W * pitch / 1000, y: (j / (G - 1) - 0.5) * H * pitch / 1000 });
+  // The grid reaches the raster's edges, half a site past the outer sites' centres: a projection lens's field (its rays toward the scene
+  // plane, its image circle or its domain) can end between the two.
+  let still: ReturnType<typeof geometry.lookOf>[] | undefined, past = false;
+  try { still = lensMapping && lensMapping.mapping.projectionModel !== "rectilinear" ? points.map((p) => geometry.lookOf(p.x, p.y, 0)) : undefined; } catch { past = true; }
+  if (past || still?.some((look) => !(look.z > 0))) throw new InvalidConfigurationError(DEFOCUS_PAST_LENS_FIELD);
   let rotation: number | null = null;
   if (geometry.timeDependent) {
     rotation = 0;
@@ -520,6 +528,8 @@ export function calculateDefocusFieldVariation(input: { geometry: PreparedDefocu
       const axis = applyPhysicalCameraRotation({ x: 0, y: 0, z: 1 }, { pitch: omega.pitch * t, yaw: omega.yaw * t, roll: omega.roll * t }, "camera-to-reference");
       for (const p of points) {
         const look = geometry.lookOf(p.x, p.y, t), reach = d / look.z;
+        // A still ray inside the field turned past the scene plane: the rotation's (runCapture names it).
+        if (!(look.z > 0)) throw new InvalidConfigurationError("lens.defocus: a lattice point's ray does not point toward the scene plane.");
         const depth = reach * (look.x * axis.x + look.y * axis.y + look.z * axis.z);
         rotation = Math.max(rotation, Math.abs(discAt(depth) - diameterSites));
       }
@@ -534,12 +544,9 @@ export function calculateDefocusFieldVariation(input: { geometry: PreparedDefocu
     }
   }
   let projection: number | null = null;
-  if (lensMapping && lensMapping.mapping.projectionModel !== "rectilinear") {
+  if (still) {
     projection = 0;
-    for (const p of points) {
-      const look = geometry.lookOf(p.x, p.y, 0);
-      projection = Math.max(projection, Math.abs(discAt(d / look.z) - diameterSites));
-    }
+    for (const look of still) projection = Math.max(projection, Math.abs(discAt(d / look.z) - diameterSites));
   }
   return { gridPointsPerSide: G, rotationMaximumDiameterChangeSites: rotation, distortionMaximumLocalScaleDeviation: distortion, projectionMaximumDiameterChangeSites: projection };
 }

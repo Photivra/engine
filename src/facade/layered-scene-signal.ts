@@ -25,7 +25,7 @@
  * constant Px or Py in the pupil); the rows are split at every card edge's Py, so within a segment only the chord changes, and
  * there are n rows per site of the widest footprint the region's rays have on a card they cross, at least n per region
  * (n = `occlusionSamples`: 4 fast, 16 full; midpoints, each row weighted by its height). The fast and full counts differ by more
- * than the equivalence tolerance, so both are kept (the 2.27.0 plan's owner decision 4). The ray map is the aberration-free
+ * than the equivalence tolerance, so both are kept (the 2.27.0 plan's decision 4). The ray map is the aberration-free
  * linear one at every surface (with a shaped kernel, V is the share of the disc's rays in the tap's region).
  *
  * - A lattice point whose rays all reach one surface (no card edge within any surface's blur, `surfaceOf`) has V = 1 on that
@@ -45,8 +45,9 @@
  * Cost (2.30.0, #807; docs/LAYERED_SCENES.md). A whole-frame view at 384 or 768 px reads nearly every native site, so its cost is that
  * of the frame: the sites that see one surface (most of them) take that surface's single-plane input by runs (about O(R) per site), and
  * the edge sites take the sum, about O(R) kernel rows per lattice point and surface in bands about 2R sites wide along each card edge.
- * The sum is filled in tiles of 8 lattice points a side, so a cluster of sites the view reads (a sampled real pixel and its demosaic
- * neighbors) computes few points it does not read.
+ * The view's sum is filled in tiles of 8 lattice points a side, so a cluster of sites the view reads (a sampled real pixel and its demosaic
+ * neighbors) computes few points it does not read; #848 (2.31.0): the capture and the ideal reference, which read whole rows of a region,
+ * keep the surface tiles' side (`rows`), since at 8 each block of the sum reads the surfaces' tiles over its kernel reach again.
  *
  * Modules (2.29.0, group L0: a split without a change of bits, pinned by test/layered-scene-seams.test.ts). Each holds one
  * part of the sum and states the interface the later layered groups extend:
@@ -72,7 +73,7 @@
  * - Global shutter: every site reads the same T midpoints (`instants`): T sums per frame.
  * - Rolling shutter (`instantsOfRow`): each native row has its own midpoints; every lattice point a site reads (its query offsets
  *   and the diffraction taps) is read at the site's instants, as the single-plane path reads every kernel tap at them (#640). The
- *   fast and full methods alike take every row at its own instants (no row bands on layered scenes, owner decision of 2.29.0:
+ *   fast and full methods alike take every row at its own instants (no row bands on layered scenes, 2.29.0:
  *   bands measured 0.18 code RMS against every row at about 1.1× less time). The frames of the rows read last are kept (their groups live, their tiles cached); a row
  *   frame dropped releases its groups (`releaseGroup`), so a render may read far more frames than the 4096 live groups.
  * - Every site of a moving camera takes the layered sum: a surface's single-plane input (`signalInput`) has no motion, so it is not
@@ -91,7 +92,7 @@
  * give the unzoned values bit for bit.
  */
 
-import { InvalidConfigurationError } from "../core/configuration-error.js";
+import { fail } from "./layered-input.js";
 import { createDisplayViewExpectedSignal, type DisplayViewExpectedSignal, type DisplayViewExpectedSignalInput, type DisplayViewQueryOffset,
   type DisplayViewScene } from "./expected-signal.js";
 import type { SiteKernelFieldZones } from "./diffraction-provider.js";
@@ -157,6 +158,12 @@ export interface LayeredSceneLatticeInput extends LayeredGeometryInput, LayeredS
   /** Bytes the spectral tiles may hold in all. Default 64 MiB. */
   capacityBytes?: number;
   /**
+   * #848 (2.31.0): true when the sum S is read in whole rows of a region (the capture and the ideal reference): S in the surface tiles'
+   * side (2.29.0's), so a block of S reads the surfaces' tiles over its kernel reach once for 32 × 32 points, not 8 × 8. Default false:
+   * a display view's small clusters of sites, S in tiles of 8 points a side (#807). The same bits either way.
+   */
+  rows?: boolean | undefined;
+  /**
    * Per surface, its kernel groups (`layered-edge-sum.ts`): each covers spectral nodes [from, to), together [0, N) in order,
    * each of radius at most the layer's `kernel` radius (the geometry's reach and the edge bound are taken from that kernel).
    * Default: one group over all nodes with the layer's `kernel` (and `zones`), {@link layeredKernelGroups}. The single-surface
@@ -176,9 +183,10 @@ export interface LayeredSceneLattice {
   readonly groups: readonly (LayeredLatticeFrame | undefined)[];
   /**
    * The spectral radiance reaching lattice point (p, q) of a group, after each node's diffraction kernel: Σ_s K_n(s)·S(p − s)[n]
-   * at each node, into `out`. The same bits for the same point, whatever was read before.
+   * at each node, into `out`. The same bits for the same point, whatever was read before. With `ahead` (#888), the tiles of S also
+   * fill up to `ahead` rows below the point's row (within the tile), for the sites that will read them.
    */
-  spectrumAt(group: number, p: number, q: number, out: Float64Array): void;
+  spectrumAt(group: number, p: number, q: number, out: Float64Array, ahead?: number): void;
   /**
    * The surface every lattice point within `reach` sites of the native site (x, y) sees alone at the group's instant, or −1 when
    * some of them see a card edge (conservative: −1 can also mean one surface).
@@ -200,7 +208,6 @@ export interface LayeredSceneLattice {
   readonly parts: { geometry: LayeredLatticeGeometry; radiance: LayeredSurfaceRadiance; visibility: LayeredVisibility; edgeSum: LayeredEdgeSum };
 }
 
-const fail = (message: string): never => { throw new InvalidConfigurationError(message); };
 /** The lattice's input breaks an invariant the facade keeps (an internal error: the input is built by `layered-scene-setup.ts`). */
 const BAD = "Layered scene: invalid input.";
 /**
@@ -208,10 +215,11 @@ const BAD = "Layered scene: invalid input.";
  * midpoints, so smaller tiles keep each frame's allocation to the rows it reads. The surface tiles' row sums take blocks of a
  * quarter of a tile row (`spectral-lattice-tiles.ts`, `createSpectralLatticeRowSumTiles`).
  */
-const STILL_TILE = 32, MOVING_TILE = 8;
+const STILL_TILE = 32, MOVING_TILE = 8, LEAST_CHUNK = 16;
 /**
- * #807 (2.30.0): tile side of the sum S, still or moving. The display view reads sites in small clusters (a sampled real pixel and its
- * demosaic neighbors), so a row of S is filled 8 points at a time rather than 32 (each value depends only on its point: the same bits).
+ * #807 (2.30.0): tile side of the display view's sum S, still or moving. The view reads sites in small clusters (a sampled real pixel and
+ * its demosaic neighbors), so a row of S is filled 8 points at a time rather than 32 (each value depends only on its point: the same bits).
+ * A lattice built with `rows` (#848) keeps the surface tiles' side.
  */
 const SUM_TILE = 8;
 const GROUP_TOLERANCE = 1e-9;
@@ -244,7 +252,7 @@ export function createLayeredSceneLattice(input: LayeredSceneLatticeInput): Laye
   const kernelGroups = input.kernelGroups ?? layeredKernelGroups(layers, W, H, N);
   checkLayeredKernelGroups(kernelGroups, layers, N);
   const geometry = createLayeredLatticeGeometry(input), radiance = createLayeredSurfaceRadiance(input);
-  const TILE = geometry.timeDependent ? MOVING_TILE : STILL_TILE, ROW_SUM_BLOCK = TILE / 4;
+  const TILE = geometry.timeDependent ? MOVING_TILE : STILL_TILE, ROW_SUM_BLOCK = TILE / 4, ST = input.rows ? TILE : SUM_TILE;
   const capacity = input.capacityBytes ?? 64 * 1024 * 1024;
   // Surface radiance at the nodes per lattice point (key: surface, group), times the point's field factor (1 today: the
   // radiance's own bits); a factor of 0 leaves the point's zeros without reading the scene. The tiles keep their rows' block
@@ -254,18 +262,28 @@ export function createLayeredSceneLattice(input: LayeredSceneLatticeInput): Laye
   const surfaceKey = (k: number, group: number): number => {
     if (group < SURFACE_KEYS) return k * SURFACE_KEYS + group;
     const slot = group % SURFACE_KEYS;
-    return (((group - slot) / SURFACE_KEYS) * K + k) * SURFACE_KEYS + slot;
+    return (((group - slot) / SURFACE_KEYS) * KC + k) * SURFACE_KEYS + slot;
   };
-  const surfaceTiles = createSpectralLatticeRowSumTiles({ tile: TILE, nodes: N, block: ROW_SUM_BLOCK, capacityBytes: Math.max(capacity / 2, TILE * TILE * N * 8 + TILE + TILE * (TILE / ROW_SUM_BLOCK + 1) * N * 8 + TILE), fill(key, x0, y0, width, height, out) {
-    const slot = key % SURFACE_KEYS, rest = (key - slot) / SURFACE_KEYS, k = rest % K, group = ((rest - k) / K) * SURFACE_KEYS + slot;
+  // #888: the surface tiles hold the nodes in chunks of C, so that the store keeps the tiles of one band of the edge sum (32 lattice rows
+  // over the width the largest kernel reads for a row of S: `bandTiles`). One chunk of all N nodes unless the spectral step is fine: C is
+  // 107 nodes at the 512-site bound with the default 64 MiB. Each chunk's fill computes the point's whole spectrum, and the store does not keep
+  // every chunk from one block to the next, so a store too small for chunks of LEAST_CHUNK nodes keeps one chunk. Chunk c of surface k has the key of surface k·chunks + c of K·chunks.
+  const tileBytes = (n: number): number => 8 * n * TILE * (TILE + TILE / ROW_SUM_BLOCK + 1) + 2 * TILE;
+  const bandTiles = STILL_TILE / TILE * (2 * Math.ceil(Math.max(...layers.map((l) => (l.kernel ? l.kernel.radius : 0))) / TILE) + 1);
+  const fit = Math.floor((capacity / 2 / bandTiles - 2 * TILE) / (tileBytes(1) - 2 * TILE)), C = fit < LEAST_CHUNK ? N : Math.min(N, fit), chunks = Math.ceil(N / C), KC = K * chunks, whole = new Float64Array(N), surfaceBytes = Math.max(capacity / 2, tileBytes(C));
+  const surfaceTiles = createSpectralLatticeRowSumTiles({ tile: TILE, nodes: C, block: ROW_SUM_BLOCK, capacityBytes: surfaceBytes, fill(key, x0, y0, width, height, out) {
+    const slot = key % SURFACE_KEYS, rest = (key - slot) / SURFACE_KEYS, kc = rest % KC, group = ((rest - kc) / KC) * SURFACE_KEYS + slot, c = kc % chunks * C, k = Math.floor(kc / chunks);
     for (let j = 0; j < height; j++) for (let i = 0; i < width; i++) {
-      const at = (j * width + i) * N, factor = geometry.framePoint(group, x0 + i, y0 + j, point).factor;
+      const at = (j * width + i) * C, factor = geometry.framePoint(group, x0 + i, y0 + j, point).factor;
       if (factor === 0) continue;
-      radiance.radiance(k, point, out, at);
-      if (factor !== 1) for (let n = 0; n < N; n++) out[at + n] = out[at + n]! * factor;
+      // A chunk takes its nodes of the point's whole spectrum (the last chunk may hold fewer than C: the rest stay zero and are not read),
+      // times the factor. In one chunk the radiance is written in place and a factor of 1 skips the product, as before chunks: no copy.
+      const src = chunks > 1 ? whole : out, o = chunks > 1 ? 0 : at;
+      radiance.radiance(k, point, src, o);
+      if (chunks > 1 || factor !== 1) for (let n = 0; n < C && c + n < N; n++) out[at + n] = src[o + c + n]! * factor;
     }
   } });
-  const floorDiv = (a: number): number => Math.floor(a / TILE), sumDiv = (a: number): number => Math.floor(a / SUM_TILE);
+  const floorDiv = (a: number): number => Math.floor(a / TILE), sumDiv = (a: number): number => Math.floor(a / ST);
   /**
    * Surface k's radiance at lattice point (p, q) of a group: the tile array and the offset of its first node. A still lattice fills
    * a tile whole when it is first read; #746: a moving camera's tiles row by row, since a rolling shutter's row frame reads only
@@ -273,20 +291,24 @@ export function createLayeredSceneLattice(input: LayeredSceneLatticeInput): Laye
    */
   let lastSurfaceKey = -1, lastSTX = 0, lastSTY = 0, lastSRow = -1;
   const rowWise = geometry.timeDependent;
-  const surfaces = { tile: new Float64Array(0) as Float64Array, at(k: number, group: number, p: number, q: number): number {
-    const key = surfaceKey(k, group), tx = floorDiv(p), ty = floorDiv(q);
+  let rowOut: Float64Array | undefined, rowChunk = 0, rowView: Float64Array = whole;
+  const surfaces = { chunk: C, side: TILE, held: Math.floor(surfaceBytes / tileBytes(C)), tile: new Float64Array(0) as Float64Array, at(k: number, group: number, p: number, q: number, from = 0): number {
+    const c = Math.floor(from / C), key = surfaceKey(k * chunks + c, group), tx = floorDiv(p), ty = floorDiv(q);
     if (key !== lastSurfaceKey || tx !== lastSTX || ty !== lastSTY || (rowWise && q !== lastSRow)) {
       const row = q - ty * TILE;
       surfaces.tile = rowWise ? surfaceTiles.rows(key, tx, ty, row, row + 1) : surfaceTiles.tileAt(key, tx, ty);
       lastSurfaceKey = key; lastSTX = tx; lastSTY = ty; lastSRow = q;
     }
-    return ((q - ty * TILE) * TILE + p - tx * TILE) * N;
+    return ((q - ty * TILE) * TILE + p - tx * TILE - c) * C;
   }, rowSum(k: number, group: number, p0: number, p1: number, q: number, out: Float64Array, from: number, to: number): void {
-    surfaceTiles.rowSum(surfaceKey(k, group), p0, p1, q, out, from, to);
+    // The chunk's tile has its nodes from 0: a view of `out` from the chunk's first node (kept while `out` and the chunk stay).
+    const c = Math.floor(from / C);
+    if (out !== rowOut || c !== rowChunk) rowView = (rowOut = out).subarray((rowChunk = c) * C);
+    surfaceTiles.rowSum(surfaceKey(k * chunks + c, group), p0, p1, q, rowView, from - c * C, to - c * C);
   } };
   const visibility = createLayeredVisibility({ geometry, occlusionSamples: samples });
   const edgeSum = createLayeredEdgeSum({ geometry, visibility, surfaces, kernelGroups, capacityBytes: capacity });
-  const sumTiles = createSpectralLatticeTiles({ tile: SUM_TILE, nodes: N, capacityBytes: Math.max(capacity / 2, SUM_TILE * SUM_TILE * N * 8 + SUM_TILE), fill(group, x0, y0, width, height, out) {
+  const sumTiles = createSpectralLatticeTiles({ tile: ST, nodes: N, capacityBytes: Math.max(capacity / 2, ST * ST * N * 8 + ST), fill(group, x0, y0, width, height, out) {
     edgeSum.sumRows(group, x0, y0, width, height, out);
   } });
   const chief: LayeredFramePoint = { u: 0, v: 0, factor: 1 };
@@ -304,18 +326,18 @@ export function createLayeredSceneLattice(input: LayeredSceneLatticeInput): Laye
     if (zoneKernels.size > ZONE_KERNELS_KEPT) zoneKernels.delete(zoneKernels.keys().next().value!);
     return kernels;
   }
-  function spectrumAt(group: number, p: number, q: number, out: Float64Array): void {
+  function spectrumAt(group: number, p: number, q: number, out: Float64Array, ahead = 0): void {
     if (!diffraction) {
-      const tx = sumDiv(p), ty = sumDiv(q), row = q - ty * SUM_TILE, tile = sumTiles.rows(group, tx, ty, row, row + 1), o = (row * SUM_TILE + p - tx * SUM_TILE) * N;
+      const tx = sumDiv(p), ty = sumDiv(q), row = q - ty * ST, tile = sumTiles.rows(group, tx, ty, row, Math.min(ST, row + 1 + ahead)), o = (row * ST + p - tx * ST) * N;
       for (let n = 0; n < N; n++) out[n] = tile[o + n]!;
       return;
     }
     const perNode = kernelsAt(p, q);
     out.fill(0);
     for (let sv = -Rd, s = 0; sv <= Rd; sv++) {
-      const qq = q - sv, ty = sumDiv(qq), row = qq - ty * SUM_TILE;
+      const qq = q - sv, ty = sumDiv(qq), row = qq - ty * ST;
       for (let su = -Rd; su <= Rd; su++, s++) {
-        const pp = p - su, tx = sumDiv(pp), tile = sumTiles.rows(group, tx, ty, row, row + 1), o = (row * SUM_TILE + pp - tx * SUM_TILE) * N;
+        const pp = p - su, tx = sumDiv(pp), tile = sumTiles.rows(group, tx, ty, row, Math.min(ST, row + 1 + ahead)), o = (row * ST + pp - tx * ST) * N;
         for (let n = 0; n < N; n++) out[n] = out[n]! + perNode[n]![s]! * tile[o + n]!;
       }
     }
@@ -426,6 +448,8 @@ export function createLayeredSceneSignal(input: LayeredSceneSignalInput, lattice
   const delegateWindow: (boolean)[] = layers.map(() => false);
   layers.forEach((l) => { if (l.signalInput && !l.signalInput.kernels) fail(BAD); });
   let window = { x0: 0, y0: 0, x1: 0, y1: 0 }, cache = new Float64Array(0), cacheWidth = 0, edgeSites = 0, delegatedSites = 0;
+  // #888: per column of the window, the rows [runFrom, runTo] found to take the layered sum (see `compute`): empty until a site asks.
+  let runFrom = new Int32Array(0), runTo = runFrom;
   const spectrum = new Float64Array(N);
   /** A surface's single-plane signal (a still camera only: the single-plane input has no motion, so a moving camera's sites all take the sum). */
   function delegate(k: number): DisplayViewExpectedSignal | undefined {
@@ -441,12 +465,26 @@ export function createLayeredSceneSignal(input: LayeredSceneSignalInput, lattice
     const k = moving ? -1 : lattice.siteSurface(groups[0]!, x, y, reach), d = k >= 0 ? delegate(k) : undefined;
     if (d) { delegatedSites++; return d.site(x, y); }
     edgeSites++;
+    // #888: on a lattice read in whole rows (`rows`: a capture reads every site of its window) with one frame, each site below this one in
+    // the window that takes the sum too reads the same tiles of S one row lower, so the lattice fills those rows with this one: one read of
+    // the surfaces' tiles for the rows. Never past the window, the S tile or the run of sites that take the sum, and only in a window whose
+    // tiles of S the store keeps (`window`): those rows are then read from the tile filled here.
+    let more = 0;
+    const c = x - window.x0;
+    if (c >= 0 && c < runTo.length && y >= window.y0) {
+      if (y < runFrom[c]! || y > runTo[c]!) {
+        let e = runFrom[c] = y;
+        for (let s; e + 1 < window.y1 && ((s = moving ? -1 : lattice.siteSurface(groups[0]!, x, e + 1, reach)) < 0 || !layers[s]!.signalInput || layers[s]!.zones);) e++;
+        runTo[c] = e;
+      }
+      more = runTo[c]! - y;
+    }
     const a = A[channelAt(x, y)]!;
     let total = 0;
     for (let i = 0; i < T; i++) {
       let sum = 0;
       for (const m of members) {
-        lattice.spectrumAt(groups[i * S + m.shift]!, x + m.ix, y + m.iy, spectrum);
+        lattice.spectrumAt(groups[i * S + m.shift]!, x + m.ix, y + m.iy, spectrum, more);
         let v = 0;
         for (let n = 0; n < N; n++) v += a[n]! * spectrum[n]!;
         sum += m.weight * v;
@@ -467,6 +505,11 @@ export function createLayeredSceneSignal(input: LayeredSceneSignalInput, lattice
   return {
     window(x0, y0, x1, y1): void {
       window = { x0, y0, x1, y1 };
+      // #888: read-ahead (see `compute`) only where the S store keeps every tile of S the window's sites read (the frame's groups over the
+      // window and its reach): in a smaller store a tile is dropped before the sites below read it, and filled again. The store's size is
+      // the lattice's half of `capacityBytes` from this signal's input (the capture builds the lattice and the signal from one input).
+      const t = lattice.tiles.sum.tile, b = t * t * N * 8 + t, span = (a: number, e: number): number => Math.floor((e - 1 + reach) / t) - Math.floor((a - reach) / t) + 1;
+      runFrom = new Int32Array(input.rows && global && global.groups.length * span(x0, x1) * span(y0, y1) * b <= Math.max((input.capacityBytes ?? 64 * 1024 * 1024) / 2, b) ? Math.max(0, x1 - x0) : 0).fill(1); runTo = new Int32Array(runFrom.length);
       delegateWindow.fill(false);
       const size = (x1 - x0) * (y1 - y0);
       cacheWidth = x1 - x0;

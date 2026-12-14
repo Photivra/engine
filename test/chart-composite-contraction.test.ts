@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 /**
- * The composite chart kernel's device probe and product paths under fused contraction (2.11.0, the owner's M5 Pro run of October 27,
+ * The composite chart kernel's device probe and product paths under fused contraction (2.11.0, an Apple M5 Pro run of October 27,
  * 2026: every material-layers case refused by the probe). WGSL lets an implementation fuse a multiply and an add into one rounding
  * and reassociate (W3C WGSL, § 15.7.5 "Reassociation and Fusion"), and lets `fma` be unfused (§ 15.7.2, § 17.5.32). On the fake
  * device's emulation of those behaviours (test/helpers/fake-webgpu-composite.ts): the fma emulation is exactly rounded; the probe

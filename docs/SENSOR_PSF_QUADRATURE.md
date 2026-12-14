@@ -28,7 +28,7 @@ It is an explicitly declared **approximation**: at each destination point, it us
 
 **Where each tap reads from.** For kernel column `j` and row `k`, the image-plane displacement in micrometres is `((j-centerX)*pitchX, (k-centerY)*pitchY)`. Reading backwards, in native sensor millimetres, gives:
 
-```text
+```formula
 source.x = destination.x - (j-centerX)*pitchX/1000
 source.y = destination.y + (k-centerY)*pitchY/1000
 ```

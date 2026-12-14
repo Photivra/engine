@@ -19,12 +19,12 @@ import { thinLensWorkingFNumberFactor } from "../optics/scene-to-sensor-irradian
 import { InvalidConfigurationError } from "../core/configuration-error.js";
 import { formatDistance } from "../core/distance-text.js";
 import { requireInputKeys, requireInputObject } from "../core/record-validation.js";
-import { calculateEquivalentFocalLength35Mm } from "../camera/equivalent-focal-length.js";
+import { imagingAreaCropFactor35Mm } from "../sensor/sensor-geometry.js";
 import { calculateGenericPrimeMinimumFocusDistanceM, resolveGenericPrimeLens, GENERIC_PRIME_EQUIVALENT_FOCAL_LENGTHS_MM, type GenericPrimeLens } from "../equipment/generic-prime-lenses.js";
-import type { GenericLensRecord, ResolvedGenericLens } from "../equipment/generic-lens-catalogue.js";
+import type { ResolvedGenericLens } from "../equipment/generic-lens-catalogue.js";
 import type { SensorProfile } from "../equipment/sensor-profile-record.js";
 import type { SensorProfileFrame } from "../equipment/sensor-profile-frame.js";
-import type { SimulateCaptureAssumption } from "./simulate-capture.js";
+import type { SimulateCaptureAssumption, SimulateCaptureLensCatalogueRecord } from "./simulate-capture.js";
 
 /** How the chart fits the frame: `contain` (default; the whole chart is visible and its limiting side touches the frame), `width`, `height` or `cover` (the chart fills the frame and is cropped on its other side). */
 export type SubjectFramingFit = "contain" | "width" | "height" | "cover";
@@ -46,12 +46,15 @@ export interface CalculateSubjectDistanceForFramingInput {
 }
 
 /**
- * #631: a catalogue lens id (`GENERIC_LENS_IDS`), or `{ kind, breathing? }` as `simulateCapture`'s `lens.catalogue`; #809: or
- * `{ record, breathing? }` with a lens record (`GenericLensRecord`, checked by `parseGenericLensRecord`) in place of the id. The lens is
- * resolved on `sensor`; a fisheye frames through its equisolid projection and distortion, and `breathing: true` (#632) includes its focus
- * breathing, as a capture with `lens.catalogue.breathing` renders it.
+ * #631: a catalogue lens id (`GENERIC_LENS_IDS`); #884: or a capture's whole `lens.catalogue` record
+ * (`SimulateCaptureLensCatalogueRecord`: `kind` or, #809, `record`, with `values`, `bokeh`, `fast`, `flare` and `breathing`), read and
+ * refused by the capture's own parser under the name `catalogue`. The lens is resolved on `sensor`; a fisheye frames through its
+ * equisolid projection and distortion, and `breathing: true` (#632) includes its focus breathing, as a capture with
+ * `lens.catalogue.breathing` renders it. `values.breathingFraction` with `breathing: true` scales the field as in a capture;
+ * `values.distortionMagnitude` changes a fisheye's framing; a rectilinear lens's framing does not include its distortion (as before).
+ * `fast`, `flare`, `bokeh` and the other values are checked as a capture checks them and ignored.
  */
-export type SubjectFramingCatalogueLens = string | { kind: string; breathing?: boolean } | { record: GenericLensRecord; breathing?: boolean };
+export type SubjectFramingCatalogueLens = string | SimulateCaptureLensCatalogueRecord;
 
 /**
  * #636: a capture's `sensor.profile`, its output size and `sensor.pixelPitchMicrometers`. The frame is the capture's
@@ -117,20 +120,20 @@ export interface SubjectFraming {
  */
 export interface FramingExtensions {
   profileFrame(sensorProfile: unknown, catalogue: boolean): SensorProfileFrame;
-  /** #809: exactly one of a catalogue id and a lens record (checked here). */
-  resolveLens(kind: unknown, record: unknown, sensor: { widthMm: number; heightMm: number }): ResolvedGenericLens;
+  /** #884: the request's `catalogue`, read as a capture reads `lens.catalogue` (refusals name `catalogue`), resolved on `sensor`. */
+  resolveLens(given: unknown, sensor: { widthMm: number; heightMm: number }): CatalogueChoice;
   fit(catalogue: CatalogueChoice, sensorW: number, sensorH: number, crop: number, widthM: number, heightM: number, fit: SubjectFramingFit, assumptions: SimulateCaptureAssumption[]): SubjectFraming;
   frame(catalogue: CatalogueChoice, sensorW: number, sensorH: number, widthM: number, heightM: number, d: number, s: number):
     { imageDistanceMm: number; magnification: number; framedWidthM: number; framedHeightM: number; coverage: { frameWidthFraction: number; frameHeightFraction: number };
       chartImageMm: { width: number; height: number }; lens: SubjectFramingLens };
   assumptions(catalogue: CatalogueChoice, value: Record<string, unknown>, assumptions: SimulateCaptureAssumption[]): void;
 }
-/** @internal A resolved catalogue lens and whether its breathing is included. */
-export interface CatalogueChoice { lens: ResolvedGenericLens; breathing: boolean }
+/** @internal A resolved catalogue lens, whether its breathing is included and (#884) the paths of the request's values. */
+export interface CatalogueChoice { lens: ResolvedGenericLens; breathing: boolean; given?: readonly string[] | undefined }
 
-/** @internal */
+/** @internal A positive finite number up to 1e7; from 2.31.0 (#926) its refusal states that bound. */
 export function positive(value: unknown, name: string): number {
-  if (typeof value !== "number" || !Number.isFinite(value) || value <= 0 || value > 1e7) throw new InvalidConfigurationError(name + " must be a positive finite number.");
+  if (typeof value !== "number" || !Number.isFinite(value) || value <= 0 || value > 1e7) throw new InvalidConfigurationError(name + " must be a positive finite number, at most 1e7.");
   return value;
 }
 
@@ -166,13 +169,10 @@ function resolveFramingInput(input: unknown, name: string, extraKeys: readonly s
   for (const key of Object.keys(chart)) if (key !== "widthM" && key !== "heightM") throw new InvalidConfigurationError("Unknown chart field: " + key + ".");
   const lenses = [record.focalLengthMm, record.equivalentFocalLengthMm, record.catalogue].filter((v) => v !== undefined).length;
   if (lenses !== 1) throw new InvalidConfigurationError(ext ? "Give exactly one of focalLengthMm, equivalentFocalLengthMm and catalogue." : "Give exactly one of focalLengthMm and equivalentFocalLengthMm.");
-  let crop = calculateEquivalentFocalLength35Mm({ focalLengthMm: 1, activeImagingArea: { widthMm: sensorW, heightMm: sensorH } }).value.cropFactor35Mm;
+  let crop = imagingAreaCropFactor35Mm(sensorW, sensorH);
   let catalogue: CatalogueChoice | null = null;
   if (record.catalogue !== undefined) {
-    const given = record.catalogue, entry = typeof given === "object" && given !== null ? given as Record<string, unknown> : { kind: given };
-    for (const key of Object.keys(entry)) if (key !== "kind" && key !== "record" && key !== "breathing") throw new InvalidConfigurationError("Unknown catalogue field: " + key + ".");
-    if (entry.breathing !== undefined && typeof entry.breathing !== "boolean") throw new InvalidConfigurationError("catalogue.breathing must be a boolean.");
-    catalogue = { lens: ext!.resolveLens(entry.kind, entry.record, lensSensor ?? { widthMm: sensorW, heightMm: sensorH }), breathing: entry.breathing === true };
+    catalogue = ext!.resolveLens(record.catalogue, lensSensor ?? { widthMm: sensorW, heightMm: sensorH });
     // #554: as in a capture, the phone lenses go only with a phone profile, which takes only them (checked when a profile is given).
     if (profile && (catalogue.lens.set === "phone") !== (profile.fixedLenses === "phone"))
       throw new InvalidConfigurationError("catalogue: the phone lenses go only with a phone sensorProfile (fixedLenses \"phone\"), which takes only them.");

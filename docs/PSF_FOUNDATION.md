@@ -48,7 +48,9 @@ A nonzero displacement is a position within the **on-axis PSF**. It is not an of
 
 **Method.** In dimensionless pupil coordinates `u`, the boundary integral comes from the divergence theorem:
 
-`F(q) = i/|q|² Σ_edges (qx Δy − qy Δx) exp(−i q·midpoint) sinc(q·edge/2)`.
+```formula
+F(q) = i/|q|² Σ_edges (qx Δy − qy Δx) exp(−i q·midpoint) sinc(q·edge/2)
+```
 
 The phase coordinate is `q = 2π R x/(λ L)`. At the centre, the exact area limit is used. Near the origin, three steps keep the evaluation numerically stable:
 
@@ -83,7 +85,7 @@ Neither value is a discrete probability weight. A finite list of points is **not
 
 These tolerances describe test evidence. They are not general accuracy bounds for real lenses.
 
-**Reference.** [Sillitto, Fraunhofer diffraction at straight-edged apertures (1979)](https://doi.org/10.1364/JOSA.69.000765); its abstract establishes analytical Fourier methods for polygons. The implementation and tests were written independently from Fourier integration, the divergence theorem and Parseval's identity. No third-party implementation, tabulated data or protected text is included. AI-assisted draft work still needs substantive human review of provenance and science under `PROVENANCE.md`, and DCO certification, before inclusion.
+**Reference.** [Sillitto, Fraunhofer diffraction at straight-edged apertures (1979)](https://doi.org/10.1364/JOSA.69.000765); its abstract establishes analytical Fourier methods for polygons. The implementation and tests were written independently from Fourier integration, the divergence theorem and Parseval's identity. No third-party implementation, tabulated data or protected text is included.
 
 The circular Airy diagnostic is separate and unchanged. Do not convolve this diffraction PSF with a real-lens kernel that already includes diffraction. This standalone API does not turn on a production-plan stage, and does not change the POC (proof-of-concept simulation API).
 
@@ -224,7 +226,7 @@ The output intensity PSF is normalised to unit energy.
 
 ### Spectral nodes (2.15.0)
 
-`lens.diffraction` builds one kernel per spectral node of the sensor quadrature: the midpoints of ⌈400/s⌉ equal subintervals of 380–780 nm for `sensor.spectralStepNanometers` s. The allowed steps, 1–100 nm, give 4–400 nodes. `createDiffractionLimitedPsfProfile` and `resolveLensPsfConvolutionKernels` took at most 64 wavelengths before 2.15.0, so every step under 6.25 nm failed with diffraction ("wavelengthsNm must list 1 to 64 wavelengths."), in `simulateCapture`, the display view and the ideal reference, on every scene. The app's color chart, at the 5 nm step this guide recommends for color work, has 80 nodes.
+`lens.diffraction` builds one kernel per spectral node of the sensor quadrature: the midpoints of ⌈400/s⌉ subintervals of 380–780 nm for `sensor.spectralStepNanometers` s, equal to within rounding (up to 1.3e-11 nm). From 2.31.0 each subinterval holds one node ([#892](https://github.com/Photivra/engine/issues/892)) and the last ends at 780 nm ([#891](https://github.com/Photivra/engine/issues/891)). The allowed steps, 1–100 nm, give 4–400 nodes. `createDiffractionLimitedPsfProfile` and `resolveLensPsfConvolutionKernels` took at most 64 wavelengths before 2.15.0, so every step under 6.25 nm failed with diffraction ("wavelengthsNm must list 1 to 64 wavelengths."), in `simulateCapture`, the display view and the ideal reference, on every scene. The app's color chart, at the 5 nm step this guide recommends for color work, has 80 nodes.
 
 - **Fix: no approximation.** Both limits are now 400 (`DIFFRACTION_LIMITED_PSF_PROFILE_LIMITS.maximumWavelengths`, `LENS_PSF_CONVOLUTION_KERNELS_MAXIMUM_WAVELENGTHS`), the node count of the finest step, and every node keeps its own kernel at its own wavelength. Each kernel equals a one-wavelength profile's bit for bit, so no kernel is shared between nodes or interpolated in wavelength. Captures at 6.25 nm and coarser steps are unchanged.
 - **Cost made linear.** Each node's site kernel used to structured-clone and parse the whole profile (`resolveLensPsfConvolutionKernels`), so N nodes cost O(N²). Now one private clone, parsed once, serves every node of a request (`site-diffraction-kernel.ts`), with bit-identical kernels. At radius 32 (6 µm, f/8) that took 80 nodes from 5.1 s to 0.12 s and 400 nodes from 124 s to 1.4 s. The cell-table cache holds 800 tables, enough for a whole 400-node grid; 256 tables never reused one. The capture's profile cache is now also limited by size, to at most the kernel values it could hold before (8 profiles × 64 wavelengths × 65²).

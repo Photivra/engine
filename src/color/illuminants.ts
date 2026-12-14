@@ -69,8 +69,10 @@ const FIRST_RADIATION_CONSTANT_RADIANCE = 2 * PLANCK_CONSTANT_JOULE_SECONDS * SP
 /** The same constant with c² as one correctly rounded product (the portable evaluation below). */
 const FIRST_RADIATION_CONSTANT_RADIANCE_PORTABLE = 2 * PLANCK_CONSTANT_JOULE_SECONDS * (SPEED_OF_LIGHT_METERS_PER_SECOND * SPEED_OF_LIGHT_METERS_PER_SECOND);
 /**
- * The portable functions the display view's evaluations use. They are passed as an argument rather than called directly
- * from the shared code, so a bundle that never calls a portable variant (every capture) does not contain them.
+ * The portable functions the display view's evaluations use. `expm1` and `hypot` are passed as an argument rather than called
+ * directly from the shared code, so a bundle that never calls a portable variant (every capture) does not contain them. The power
+ * is in every bundle that evaluates these spectra: λ⁵ of the Planckian and illuminant A spectra is `portablePow` in both
+ * variants (#861).
  */
 interface PortableOps { pow(x: number, y: number): number; expm1(x: number): number; hypot(x: number, y: number): number }
 const PORTABLE: PortableOps = { pow: portablePow, expm1: portableExpm1, hypot: portableHypot };
@@ -101,16 +103,16 @@ export function calculatePlanckianSpectralRadiance(input: { temperatureKelvin: n
   return radiance;
 }
 /**
- * Planck's law at temperature t (K) and wavelength nm. `portable` evaluates λ⁵ and e^x − 1 with the engine's portable
- * functions (`portablePow`, `portableExpm1`; within 1 and 2 ulps) instead of `**` and Math.expm1, whose last bits differ
- * between JavaScript engines (V8 12 and V8 13 differ in about 10 % of λ⁵); the display view uses it.
+ * Planck's law at temperature t (K) and wavelength nm. λ⁵ is `portablePow` (within 1 ulp) in both variants, because `**` differs
+ * between JavaScript engines (V8 12 and V8 13 differ in about 10 % of λ⁵, #861). `portable` also evaluates e^x − 1 with
+ * `portableExpm1` (within 2 ulps) instead of Math.expm1, and c² as one product; the display view uses it.
  */
 function planckianRadiancePerNanometer(t: number, nm: number, portable: PortableOps | undefined): number {
   const lambda = nm * 1e-9;
   const exponent = SECOND_RADIATION_CONSTANT_METER_KELVIN / (lambda * t);
   // expm1 keeps precision in the Rayleigh–Jeans limit; overflow gives radiance 0.
   const radiancePerMeter = portable ? FIRST_RADIATION_CONSTANT_RADIANCE_PORTABLE / portable.pow(lambda, 5) / portable.expm1(exponent)
-    : FIRST_RADIATION_CONSTANT_RADIANCE / lambda ** 5 / Math.expm1(exponent);
+    : FIRST_RADIATION_CONSTANT_RADIANCE / portablePow(lambda, 5) / Math.expm1(exponent);
   return radiancePerMeter * 1e-9;
 }
 
@@ -155,7 +157,7 @@ function cieIlluminantA(wavelengthNanometers: number, portable: PortableOps | un
     throw new InvalidScientificInputError("CIE illuminant A is defined from 300 nm to 830 nm.");
   }
   const c = 1.435e7 / 2848; // nm·K / K
-  return portable ? 100 * portable.pow(560 / nm, 5) * (portable.expm1(c / 560) / portable.expm1(c / nm)) : 100 * (560 / nm) ** 5 * (Math.expm1(c / 560) / Math.expm1(c / nm));
+  return portable ? 100 * portable.pow(560 / nm, 5) * (portable.expm1(c / 560) / portable.expm1(c / nm)) : 100 * portablePow(560 / nm, 5) * (Math.expm1(c / 560) / Math.expm1(c / nm));
 }
 
 /** CIE illuminant A as a function spectrum over its defining range. */
@@ -176,7 +178,7 @@ function requireTemperatureIn(t: unknown, range: { minimum: number; maximum: num
 }
 
 function daylightChromaticity(t: number, portable?: PortableOps): CieXyChromaticity {
-  const t3 = portable ? portable.pow(t, 3) : t ** 3, t2 = portable ? t * t : t ** 2;
+  const t3 = portable ? portable.pow(t, 3) : t * t * t, t2 = portable ? t * t : t ** 2;
   const x = t <= 7000
     ? -4.6070e9 / t3 + 2.9678e6 / t2 + 0.09911e3 / t + 0.244063
     : -2.0064e9 / t3 + 1.9018e6 / t2 + 0.24748e3 / t + 0.237040;
@@ -332,7 +334,7 @@ function preparePlanckIntegrationLocus(cmfSource: ColorMatchingFunctionsSource, 
   for (let i = 0; i < n; i++) {
     const lambda = basis.nodes[i]!.wavelengthNanometers * 1e-9;
     exponentPerKelvin[i] = SECOND_RADIATION_CONSTANT_METER_KELVIN / lambda;
-    inverseFifth[i] = 1 / (portable ? portable.pow(lambda, 5) : lambda ** 5);
+    inverseFifth[i] = 1 / (portable ? portable.pow(lambda, 5) : portablePow(lambda, 5));
     const w = basis.weights[i]! * inverseFifth[i]!;
     wx[i] = w * basis.xBar[i]!; wy[i] = w * basis.yBar[i]!; wz[i] = w * basis.zBar[i]!;
   }
@@ -443,7 +445,7 @@ export function estimateCorrelatedColorTemperatureMcCamy(input: { chromaticity: 
   requireInputKeys(input, "estimateCorrelatedColorTemperatureMcCamy", ["chromaticity"]);
   const xy = parseChromaticity(input.chromaticity, "chromaticity");
   const n = (xy.x - 0.3320) / (0.1858 - xy.y);
-  const cct = 449 * n ** 3 + 3525 * n ** 2 + 6823.3 * n + 5520.33;
+  const cct = 449 * (n * n * n) + 3525 * n ** 2 + 6823.3 * n + 5520.33;
   if (!Number.isFinite(cct) || cct <= 0) throw new InvalidScientificInputError("Chromaticity is outside the McCamy approximation domain.");
   return approximationResult({ correlatedColorTemperatureKelvin: cct }, "cct-mccamy-1992", COLORIMETRY_MODEL_VERSION,
     ["McCamy (1992) cubic; intended for chromaticities near the Planckian locus, about 2000–12500 K"]);

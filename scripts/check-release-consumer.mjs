@@ -9,6 +9,7 @@ import { mkdtempSync, writeFileSync, readFileSync, copyFileSync, readdirSync, rm
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { declaredDependencyFields } from "./lib/dependency-fields.mjs";
+import { codeBlocks } from "./lib/doc-code-blocks.mjs";
 const scratch = mkdtempSync(join(tmpdir(), "photivra-packed-consumer-"));
 try {
   const pack = JSON.parse(execFileSync("npm", ["pack", "--cache", join(scratch,"cache"), "--ignore-scripts", "--json", "--pack-destination", scratch], { encoding: "utf8" }))[0];
@@ -37,9 +38,7 @@ try {
   const docs = ["README.md", ...readdirSync("docs").filter(p => p.endsWith(".md") && p !== "API_REFERENCE.md").map(p => "docs/" + p)];
   const entries = [];
   for (const path of docs) {
-    let block = 0;
-    for (const match of readFileSync(path,"utf8").matchAll(/```(?:ts|typescript|js|javascript)\n([\s\S]*?)\n```/gu)) {
-      const index = block++, code = match[1];
+    for (const { index, code } of codeBlocks(readFileSync(path,"utf8"))) {
       if (!code.includes("@photivra/engine") || fragments.some(f => f.file === path && f.block === index)) continue;
       const file = join(scratch,`example-${entries.length}.ts`);
       writeFileSync(file,code); entries.push({ path, index, file, code });

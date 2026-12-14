@@ -27,13 +27,13 @@
  * than one site on both axes).
  */
 
-import { InvalidConfigurationError } from "../core/configuration-error.js";
+import { allow, fail, finite } from "./layered-input.js";
 import { calculateDepthOfField } from "../optics/depth-of-field.js";
 import { DEFOCUS_DISC_KERNEL_MAXIMUM_RADIUS_SITES, resolveDefocusDisc } from "../optics/defocus-disc-kernel.js";
 import { defocusBokehKernelRadius, resolveDefocusBokehOptions, type DefocusBokehOptions } from "../optics/defocus-bokeh-kernel.js";
 import { DEFOCUS_DIRECT_KERNEL_MAXIMUM_RADIUS_SITES } from "../optics/site-kernel-runs.js";
 import { createDeterministicUniformStream } from "../sensor/stochastic-seed.js";
-import { resolveChartMaterial, resolveChartScene, type ChartReflectance, type ChartScene,
+import { chartMaterialInputs, resolveChartMaterial, resolveChartScene, type ChartReflectance, type ChartScene,
   type ResolvedChartScene } from "./chart-scenes.js";
 import { calculateIlluminantIrradianceScale, resolveCaptureIlluminant, type CaptureIlluminant } from "./scene-radiance.js";
 import type { DisplayViewScene } from "./expected-signal.js";
@@ -52,7 +52,9 @@ export interface LayeredChartCard {
   /**
    * Prints the card's distance in its top-right corner, in the style of seven-segment digits, dark on a light plate. Default false.
    * From 2.30.0 (#813) with its unit: whole millimeters and "mm" under 1 m (tenths under 10 mm), meters and "m" from 1 m with three
-   * significant figures, and more decimals (up to three) where the scene's labeled cards would otherwise print the same text.
+   * significant figures, and more decimals (up to three; from 2.31.0, #878, up to five) where the scene's labeled cards would otherwise
+   * print the same text. From 2.31.0 (#832) labels under 1 m likewise gain tenths, then hundredths, of a millimeter where they would
+   * print the same text.
    */
   depthLabel?: boolean;
   /**
@@ -83,6 +85,11 @@ export interface LayeredChartPointLights {
   jitter?: number;
   /** Luminous intensity of each light, candela, (0, 1e7]. */
   luminousIntensityCandela: number;
+  /**
+   * From 2.31.0 (#830), derived, on the preset's lights when their intensity is held at `LAYERED_CHART_LIMITS.maximumCandela`: the
+   * intensity the preset's rule gives before the hold, candela. A scene ignores it.
+   */
+  uncappedLuminousIntensityCandela?: number;
   /** Relative spectrum of the lights. Default CIE illuminant A. */
   spectrum?: CaptureIlluminant;
 }
@@ -118,8 +125,9 @@ export const LAYERED_CHART_LIMITS = /* @__PURE__ */ Object.freeze({ maximumCards
  * estimate, the aperture and the largest kernel. The estimate (`estimateDisplayViewRender`'s `cpuSeconds`) is
  * fitted to seven whole-frame renders of the preset (#822's sweep scenes, 6000 × 4000 sites, 384 px, f/2 to f/8, largest kernel radius 8 to
  * 136 sites; Apple M5 Pro under load), within 21 %: per frame 1.76·10⁻⁸·G·E·R + 1.39·R + 15.1 s, for the largest kernel radius R, G
- * lattice groups (query offsets) and E point rows in the card edges' bands; a region is estimated at its share of the frame's sites, times the
- * temporal midpoints. The second and third terms are per site of the fitted frame (÷ 24·10⁶), so a smaller sensor's frame costs less:
+ * lattice groups (query offsets) and E point rows in the card edges' bands; a region is estimated by the card edges inside it, each
+ * widened by its card's blur band, and by its own sites (#843, 2.31.0; before, at its share of the frame's sites), times the temporal
+ * midpoints. The second and third terms are per site of the fitted frame (÷ 24·10⁶), so a smaller sensor's frame costs less:
  * measured on a 600 × 400 frame (96 px, fast, under load) 18.7 s at f/8 and 64.9 s at f/4 against estimates of 17 and 123 s (the edge
  * term is high where bands of neighboring cards overlap). Paths the fit did not measure (a lens map, a catalogue lens, a moving camera,
  * `fast: false`) can cost more.
@@ -157,26 +165,19 @@ export interface ResolvedLayeredChartScene {
   aspect: number;
 }
 
-const fail = (message: string): never => { throw new InvalidConfigurationError(message); };
-function finite(value: unknown, name: string, low: number, high: number, openLow = false): number {
-  if (typeof value !== "number" || !Number.isFinite(value) || value < low || value > high || (openLow && value === low))
-    fail(name + " must be a finite number " + (openLow ? "above " : "from ") + low + " to " + high + ".");
-  return value as number;
-}
-function allow(record: unknown, name: string, keys: readonly string[]): Record<string, unknown> {
-  if (typeof record !== "object" || record === null || Array.isArray(record)) fail(name + " must be an object.");
-  for (const key of Object.keys(record as object)) if (!keys.includes(key)) fail(name + " has unknown field \"" + key + "\".");
-  return record as Record<string, unknown>;
-}
-
 /** Label plate and ink reflectances. */
 const LABEL_PLATE = 0.8, LABEL_INK = 0.05;
 
 /**
  * Validates a layered chart scene for a frame of `aspect` (height / width) and resolves its surfaces. Unknown fields and
- * values out of range fail with `InvalidConfigurationError`.
+ * values out of range fail with `InvalidConfigurationError`. #833 (2.31.0): `digest` collects the scene's digest form, one entry per
+ * surface: a card's [distanceM, centerU, centerV, width, height, chart preset, chart parameters, depthLabel, border], then the back
+ * plane's [distanceM] or [distanceM, [seed, columns, rows, jitter, luminousIntensityCandela, spectrum ("cie-a" however written)]].
+ * 2.31.0 (#922): `inputs` collects the caller's input behind each material of the surfaces in order (a card's chart materials, from
+ * `chartMaterialInputs`, then none for its prints; the back plane's reflectance as given), from which the facade's digest hashes a
+ * tabulated spectrum as its (wavelength, value) pairs.
  */
-export function resolveLayeredChartScene(input: { scene: LayeredChartScene; aspect: number }): ResolvedLayeredChartScene {
+export function resolveLayeredChartScene(input: { scene: LayeredChartScene; aspect: number }, digest: unknown[] = [], inputs: unknown[] = []): ResolvedLayeredChartScene {
   const aspect = finite(input.aspect, "aspect", 0, 100, true);
   const scene = allow(input.scene, "scene", ["kind", "cards", "backPlane"]);
   if (scene.kind !== "layered-chart") fail("scene.kind must be \"layered-chart\".");
@@ -193,7 +194,8 @@ export function resolveLayeredChartScene(input: { scene: LayeredChartScene; aspe
     const distanceM = finite(card.distanceM, name + ".distanceM", 0, 1e6, true);
     if (!(distanceM > last)) fail("scene.cards must be listed nearest first at strictly increasing distances (" + name + ").");
     last = distanceM;
-    const centerU = finite(card.centerU, name + ".centerU", -4, 4), centerV = finite(card.centerV, name + ".centerV", -4, 4);
+    // From 2.31.0 (#830): within ±10, the frame's own reach at the largest aspect the preset takes (it was ±4).
+    const centerU = finite(card.centerU, name + ".centerU", -10, 10), centerV = finite(card.centerV, name + ".centerV", -10, 10);
     const width = finite(card.width, name + ".width", 0, 8, true), height = finite(card.height, name + ".height", 0, 8, true);
     for (const key of ["depthLabel", "border"]) if (card[key] !== undefined && typeof card[key] !== "boolean") fail(name + "." + key + " must be a boolean.");
     const cardAspect = height / width, chart = resolveChartScene({ scene: card.scene as ChartScene, aspect: cardAspect }), half = width / 2;
@@ -204,21 +206,26 @@ export function resolveLayeredChartScene(input: { scene: LayeredChartScene; aspe
     const materialAt = (u: number, v: number): number => {
       const cu = (u - centerU) / half, cv = (v - centerV) / half;
       if (label || border) {
-        const k = (overlay ??= layeredCardPrint().layeredCardOverlay({ cardAspect, labeledDistancesM: labeled, distanceM, border }))(cu, cv);
+        const k = (overlay ??= layeredCardPrint()[0]({ cardAspect, labeledDistancesM: labeled, distanceM, border }))(cu, cv);
         if (k >= 0) return base + k;
       }
       return chart.materialAt(cu, cv);
     };
     surfaces.push({ kind: "card", index, distanceM, rect: { u0: centerU - half, v0: centerV - height / 2, u1: centerU + half, v1: centerV + height / 2 },
       materials: Object.freeze(materials), materialAt });
+    materials.forEach((_, k) => inputs.push(chartMaterialInputs(chart)[k]));
+    digest.push([distanceM, centerU, centerV, width, height, chart.preset, chart.parameters, label, border]);
   });
   if (scene.backPlane !== undefined) {
     const plane = allow(scene.backPlane, "scene.backPlane", ["distanceM", "reflectance", "pointLights"]);
     const distanceM = finite(plane.distanceM, "scene.backPlane.distanceM", 0, 1e6, true);
     if (!(distanceM > last)) fail("scene.backPlane.distanceM must be beyond the farthest card.");
-    const material = resolveChartMaterial(plane.reflectance ?? LAYERED_CHART_DEFAULT_BACK_PLANE_REFLECTANCE, "scene.backPlane.reflectance");
+    const reflectance = plane.reflectance ?? LAYERED_CHART_DEFAULT_BACK_PLANE_REFLECTANCE, material = resolveChartMaterial(reflectance, "scene.backPlane.reflectance");
     const surface: ResolvedLayeredSurface = { kind: "back-plane", index: -1, distanceM, rect: null, materials: Object.freeze([material]), materialAt: () => 0 };
-    if (plane.pointLights !== undefined) surface.lights = resolvePointLights(plane.pointLights, aspect);
+    inputs.push(reflectance);
+    const form: unknown[] = [distanceM];
+    digest.push(form);
+    if (plane.pointLights !== undefined) surface.lights = resolvePointLights(plane.pointLights, aspect, form);
     surfaces.push(surface);
   }
   // The far surface has no edge.
@@ -226,9 +233,9 @@ export function resolveLayeredChartScene(input: { scene: LayeredChartScene; aspe
   return Object.freeze({ kind: "layered-chart" as const, surfaces: Object.freeze(surfaces), singlePlane: surfaces.length === 1, aspect });
 }
 
-function resolvePointLights(value: unknown, aspect: number): NonNullable<ResolvedLayeredSurface["lights"]> {
+function resolvePointLights(value: unknown, aspect: number, form: unknown[]): NonNullable<ResolvedLayeredSurface["lights"]> {
   const name = "scene.backPlane.pointLights";
-  const record = allow(value, name, ["seed", "columns", "rows", "jitter", "luminousIntensityCandela", "spectrum"]);
+  const record = allow(value, name, ["seed", "columns", "rows", "jitter", "luminousIntensityCandela", "spectrum", "uncappedLuminousIntensityCandela"]);
   const integer = (x: unknown, field: string, low: number, high: number): number => {
     if (typeof x !== "number" || !Number.isInteger(x) || x < low || x > high) fail(name + "." + field + " must be an integer from " + low + " to " + high + ".");
     return x as number;
@@ -248,6 +255,13 @@ function resolvePointLights(value: unknown, aspect: number): NonNullable<Resolve
     u[k] = -1 + (i + 0.5 + jitter * (random.next() - 0.5)) * pitchU;
     v[k] = aspect - (j + 0.5 + jitter * (random.next() - 0.5)) * pitchV;
   }
+  // #833: the resolved illuminant, not the caller's object (key order, `label` and `null` for CIE A do not change it). Its id names
+  // Planck's law and CIE A fully; daylight (the caller's basis) and a caller spectrum add their data as simulate-capture's
+  // spectrumDigestForm does: a tabulated spectrum's (wavelength, value) pairs (2.31.0, #922; daylight is tabulated at its basis's
+  // wavelengths), a function spectrum's shape at the 1 nm nodes over 380–780 nm.
+  const id = illuminant.id, given = illuminant.spectrum as { kind: unknown; samples: { wavelengthNanometers: number; value: number }[] };
+  form.push([seed, columns, rows, jitter, candela, /^(cie-a|planckian-)/u.test(id) ? id : [id, given.samples?.map((p) => [p.wavelengthNanometers, p.value]) ??
+    Array.from({ length: 401 }, (_, k) => illuminant.shape.evaluate(380 + k))]]);
   return { u, v, pitchU, pitchV, columns, rows, intensityAt: (nm) => scale * illuminant.shape.evaluate(nm) };
 }
 

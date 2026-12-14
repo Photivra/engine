@@ -73,10 +73,12 @@ const focused = await simulateCapture({ ...options, lens: { ...options.lens, foc
 the request's lens with the engine's own mapping (the one the view's pilot reads) and returns the same record, or null where the
 pixel sees no scene (90° and beyond, or outside a fisheye's image circle). For a catalogue lens or a lens record, call
 `calculateLayeredChartSurfaceAtPixelWithCatalogueLens` (2.30.0, [#811](https://github.com/Photivra/engine/issues/811)) with the
-same input and `lens: { catalogue, focusDistanceM? }` (an id, `{ kind, breathing? }` or `{ record, breathing? }`), `sensor:
+same input and `lens: { catalogue, focusDistanceM? }` (an id, or a capture's whole `lens.catalogue` record), `sensor:
 { pixelPitchMicrometers?, profile? }`. It resolves them as a capture does: the lens on the frame or on the profile's whole sensor,
-with its projection, distortion, image circle and, with `breathing: true`, its focus breathing. Of a capture's `lens.catalogue`
-record it takes only `kind`, `record` and `breathing`. It is a separate function so that an application using only
+with its projection, distortion, image circle and, with `breathing: true`, its focus breathing. From 2.31.0
+([#838](https://github.com/Photivra/engine/issues/838)) it takes a capture's whole `lens.catalogue`, read and refused as a capture
+reads it: `values.distortionMagnitude` and, with `breathing: true`, `values.breathingFraction` move the frame point as in the
+render; `fast`, `flare`, `bokeh` and the other values are checked and ignored. It is a separate function so that an application using only
 `calculateLayeredChartSurfaceAtPixel` bundles no lens catalogue.
 
 ## The scene
@@ -94,12 +96,18 @@ scene: {
 
 - **Cards** (1 to 16) are listed nearest first, at strictly increasing distances. Each is placed in frame units **as seen
   from the lens** (u = ±1 at the frame's left and right edges, v up): a frame unit is the same angle at every depth, so a
-  farther card covers more metres for the same frame units. A card's `scene` is any chart preset, resolved in the card's
+  farther card covers more metres for the same frame units. `centerU` and `centerV` are within ±10 (from 2.31.0, #830; ±4
+  before), the frame's reach at the largest aspect the preset takes. A card's `scene` is any chart preset, resolved in the card's
   own frame (u = ±1 at its left and right edges, aspect = height / width), as a composite element is. Cards are opaque.
   `depthLabel: true` prints the card's distance with its unit (seven-segment-style glyphs, dark on a light plate) in its
   top-right corner (2.30.0, #813): whole millimeters and `mm` under 1 m (tenths under 10 mm), meters and `m` from 1 m with
   three significant figures (whole meters from 100 m), and, where two labeled cards of the scene would print the same text,
-  the fewest extra decimals (up to three) that tell them apart. The glyphs shrink if the text would not fit the card's width.
+  the fewest extra decimals (up to three; from 2.31.0, #878, up to five, hundredths of a millimeter: "1.9998 m",
+  "998999.99988 m") that tell them apart. From 2.31.0 (#832) the labels under 1 m are told apart the same way, with tenths
+  and then hundredths of a millimeter ("299.5 mm", "299.8 mm"). Labels that did not repeat are unchanged. Past hundredths of
+  a millimeter a caller's scene is drawn as given; the preset refuses labels that still repeat, in either unit (#832, #878):
+  with `spacing`, naming `spacing.firstStepM`; without it, naming `focusDistanceM` (a focus distance far smaller than the
+  scale's first step). The glyphs shrink if the text would not fit the card's width.
   `border: true` (2.30.0, #816) prints a dark border (reflectance 0.05, the label's ink) along the card's four edges, 2 % of
   its shorter side wide, over the chart and the label; it is part of the card's print, so it takes the card's distance,
   defocus and light. A card's print is drawn by code loaded with `prepareLayeredChartScenes()` (a chunk of its own, shared
@@ -133,7 +141,9 @@ focus plane, −1 in front of it). Because frame units are angles, the chief ray
 depth, and the pupil's image turns over between the two sides of the focus plane. The irradiance at p is the mean over the
 pupil of the radiance of the first surface each ray meets:
 
-  E(p, λ) ∝ ∫ P(a) · L_first(p, a, λ) da / ∫ P(a) da.
+```formula
+E(p, λ) ∝ ∫ P(a) · L_first(p, a, λ) da / ∫ P(a) da
+```
 
 This is the thin-lens camera of distributed ray tracing (Cook, Porter and Carpenter, "Distributed ray tracing", SIGGRAPH
 1984; Pharr, Jakob and Humphreys, *Physically Based Rendering*, 4th ed., §5.2.3, free online; survey: Barsky and Kosloff,
@@ -147,7 +157,9 @@ cell areas of `createDefocusDiscSiteKernel`), or the shaped kernel of the blades
 for the pupil region P ∈ cell(t)/ρ_k (the whole pupil for a kernel of radius 0). The spectral radiance reaching lattice
 point p is
 
-  S(p)[n] = Σ_k Σ_t D_k(t) · V_k(p, t) · L_k(p − t)[n],
+```formula
+S(p)[n] = Σ_k Σ_t D_k(t) · V_k(p, t) · L_k(p − t)[n]
+```
 
 with V_k(p, t) the share of tap t's pupil region whose rays hit surface k (inside its rectangle) and pass every nearer
 card. Cards are axis-aligned rectangles, so each card edge is a line of constant Px or Py in the pupil:
@@ -192,7 +204,23 @@ Spectral lattice tiles (`spectral-lattice-tiles.ts`, 32 × 32 points) hold, per 
 point's spectral radiance L_k at the nodes, and per lattice group the sum S at the nodes. Nothing holds a channel response
 summed over the spectrum, and nothing is keyed by material or level. Every value depends only on its lattice point, so
 regions and parts equal the whole view bit for bit, and tiles dropped and recomputed have the same bits. The store is
-bounded (64 MiB by default).
+bounded: 64 MiB by default, half for the surfaces' radiance with its row sums and half for S. The 16 surface tiles summed last
+stay in memory after the store drops them, up to 16 tiles more (2.9 MiB at 20 spectral nodes).
+
+The layered sum reads each surface in bands of 32 lattice rows, or point by point where the store keeps every point's kernel
+but not the block's tiles (2.31.0, [#888](https://github.com/Photivra/engine/issues/888)). In a band, the kernel rows that fall
+in one band of 32 lattice rows are summed for every point of a row of S before the next band, so the store needs one band of
+one surface at a time, at most ⌈(2R + 32)/32⌉ + 1 tiles for a kernel radius of R sites: 34 tiles at the 512-site bound, where
+the default store holds 177 tiles at 20 spectral nodes (a 20 nm step). The tile-aligned blocks a capture reads need
+2⌈R/32⌉ + 1 tiles (33 at the 512-site bound), the count the surface tiles' node chunks are sized for. At a spectral step so fine that the store cannot hold
+one band, the surface tiles hold the nodes in chunks (107 nodes at a 512-site radius), and each chunk's fill computes the
+point's whole spectrum. A capture fills the rows of S that the sites below in its band of 32 rows will read, where the store
+keeps the band's tiles of S. Before 2.31.0 the sum read point by point and needed one point's whole disc (about 900 tiles at
+512 sites); a disc larger than the store was filled again for each lattice point. Measured on a 12 × 8 capture of a card at
+1 m in front of a back plane at 100 m, 20 nm step (4 CPUs, load 5.5 to 7.8, one or two runs each): radius 300 sites 21.3 s
+before and 1.8 to 2.1 s after, radius 512 66.1 s and 4.8 to 5.1 s, radius 150 0.53 s and 0.58 s; the same bits. What
+remains: each row of S fills the tiles of its reach again when the surfaces' tiles over that reach are more than the store
+holds.
 
 ### The capture
 
@@ -242,7 +270,7 @@ blur σ·c − b, b = 8·N·W040/p the balancing defocus of the lens's PSF, as t
 built without a defocus kernel and with its axial and lateral color, follows the sum at each spectral node per field zone: 64 zones
 along the long side on the fast method (`lens.catalogue/view-psf-zones`), zones of one site on the full one, for the capture and the
 view alike. The axial color stays in the PSF: surfaces on either side of the focus plane do not fringe in opposite colors (a
-per-wavelength blur was measured against the lens's defocused wave PSF and not taken; owner decision 4). Occlusion uses each
+per-wavelength blur was measured against the lens's defocused wave PSF and not taken). Occlusion uses each
 surface's nominal thin-lens ray map σ·c/2 (an approximation, measured in `test/layered-catalogue-kernels.test.ts`). The
 `scene.layers` assumption reports `catalogue: { kernels, signedBlurSites, psfZoneSites, breathingScale }`. `lens.catalogue.flare` is
 refused with layered scenes (its veil is formed from a single-plane scene's materials).
@@ -307,7 +335,7 @@ it, each showing a Siemens star and its depth label inside a dark border (`borde
 the farthest card (the steps continue the geometric series behind the focus plane: the back plane is at the distance the
 series would give a card two places farther back).
 
-- **Spacing** (owner decision): behind the focus plane the steps grow geometrically from the scale's first step by a ratio of
+- **Spacing**: behind the focus plane the steps grow geometrically from the scale's first step by a ratio of
   1.5, d_i = s + first·(1 + 1.5 + … + 1.5^(i−1)): `macro` 1 mm, `tabletop` 10 mm (at about 1 m), `large` 250 mm (at about 5 m).
   In front of it the cards are symmetric in defocus: c is proportional to |s − d|/d, so the card matching d_i is at
   s·d_i / (2·d_i − s), whatever the lens. More cards therefore sit where sharpness changes fastest.
@@ -320,18 +348,38 @@ series would give a card two places farther back).
   radius for a lens, aperture and pixel pitch before rendering; [Render cost of whole views](#render-cost-of-whole-views-2300)
   gives the measured cost against aperture and spacing and the practical range. Refused, naming the option: a first step that is not above
   0, a ratio under 1, a nearest card within 1 % of the focal length, steps so small that two surfaces fall at one
-  distance, and a back plane beyond 1e6 m.
+  distance, a back plane beyond 1e6 m (from 2.31.0, #876, also without `spacing`: a focus distance within the back plane's
+  distance behind it of 1e6 m, from 2.5 mm for `macro` with 1 card to 5.2 m for `large` with 9, naming `focusDistanceM`),
+  and (2.31.0, #832, #878) cards that print the same depth label at hundredths of a millimeter, in either unit: with
+  `spacing`, steps too small (`spacing.firstStepM`); without it, a focus distance far smaller than the scale's first step
+  (`focusDistanceM`).
 - **What each card shows** (2.30.0, #819): every preset card also carries `depthLabelText`, the characters its label
   prints ("976 mm", "1.01 m"), and `starCenter`, the center of its Siemens star in frame units, where a distortion-free
   rectilinear capture renders it. Both are derived from the code that draws them; a scene ignores them as input.
+- **The star's size** (2.31.0, #831): the star is 0.495 of the card's half-width in radius, unless at that size it would
+  reach the border's band or the label's plate, as it does on the short cards of a wide frame (for the tabletop preset at
+  1 m, below a frame aspect of 0.68 with 1 card to 0.21 with 9; the border alone below 0.43 to 0.13). There it is sized to
+  the card's shorter side (its element half that side wide) and clears both; the one-card preset at the default aspect is
+  such a case.
 - **The closest focus distance** (2.30.0, #818): `calculateLayeredChartPresetFocusLimit({ scale, cards?, lens, spacing?,
   nearestCardDistanceM, focusDistanceM? })` returns `minimumFocusDistanceM`, the smallest focus distance at which the preset
   with the same inputs puts its nearest card at or beyond `nearestCardDistanceM` (a lens's minimum focus distance, say), and
   `depthRange` (the nearest and farthest card and the back plane) at `focusDistanceM`, or at the returned distance without
   it. The nearest card stands at s(s + S)/(s + 2S), S the sum of the first ⌊(cards − 1)/2⌋ steps, so the answer is a closed
-  form; it is never a focus distance the preset refuses.
+  form; it is never a focus distance the preset refuses. From 2.31.0 (#881) the answer is checked as the preset checks
+  it, whether or not `focusDistanceM` is given: an answer the preset refuses is thrown, with the preset's own message where
+  `spacing` is given, else naming `nearestCardDistanceM` (an answer whose back plane is beyond 1e6 m, or whose depth labels
+  repeat). From 2.31.0 (#834), a `focusDistanceM` the preset refuses (a nearest card within 1 % of the focal length, a back
+  plane beyond 1e6 m (#876), cards that print the same depth label at hundredths of a millimeter (#832, #878), or with
+  `spacing`, two surfaces at one distance) still returns `minimumFocusDistanceM`, with `depthRange: null` and `refusal: { message, details }`, the preset's message
+  and the distance it states as data (#820). Without such a distance there is no `refusal`. For the tabletop preset with
+  a 50 mm lens, `nearestCardDistanceM: 0.3` and `focusDistanceM: 0.05` (a nearest card at 38 mm), the call returns
+  321.6 mm and the refusal.
 - The lights' intensity, 0.05 cd per square metre of back-plane distance, gives each scale the same illuminance at the lens;
-  it is a starting value, to be revisited with the spacing once the presets can be looked at.
+  it is a starting value, to be revisited with the spacing once the presets can be looked at. From 2.31.0 (#830) it is held
+  at the scene's limit, `LAYERED_CHART_LIMITS.maximumCandela` (1e7 cd), which the rule passes for a back plane beyond about
+  14,142 m; the lights then carry `uncappedLuminousIntensityCandela`, the rule's value, and are dimmer than the rule gives.
+  The scene the preset returns is then one the scene validation accepts (it refused such far scenes before).
 - A preset whose nearest card would be within 1 % of the focal length is refused.
 
 ## Render cost of whole views (2.30.0)
@@ -345,13 +393,16 @@ surface's radius before rendering.
 **The bound (#807).** A CPU render of a layered view whose estimated cost is above 600 CPU seconds
 (`LAYERED_VIEW_CPU_SECONDS_BOUND`) is refused when it opens its first window, before any site is computed, with a message naming
 the estimate, the f-number and the largest kernel's radius. `estimateDisplayViewRender(prepared, view).cpuSeconds` returns the
-estimate without rendering (null for other scenes). A region is estimated at its share of the frame's sites, so a region of a
-refused view can render (the cost itself is concentrated at card edges with large kernels: sixteen 96 × 64 regions that tile the
-#807 frame's 384 × 256 view at f/8, each estimated at 15.8 s, took 2.0 to 58.9 CPU s (Apple M5 Pro, four at a time, under
-load)); temporal midpoints multiply the cost. A render on the GPU reads the signal's lattice, opens no CPU window and is not
+estimate without rendering (null for other scenes). From 2.31.0 ([#843](https://github.com/Photivra/engine/issues/843)) a
+region is estimated by the card edges inside it, each widened by its card's blur band (R_j + 1 sites), and by its own sites, so a
+region of a refused view away from the blurred edges can render; a region's render took 0.20 to 1.64 times its estimate on #807's
+frame (`docs/benchmarks/2026-12-12-layered-region-estimate.json`). Before 2.31.0 a region was estimated at its share of the
+frame's sites; temporal midpoints multiply the cost. A render on the GPU reads the signal's lattice, opens no CPU window and is not
 bounded. The estimate is per frame
 
-t = 1.76·10⁻⁸·G·E·R + 1.39·R + 15.1 s (the last two terms per site of a 6000 × 4000 frame),
+```formula
+t = 1.76·10⁻⁸·G·E·R + 1.39·R + 15.1 s (the last two terms per site of a 6000 × 4000 frame)
+```
 
 for the largest kernel radius R, G lattice groups (query offsets) and E point rows in the card edges' bands, fitted by least
 squares in relative error to seven whole-frame fast views at 384 px (tabletop 1x and 4x f/2, macro 1x f/2 and 2x f/4, large 4x

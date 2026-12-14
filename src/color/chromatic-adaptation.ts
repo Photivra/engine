@@ -21,7 +21,7 @@
  * - XYZ scaling: identity cone matrix (diagonal scaling in XYZ; the weakest model).
  * The degree of adaptation D is supplied by the caller (default 1, complete adaptation).
  * CAT02, the von Kries Hunt–Pointer–Estévez matrix and the CIECAM02 formula for D are not
- * part of 2.0: no free source we could confirm prints them (owner decisions, 2026-10-17).
+ * part of 2.0: no free source we could confirm prints them (2026-10-17).
  * @see docs/COLORIMETRY.md for equations, coordinate/unit conventions and limits.
  */
 

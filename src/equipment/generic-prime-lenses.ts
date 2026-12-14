@@ -15,7 +15,7 @@
 
 import { InvalidConfigurationError } from "../core/configuration-error.js";
 import { requireInputKeys, requireInputObject } from "../core/record-validation.js";
-import { calculateEquivalentFocalLength35Mm } from "../camera/equivalent-focal-length.js";
+import { imagingAreaCropFactor35Mm } from "../sensor/sensor-geometry.js";
 
 /** Full-frame-equivalent focal lengths of the generic prime family, mm. */
 export const GENERIC_PRIME_EQUIVALENT_FOCAL_LENGTHS_MM = /* @__PURE__ */ Object.freeze([10, 12, 14, 16, 20, 24, 28, 35, 40, 50, 85, 105, 135, 200, 300, 400, 500, 600, 800, 1200] as const);
@@ -72,7 +72,7 @@ export function resolveGenericPrimeLens(input: { equivalentFocalLengthMm: number
   if (!(GENERIC_PRIME_EQUIVALENT_FOCAL_LENGTHS_MM as readonly number[]).includes(equivalent))
     throw new InvalidConfigurationError("equivalentFocalLengthMm must be one of the generic primes: " + GENERIC_PRIME_EQUIVALENT_FOCAL_LENGTHS_MM.join(", ") + " mm.");
   requireInputObject(input.activeImagingArea, "activeImagingArea");
-  const crop = calculateEquivalentFocalLength35Mm({ focalLengthMm: 1, activeImagingArea: { widthMm: input.activeImagingArea.widthMm, heightMm: input.activeImagingArea.heightMm } }).value.cropFactor35Mm;
+  const crop = imagingAreaCropFactor35Mm(input.activeImagingArea.widthMm, input.activeImagingArea.heightMm);
   const focalLengthMm = equivalent / crop;
   const widest = WIDEST.find(([bound]) => equivalent <= bound)![1], narrowest = NARROWEST.find(([bound]) => equivalent <= bound)![1];
   const minimumFocusDistanceM = calculateGenericPrimeMinimumFocusDistanceM(focalLengthMm), f = focalLengthMm / 1000;

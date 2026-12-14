@@ -76,7 +76,8 @@ export interface PreparedDisplayView {
    * 2.30.0 (#821): the in-focus mask of a view without rendering it: the `view.focusMask` that `render` returns for
    * `{ width, height, region, focusMask: { circleOfConfusionMm } }`, value for value, on every renderer (the mask is analytic and
    * computed before the renderer is chosen). `circleOfConfusionMm` defaults to the frame's diagonal / 1500, as in `render`. The view
-   * is checked as `render` checks it. It reads no pixels and uses no GPU, so it costs a few milliseconds where a render costs
+   * is checked as `render` checks it, under this method's names (`focusMask.width`, `focusMask.region.x`, ...); any other key is refused
+   * with `InvalidConfigurationError` (#840). It reads no pixels and uses no GPU, so it costs a few milliseconds where a render costs
    * seconds, and it still answers after `dispose()`.
    */
   focusMask(options: { width: number; height: number; region?: { x: number; y: number; width: number; height: number }; circleOfConfusionMm?: number }): DisplayViewFocusMask;
@@ -142,8 +143,7 @@ export async function prepareDisplayView(options: SimulateCaptureOptions, prepar
     },
     dispose(): void { session?.dispose(); },
     focusMask(options: Parameters<PreparedDisplayView["focusMask"]>[0]): DisplayViewFocusMask {
-      const { circleOfConfusionMm, ...view } = options ?? {} as never;
-      return prepared.focusMask(parseDisplayViewOption({ ...view, focusMask: circleOfConfusionMm === undefined || { circleOfConfusionMm } }, frameWidth, frameHeight));
+      return prepared.focusMask(parseDisplayViewOption(options ?? {}, frameWidth, frameHeight, "focusMask"));
     },
     // Deprecated since 2.22.0 (no correction states); kept until 3.0.0.
     correctionKey(): string | null { return null; },
@@ -266,7 +266,7 @@ async function prepareView(context: DisplayViewRunContext): Promise<PreparedView
     radianceAt: viewProvider.radianceAt, imageSignalScene: viewProvider.imageSignalScene,
     imagingArea, focalLengthMm, focusDistanceM, subjectDistanceM, metresPerFrameUnit, caller: "simulateDisplayView" };
   // #643: a chart site whose kernel taps read several materials sums its taps in order (each integrated from its material's spectrum
-  // per node), instead of forming per-material sums first; the same sum regrouped. #670 win 1 (2.28.0, owner decision 2026-11-21):
+  // per node), instead of forming per-material sums first; the same sum regrouped. #670 win 1 (2.28.0, 2026-11-21):
   // on every CPU render (fast and full quality), no longer a fast method.
   const built = buildExpectedSignalInput(setupInput), offsets = built.offsets;
   // #652: a layered scene's expected signal (the layered sum, a new one per render) and the reach of its largest surface kernel.
@@ -275,7 +275,7 @@ async function prepareView(context: DisplayViewRunContext): Promise<PreparedView
   const perTapSum = built.signalInput.kernels !== undefined && built.signalInput.scene.kind === "materials" && !context.lensPsf && !layeredView;
   const signalInput: typeof built.signalInput = perTapSum ? { ...built.signalInput, perTapSum: true } : built.signalInput;
   const kernels = signalInput.kernels, largeDefocus = signalInput.largeKernel;
-  // #612 (2.25.0 a fast method; #670 win 1, 2.28.0: on every CPU render, fast and full quality, owner decision 2026-11-21): on the CPU, a
+  // #612 (2.25.0 a fast method; #670 win 1, 2.28.0: on every CPU render, fast and full quality, 2026-11-21): on the CPU, a
   // geometric disc much wider than the diffraction kernel is applied after each channel's in-focus signal, by runs (#564's path above
   // 64 sites), instead of as each node's diffraction kernel convolved with it. Defocus of a plane is space-invariant and the same at
   // every node, so this is the same sum regrouped; only the rounding differs. The regrouped path computes the in-focus signal of
@@ -343,7 +343,7 @@ async function prepareView(context: DisplayViewRunContext): Promise<PreparedView
     const cpuSignalInput = regrouped ? regroupedSignalInput : signalInput;
     // The native columns the region's windows span, beyond one window's width: a filled band need not be wider (a speed hint).
     // #563: through the lens (projection, distortion, vignetting, rotation) when the request has them.
-    const signal = layeredView ? layeredView.signal(costArgs) : (context.lens ?? createDisplayViewExpectedSignal)(cpuSignalInput, Math.ceil((viewRegion.width + 2) * nativeWidth / v.width));
+    const signal = layeredView ? layeredView.signal(costArgs, viewRegion, v) : (context.lens ?? createDisplayViewExpectedSignal)(cpuSignalInput, Math.ceil((viewRegion.width + 2) * nativeWidth / v.width));
     return { signal, regrouped, setup: { frameWidth: width, frameHeight: height, margin, nativeWidth, nativeHeight, viewWidth: v.width, viewHeight: v.height,
       region: viewRegion, samplesPerAxis: v.samplesPerAxis, uniformSamplesPerAxis: uniformSamplesOf(v.samplesPerAxis), reachSites, bitDepth: v.bitDepth, seed: noiseSeed, signal, readout, demosaic: demosaicTable,
       ...(ahdCandidates && ahdChoice ? { candidates: ahdCandidates, ahdChoice } : {}),

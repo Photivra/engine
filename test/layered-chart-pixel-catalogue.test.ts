@@ -15,9 +15,11 @@ import { join, resolve } from "node:path";
 import { rolldown } from "rolldown";
 import { beforeAll, describe, expect, it } from "vitest";
 import { calculateLayeredChartSurfaceAt, calculateLayeredChartSurfaceAtPixel as queryGivenLens, calculateLayeredChartSurfaceAtPixelWithCatalogueLens as calculateLayeredChartSurfaceAtPixel,
-  InvalidConfigurationError, prepareDisplayView, prepareLayeredChartScenes, resolveGenericLens, resolveGenericLensRecord, resolveSensorProfile, type LayeredChartScene,
+  InvalidConfigurationError, prepareDisplayView, prepareLayeredChartScenes, resolveGenericLens, resolveGenericLensRecord, resolveSensorProfile, simulateCapture, simulateIdealReference, type LayeredChartScene,
   type LayeredChartSurfaceAt, type SimulateCaptureOptions } from "../src/index.js";
 import { simulateDisplayViewWithInternals } from "../src/facade/simulate-display-view.js";
+import { catalogueLensRecord, parseCatalogueLensOption } from "../src/facade/catalogue-lens-option.js";
+import { checkGenericLensRecord, mergeGenericLensValues } from "../src/equipment/generic-lens-record-check.js";
 import type { LayeredSceneLattice } from "../src/facade/layered-scene-signal.js";
 import { scaledTimeout } from "./helpers/test-timeout.js";
 
@@ -144,9 +146,9 @@ describe("calculateLayeredChartSurfaceAtPixelWithCatalogueLens (#811)", () => {
     };
     refused({ catalogue: "pv-24-1.8", focalLengthMm: 24 }, /lens\.catalogue cannot be combined with lens\.focalLengthMm/);
     refused({ catalogue: "pv-24-1.8", projection: "fisheye-equisolid-angle" }, /lens\.catalogue cannot be combined with lens\.projection/);
-    refused({ catalogue: { kind: "pv-24-1.8", fast: true } }, /lens\.catalogue has unknown field "fast"/);
+    refused({ catalogue: { kind: "pv-24-1.8", fNumber: 8 } }, /^Unknown lens\.catalogue field: fNumber\.$/);
     refused({ catalogue: { kind: "pv-24-1.8", breathing: "yes" } }, /lens\.catalogue\.breathing must be a boolean/);
-    refused({ catalogue: { kind: "pv-24-1.8", record } }, /exactly one lens/);
+    refused({ catalogue: { kind: "pv-24-1.8", record } }, /^lens\.catalogue takes kind or record, not both\.$/);
     refused({ catalogue: { record: { ...record, widestFNumber: 0.1 } } }, /lens\.catalogue\.record\.widestFNumber/);
     refused({ catalogue: "pv-24-1.8-phone" }, /phone lenses go only with a phone sensor\.profile/);
     // A phone lens on a phone profile's sensor (the pitch then defaults as in a capture); a camera lens is refused there.
@@ -181,7 +183,8 @@ describe("calculateLayeredChartSurfaceAtPixelWithCatalogueLens (#811)", () => {
       distortion: { kind: "radial", profile: lens.character.distortion.profile } } }))
       .toEqual(calculateLayeredChartSurfaceAtPixel({ ...input, sensor: { pixelPitchMicrometers: 375 }, lens: { catalogue: "pv-24-1.8" } }));
     // A minified, tree-shaken consumer of each form (rolldown, as the bundle tests): only the catalogue form has the catalogue's modules.
-    const modulesOf = async (name: string, from: string): Promise<string[]> => {
+    // `name` may list several exports; with `eager`, only the modules of the chunks loaded at start (the entry and what it imports statically).
+    const modulesOf = async (name: string, from: string, eager = false): Promise<string[]> => {
       const dir = mkdtempSync(join(tmpdir(), "photivra-pixel-query-"));
       try {
         const entry = join(dir, "entry.mjs");
@@ -189,12 +192,164 @@ describe("calculateLayeredChartSurfaceAtPixelWithCatalogueLens (#811)", () => {
         const build = await rolldown({ input: entry, logLevel: "silent", resolve: { extensionAlias: { ".js": [".ts", ".js"] } } });
         const { output } = await build.generate({ format: "esm", minify: true });
         await build.close();
-        return output.flatMap((c) => c.type === "chunk" ? Object.keys(c.modules).map((id) => id.replace(/\\/g, "/").replace(/^.*\/src\//, "")) : []);
+        const chunks = output.flatMap((c) => c.type === "chunk" ? [c] : []), start = new Set(chunks.filter((c) => c.isEntry).map((c) => c.fileName));
+        for (let grew = true; grew;) {
+          grew = false;
+          for (const c of chunks) if (start.has(c.fileName)) for (const i of c.imports) if (!start.has(i)) { start.add(i); grew = true; }
+        }
+        return chunks.filter((c) => !eager || start.has(c.fileName)).flatMap((c) => Object.keys(c.modules).map((id) => id.replace(/\\/g, "/").replace(/^.*\/src\//, "")));
       } finally { rmSync(dir, { recursive: true, force: true }); }
     };
     const catalogueModules = (modules: string[]): string[] => modules.filter((m) => m.startsWith("equipment/"));
     expect(catalogueModules(await modulesOf("calculateLayeredChartSurfaceAtPixel", "index.ts"))).toEqual([]);
     expect(catalogueModules(await modulesOf("calculateLayeredChartSurfaceAtPixelWithCatalogueLens", "facade/layered-chart-pixel.ts")))
-      .toEqual(expect.arrayContaining(["equipment/generic-lens-catalogue.ts", "equipment/generic-lens-catalogue-data.ts", "equipment/sensor-profile-frame.ts"]));
+      .toEqual(expect.arrayContaining(["equipment/generic-lens-catalogue-record.ts", "equipment/generic-lens-catalogue-data.ts", "equipment/generic-lens-record-check.ts",
+        "equipment/sensor-profile-frame.ts"]));
+    // #838: the query resolves the lens without the capture's on-demand catalogue chunk (facade/generic-lens-capture.ts: the PSF builder,
+    // the catalogue signal, the developed-image corrections, the DNG opcodes), so a bundle of both loads that chunk only on demand.
+    expect(await modulesOf("calculateLayeredChartSurfaceAtPixelWithCatalogueLens", "facade/layered-chart-pixel.ts")).not.toContain("facade/generic-lens-capture.ts");
+    const atStart = await modulesOf("simulateCapture, calculateLayeredChartSurfaceAtPixelWithCatalogueLens", "index.ts", true);
+    expect(atStart).toContain("facade/simulate-capture.ts");
+    for (const id of ["facade/generic-lens-capture.ts", "optics/generic-lens-psf.ts"]) expect(atStart).not.toContain(id);
   }, scaledTimeout(120_000));
+});
+
+/**
+ * #838 (2.31.0): the query takes a capture's whole `lens.catalogue` (`values`, `bokeh`, `fast` and `flare` too), read by the capture's
+ * parser (`src/facade/catalogue-lens-option.ts`). `values.distortionMagnitude` and, with `breathing`, `values.breathingFraction` move the
+ * frame point as in the render; the other fields are accepted and ignored.
+ */
+describe("calculateLayeredChartSurfaceAtPixelWithCatalogueLens takes a capture's lens.catalogue (#838)", () => {
+  beforeAll(async () => { await prepareLayeredChartScenes(); });
+
+  it("the query and a capture with the same lens.catalogue agree at the frame's four corners: a rectilinear lens and a fisheye, with values", async () => {
+    const corners = (W: number, H: number): [number, number][] => [[0, 0], [W - 1, 0], [0, H - 1], [W - 1, H - 1]];
+    const check = async (name: string, request: SimulateCaptureOptions, plain: unknown): Promise<void> => {
+      const W = request.output!.width!, H = request.output!.height!, scene = request.scene as LayeredChartScene, lens = request.lens as { catalogue: unknown; focusDistanceM: number };
+      const sensor = request.sensor as { pixelPitchMicrometers: number; profile?: unknown };
+      const query = (catalogue: unknown, x: number, y: number): LayeredChartSurfaceAt => calculateLayeredChartSurfaceAtPixel({ scene, output: { width: W, height: H }, pixel: { x, y },
+        sensor: { pixelPitchMicrometers: sensor.pixelPitchMicrometers, ...(sensor.profile ? { profile: sensor.profile as never } : {}) },
+        lens: { catalogue: catalogue as never, focusDistanceM: lens.focusDistanceM }, subjectDistanceM: request.subjectDistanceM! })!;
+      // The capture's own lattice: its geometry's frame point and its chief surface at each corner pixel's centre.
+      const { signal } = await simulateDisplayViewWithInternals(request, { width: 12, height: 8, samplesPerAxis: 1 });
+      const lattice = (signal as unknown as { lattice: LayeredSceneLattice }).lattice, geometry = lattice.parts.geometry;
+      for (const [x, y] of corners(W, H)) {
+        const at = query(lens.catalogue, x, y), p = geometry.rasterFramePoint((x + 0.5 - W / 2) * 2 / W, -(y + 0.5 - H / 2) * 2 / W, { u: 0, v: 0, factor: 1 });
+        expect(Math.abs(at.framePoint.u - p.u) + Math.abs(at.framePoint.v - p.v), name + " " + x + "," + y).toBeLessThan(1e-12);
+        expect(at.kind, name + " " + x + "," + y).toBe(["card", "back-plane"][lattice.chiefSurface(p.u, p.v).surface]);
+        // The request's values move the corner: the lens without them answers elsewhere.
+        const own = query(plain, x, y);
+        expect(Math.abs(own.framePoint.u - p.u) + Math.abs(own.framePoint.v - p.v), name + " moved at " + x + "," + y).toBeGreaterThan(1e-3);
+      }
+    };
+    const base = { sensor: { pixelPitchMicrometers: 375, spectralStepNanometers: 80 }, output: { width: 96, height: 64 }, exposure } as const;
+    // PV 24 1.8 at close focus: a stronger barrel (k1 −0.06, the lens's own −0.03) and breathing of −20 % (its own −8 %), with fast, bokeh and
+    // other values that do not move the frame point.
+    await check("pv-24-1.8", { ...base, scene: cornerScene(0.6, 0.8, 0.45), subjectDistanceM: 0.6, lens: { catalogue: { kind: "pv-24-1.8", breathing: true, fast: false,
+      values: { distortionMagnitude: -0.06, breathingFraction: -0.2, comaWaves: 0.4 }, bokeh: { blades: { count: 9 } } }, fNumber: 11, focusDistanceM: 0.6 } as never },
+    { kind: "pv-24-1.8", breathing: true });
+    // The full-frame fisheye on a sensor profile (as above), with k1 0.05 (its own 0.005).
+    const profile = resolveSensorProfile("full-frame-24mp-stacked-sports-2020s");
+    await check("fisheye", { scene: cornerScene(2, 0.6, 0.6), subjectDistanceM: 2, lens: { catalogue: { kind: "pv-15-2.8-fisheye-pro", fast: true, values: { distortionMagnitude: 0.05 } },
+      fNumber: 8, focusDistanceM: 2 } as never, sensor: { profile, pixelPitchMicrometers: 400, spectralStepNanometers: 80 } as never, output: { width: 48, height: 48 },
+    exposure: { ...exposure, iso: profile.baseIso } }, "pv-15-2.8-fisheye-pro");
+  }, scaledTimeout(240_000));
+
+  // Rule 12 of the 2.31.0 plan: every lens.catalogue the query accepts the capture accepts, and the reverse, with the same refusal texts.
+  it("accepts and refuses every lens.catalogue as a capture does, with the capture's refusal texts", async () => {
+    const record = resolveGenericLensRecord("pv-24-1.8"), { summary, ...noSummary } = record;
+    /** `value`'s JSON with an own "__proto__" key holding `inner` added at its end (as JSON.parse makes it, #868). */
+    const withProto = (value: object, inner: object): unknown => JSON.parse(JSON.stringify(value).slice(0, -1) + (Object.keys(value).length ? "," : "") +
+      "\"__proto__\":" + JSON.stringify(inner) + "}") as unknown;
+    const cases: [string, unknown][] = [
+      ["id", "pv-24-1.8"], ["kind", ({ kind: "pv-24-1.8" })], ["fast", ({ kind: "pv-24-1.8", fast: true })], ["exact", ({ kind: "pv-24-1.8", fast: false })],
+      ["flare", ({ kind: "pv-24-1.8", flare: true })], ["breathing", ({ kind: "pv-24-1.8", breathing: true, flare: false })],
+      ["values", ({ kind: "pv-24-1.8", values: { distortionMagnitude: -0.05, breathingFraction: 0.1, comaWaves: 0.3 } })],
+      ["bokeh", ({ kind: "pv-24-1.8", bokeh: { blades: { count: 5 }, catsEye: false } })], ["own ghost", ({ kind: "pv-24-1.8", values: { ghostFraction: record.values.ghostFraction } })],
+      ["record", ({ record })], ["record, flags", ({ record, breathing: true, fast: false, kind: undefined })],
+      ["undefined fields", ({ kind: "pv-24-1.8", record: undefined, values: undefined, bokeh: undefined, fast: undefined, flare: undefined, breathing: undefined })],
+      ["unknown field", ({ kind: "pv-24-1.8", fNumber: 2 })], ["array", []], ["no kind", ({})], ["number kind", ({ kind: 24 })],
+      ["unknown id", "pv-no-such-lens"], ["unknown kind", ({ kind: "pv-no-such-lens" })], ["unknown kind, values", ({ kind: "pv-no-such-lens", values: { comaWaves: 1 } })],
+      ["null", null], ["number", 24],
+      ["kind and record", ({ kind: "pv-24-1.8", record })], ["record and values", ({ record, values: { comaWaves: 1 } })], ["record and bokeh", ({ record, bokeh: {} })],
+      ["fast text", ({ kind: "pv-24-1.8", fast: "yes" })], ["flare number", ({ kind: "pv-24-1.8", flare: 1 })], ["breathing text", ({ kind: "pv-24-1.8", breathing: "yes" })],
+      ["values range", ({ kind: "pv-24-1.8", values: { distortionMagnitude: 0.2 } })], ["values unknown", ({ kind: "pv-24-1.8", values: { k1: 0.01 } })],
+      ["values array", ({ kind: "pv-24-1.8", values: [] })], ["blades", ({ kind: "pv-24-1.8", bokeh: { blades: { count: 6.5 } } })],
+      ["other ghost", ({ kind: "pv-24-1.8", values: { ghostFraction: 0.5 } })],
+      ["values __proto__", ({ kind: "pv-24-1.8", values: withProto({}, { comaWaves: 3 }) })], ["bokeh __proto__", ({ kind: "pv-24-1.8", bokeh: withProto({}, { catsEye: true }) })],
+      ["blades __proto__", ({ kind: "pv-24-1.8", bokeh: { blades: withProto({}, { count: 5 }) } })],
+      ["record __proto__", ({ record: withProto(noSummary, { summary }) })], ["record inherited", ({ record: Object.create(record) as unknown })],
+      ["record range", ({ record: { ...record, widestFNumber: 0.1 } })], ["record field", ({ record: { ...record, extra: 1 } })]
+    ];
+    const verdict = async (run: () => unknown): Promise<string> => {
+      try { await run(); return "accepted"; } catch (error) { return (error as Error).constructor.name + ": " + (error as Error).message; }
+    };
+    const scene = cornerScene(2, 0.2, 0.2);
+    // The capture's verdict: simulateIdealReference reads the request with the capture's own code (runCapture) without building the
+    // catalogue lens's PSF (about 2 s a capture here); simulateCapture itself for every refusal and for three of the accepted inputs.
+    const captured = new Set(["flare", "values", "record, flags"]);
+    let accepted = 0;
+    const texts = new Map<string, string>();
+    for (const [name, catalogue] of cases) {
+      const request: SimulateCaptureOptions = { scene: { preset: "siemens-star" }, subjectDistanceM: 2, lens: { fNumber: 8, catalogue } as never,
+        sensor: { pixelPitchMicrometers: 750, spectralStepNanometers: 80 }, output: { width: 8, height: 6 }, exposure };
+      const reference = await verdict(() => simulateIdealReference(request));
+      const capture = reference === "accepted" && !captured.has(name) ? reference : await verdict(() => simulateCapture(request));
+      expect.soft(reference, name).toBe(capture);
+      const query = await verdict(() => calculateLayeredChartSurfaceAtPixel({ scene, output: { width: 8, height: 6 }, pixel: { x: 0, y: 0 }, sensor: { pixelPitchMicrometers: 750 },
+        lens: { catalogue: catalogue as never }, subjectDistanceM: 2 }));
+      expect.soft(query, name).toBe(capture);
+      texts.set(name, capture);
+      if (capture === "accepted") accepted++; else expect(capture, name).toMatch(/^InvalidConfigurationError: /);
+    }
+    expect(accepted).toBe(12);
+    // #883: an unknown id is refused by the caller's option (it was "lensId must be ..."), in the capture and so in the query.
+    const ids = 'must be a generic lens catalogue id (GENERIC_LENS_IDS), for example "pv-50-1.2-pro" or "pv-50-1.8".';
+    expect(texts.get("unknown id")).toBe("InvalidConfigurationError: lens.catalogue " + ids);
+    for (const name of ["unknown kind", "unknown kind, values"]) expect(texts.get(name), name).toBe("InvalidConfigurationError: lens.catalogue.kind " + ids);
+  }, scaledTimeout(120_000));
+
+  it("reads each field of the caller's lens.catalogue once (a getter, a Proxy), so the check and the answer see one value", () => {
+    const scene = cornerScene(2, 0.2, 0.2), input = { scene, output: { width: 96, height: 64 }, pixel: { x: 95, y: 0 }, sensor: { pixelPitchMicrometers: 375 }, subjectDistanceM: 2 };
+    const record = resolveGenericLensRecord("pv-24-1.8");
+    const expected = calculateLayeredChartSurfaceAtPixel({ ...input, lens: { catalogue: { kind: "pv-24-1.8", values: { distortionMagnitude: -0.06 } } } })!;
+    // A getter that gives a value in range first and one out of range after.
+    let reads = 0;
+    const values = { get distortionMagnitude(): number { return reads++ === 0 ? -0.06 : 5; } };
+    expect(calculateLayeredChartSurfaceAtPixel({ ...input, lens: { catalogue: { kind: "pv-24-1.8", values } } })).toEqual(expected);
+    expect(reads).toBe(1);
+    // A Proxy over the option and over the record: each field read once.
+    const counted = <T extends object>(target: T, log: string[]): T => new Proxy(target, { get: (t, key, r): unknown => { log.push(String(key)); return Reflect.get(t, key, r) as unknown; } });
+    const optionReads: string[] = [], recordReads: string[] = [];
+    const viaRecord = calculateLayeredChartSurfaceAtPixel({ ...input, lens: { catalogue: counted({ record: counted({ ...record }, recordReads), breathing: false }, optionReads) } });
+    expect(viaRecord).toEqual(calculateLayeredChartSurfaceAtPixel({ ...input, lens: { catalogue: "pv-24-1.8" } }));
+    for (const log of [optionReads, recordReads]) expect(log.length).toBe(new Set(log).size);
+    expect(recordReads.length).toBe(Object.keys(record).length);
+  });
+
+  // #883, part 2: the parser takes the option's path, and its tuple carries the id's option name for W's genericLensEntry(id, name).
+  it("the parser names the option's path in its refusals and gives the id's option name", () => {
+    expect(parseCatalogueLensOption("x")[6]).toBe("lens.catalogue");
+    expect(parseCatalogueLensOption({ kind: "x" })[6]).toBe("lens.catalogue.kind");
+    expect(parseCatalogueLensOption("x", "catalogue")[6]).toBe("catalogue");
+    expect(parseCatalogueLensOption({ kind: "x", breathing: true }, "catalogue")[6]).toBe("catalogue.kind");
+    const record = resolveGenericLensRecord("pv-24-1.8");
+    const refusal = (run: () => unknown): string => {
+      try { run(); return "accepted"; } catch (error) { return (error as Error).constructor.name + ": " + (error as Error).message; }
+    };
+    const read = (value: unknown, path?: string): unknown =>
+      catalogueLensRecord(parseCatalogueLensOption(value, path), checkGenericLensRecord, mergeGenericLensValues, resolveGenericLensRecord, path);
+    expect(refusal(() => read({ kind: "pv-24-1.8", fNumber: 2 }, "catalogue"))).toBe("InvalidConfigurationError: Unknown catalogue field: fNumber.");
+    expect(refusal(() => read({ kind: "pv-24-1.8", record }, "catalogue"))).toBe("InvalidConfigurationError: catalogue takes kind or record, not both.");
+    expect(refusal(() => read({ kind: "pv-24-1.8", breathing: "yes" }, "catalogue"))).toBe("InvalidConfigurationError: catalogue.breathing must be a boolean.");
+    // Every refusal of the parser and of the record check or merge: the default path's text with lens.catalogue replaced by the path.
+    const inputs: unknown[] = [[], {}, { kind: 24 }, { record, values: { comaWaves: 1 } }, { kind: "pv-24-1.8", fast: "yes" }, { kind: "pv-24-1.8", flare: 1 },
+      { kind: "pv-24-1.8", values: { distortionMagnitude: 0.2 } }, { kind: "pv-24-1.8", values: { k1: 0.01 } }, { kind: "pv-24-1.8", bokeh: { blades: { count: 6.5 } } },
+      { kind: "pv-24-1.8", values: { ghostFraction: 0.5 } }, { record: { ...record, widestFNumber: 0.1 } }, { record: { ...record, extra: 1 } }];
+    for (const value of inputs) {
+      const given = refusal(() => read(value));
+      expect(given, JSON.stringify(value)).toMatch(/^InvalidConfigurationError: .*lens\.catalogue/);
+      expect(refusal(() => read(value, "catalogue")), JSON.stringify(value)).toBe(given.replaceAll("lens.catalogue", "catalogue"));
+    }
+  });
 });

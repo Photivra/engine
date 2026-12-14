@@ -64,7 +64,7 @@ describe("DEFOCUS_DISC_KERNEL_MAXIMUM_RADIUS_SITES and calculateDefocusDiscKerne
     // 50 mm f/1.4 focused at 1 m on a plane at 2 m, 6 µm: 156.6 sites, radius 78: within the limit since #564, by runs.
     expect(calculateDefocusDiscKernelRadius({ focalLengthMm: 50, aperture: 1.4, focusDistanceM: 1, subjectDistanceM: 2, pixelPitchMicrometers: 6 }).value)
       .toMatchObject({ withinLimit: true, kernelRadiusSites: 78, excessKernelRadiusSites: 0, convolution: "runs" });
-    // The owner's case (#564): 50 mm f/1.4 focused at infinity on a plane at 0.833 m: 2,144 µm, 357 sites, radius 179.
+    // The issue's case (#564): 50 mm f/1.4 focused at infinity on a plane at 0.833 m: 2,144 µm, 357 sites, radius 179.
     expect(calculateDefocusDiscKernelRadius({ focalLengthMm: 50, aperture: 1.4, focusDistanceM: 1e6, subjectDistanceM: 0.833, pixelPitchMicrometers: 6 }).value)
       .toMatchObject({ withinLimit: true, kernelRadiusSites: 179, convolution: "runs" });
     // docs/USAGE.md's example past the limit: focused at 0.25 m on the plane at 2 m, 1,302 sites, radius 651, 139 over.

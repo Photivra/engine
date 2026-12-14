@@ -1,6 +1,6 @@
 {
   "name": "@photivra/engine",
-  "version": "2.30.0",
+  "version": "2.31.0",
   "private": false,
   "description": "Scientific TypeScript engine for camera optics, exposure, focus, motion, sensor sampling, diffraction, and digital imaging calculations.",
   "type": "module",
@@ -101,7 +101,8 @@
     "qualify:native-reference-progressive": "node --expose-gc scripts/qualify-browser-native-progressive.mjs",
     "docs:check": "node scripts/check-release-docs.mjs",
     "release:consumer-check": "node scripts/check-release-consumer.mjs",
-    "release:prepare": "node scripts/release-prepare.mjs"
+    "release:prepare": "node scripts/release-prepare.mjs",
+    "site:preview": "node site/preview.mjs"
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",

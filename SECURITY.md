@@ -14,7 +14,7 @@ Node runtime support follows [NODE_SUPPORT.md](NODE_SUPPORT.md): maintained LTS 
 
 Use GitHub's private vulnerability reporting ("Report a vulnerability" on the repository's Security tab) when it is available.
 
-The repository is public. This policy is only complete once private vulnerability reporting is enabled. As of October 11, 2026 it is not yet enabled. If that entry point is unavailable, contact the repository owner privately before you disclose exploit details.
+The repository is public. This policy is only complete once private vulnerability reporting is enabled. As of October 11, 2026 it is not yet enabled. If that entry point is unavailable, contact the maintainer privately before you disclose exploit details.
 
 Where relevant, please include:
 

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 /**
- * The WebGPU suites' browser cleanup (test/webgpu/chromium.ts, `cleanupBrowser`): the owner's M5 Pro run of October 27, 2026 failed 5
+ * The WebGPU suites' browser cleanup (test/webgpu/chromium.ts, `cleanupBrowser`): an Apple M5 Pro run of October 27, 2026 failed 5
  * acceptance-harness cases and the rollout suite with `ENOTEMPTY` from removing the Chromium profile right after SIGKILL. The cleanup
  * now waits for the process to exit before removing the profile, removes it with retries, and never throws. Tested with a fake child
  * process that exits late and a profile that cannot be removed while it runs.

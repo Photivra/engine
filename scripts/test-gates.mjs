@@ -5,6 +5,7 @@ import assert from "node:assert/strict";
 import { Buffer } from "node:buffer";
 import test from "node:test";
 import { anchors, headings, headingSlug } from "./lib/anchors.mjs";
+import { codeBlocks } from "./lib/doc-code-blocks.mjs";
 import { checkLinks, repositoryWebUrl } from "./check-release-docs.mjs";
 import { licenseAllowed, checkLockfile } from "./check-license-policy.mjs";
 import { identityViolations, isText } from "./check-project-identity.mjs";
@@ -32,6 +33,14 @@ test("heading ids follow GitHub's rule and skip fenced code (#709, gaps 3 and 4)
   assert.ok(!anchors(text).has("not-a-heading"));
   // A longer fence is closed only by a fence at least as long.
   assert.deepEqual([...anchors("````md\n```\n# x\n````\n# y\n")], ["y"]);
+});
+
+test("the docs' code blocks: an indented fence closes at its own indentation, not at a later fence (2.31.0, #835, #912)", () => {
+  const text = "- A list item:\n\n  ```ts\n  import { a } from \"@photivra/engine\";\n  a();\n  ```\n- Prose `b`.\n\n```formula\nx = 1\n```\n\n```js\nc();\n```\n";
+  assert.deepEqual(codeBlocks(text).map(({ index, code }) => ({ index, code })), [
+    { index: 0, code: 'import { a } from "@photivra/engine";\na();' },
+    { index: 1, code: "c();" },
+  ]);
 });
 
 test("docs:check resolves absolute links to the repository (#694)", () => {

@@ -129,7 +129,7 @@ surveyed method beats plain Monte Carlo variance by more than 1.9× at phone noi
 10–20 ms per site. That is 3–4 orders of magnitude over the view's budget. The analytic methods (delta method, saddlepoint,
 Edgeworth, clipped moments) address the parts the decomposition shows are negligible or already modeled.
 
-If the owner wants a correction anyway, the only candidate whose cost might fit is a **GPU-only per-site antithetic
+If a correction is wanted anyway, the only candidate whose cost might fit is a **GPU-only per-site antithetic
 estimator**, measured first:
 
 - **Fast variant** (fast-methods registry, default): antithetic, 256 draws per site, applied only where pixel noise exceeds

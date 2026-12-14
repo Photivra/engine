@@ -32,7 +32,9 @@ It generates no pixels and no files. See [API conventions](API_STYLE.md), [stage
 
 **Equation.** Viewing a flat image straight on, a centred pixel of physical pitch `p` at distance `d` subtends:
 
-`theta = 2 atan(p / (2d))`
+```formula
+theta = 2 atan(p / (2d))
+```
 
 In radians, the largest allowed pitch is `p_max = 2d tan(theta_max/2)`, and in millimetres `derived PPI = 25.4 / p_max`.
 
@@ -220,7 +222,7 @@ The implementation, prose and tests are original. The references informed termin
 - the meaning of the size bounds;
 - invalid and extreme finite JSON.
 
-Human review of science, sources and DCO is still required before release. Advanced assessment of captured detail and quality is separate (issue #196).
+Advanced assessment of captured detail and quality is separate (issue #196).
 
 **1.2.0 acceptance audit.** The audit also exercised stamp, book, home, gallery, billboard and half-mile sizes and distances, with the same source and an explicit criterion, plus a heavy retained crop and recovery after invalid edits. These are geometric examples. They make no claim about eyesight, text readability, paper or readiness for file export.
 

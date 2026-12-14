@@ -7,7 +7,7 @@ import { pathToFileURL } from "node:url";
 
 // site: the documentation site's generator, checks and tools (#669); its installed tools are skipped.
 // test and .github: every test and CI tool (ci-15 in #703); the root's own configuration files are read too, with no
-// exceptions list (owner decision 2026-11-21).
+// exceptions list (2026-11-21).
 const ROOTS = ["src", "scripts", "site", "test", ".github"];
 const SKIP = new Set(["node_modules", ".cache"]);
 const SOURCE = /\.(?:ts|mts|cts|js|mjs|cjs)$/u;

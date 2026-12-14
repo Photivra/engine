@@ -4,7 +4,7 @@
  * Repository-only benchmark of batch figure renders in Node on the CPU (#670). Informational only: host-dependent, no CI
  * threshold, not run by CI. The hash locks of the same requests (`test/figure-batch-hash-locks.test.mjs`) are the CI part.
  *
- * The set is `scripts/lib/figure-batch-cases.mjs` (the plan's 17 cases and the five the owner added on 2026-11-21), public
+ * The set is `scripts/lib/figure-batch-cases.mjs` (the plan's 17 cases and the five added on 2026-11-21), public
  * options only. Every case runs with both flags, the full-quality path (`fast: false`, the one batch figure renders use) first,
  * then the default. A figure's time is the CPU time of the process (user + system), so it stays usable on a loaded machine;
  * compare builds with `pair`, which starts both at the same moment, and rely on ratios, counts and hashes, not on seconds.

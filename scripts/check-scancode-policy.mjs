@@ -16,8 +16,8 @@
 // Anything else fails unless the exact file and finding are on the allowlists
 // below. An entry names one file and one licence expression (or one holder),
 // so a new licence or holder in an allowlisted file still fails. Every entry
-// gives its reason. Adding or widening an entry needs the owner's review in the
-// pull request. An entry whose file is scanned but no longer has that finding
+// gives its reason. Adding or widening an entry needs the maintainer's approval
+// in the pull request. An entry whose file is scanned but no longer has that finding
 // also fails, so the lists stay current.
 
 import { readFile } from "node:fs/promises";
@@ -33,7 +33,8 @@ const LICENCE_NAMES_IN_DOCS = "names licences of third-party material in prose (
 const LOCK_METADATA = "npm dependency licence metadata; dependency licences are gated by scripts/check-license-policy.mjs";
 const COLOR_PATCH_SOURCES = "attribution of the reference colors' sRGB hex values in docs/COLOR_PATCHES.md (Result table), recorded in THIRD_PARTY.md (Distinctness check); names the sources' licences, no licence text";
 const OWN_ALLOWLIST = "this script's allowlist names this key as data; no licence text";
-const SITE_FONT = "Inter typeface for the documentation site (#669; owner decision 2026-11-21: the OFL is approved), recorded in THIRD_PARTY.md (Documentation site)";
+const SITE_FONT = "Inter typeface for the documentation site (#669; OFL-1.1, since 2026-11-21), recorded in THIRD_PARTY.md (Documentation site)";
+const SITE_PREFLIGHT = "Tailwind CSS's compiled preflight (tailwindcss 4.3.5, MIT) embedded in the site's design screens (2.31.0, #851), recorded in THIRD_PARTY.md (Documentation site)";
 const SITE_LOCK = "the documentation site's npm dependency licence metadata (#669); checked by scripts/check-license-policy.mjs site/package-lock.json";
 /**
  * 2.22.0: the dual licence of jxl-oxide-wasm (#598, a devDependency, chosen licence Apache-2.0) and of c2pa-rs (#165, read for
@@ -49,8 +50,8 @@ const OWN_KEYS = [
   "LGPL-2.1-only", "LicenseRef-scancode-other-copyleft", "LicenseRef-scancode-proprietary-license",
   "LicenseRef-scancode-public-domain", "LicenseRef-scancode-unknown-license-reference", "MIT", "MPL-2.0", "PSF-2.0",
   "LicenseRef-scancode-generic-cla",
-  // 2.22.0: found on the dual-licence constant below and on the JPEG XL patent-clue entry.
-  "MIT OR Apache-2.0", "LicenseRef-scancode-unknown",
+  // 2.22.0: found on the dual-licence constant below.
+  "MIT OR Apache-2.0",
   // 2.28.0: the documentation site's entries and the gate-test entries below (#669, #703).
   "OFL-1.1", "0BSD", "GPL-3.0-only", "LGPL-3.0-only", "Unlicense", "LLVM-exception"
 ];
@@ -131,7 +132,6 @@ const LICENSE_ALLOWLIST = [
   { path: "docs/RELEASE_2_22_0.md", license: DUAL_MIT_APACHE, reason: `${DUAL_IN_DOCS} (the check:licenses dependency counts)` },
   { path: "CHANGELOG.md", license: DUAL_MIT_APACHE, reason: DUAL_IN_DOCS },
   { path: "THIRD_PARTY.md", license: DUAL_MIT_APACHE, reason: DUAL_IN_DOCS },
-  { path: "THIRD_PARTY.md", license: "LicenseRef-scancode-unknown", reason: "clue on the JPEG XL patent paragraph (which implementations a patent grant covers); no licence text" },
   { path: "docs/IMPORT_AND_PNG.md", license: DUAL_MIT_APACHE, reason: DUAL_IN_DOCS },
   { path: "src/capture/jpeg-xl-tiles.ts", license: DUAL_MIT_APACHE, reason: `${DUAL_IN_DOCS}; a comment names the decoder package's licence, nothing is bundled` },
   { path: "test/dng-import-phone.test.ts", license: DUAL_MIT_APACHE, reason: `${DUAL_IN_DOCS}; a comment names the test decoder's licence` },
@@ -178,10 +178,21 @@ const LICENSE_ALLOWLIST = [
   { path: "CHANGELOG.md", license: "0BSD", reason: `${LICENCE_NAMES_IN_DOCS} (2.28.0: the site tools' development-only licence)` },
   { path: "docs/design/engine-site.md", license: "OFL-1.1", reason: `${LICENCE_NAMES_IN_DOCS} (the site design names the typeface's licence)` },
   { path: "docs/design/engine-site.md", license: "JSON", reason: "false positive: a table row about the site's structured data (\"license\" pointing to the SPDX page of the project's licence)" },
-  // 2.29.0 (#757, owner-approved site development dependency highlight.js 11.12.0, recorded in THIRD_PARTY.md): files that name its licence.
+  // 2.29.0 (#757, site development dependency highlight.js 11.12.0, recorded in THIRD_PARTY.md): files that name its licence.
   { path: "site/lib/highlight.mjs", license: "BSD-3-Clause", reason: `${LICENCE_NAMES_IN_DOCS} (the comment naming highlight.js's licence; no highlight.js code in the file)` },
   { path: "docs/design/engine-site.md", license: "BSD-3-Clause", reason: `${LICENCE_NAMES_IN_DOCS} (the site design names highlight.js's licence)` },
   { path: "site/lib/templates.mjs", license: "LicenseRef-scancode-unknown", reason: "false positive: the footer template's copyright and licence-name placeholders" },
+  // 2.31.0 (#851): the design screens of the site's changes, each with Tailwind's compiled stylesheet inline (its MIT header).
+  { path: "docs/design/screens/site-231-figure-after.html", license: "MIT", reason: SITE_PREFLIGHT },
+  { path: "docs/design/screens/site-231-figure-before.html", license: "MIT", reason: SITE_PREFLIGHT },
+  { path: "docs/design/screens/site-231-names-after.html", license: "MIT", reason: SITE_PREFLIGHT },
+  { path: "docs/design/screens/site-231-names-before.html", license: "MIT", reason: SITE_PREFLIGHT },
+  { path: "docs/design/screens/site-231-tables-after.html", license: "MIT", reason: SITE_PREFLIGHT },
+  { path: "docs/design/screens/site-231-tables-before.html", license: "MIT", reason: SITE_PREFLIGHT },
+  { path: "docs/design/screens/site-231-weight-after.html", license: "MIT", reason: SITE_PREFLIGHT },
+  { path: "docs/design/screens/site-231-weight-before.html", license: "MIT", reason: SITE_PREFLIGHT },
+  // 2.31.0 (#848): a benchmark record stores its script's source as a JSON string.
+  { path: "docs/benchmarks/2026-12-10-layered-capture-region-2.29.0-2.30.0-2.31.0.json", license: "LicenseRef-scancode-unknown-spdx", reason: "false positive: the stored benchmark script's own SPDX header inside a JSON string" },
   ...["BSD-2-Clause", "BSD-3-Clause", "BlueOak-1.0.0", "ISC", "MIT", "MPL-2.0", "0BSD", "CC0-1.0"]
     .map((license) => ({ path: "site/package-lock.json", license, reason: SITE_LOCK })),
 

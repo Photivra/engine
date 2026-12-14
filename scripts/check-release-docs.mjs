@@ -9,6 +9,7 @@ import { readFileSync, existsSync } from "node:fs";
 import { dirname, posix } from "node:path";
 import { pathToFileURL } from "node:url";
 import { anchors } from "./lib/anchors.mjs";
+import { codeBlocks } from "./lib/doc-code-blocks.mjs";
 import { copyrightYearViolations, releaseYear } from "./lib/copyright-years.mjs";
 
 /** The repository's web address from `package.json`'s `repository.url` (#694: never a literal, so a rename cannot blind the check). */
@@ -83,9 +84,8 @@ function main() {
   let complete = 0, partial = 0;
   for (const path of ["README.md", ...docs.filter(p => /^docs\/[^/]+\.md$/u.test(p))]) {
     if (path === "docs/API_REFERENCE.md") continue;
-    const text = readFileSync(path, "utf8"); let block = 0;
-    for (const match of text.matchAll(/```(?:ts|typescript|js|javascript)\n([\s\S]*?)\n```/gu)) {
-      const index = block++, code = match[1];
+    const text = readFileSync(path, "utf8");
+    for (const { index, offset, code } of codeBlocks(text)) {
       if (!code.includes("@photivra/engine")) continue;
       const sf = ts.createSourceFile(path, code, ts.ScriptTarget.Latest, true);
       for (const statement of sf.statements) {
@@ -97,7 +97,7 @@ function main() {
       }
       const fragment = fragments.find(f => f.file === path && f.block === index);
       if (fragment) {
-        const prefix = text.slice(Math.max(0, match.index - 600), match.index);
+        const prefix = text.slice(Math.max(0, offset - 600), offset);
         if (!prefix.includes("Composition fragment: requires previously validated bindings") || fragment.bindings.some(b => !prefix.includes("`" + b + "`"))) throw new Error(`Unstated fragment prerequisites: ${path} block ${index}`);
         partial++;
       } else complete++;

@@ -43,7 +43,9 @@ samples (rounded to the view's bit depth) decoded with the sRGB EOTF. Display pi
 rectangle F_P = [P_x·s_x, (P_x + 1)·s_x) × [P_y·s_y, (P_y + 1)·s_y) of real output pixels, with
 s = frame size ÷ view size per axis, and
 
-  D_P = Σ_j (w_j / A) · L_j,
+```formula
+D_P = Σ_j (w_j / A) · L_j
+```
 
 where w_j is the area of pixel j inside F_P and A = s_x·s_y. D_P is then sRGB-encoded and rounded.
 This is area (box) resampling, the standard reduction filter that averages exactly the source area
@@ -90,7 +92,9 @@ the environment chain's radiance-to-irradiance factor is the same at every site 
 no cos⁴ term). The expected photo-electrons of site (i, j) with CFA channel c are therefore a linear
 functional of the scene radiance,
 
-  μ_c(i, j) = Σ_o w_o Σ_λ A_c(λ) Σ_t K_λ(t) · L(p_o(i, j) − t, λ),
+```formula
+μ_c(i, j) = Σ_o w_o Σ_λ A_c(λ) Σ_t K_λ(t) · L(p_o(i, j) − t, λ)
+```
 
 with A_c(λ) the electrons per unit spectral radiance at spectral node λ (the facade's own environment
 chain evaluated once on the axis, as in the ideal reference: one run per channel with unit radiance at every node, each
@@ -159,7 +163,9 @@ disc inside its cell over the disc's area ([Quick start, Optics](QUICK_START.md#
 convolution of the radiance with D, the same at every wavelength. So the disc enters the expected signal as a site
 kernel, and every query stays on the lattice:
 
-  μ_c(i, j) = Σ_o w_o Σ_λ A_c(λ) Σ_t (K_λ ∗ D)(t) · L(p_o(i, j) − t, λ),
+```formula
+μ_c(i, j) = Σ_o w_o Σ_λ A_c(λ) Σ_t (K_λ ∗ D)(t) · L(p_o(i, j) − t, λ)
+```
 
 with K_λ the diffraction kernel (a unit tap without `lens.diffraction`).
 
@@ -335,7 +341,10 @@ From #563 the view accepts `lens.projection`, `lens.distortion`, `lens.vignettin
 the distortion's area factor) gives each point its own radiance-to-irradiance factor, so the tables above no longer
 describe the capture. The view then forms the sum the capture's environment chain forms:
 
-  μ_c(i, j) = Σ_o w_o · (1/T) Σ_t Σ_λ A_c(λ) Σ_k K_λ(k) · F(s) · L(D_t(s), λ),   s = q_o(i, j) − k·p,
+```formula
+μ_c(i, j) = Σ_o w_o · (1/T) Σ_t Σ_λ A_c(λ) Σ_k K_λ(k) · F(s) · L(D_t(s), λ)
+s = q_o(i, j) − k·p
+```
 
 with q_o the query point of offset o, K_λ the site kernel (diffraction, the defocus disc or both; one unit tap
 without them), D_t the scene ray of sensor point s at temporal midpoint t (the inverse distortion, the declared
@@ -525,7 +534,7 @@ projection; `rotation` yaw 0.05 and pitch 0.03 rad/s at 1/125 s, the default eig
 - *Newton inverse of radial distortion.* The view's lattice points invert a radial distortion by Newton steps from the start point
   r₀ = d / s(d), which depends on that point alone (so regions stay equal to the whole view), then the bisection's own final bracket test, falling back to the bisection when a step leaves the bracket
   (`src/optics/radial-distortion-newton.ts`; the geometry's `undistort` hook). Within 4 ULP of the bisection over 10⁶ radii of each
-  of the 30 catalogue profiles, so no flag; the capture keeps the bisection.
+  of the 33 catalogue profiles, so no flag; the capture keeps the bisection.
 - Cost: [2.27.0 cost cases](#2270-cost-cases).
 
 ### Front-of-lens filter (#624)
@@ -626,7 +635,7 @@ edge (20°) on a 192 × 128 frame at 187.5 µm, 8-bit codes of each component's 
 
 ### Catalogue lenses (#569)
 
-From #569 the view accepts `lens.catalogue` (the 30 generic lenses of [the lens catalogue](LENS_CATALOGUE.md)), at every
+From #569 the view accepts `lens.catalogue` (the 33 generic lenses of [the lens catalogue](LENS_CATALOGUE.md); the three phone lenses with a phone `sensor.profile`), at every
 f-number of each lens's range and down to its close focus, with `lens.defocus` and `lens.focusScatter`, the combinations
 `simulateCapture` renders. The lens's distortion, vignetting and (for the fisheyes) projection go through the
 [lens signal](#lens-projection-distortion-vignetting-and-rotation) as above; its PSF is the new part. With
@@ -713,7 +722,7 @@ capture's own site record, its catalogue PSF quadrature, evaluated with the capt
 | 60 × 40 sites of 1.5 µm, dead leaves or a radiance scene: PV 50 1.2 Pro, PV 8 and PV 15 fisheyes, PV 50 1.8 (kernel radius 3–10) | 1 site | ≤ 2e-15 (test: 1e-12) | |
 | The same frame, PV 24 1.4 Pro at f/2 with the 2 × 2 box, four-spot filter, AHD, `lens.defocus` and `lens.focusScatter` | 1 site | 2.5e-3 (test: 5e-3) | |
 | Whole 6 µm full frame (6000 × 4000), 300 sites, dead leaves: PV 24 1.8 and PV 16 2.8 wide open, PV 100 Macro at 1:1 f/22, PV 8 fisheye | 94 sites | 0.66 % (test: 1 %) | ≤ 1.2e-4 (test: 3e-4) |
-| All 30 lenses at their widest and narrowest f-number at their close focus, 12 µm full frame, 12 sites each | 47 sites | below 1 % (test) | |
+| The 30 lenses other than the phone lenses, at their widest and narrowest f-number at their close focus, 12 µm full frame, 12 sites each | 47 sites | below 1 % (test) | |
 
 - *Ties on chart boundaries.* Lattice source points that fall exactly on a chart boundary (a Siemens star's spokes through the
   frame centre) round as the lattice does in the view and, since 2.21.0, in the capture's quadrature too, which reads each tap at
@@ -793,7 +802,10 @@ second rounding when a digital gain applies; EMVA 1288 Release 4.0, §2; Bennett
 clipped at the white level 1, exactly as the development clips sites; for Y ~ N(m, s²) and
 z = (1 − m)/s:
 
-  E[min(Y, 1)] = m − s·(φ(z) − z·(1 − Φ(z))),   E[min(Y, 1)²] = m²Φ − 2msφ + s²(Φ − zφ) + (1 − Φ),
+```formula
+E[min(Y, 1)] = m − s·(φ(z) − z·(1 − Φ(z)))
+E[min(Y, 1)²] = m²Φ − 2msφ + s²(Φ − zφ) + (1 − Φ)
+```
 
 with Φ from Abramowitz & Stegun 26.2.17 (error below 7.5e-8).
 
@@ -883,7 +895,11 @@ is exact, κ₃ = Σ_k a_k³·k_c³·e_k (Poisson electrons have κ₃ = e; read
 the mean of the clip carries the first-order Edgeworth term: with γ = κ₃/s³,
 E[(Y − t)₊] gains s·γ·z·φ(z)/6 at z = (t − m)/s, so
 
-  E[clip(Y, 0, 1)] = (normal value) + (s·γ/6)·(a·φ(a) − b·φ(b)),   a = −m/s, b = (1 − m)/s,
+```formula
+E[clip(Y, 0, 1)] = (normal value) + (s·γ/6)·(a·φ(a) − b·φ(b))
+a = −m/s
+b = (1 − m)/s
+```
 
 with |γ| limited to 1. On a 1.4 µm sensor at ISO 6400 (about six electrons per site on an 18 % grey)
 this took the red mean error of the bilinear view from +0.8 to +0.0 codes.
@@ -893,12 +909,18 @@ this took the red mean error of the bilinear view from +0.8 to +0.0 codes.
 Linearize the non-linear steps around each sample with their **expected** slopes Γ (Stein's lemma: for
 normal X, Cov(g(X), X) = E[g′(X)]·Var(X), so E[g′] is the best linear predictor's slope; Stein 1981). Then
 
-  D_P − E[D_P] ≈ Σ_k (J·M·Γ)_c(k) · β_k · ε_k,
+```formula
+D_P − E[D_P] ≈ Σ_k (J·M·Γ)_c(k) · β_k · ε_k
+```
 
 a weighted sum of the independent site noises ε_k, with β_k = Σ_j (w_j/A)·W_jk the total weight of
 site k in the display pixel after demosaicing and averaging. Its covariance is
 
-  Cov(D_P) = Σ_c B_c·σ_c²·a_c·a_cᵀ,   a_c = J·M·Γ·e_c,   B_c = Σ_{k ∈ c} β_k²,
+```formula
+Cov(D_P) = Σ_c B_c·σ_c²·a_c·a_cᵀ
+a_c = J·M·Γ·e_c
+B_c = Σ_{k ∈ c} β_k²
+```
 
 with σ_c² the site variance of channel c (variance of the mean of correlated pixels: NIST/SEMATECH
 e-Handbook, §2.5.5, propagation of error). B_c holds the demosaic correlation exactly. For the bilinear
@@ -950,8 +972,8 @@ the shift stays under 0.3 code.
 **History.** From 2.6 to 2.21 the view added a low-signal correction: where a sampled pixel's noise
 exceeded 0.01 in linear light, it added AHD's bias for a flat neighbourhood with its channel means,
 estimated by Monte Carlo draws (2048 per state, 8192 with `fast: false`) and kept per setup on a
-logarithmic grid of the three channel means, interpolated trilinearly. 2.22.0 removes it (owner
-decision, 2026-11-11): the view keeps no precomputed values indexed by channel signal levels, and its
+logarithmic grid of the three channel means, interpolated trilinearly. 2.22.0 removes it
+(2026-11-11): the view keeps no precomputed values indexed by channel signal levels, and its
 signals are integrated per site at use. Computing the correction per site at use instead was measured and
 rejected: one evaluation costs about 18 ms (2048 draws, about 10 µs each) or 74 ms (8192), so the 16 384
 samples of the 1.4 µm 32 × 32 block above would take about 290 s (fast) and 5.4 h (`fast: false`), against
@@ -1047,7 +1069,11 @@ reads is clipped (flagged saturated, or at the white level). That count depends 
 
 **The view reports its expected value.** The view renders no RAW, so it reports the count's expected value over the noise:
 
-  saturatedPixelCount = Σ_j w_j·P_j,  P_j = 1 − Π_k (1 − p_k),  p_k = P(value_k ≥ 1)
+```formula
+saturatedPixelCount = Σ_j w_j·P_j
+P_j = 1 − Π_k (1 − p_k)
+p_k = P(value_k ≥ 1)
+```
 
 - j runs over the real output pixels of the region, and w_j is the part of pixel j inside it: 1 inside, a fraction
   where a region edge cuts a real pixel.
@@ -1220,8 +1246,8 @@ Against the limits:
   deviation is 0.93–1.06 of the reference's for Speed and 0.89–1.16 for Quality (8 × 8 blocks at 96 pixels wide have a
   ±25 % limit). The miss is case 138: the 1.4 µm sensor with the Quality options at 800 pixels wide on an 18 % grey
   patch at ISO 6400, predicted ÷ reference R 1.164, G 1.133, B 1.030 against the 0.85–1.15 limit. The limit is
-  unchanged; the miss is recorded under #379 with case 92 and is accepted for 2.6.0 by the owner's decision of
-  October 20, 2026.
+  unchanged; the miss is recorded under #379 with case 92 and is accepted for 2.6.0
+  (October 20, 2026).
 - **Sharpness:** MTF50 of the slanted edge at ISO 100 changes by −2.7 % to +2.2 % for Speed and −1.0 % to +1.2 % for
   Quality (limit 3 %), over three sensors, f/2.8–f/16 and 192–800 pixels wide. The reference's own MTF50 varies by up to
   2.2 % (one standard deviation) between noise seeds. At ISO 6400 MTF50 measured on a noisy block is dominated by the
@@ -1265,7 +1291,7 @@ scheduled for it. #379 was closed on October 31, 2026 when #527 merged, although
 (October 31, 2026): a Monte Carlo through the engine's own AHD on flat mosaics reproduces the capture's noise within
 0.97–1.02 in every failing uniform-patch case; the in-engine estimator and its cost are open.
 
-Known-limit misses in the validation, recorded under #379 and accepted for 2.6.0 by the owner (October 20, 2026), with
+Known-limit misses in the validation, recorded under #379 and accepted for 2.6.0 (October 20, 2026), with
 the limits unchanged: case 138 (noise ratio, above) and case 92 (false colour +0.48 code, within its 0.5-code limit with
 seven reference seeds but at the limit across seeds).
 
@@ -1293,7 +1319,7 @@ built engine, so it covers both kernels (Speed, #478, and Quality, #479). Withou
 again, a self-check that must show exact equality ([record](validation/display-view-acceptance-self-check-2026-10-27/README.md)).
 Options, metrics, the GPU producer and the record format: [WebGPU, Preview acceptance](WEBGPU.md#preview-acceptance).
 
-**The owner's run on a Mac** (Chrome installed; Node 22.18 or later), from the repository:
+**The maintainer's run on a Mac** (Chrome installed; Node 22.18 or later), from the repository:
 
 ```sh
 npm ci && npm run build && npm run accept:gpu:hardware -- --record display-view-acceptance-m5-pro-$(date +%Y-%m-%d)
@@ -1316,7 +1342,8 @@ npm ci && npm run build && npm run accept:gpu:hardware -- --record display-view-
   lost device) is an error and fails the run, with the engine's reason: the harness never compares the CPU with itself by
   accident. The one exception is `app-defocus`: until the GPU renders `lens.defocus` (#492, step 2c) it is reported as an
   **expected fallback** with the engine's reason and is not compared; once the GPU covers it, it is compared like the rest.
-  The "no structured difference at 1:1" check is the owner's look at the listed difference images; the script does not judge it.
+  The script does not test the difference images for structured difference at 1:1; it lists each with its largest
+  difference and its share of identical pixels.
 - **If the adapter is wrong:** `--hardware` sets `PHOTIVRA_WEBGPU_ADAPTER=hardware` and `PHOTIVRA_WEBGPU_REQUIRE_HARDWARE=1`, as
   `npm run test:webgpu:hardware` does; a software adapter (SwiftShader) then fails every case. The suite's switches apply:
   `PHOTIVRA_WEBGPU_HEADLESS=0` (a visible window), `PHOTIVRA_WEBGPU_BROWSER=/path/to/chrome`, `PHOTIVRA_WEBGPU_FLAGS="…"`
@@ -1350,8 +1377,16 @@ below):
 - `cpuSeconds` (2.30.0, [#807](https://github.com/Photivra/engine/issues/807)): for a layered chart scene, the estimated CPU
   seconds of a render of the view; null for other scenes. A CPU render estimated above 600 s (`LAYERED_VIEW_CPU_SECONDS_BOUND`)
   is refused when it opens its first window, before any site is computed, with a message naming the estimate, the f-number and
-  the largest defocus kernel; a render on the GPU is not bounded. A region is estimated at its share of the frame's sites, so a
-  region of a refused view can render (a region's own cost can be several times off its estimate in either direction). The
+  the largest defocus kernel; a render on the GPU is not bounded. Since 2.31.0 ([#843](https://github.com/Photivra/engine/issues/843))
+  a region is estimated by the card edges inside it, each widened by its card's blur band, plus a term per site of the region, so a
+  region away from the blurred edges renders where the whole view is refused: a 6 × 256 column through only the in-focus card
+  (x = 180) at f/2 is estimated at 14 s and took 9.7 CPU s on a machine about 2.55 times slower than the fitted one. The 6 × 256
+  column at x = 0 is estimated at 1,175 s at f/2 and is still refused (2.30.0: 613 s); at f/2.8 it is estimated at 413 s and took
+  224 CPU s on that machine, 0.21 of its estimate. Measured on #807's frame, a region's render took 0.20 to 1.64 times its estimate
+  (25 regions at f/8, the whole view among them, three at f/2 and two at f/2.8; times divided by 2.55, the measuring machine's whole
+  f/8 view, 556.5 CPU s, over the fitted machine's 218 s). The estimate is high on regions with no blurred edge and on narrow
+  regions inside a blur band, and low on regions dense with the far cards' edges; the first render of a prepared view also carries
+  the view's one-time work and reads high (docs/benchmarks/2026-12-12-layered-region-estimate.json). The
   estimate is fitted on one machine (seven whole-frame fast views of the layered preset, Apple M5 Pro) and is within about 21 %
   on those frames; it scales with the machine's speed, and a render can cost more with `fast: false`, a lens map, a catalogue
   lens or a moving camera. See [Layered scenes, render cost](LAYERED_SCENES.md#render-cost-of-whole-views-2300).
@@ -1845,11 +1880,11 @@ root exports of the built package, minified, gzip level 9; `test/capture-bundle.
   much text) and the two chunks name their shared bindings. With the load-failure fallback below the rows measure 344,287 B
   (fast) and 20,026 B (on demand), 364,313 B in all.
 
-  **Two budget rows (owner decision 2026-11-10).** `test/capture-bundle.test.ts` checks the worker shape as two rows in place
+  **Two budget rows (2026-11-10).** `test/capture-bundle.test.ts` checks the worker shape as two rows in place
   of one all-chunk limit: the *fast worker* (every chunk except the on-demand Quality chunks; the GPU Speed session,
   catalogue and lens-signal chunks included) at most 344,300 B, and *on demand* (the chunks holding the Quality modules,
   found by module membership, not file name) at most 20,100 B, each its measurement rounded up to the next 100 B (after the
-  CPU split below: 337,500 B and 47,000 B; raised by owner decision 2026-11-16 for 2.25.0's named-lens work to
+  CPU split below: 337,500 B and 47,000 B; raised on 2026-11-16 for 2.25.0's named-lens work to
   338,900 B and 47,400 B, the measured 338,815 B and 47,358 B rounded up to the next 100 B). The
   Photivra app's bundle budget adopts the same two rows, with the same definitions, at app round 16.
 
@@ -1876,7 +1911,7 @@ root exports of the built package, minified, gzip level 9; `test/capture-bundle.
   | on demand | 19,379 B (GPU Quality) | **46,977 B** (GPU Quality 19,401 B, CPU Quality kit 18,249 B, GPU coupled steps 5,159 B, opt-in kit 4,168 B) | 47,000 B (2.25.0: 47,400 B) |
   | all chunks | 378,059 B | 384,390 B | — |
 
-  **The export kit: a third row (owner decision 2026-11-16, "Move export code out", for 2.26.0).** The JPEG and PNG writers
+  **The export kit: a third row (2026-11-16, "Move export code out", for 2.26.0).** The JPEG and PNG writers
   (`src/facade/export-kit.ts`: the print JPEG encoder and the export JPEG coder it uses, the PNG encoder, and the JPEG and PNG
   text-metadata writers, split from `output/text-metadata.ts` into `output/text-metadata-writers.ts`) are one chunk that
   `simulateCapture` loads where it parses `output.format` "jpeg" or "png". Its bytes are those of a static import (every export
@@ -1888,7 +1923,7 @@ root exports of the built package, minified, gzip level 9; `test/capture-bundle.
   | Row (worker shape, gzip) | release-2.26.0 before the move | After it | Limit |
   | --- | --- | --- | --- |
   | fast worker | 340,300 B | **331,482 B** | 338,900 B |
-  | on demand | 49,357 B | **49,382 B** | 49,400 B (owner decision 2026-11-16; was 47,400 B) |
+  | on demand | 49,357 B | **49,382 B** | 49,400 B (2026-11-16; was 47,400 B) |
   | export | in the fast worker | **10,403 B** | 10,500 B |
 
   The GPU coupled steps (#593) load on demand too and count in that row. The bundler now gives the entry ten small chunks it
@@ -2096,7 +2131,7 @@ with that reason for `"require"`:
   render asks the renderer again.
 - *Device loss.* A render during which the device is lost falls back to the CPU for that render, and every later render of the
   view runs on the CPU, labelled `device-lost`. With `"require"` that event is an error.
-- *Compile and memory failures (2.28.0, #692, owner decision 2026-11-21).* The self-check does not build every pipeline a render
+- *Compile and memory failures (2.28.0, #692, 2026-11-21).* The self-check does not build every pipeline a render
   uses (the composite material module and probe, the coupled and neighbor variants, the image-plane module). Under `"auto"` a
   render whose kernel the device does not compile runs the CPU reference, labelled `gpu-validation`, and that kernel is not
   compiled again for the view's device, so later renders that use it fall back the same way; a render during which the device
@@ -2145,7 +2180,7 @@ single flight under concurrent renders; a failed renderer case and a device that
 an unsupported request releasing the device; a missing adapter; the accelerator handle sharing its device without
 destroying it, a disposed one refused, a CPU one falling back; `globalThis.navigator.gpu` absent in Node; and a render's
 signal aborting a GPU render. The host of this work has no GPU. On hardware, the #480 harness renders through this API
-(`gpu: "require"`); the owner's Apple M5 Pro passed it, 26 of 26 cases, at the 2.11.0 release gate (October 28, 2026,
+(`gpu: "require"`); an Apple M5 Pro passed it, 26 of 26 cases, at the 2.11.0 release gate (October 28, 2026,
 `main` at 78f2731; [hardware record](WEBGPU_DEVICES.md)). Other devices are #475.
 
 ## Limits and refusals

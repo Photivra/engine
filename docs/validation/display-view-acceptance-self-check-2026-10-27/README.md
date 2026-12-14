@@ -11,28 +11,28 @@ Node v24.21.0, 4-vCPU Intel(R) Xeon(R) Processor, linux, one process per case, 1
 **Status: every case passes every threshold** (thresholds: at least 99.00 % within ΔE2000 1, none above 2.3, no pixel beyond 1 σ).
 Every expected value, noise σ and drawn sample is identical between the two renders of every case (exact equality, as the self-check requires).
 
-**Visual review.** The "no structured difference at 1:1" check is the owner's review of the difference images (|Δ| in 8-bit codes × 16, black is no difference; each PNG carries "Difference image, not a capture" in its text metadata):
+**Difference images.** One per case: |Δ| between the candidate's and the reference's noise-free expected images, in 8-bit codes × 16, clamped; black is no difference. Each PNG carries "Difference image, not a capture" in its text metadata. Each line gives the image's largest difference and its share of identical pixels; the script does not test the images for structured difference at 1:1.
 
-- `00-slanted-edge-speed-2028x1352-difference.png`: slanted-edge, speed, 2028 × 1352 (all black: identical expected images)
-- `01-slanted-edge-quality-2028x1352-difference.png`: slanted-edge, quality, 2028 × 1352 (all black: identical expected images)
-- `02-slanted-edge-speed-2800x1867-difference.png`: slanted-edge, speed, 2800 × 1867 (all black: identical expected images)
-- `03-slanted-edge-quality-2800x1867-difference.png`: slanted-edge, quality, 2800 × 1867 (all black: identical expected images)
-- `04-siemens-star-speed-2028x1352-difference.png`: siemens-star, speed, 2028 × 1352 (all black: identical expected images)
-- `05-siemens-star-quality-2028x1352-difference.png`: siemens-star, quality, 2028 × 1352 (all black: identical expected images)
-- `06-siemens-star-speed-2800x1867-difference.png`: siemens-star, speed, 2800 × 1867 (all black: identical expected images)
-- `07-siemens-star-quality-2800x1867-difference.png`: siemens-star, quality, 2800 × 1867 (all black: identical expected images)
-- `08-bar-groups-speed-2028x1352-difference.png`: bar-groups, speed, 2028 × 1352 (all black: identical expected images)
-- `09-bar-groups-quality-2028x1352-difference.png`: bar-groups, quality, 2028 × 1352 (all black: identical expected images)
-- `10-bar-groups-speed-2800x1867-difference.png`: bar-groups, speed, 2800 × 1867 (all black: identical expected images)
-- `11-bar-groups-quality-2800x1867-difference.png`: bar-groups, quality, 2800 × 1867 (all black: identical expected images)
-- `12-dead-leaves-speed-2028x1352-difference.png`: dead-leaves, speed, 2028 × 1352 (all black: identical expected images)
-- `13-dead-leaves-quality-2028x1352-difference.png`: dead-leaves, quality, 2028 × 1352 (all black: identical expected images)
-- `14-dead-leaves-speed-2800x1867-difference.png`: dead-leaves, speed, 2800 × 1867 (all black: identical expected images)
-- `15-dead-leaves-quality-2800x1867-difference.png`: dead-leaves, quality, 2800 × 1867 (all black: identical expected images)
-- `16-step-wedge-speed-2028x1352-difference.png`: step-wedge, speed, 2028 × 1352 (all black: identical expected images)
-- `17-step-wedge-quality-2028x1352-difference.png`: step-wedge, quality, 2028 × 1352 (all black: identical expected images)
-- `18-step-wedge-speed-2800x1867-difference.png`: step-wedge, speed, 2800 × 1867 (all black: identical expected images)
-- `19-step-wedge-quality-2800x1867-difference.png`: step-wedge, quality, 2800 × 1867 (all black: identical expected images)
+- `00-slanted-edge-speed-2028x1352-difference.png`: slanted-edge, speed, 2028 × 1352: largest difference 0.00 codes, 100.00 % of pixels identical (all black: identical expected images)
+- `01-slanted-edge-quality-2028x1352-difference.png`: slanted-edge, quality, 2028 × 1352: largest difference 0.00 codes, 100.00 % of pixels identical (all black: identical expected images)
+- `02-slanted-edge-speed-2800x1867-difference.png`: slanted-edge, speed, 2800 × 1867: largest difference 0.00 codes, 100.00 % of pixels identical (all black: identical expected images)
+- `03-slanted-edge-quality-2800x1867-difference.png`: slanted-edge, quality, 2800 × 1867: largest difference 0.00 codes, 100.00 % of pixels identical (all black: identical expected images)
+- `04-siemens-star-speed-2028x1352-difference.png`: siemens-star, speed, 2028 × 1352: largest difference 0.00 codes, 100.00 % of pixels identical (all black: identical expected images)
+- `05-siemens-star-quality-2028x1352-difference.png`: siemens-star, quality, 2028 × 1352: largest difference 0.00 codes, 100.00 % of pixels identical (all black: identical expected images)
+- `06-siemens-star-speed-2800x1867-difference.png`: siemens-star, speed, 2800 × 1867: largest difference 0.00 codes, 100.00 % of pixels identical (all black: identical expected images)
+- `07-siemens-star-quality-2800x1867-difference.png`: siemens-star, quality, 2800 × 1867: largest difference 0.00 codes, 100.00 % of pixels identical (all black: identical expected images)
+- `08-bar-groups-speed-2028x1352-difference.png`: bar-groups, speed, 2028 × 1352: largest difference 0.00 codes, 100.00 % of pixels identical (all black: identical expected images)
+- `09-bar-groups-quality-2028x1352-difference.png`: bar-groups, quality, 2028 × 1352: largest difference 0.00 codes, 100.00 % of pixels identical (all black: identical expected images)
+- `10-bar-groups-speed-2800x1867-difference.png`: bar-groups, speed, 2800 × 1867: largest difference 0.00 codes, 100.00 % of pixels identical (all black: identical expected images)
+- `11-bar-groups-quality-2800x1867-difference.png`: bar-groups, quality, 2800 × 1867: largest difference 0.00 codes, 100.00 % of pixels identical (all black: identical expected images)
+- `12-dead-leaves-speed-2028x1352-difference.png`: dead-leaves, speed, 2028 × 1352: largest difference 0.00 codes, 100.00 % of pixels identical (all black: identical expected images)
+- `13-dead-leaves-quality-2028x1352-difference.png`: dead-leaves, quality, 2028 × 1352: largest difference 0.00 codes, 100.00 % of pixels identical (all black: identical expected images)
+- `14-dead-leaves-speed-2800x1867-difference.png`: dead-leaves, speed, 2800 × 1867: largest difference 0.00 codes, 100.00 % of pixels identical (all black: identical expected images)
+- `15-dead-leaves-quality-2800x1867-difference.png`: dead-leaves, quality, 2800 × 1867: largest difference 0.00 codes, 100.00 % of pixels identical (all black: identical expected images)
+- `16-step-wedge-speed-2028x1352-difference.png`: step-wedge, speed, 2028 × 1352: largest difference 0.00 codes, 100.00 % of pixels identical (all black: identical expected images)
+- `17-step-wedge-quality-2028x1352-difference.png`: step-wedge, quality, 2028 × 1352: largest difference 0.00 codes, 100.00 % of pixels identical (all black: identical expected images)
+- `18-step-wedge-speed-2800x1867-difference.png`: step-wedge, speed, 2800 × 1867: largest difference 0.00 codes, 100.00 % of pixels identical (all black: identical expected images)
+- `19-step-wedge-quality-2800x1867-difference.png`: step-wedge, quality, 2800 × 1867: largest difference 0.00 codes, 100.00 % of pixels identical (all black: identical expected images)
 
 The images were written to the run's `--out` directory, not into this folder (`--record-images` copies them; an all-black PNG of a whole view is several megabytes).
 

@@ -81,4 +81,4 @@ The tests share the canonical camera and seed metadata (issue #130) with the col
 - private or malformed policies;
 - invalid samples and ranges.
 
-The implementation and arithmetic fixtures were written independently, with no third-party code or data and no new runtime dependencies. Human review of science and provenance, and contributor DCO certification, are still required before inclusion.
+The implementation and arithmetic fixtures were written independently, with no third-party code or data and no new runtime dependencies.

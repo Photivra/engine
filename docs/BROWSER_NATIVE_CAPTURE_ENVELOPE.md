@@ -276,7 +276,7 @@ result for the declared source/camera assumptions. It does not by itself establi
 - 24/45/60/100 MP support;
 - browser/device performance outside measured candidates;
 - consumer source qualification;
-- product-device/human usability acceptance;
+- product-device usability acceptance with people;
 - public package promotion or production release readiness.
 
 Those claims require their separately owned evidence.

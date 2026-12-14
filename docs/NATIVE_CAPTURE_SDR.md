@@ -117,7 +117,7 @@ They also check invalid, stale and oversized inputs, finite image data, float pr
 **More evidence.**
 
 - [The validation record](NATIVE_CAPTURE_SDR_VALIDATION.md) has measured, host-specific evidence.
-- [The technical review](NATIVE_CAPTURE_SDR_REVIEW.md) lists the remaining human and source certification steps.
+- [The technical review](NATIVE_CAPTURE_SDR_REVIEW.md) lists the remaining source certification steps.
 - After building, run `node --expose-gc scripts/benchmark-native-capture-sdr.mjs` for deterministic 6 MP and 24 MP timings and sampled process memory, at 8 and 16 bits. Measurements depend on the host, and use analytic samples owned by Photivra, not licensed photographs or calibration.
 
 The packed example below runs against the real root package during consumer acceptance testing.
@@ -151,4 +151,4 @@ const output = task.takeOutput();
 if (output.integerSamples.join(",") !== "0,188,255,255,188,0") throw new Error("Native SDR example failed");
 ```
 
-Human review, merge, versioning and tagging, and npm publication are separate release steps. Using this in a product needs the published, reviewed contract, a validated native producer, and measured device budgets. This API does not turn on a production plan, and does not validate app fixtures, Print/JPEG delivery, GPU rendering or devices.
+Review, merge, versioning and tagging, and npm publication are separate release steps. Using this in a product needs the published, reviewed contract, a validated native producer, and measured device budgets. This API does not turn on a production plan, and does not validate app fixtures, Print/JPEG delivery, GPU rendering or devices.

@@ -21,7 +21,7 @@
  *     lens geometry (`createLayeredLensMap`), the same one for the capture and the view; the capture's environment declares the same
  *     lens field mapping and vignetting. A surface's single-plane input (`signalInput`) is omitted under a lens map, so every site
  *     takes the layered sum. The view's pilot and the focus mask map their planar points through `rasterFramePoint`. A fisheye is
- *     refused when the request reads a point 75° or more off the axis (`checkLayeredFisheyeFieldAngle`, owner decision). The
+ *     refused when the request reads a point 75° or more off the axis (`checkLayeredFisheyeFieldAngle`). The
  *     ideal reference keeps the planar lattice (no camera effects).
  *   - #745: with `illumination`, each surface is the lit radiance scene of `layeredLitSurfaceScene`: the blend at its own frame
  *     point, as one light field over the frame's angles (an approximation: no shadows between surfaces, no falloff with depth).
@@ -34,12 +34,12 @@
  *   - #741: with `lens.catalogue` each surface's kernel is the lens's bokeh at its signed blur less the PSF's balancing defocus
  *     (`createLayeredCatalogueKernels`; the cat's eye on the full method only), and the lens's PSF without a defocus kernel follows
  *     the sum per field zone (`createDisplayViewLensPsf`: 64 zones along the long side on the fast method, zones of one site on the
- *     full one), for the capture and the view alike. Axial colour stays in the PSF (owner decision 4's go/no-go did not pass).
+ *     full one), for the capture and the view alike. Axial colour stays in the PSF (the go/no-go of the 2.29.0 plan's decision 4 did not pass).
  *   - #748: `lens.focusScatter` moves the focus every surface's blur and kernel are computed from (the facade resolves the lens
  *     there); `lens.catalogue.breathing` gives the geometry's frame scale 1 / (1 + Δ).
  *   - #746: camera rotation and hand shake: the lens map turns each look direction per instant (`createLayeredLensMap`'s
  *     `motion`); a site's value is the mean over the environment's temporal midpoints (8 fast, 16 full, as on flat scenes). A
- *     rolling shutter that scans by rows reads every row at its own instants (no row bands, owner decision); one that scans by
+ *     rolling shutter that scans by rows reads every row at its own instants (no row bands); one that scans by
  *     columns is refused. Work above {@link LAYERED_MOTION_WORK_LIMIT} layered sums is refused before any lattice is built.
  *   - #750: a view on the planar map (still, rectilinear, distortion-free, one illuminant, no cat's eye) hands the layered GPU
  *     passes its layers and loader (`gpu/display-view-layered-gpu.ts`, its own chunk, loaded only from here).
@@ -47,7 +47,9 @@
  *     takes the tabulated native RAW path, checked per CFA phase against the chain.
  */
 
-import { InvalidConfigurationError } from "../core/configuration-error.js";
+import { fail } from "./layered-input.js";
+import { LAYERED_MOTION_WORK_HINT } from "./refusal-texts.js";
+import { layeredCardPrint } from "./image-plane-support.js";
 import { siteKernelRuns } from "../optics/site-kernel-runs.js";
 import { createDefocusDiscSiteKernel, defocusDiscKernelRadius, defocusDiscLimitMessage } from "../optics/defocus-disc-kernel.js";
 import { defocusBokehKernelRadius, type DefocusBokehSiteKernel, type ResolvedDefocusBokehOptions } from "../optics/defocus-bokeh-kernel.js";
@@ -75,7 +77,6 @@ import type { DisplayViewScene } from "./expected-signal.js";
 import type { ResolvedMixedIllumination } from "./mixed-illumination.js";
 import type { PreparedDefocusImageSpaceGeometry } from "./defocus-image-space-provider.js";
 
-const fail = (message: string): never => { throw new InvalidConfigurationError(message); };
 const UNIT = /* @__PURE__ */ Float64Array.of(1);
 /** The PSF that follows the sum: each node's kernel, and (#741) the lens PSF's field zones. */
 type LayeredDiffraction = { radius: number; perNode: readonly Float64Array[]; zones?: LayeredDiffractionZones | undefined };
@@ -109,6 +110,8 @@ export interface LayeredRequestContext {
   viewFast: { layers: boolean };
   /** #751: the anti-aliasing filter's spots (their weights, in the order of `queryOffsetsSites` within each aperture node). */
   antiAliasing?: { components: readonly { normalizedWeight: number }[] } | undefined;
+  /** 2.31.0 (#919): with a caller `lens.vignetting`, refuses by that option a sensor point (mm from the axis) its profile does not cover. */
+  shade?: ((xMm: number, yMm: number) => void) | undefined;
   /** #744: the facade's prepared lens geometry (still camera) with a projection, distortion or vignetting; undefined without them. */
   lensGeometry?: Pick<PreparedDefocusImageSpaceGeometry, "lookOf" | "sensorPointOf"> | undefined;
   /** #745: the request's `illumination`, resolved with an illuminant resolver (the capture's, or the view's portable one). */
@@ -209,9 +212,10 @@ export interface LayeredView {
   reach: number;
   /**
    * A new expected signal per render. `footprint` (the region's native columns and rows with the reach, as the view's cost rule
-   * counts them) bounds a moving camera's work ({@link LAYERED_MOTION_WORK_LIMIT}).
+   * counts them) bounds a moving camera's work ({@link LAYERED_MOTION_WORK_LIMIT}); with it, `region` in the pixels of `view`
+   * (#843: the display view's region and size) places the CPU estimate's edge term.
    */
-  signal(footprint?: readonly number[]): DisplayViewExpectedSignal;
+  signal(footprint?: readonly number[], region?: { x: number; y: number; width: number; height: number }, view?: { width: number; height: number }): DisplayViewExpectedSignal;
   /** #750: for a view the layered GPU passes take, `setup.gpu`'s `layered` and the request's loader; absent otherwise. */
   gpu?: { layered: { layers: readonly LayeredSceneLayer[] } };
   request?: { layeredGpu(base: DisplayViewGpuRenderer, runtime: DisplayViewGpuRuntimeHandle): Promise<DisplayViewGpuRenderer> };
@@ -232,7 +236,7 @@ interface LayeredRefusal {
 }
 const part = (value: unknown): RequestPart => (typeof value === "object" && value !== null ? value as RequestPart : {});
 const LAYERED_REFUSALS: readonly LayeredRefusal[] = [
-  // 2.29.0 (#746): camera motion renders; a moving subject stays refused (owner decision 9).
+  // 2.29.0 (#746): camera motion renders; a moving subject stays refused (decision 9 of the 2.29.0 plan).
   { option: "motion.subject", present: (top) => part(top.motion).subject !== undefined, reason: "which surface moves is not defined by the request" },
   // 2.29.0 (#741): the catalogue lens renders; its flare does not (the veil is formed from a single-plane chart's materials).
   { option: "lens.catalogue.flare", present: (_, lens) => part(lens.catalogue).flare === true, reason: "the veiling glare is formed from a single-plane scene's materials" },
@@ -255,7 +259,9 @@ export function resolveLayeredRequest(input: { top: Record<string, unknown>; len
   // #761: chart units per frame unit (1 without chartSize): the scene is resolved in chart units (u = ±1 at the chart's left and right
   // edges), and each surface is read at frame point (u, v) as chart point (c·u, c·v); its rectangle in frame units is divided by c.
   const c = chartSize ? input.metresPerFrameUnit! / (chartSize.widthM / 2) : 1;
-  const scene = top.scene as LayeredChartScene, resolved = resolveLayeredChartScene({ scene, aspect: chartSize ? chartSize.heightM / chartSize.widthM : input.aspect });
+  // #922: `inputs`, each material's caller input in material order, for the digest.
+  const scene = top.scene as LayeredChartScene, surfaceForms: unknown[] = [], inputs: unknown[] = [],
+    resolved = resolveLayeredChartScene({ scene, aspect: chartSize ? chartSize.heightM / chartSize.widthM : input.aspect }, surfaceForms, inputs);
   const surfaces = c === 1 ? resolved.surfaces : resolved.surfaces.map((s): ResolvedLayeredSurface => ({ ...s, rect: s.rect && { u0: s.rect.u0 / c, v0: s.rect.v0 / c, u1: s.rect.u1 / c, v1: s.rect.v1 / c },
     materialAt: (u, v) => s.materialAt(u * c, v * c) }));
   const fisheye = lens.projection !== undefined && lens.projection !== "rectilinear";
@@ -276,8 +282,17 @@ export function resolveLayeredRequest(input: { top: Record<string, unknown>; len
     return 0;
   };
   const materials = surfaces.flatMap((s) => s.materials);
+  // #833 (2.31.0): the digest's form is the resolved scene, the values that reach the render, in a fixed order, not the caller's object,
+  // as the resolver collects it: one entry per surface, a card's [distanceM, centerU, centerV, width, height, its chart's preset and
+  // resolved parameters, depthLabel, border], then the back plane's [distanceM] or [distanceM, its lights' [seed, columns, rows, jitter,
+  // luminousIntensityCandela, illuminant]], the illuminant as resolved: its id ("cie-a" however written, null or omitted included;
+  // "planckian-…K"), or for daylight and a caller spectrum [id, its data: a tabulated spectrum's pairs (2.31.0, #922), else its values at 1 nm
+  // over 380–780 nm]. Fields the scene ignores (the preset's derived depthLabelText, starCenter and uncappedLuminousIntensityCandela) and
+  // defaults written out do not change it. The materials (the back plane's reflectance among them) enter the digest as data beside it
+  // (simulate-capture.ts), each caller spectrum from its input (#922: a tabulated one as its pairs).
+  const digestForm = { kind: "layered-chart", surfaces: surfaceForms };
   const callerScene = Object.freeze({ kind: "material-function" as const, sceneId: "layered-chart", materialAt, materials: Object.freeze(materials),
-    materialInputs: Object.freeze(materials.map(() => ({}))), digestForm: { kind: "layered-chart", scene } }) as unknown as ResolvedCallerMaterialScene;
+    materialInputs: inputs, digestForm }) as unknown as ResolvedCallerMaterialScene;
   let kernels: SurfaceKernel[] | undefined, depths: LayeredChartDepth[] | undefined;
   const request: LayeredRequest = {
     multi: !resolved.singlePlane, resolved,
@@ -289,7 +304,7 @@ export function resolveLayeredRequest(input: { top: Record<string, unknown>; len
       depths = layeredChartDepths(resolved, { focalLengthMm, aperture: fNumber, focusDistanceM, circleOfConfusionMm, pixelPitchMicrometers: pitch });
       // The single-plane route resolves lens.defocus itself (a "model" record); only the layered sum records the implied default.
       if (lens.defocus === undefined && request.multi) context.assume("lens.defocus", "default", { model: "geometric-disc" },
-        "A layered chart scene implies lens.defocus { model: \"geometric-disc\" }: each surface is blurred by the thin-lens disc of its own distance.");
+        layeredCardPrint()[3]);
       // #741, #748: the catalogue lens's kernel radius (the PSF profile's centre sample), its fast method and the breathing scale (the facade's framed width over the plane's).
       const listed = request.catalogue, m = request.motion, profile = listed?.[1]?.configuration.psf as { profile: { nodes: { kernel: { centerSampleX: number } }[] } } | undefined;
       cat = listed && { lens: listed[0], psf: profile, radius: profile ? profile.profile.nodes[0]!.kernel.centerSampleX : 0,
@@ -304,8 +319,7 @@ export function resolveLayeredRequest(input: { top: Record<string, unknown>; len
       request.midpoints = T;
       const zoneSites = cat && cat.psf !== undefined ? lensPsfOf(context, cat).zoneSites : undefined;
       if (cat?.fast && cat.lens.character.bokeh.catsEye && request.multi) context.assume("fast.lens.catalogue.catsEye", "model", { method: "bokeh-without-cats-eye" },
-        "Fast: the lens's bokeh leaves out its cat's eye (the pupil clipped by field position), so each surface's kernel is the axis kernel everywhere; the exact method " +
-        "(fast: false, the default for DNG, JPEG and PNG) shapes it at each field zone.");
+        layeredCardPrint()[4]);
       context.assume("scene.layers", "model", { surfaces: depths.length, circleOfConfusionMm, execution: request.multi ? "layered-sum" : "single-plane",
         ...(request.multi ? { occlusionSamples: samples, fast, kernelRadiusSites: kernels!.map((k) => (k.kernel ? k.kernel.radius : 0)), catsEye: kernels!.some((k) => k.zones !== undefined),
           ...(mapped ? { lensMap: true } : {}), ...(lit ? { illumination: "blend-at-each-frame-point" } : {}),
@@ -313,27 +327,8 @@ export function resolveLayeredRequest(input: { top: Record<string, unknown>; len
             breathingScale: cat.breathingScale } } : {}),
           ...(motion ? { motion: { temporalMidpoints: T, shutter: motion.timesAt ? "rolling-every-row" : "global", maximumWork: LAYERED_MOTION_WORK_LIMIT } } : {}) } : {}),
         ...(c === 1 ? {} : { chartUnitsPerFrameUnit: c }) },
-      "Layered chart scene (#652, docs/LAYERED_SCENES.md): " + (request.multi ?
-        "opaque fronto-parallel cards in front of " + (surfaces[surfaces.length - 1]!.kind === "back-plane" ? "a back plane" : "the farthest card") + ", seen through a thin lens (geometric optics). " +
-        "Each surface is blurred by its own kernel at its distance (the disc, or the shaped kernel of the bokeh options), and each kernel tap's pupil region counts only the share of its rays " +
-        "that reach the surface past every nearer card, integrated in rows (exact along each row; " + samples + " rows per site of footprint" +
-        (fast ? ", the fast method; fast: false takes " + LAYERED_OCCLUSION_SAMPLES.full + ")." : ", the full method)." ) +
-        (mapped ? " #744: the sum is on the sensor's site lattice through the lens's projection, distortion and vignetting (each lattice point's frame point and field factor), each card " +
-          "edge taken as its tangent line near the point (an approximation of second order in its curvature); every site takes the sum." :
-          " Sites whose lattice points all see one surface take that surface's single-plane sum.") +
-        (lit ? " #745: each surface point is lit by the illumination's blend and point sources at its own frame point, one light field over the frame's angles " +
-          "(an approximation: no shadows between surfaces, no falloff with depth)." : "") +
-        (cat ? " #741: with a catalogue lens each surface's kernel is the lens's bokeh at its signed blur less the PSF's balancing defocus; the lens's PSF, with its axial color, " +
-          "follows the sum per field zone (no opposite color fringes on either side of the focus plane). Occlusion uses each surface's nominal thin-lens ray map (an approximation)." +
-          (cat.breathingScale === 1 ? "" : " #748: focus breathing scales every surface's frame point by " + cat.breathingScale + ".") : "") +
-        (motion ? " #746: the camera turns about the entrance pupil (no parallax), so every surface moves together: each of the " + T + " temporal midpoints is one layered sum " +
-          "through the lens map at its instant, and a site's value is their mean" + (motion.timesAt ? ", each row at its own instants (rolling shutter)" : "") +
-          " (16 midpoints are within 1 % of the local swing of 64; 0.95 % measured on a moving edge)." : "") +
-        " Every site integrates its spectra against its own channel response; with lens.diffraction " +
-        "each node's diffraction kernel follows the sum (the single-plane path's approximation, per layer). No light scattered between surfaces; flat, opaque Lambertian cards." :
-        "one card without a back plane is a single-plane chart scene, rendered on the single-plane path at the card's distance.") +
-      (c === 1 ? "" : " #761: chartSize places the cards in chart units (±1 at the chart's left and right edges at the subject distance); the far surface continues beyond the chart.") +
-      " scene.layers reports each surface's distance, blur diameter and whether it lies within the depth of field at the circle of confusion of the frame's diagonal / 1500.");
+      layeredCardPrint()[1](request.multi, surfaces[surfaces.length - 1]!.kind === "back-plane", samples, fast && LAYERED_OCCLUSION_SAMPLES.full, mapped, lit,
+        cat && cat.breathingScale, motion && T, !!motion?.timesAt, c !== 1));
       request.scene = { layers: depths };
     },
     provider(context) {
@@ -341,7 +336,7 @@ export function resolveLayeredRequest(input: { top: Record<string, unknown>; len
       checkWork(mov?.sites);
       const diffraction = cat ? catalogueDiffraction(context, wavelengths) : diffractionOf(context, wavelengths);
       captureInput = latticeInputOf(context, wavelengths, layersOf(context, wavelengths, whiteOf(context, wavelengths), diffraction, context.mixedIllumination?.(resolveCaptureIlluminant)),
-        diffraction, context.queryOffsetsSites, true);
+        diffraction, context.queryOffsetsSites, true, true);
       captureLattice = createLayeredSceneLattice(captureInput);
       return providerOf(context, captureLattice, wavelengths, context.queryOffsetsSites);
     },
@@ -357,10 +352,7 @@ export function resolveLayeredRequest(input: { top: Record<string, unknown>; len
     },
     noteElectrons(context) {
       context.assume("raw.expectedSignal", "model", { method: "per-site-integrated-electrons", scene: "layered-sum", verificationSites: 4, tolerance: 1e-9 },
-        "#751: each native site's expected photo electrons are the layered sum the provider answers the environment with, integrated per site against the site's channel " +
-        "response over its query offsets, spectral nodes and temporal midpoints when the site is read: the same terms as the environment chain, formed in another order, so they " +
-        "can differ in the last bits. The sensor stage is the native one with each site's own seeds. One site of each CFA phase ran the full chain: its readout was " +
-        "reproduced bit for bit and its electrons agreed within the tolerance.");
+        layeredCardPrint()[2]);
     },
     reference(context) {
       const wavelengths = context.axisChannelResponse("simulateIdealReference").wavelengths, n = context.boxSamples;
@@ -378,18 +370,27 @@ export function resolveLayeredRequest(input: { top: Record<string, unknown>; len
       const gpu = !context.lensGeometry && !light && !kernels!.some((k) => k.zones);
       // #807: the cost model's terms (see LAYERED_VIEW_CPU_SECONDS_BOUND): each card's part in the frame (its sides cut by the frame counted
       // as edges) has a band 2(R_j + 1) sites wide along its edges, whose points sum the rows of its kernel and every farther surface's.
-      const { nativeWidth: W, nativeHeight: H } = context, R = kernels!.map((k) => k.kernel?.radius ?? 0), top = Math.max(...R), half = H / W;
-      let edges = 0;
-      surfaces.forEach(({ rect: r }, j) => {
-        if (r) edges += Math.max(0, Math.min(r.u1, 1) - Math.max(r.u0, -1) + Math.min(r.v1, half) - Math.max(r.v0, -half)) * (R[j]! + 1) * R.slice(j).reduce((t, x) => t + 2 * x + 1, 0);
-      });
+      // #843 (2.31.0): each card's part in the frame in native sites [x0, x1, y0, y1], its band's half width R_j + 1 and that weight.
+      const { nativeWidth: W, nativeHeight: H } = context, R = kernels!.map((k) => k.kernel?.radius ?? 0), top = Math.max(...R), g = context.width / 2, m = (W - context.width) / 2;
+      const cards = surfaces.flatMap(({ rect: r }, j): [number, number, number, number, number, number][] => r ? [[Math.max(0, m + (r.u0 + 1) * g), Math.min(W, m + (r.u1 + 1) * g), Math.max(0, m + (context.height / g / 2 - r.v1) * g),
+        Math.min(H, m + (context.height / g / 2 - r.v0) * g), R[j]! + 1, (R[j]! + 1) * R.slice(j).reduce((t, x) => t + 2 * x + 1, 0)]] : []);
       return { reach: top + (diffraction && cat ? diffraction.radius : 0),
-        signal: (footprint): DisplayViewExpectedSignal => {
+        signal: (footprint, region, view): DisplayViewExpectedSignal => {
           let cpuSeconds = 0;
           if (footprint) {
             const sites = Math.min(W, Math.ceil(footprint[0]!)) * Math.min(H, Math.ceil(footprint[1]!));
             checkWork(sites);
-            cpuSeconds = request.midpoints! * sites * (1.76e-8 * input.offsets.length * edges * top / H + (1.39 * top + 15.1) / 24e6);
+            // #843: the edge term reads the region (scaled from view pixels to frame pixels): per card, the length of its sides (the frame's cut
+            // included) inside the region widened by the card's band, times the band's weight; the uniform term is per site of the footprint.
+            const sx = context.width / view!.width, sy = context.height / view!.height, X0 = m + region!.x * sx, Y0 = m + region!.y * sy, w = region!.width * sx, h = region!.height * sy;
+            let edges = 0;
+            for (const [x0, x1, y0, y1, b, weight] of cards) {
+              const across = (a0: number, a1: number, c0: number, c1: number): number => Math.max(0, Math.min(a1, c1 + b) - Math.max(a0, c0 - b));
+              const inside = (at: number, c0: number, c1: number): number => (at >= c0 - b && at <= c1 + b ? 1 : 0);
+              if (x1 > x0 && y1 > y0) edges += weight * (across(x0, x1, X0, X0 + w) * (inside(y0, Y0, Y0 + h) + inside(y1, Y0, Y0 + h)) +
+                across(y0, y1, Y0, Y0 + h) * (inside(x0, X0, X0 + w) + inside(x1, X0, X0 + w)));
+            }
+            cpuSeconds = request.midpoints! * (1.76e-8 * input.offsets.length * edges * top + sites * (1.39 * top + 15.1) / 24e6);
           }
           // The bound is the CPU's: a render on the GPU reads the signal's lattice and opens no window, so the refusal is the first window's.
           return Object.assign(createLayeredSceneSignal(latticeInput, createLayeredSceneLattice(latticeInput)), { cpuSeconds }, cpuSeconds > LAYERED_VIEW_CPU_SECONDS_BOUND && {
@@ -435,8 +436,7 @@ export function resolveLayeredRequest(input: { top: Record<string, unknown>; len
     const motion = mov;
     if (!motion || sites === undefined || sites * request.midpoints! <= LAYERED_MOTION_WORK_LIMIT) return;
     fail("scene.kind \"layered-chart\" with a moving camera forms one layered sum per site and temporal midpoint: this request reads " + sites + " sites × " + request.midpoints +
-      " midpoints = " + sites * request.midpoints! + ", above the bound of " + LAYERED_MOTION_WORK_LIMIT + " (2²⁴, a still camera's largest default frame). Render a region, " +
-      "a smaller frame, or fewer midpoints (sensor.temporalSampleCount).");
+      " midpoints = " + sites * request.midpoints! + ", above the bound of " + LAYERED_MOTION_WORK_LIMIT + LAYERED_MOTION_WORK_HINT);
   }
   /** #746: the signal's instants: the global shutter's midpoints, or each native row's own under a rolling shutter that scans by rows. */
   function instantsOf(): { instants?: readonly number[]; instantsOfRow?: (y: number) => readonly number[] } {
@@ -465,7 +465,9 @@ export function resolveLayeredRequest(input: { top: Record<string, unknown>; len
   /** #744: the lens map of the facade's lens geometry (one per request; the capture's and the view's are the same map); #746 with the camera's rotation. */
   let lensMap: LayeredLensMap | undefined;
   function lensMapOf(context: LayeredRequestContext): LayeredLensMap | undefined {
-    const g = context.lensGeometry, motion = mov;
+    const g0 = context.lensGeometry, motion = mov;
+    // #919: a lattice point outside a caller's lens.vignetting profile is refused by that option (context.shade), not by the calculation.
+    const g = g0 && context.shade ? { ...g0, lookOf: (x: number, y: number, t: number): ReturnType<typeof g0.lookOf> => { try { return g0.lookOf(x, y, t); } catch (error) { context.shade!(x, y); throw error; } } } : g0;
     // #746: the still geometry (the moving one at t = 0, where its rotation is the identity) turned by one rotation matrix per instant.
     return g && (lensMap ??= createLayeredLensMap({ geometry: motion ? { lookOf: (x, y) => g.lookOf(x, y, 0), sensorPointOf: (look) => g.sensorPointOf(look, 0) } : g,
       pitchMicrometers: context.pitch, distanceM: context.subjectDistanceM, metresPerFrameUnit: context.metresPerFrameUnit,
@@ -505,23 +507,27 @@ export function resolveLayeredRequest(input: { top: Record<string, unknown>; len
   /**
    * The lattice's input. With `mapped` and a lens geometry (#744): the lens map, and as `marginSites` the reach of the readers beyond the
    * raster's outer site centres (the query offsets and the diffraction kernel); a fisheye is checked against the 75° limit there, at every temporal midpoint (#797).
+   * #848 (2.31.0): `rows` for the capture and the ideal reference, which read whole rows of a region (the sum's tiles in the surface tiles' side).
    */
   function latticeInputOf(context: LayeredRequestContext, wavelengths: readonly number[], layers: LayeredSceneLayer[], diffraction: LayeredDiffraction | undefined,
-    offsets: readonly { x: number; y: number }[], mapped: boolean): Parameters<typeof createLayeredSceneLattice>[0] {
+    offsets: readonly { x: number; y: number }[], mapped: boolean, rows?: boolean): Parameters<typeof createLayeredSceneLattice>[0] {
     const map = mapped ? lensMapOf(context) : undefined, scale = mapped ? frameScale() : 1;
     const input: Parameters<typeof createLayeredSceneLattice>[0] = { nativeWidth: context.nativeWidth, nativeHeight: context.nativeHeight, outputWidth: context.width, wavelengthsNm: wavelengths, layers,
-      occlusionSamples: LAYERED_OCCLUSION_SAMPLES[context.viewFast.layers ? "fast" : "full"], ...(diffraction ? { diffraction } : {}), ...(scale === 1 ? {} : { frameScale: scale }),
+      occlusionSamples: LAYERED_OCCLUSION_SAMPLES[context.viewFast.layers ? "fast" : "full"], rows, ...(diffraction ? { diffraction } : {}), ...(scale === 1 ? {} : { frameScale: scale }),
       ...(map ? { lensMap: map, marginSites: Math.ceil(Math.max(0, ...offsets.map((o) => Math.max(Math.abs(o.x), Math.abs(o.y))))) + 1 + (diffraction ? diffraction.radius : 0) } : {}) };
     // A point outside a caller fisheye's image circle has no ray (the projection fails there): it counts as looking backward.
     const geometry = context.lensGeometry!, backward = { x: 0, y: 0, z: -1 };
     // #797: a catalogue fisheye too (its projection comes from the lens, not from lens.projection).
-    if (map && (fisheye || cat !== undefined && cat.lens.projection !== "rectilinear")) checkLayeredFisheyeFieldAngle({ geometry: { lookOf: (x, y, t) => { try { return geometry.lookOf(x, y, t); } catch { return backward; } } }, pitchMicrometers: context.pitch, nativeWidth: context.nativeWidth, nativeHeight: context.nativeHeight,
-      reachSites: createLayeredLatticeGeometry(input).lensReachSites, ...instantsOf() });
+    // #841: the message says "a non-rectilinear lens" for lens.projection "equirectangular" and "a fisheye lens" otherwise: the other
+    // projections are "fisheye-…" (lens-projection.ts), and a catalogue lens or record that is not rectilinear is of kind "fisheye".
+    // #889: a catalogue lens's message suggests another lens, since its focal length is fixed and a smaller frame does not help.
+    if (map && (fisheye || cat !== undefined && cat.lens.projection !== "rectilinear")) checkLayeredFisheyeFieldAngle({ geometry: { lookOf: (x, y, t) => { try { return geometry.lookOf(x, y, t); } catch { context.shade?.(x, y); return backward; } } }, pitchMicrometers: context.pitch, nativeWidth: context.nativeWidth, nativeHeight: context.nativeHeight,
+      reachSites: createLayeredLatticeGeometry(input).lensReachSites, nonRectilinear: lens.projection === "equirectangular", catalogue: cat !== undefined, ...instantsOf() });
     return input;
   }
   function lattice(context: LayeredRequestContext, wavelengths: readonly number[], white: Float64Array, diffraction: LayeredDiffraction | undefined,
     offsets: readonly { x: number; y: number }[], mapped: boolean, light: ResolvedMixedIllumination | undefined): LayeredSceneLattice {
-    return createLayeredSceneLattice(latticeInputOf(context, wavelengths, layersOf(context, wavelengths, white, diffraction, light), diffraction, offsets, mapped));
+    return createLayeredSceneLattice(latticeInputOf(context, wavelengths, layersOf(context, wavelengths, white, diffraction, light), diffraction, offsets, mapped, true));
   }
   return request;
 }
@@ -548,11 +554,8 @@ function surfaceKernels(context: LayeredRequestContext, depths: readonly Layered
       continue;
     }
     let R: number;
-    try { R = defocusBokehKernelRadius({ diameterSites: c, side: sideOf(depth), fNumber, focalLengthMm, pitchMicrometers: pitch, options }); } catch (error) {
-      const message = (error as Error).message; return fail(message.startsWith("lens.defocus") ? message : "lens.defocus: " + message);
-    }
-    if (R > bound.shaped) fail("lens.defocus: a surface's blur needs a kernel radius of " + R + " sites; at card edges the layered sum takes at most " + bound.shaped +
-      " for a shaped kernel (LAYERED_CHART_LIMITS.maximumEdgeKernelRadiusSites). Reduce the defocus or the f-number's aperture.");
+    try { R = defocusBokehKernelRadius({ diameterSites: c, side: sideOf(depth), fNumber, focalLengthMm, pitchMicrometers: pitch, options }); } catch (error) { return defocusFail(error); }
+    checkShaped(R);
   }
   return depths.map((depth): SurfaceKernel => {
     const c = depth.defocusDiameterSites;
@@ -565,7 +568,7 @@ function surfaceKernels(context: LayeredRequestContext, depths: readonly Layered
     const build = (field?: { x: number; y: number }): DefocusBokehSiteKernel => {
       try {
         return kit[QK_CREATE_DEFOCUS_BOKEH_SITE_KERNEL]({ diameterSites: c, side, fNumber, focalLengthMm, pitchMicrometers: pitch, options, ...(field ? { field } : {}) });
-      } catch (error) { const message = (error as Error).message; return fail(message.startsWith("lens.defocus") ? message : "lens.defocus: " + message); }
+      } catch (error) { return defocusFail(error); }
     };
     const axis = build();
     if (!options.catsEye) return { kernel: { radius: axis.radius, weights: axis.weights, shaped: true } };
@@ -576,6 +579,18 @@ function surfaceKernels(context: LayeredRequestContext, depths: readonly Layered
     if (!(plan.minimumOpenAreaRatio > 0)) fail("lens.defocus.catsEye: the clipping apertures close the pupil in part of the frame; reduce shiftPerTanFieldMm or enlarge radiusMm.");
     return { kernel: { radius: axis.radius, weights: axis.weights, shaped: true }, zones: plan.zones };
   });
+}
+
+/** A kernel builder's refusal, named under lens.defocus. */
+function defocusFail(error: unknown): never {
+  const message = (error as Error).message;
+  return fail(message.startsWith("lens.defocus") ? message : "lens.defocus: " + message);
+}
+/** #749: refuses a shaped kernel above the layered sum's edge bound (128 sites). */
+function checkShaped(R: number): void {
+  const bound = LAYERED_CHART_LIMITS.maximumEdgeKernelRadiusSites.shaped;
+  // The text's end is in the preset's chunk, which loads beside this one (layeredShapedKernelText).
+  if (R > bound) fail("lens.defocus: a surface's blur needs a kernel radius of " + R + " sites; at card edges the layered sum takes at most " + bound + layeredCardPrint()[5]);
 }
 
 /** #741: the catalogue lens's bokeh options: its blades and spherical aberration, and its cat's eye on the full method (lens.catalogue/cats-eye). */
@@ -589,7 +604,7 @@ function catalogueRadii(lens: ResolvedGenericLens, pitch: number, depths: readon
     const s = layeredCatalogueSignedBlurSites(lens, pitch, 2 * depth.signedBlurRadiusSites);
     if (s === 0) return 0;
     try { return defocusBokehKernelRadius({ diameterSites: Math.abs(s), side: s < 0 ? -1 : 1, fNumber: lens.character.fNumber, focalLengthMm: lens.focalLengthMm, pitchMicrometers: pitch, options }); }
-    catch (error) { const message = (error as Error).message; return fail(message.startsWith("lens.defocus") ? message : "lens.defocus: " + message); }
+    catch (error) { return defocusFail(error); }
   });
 }
 /**
@@ -597,9 +612,8 @@ function catalogueRadii(lens: ResolvedGenericLens, pitch: number, depths: readon
  * edge bound first (#749). The cat's eye zones take the lens's field tangent of each zone centre, as the single-plane catalogue path does.
  */
 function catalogueKernels(context: LayeredRequestContext, catalogue: LayeredCatalogueLens, depths: readonly LayeredChartDepth[]): SurfaceKernel[] {
-  const { lens, fast } = catalogue, { nativeWidth, nativeHeight, pitch } = context, bokeh = catalogueBokeh(lens, fast), bound = LAYERED_CHART_LIMITS.maximumEdgeKernelRadiusSites.shaped;
-  for (const R of catalogueRadii(lens, pitch, depths, bokeh)) if (R > bound) fail("lens.defocus: a surface's blur needs a kernel radius of " + R + " sites; at card edges the layered sum takes " +
-    "at most " + bound + " for a shaped kernel (LAYERED_CHART_LIMITS.maximumEdgeKernelRadiusSites). Reduce the defocus or the f-number's aperture.");
+  const { lens, fast } = catalogue, { nativeWidth, nativeHeight, pitch } = context, bokeh = catalogueBokeh(lens, fast);
+  catalogueRadii(lens, pitch, depths, bokeh).forEach(checkShaped);
   const kit = loadedKit(qualityKit), f = lens.focalLengthMm, mm = pitch / 1000;
   return createLayeredCatalogueKernels({ lens, pitchMicrometers: pitch, depths, bokeh, createKernel: kit[QK_CREATE_DEFOCUS_BOKEH_SITE_KERNEL],
     planZones: (radius, kernelAt) => kit[QK_PLAN_DEFOCUS_BOKEH_ZONES]({ options: bokeh, nativeWidth, nativeHeight, radius, fNumber: lens.character.fNumber, focalLengthMm: f,

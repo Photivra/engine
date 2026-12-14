@@ -49,8 +49,8 @@ jobs:
       - name: Check the Node matrix against the support policy
         # The matrix, the required checks, publish.yml, NODE_SUPPORT.md and engines.node must
         # agree with the roles of .github/node-lts-policy.mjs (Photivra/engine#231). Under a
-        # second, in this job only: no job and no install of its own. Findings that need an
-        # owner decision (two legs on one runtime) print as notices and do not fail.
+        # second, in this job only: no job and no install of its own. Findings that need a
+        # decision (two legs on one runtime) print as notices and do not fail.
         run: |
           node --test .github/test-node-ci-roles.mjs
           node .github/node-ci-roles.mjs
@@ -69,8 +69,8 @@ jobs:
 
   test:
     # The suite on every supported line, in four parts balanced by measured time (two before 2.23.0;
-    # owner decision 2026-11-12: #605's emulation files pushed two-part legs past the 20-minute limit on #608.
-    # Three before #668; owner decision 2026-11-21: part 2/3 of run 44533609809 took 19 min 51 s of its 20 minutes
+    # 2026-11-12: #605's emulation files pushed two-part legs past the 20-minute limit on #608.
+    # Three before #668; 2026-11-21: part 2/3 of run 44533609809 took 19 min 51 s of its 20 minutes
     # on Node 22.13.0) (test/helpers/weighted-shard-sequencer.ts), and the build with the packed-consumer
     # acceptance (the built tarball and its documented examples) as a fifth part.
     name: test (${{ matrix.node-version }}, ${{ matrix.part }})
@@ -86,10 +86,10 @@ jobs:
         # The policy guard below runs before install, so an alias that moves to
         # an unreviewed or end-of-life major fails instead of being adopted.
         # The primary leg (the coverage shards and `verify-primary` below) is pinned to Node
-        # 24, the tooling major (owner decision for 2.20.0, #231). A leg that resolves to the
+        # 24, the tooling major (2.20.0, #231). A leg that resolves to the
         # primary's major (lts/-1 while it is Node 24) skips its test work; its required
-        # `verify` check still runs and passes. Compared by major with no network call (owner
-        # decision 2026-11-21, ci-08 in #703): during an image roll-out one run's runners hold
+        # `verify` check still runs and passes. Compared by major with no network call
+        # (2026-11-21, ci-08 in #703): during an image roll-out one run's runners hold
         # two patches of a major, and a patch comparison split a leg's parts between them. `node` is resolved to the newest
         # stable release (first step below).
         node-version:
@@ -202,20 +202,20 @@ jobs:
     # `verify (lts/*)` merges all ten and enforces the thresholds once, on the whole suite.
     # They run on the primary leg, Node 24 (pinned, the tooling major; #231).
     # Each part also keeps its per-file times, for scripts/record-shard-weights.mjs.
-    # 2.24.0 (owner decision 2026-11-12): the files listed under "alone" in test/shard-weights.json
+    # 2.24.0 (2026-11-12): the files listed under "alone" in test/shard-weights.json
     # (test/display-view-neighbors-gpu.test.ts, one test of 863-1,041 s under coverage) get a part
     # of their own, so no other file shares that runner; the other files fill the other nine parts.
-    # 2.25.0 (owner decision 2026-11-16, "Raise that shard to 25 min"): the "alone" part is shard 1 (the sequencer gives
+    # 2.25.0 (2026-11-16, "Raise that shard to 25 min"): the "alone" part is shard 1 (the sequencer gives
     # the alone files the first parts) and gets 25 minutes; every other shard keeps 20. Its one test, test/display-view-neighbors-gpu.test.ts's
     # region-order check, took 1,025 s under coverage on CI (run 43880167416; 540 s on 2.24.0's run 43246671355) against
     # about 40 s without coverage on a local run, and its job 19 min 5 s with setup; run 43895689099 cancelled it at 20 minutes.
     # 2.26.0 (#645): back to 20 minutes for every shard. The time was V8's block counters in the full reconstruct chain (16³ nodes
     # for each of 152,875 pixel evaluations, 626 million calls into the highlight rebuild); the chain's results are now kept by
     # their exact inputs (332 distinct ones in that view), so the file took 35 s under coverage locally (415 s before, same machine).
-    # 2.28.0 (#665, owner decision 2026-11-21): the "alone" list is empty. test/display-view-neighbors-gpu.test.ts took 18 to 23 s
+    # 2.28.0 (#665, 2026-11-21): the "alone" list is empty. test/display-view-neighbors-gpu.test.ts took 18 to 23 s
     # under coverage on runs 44453452116 and 44533609809, so shard 1 ran one short file; all ten shards now share the suite.
     # The mechanism stays. A test file without a recorded time starts first in its shard, and a test fails until it has one.
-    # 2.31.0 (owner decision 2026-12-06): 30 minutes for every shard. The same shard files took 9 to 18 minutes on one run
+    # 2.31.0 (2026-12-06): 30 minutes for every shard. The same shard files took 9 to 18 minutes on one run
     # and up to 20 on the next (runs 47710491350 and 47715603947, the same test files and weights): the hosted runners' speed
     # varies about 2x, so a shard near 20 minutes was cancelled at random.
     name: coverage shard (${{ matrix.shard }}/10)
@@ -225,9 +225,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # Ten since 2.23.0 (owner decision 2026-11-12): on 2.23.0's pull request (#608) #605's emulation files took up to
+        # Ten since 2.23.0 (2026-11-12): on 2.23.0's pull request (#608) #605's emulation files took up to
         # 1,045 s each under coverage and two of eight shards reached the 20-minute limit.
-        # Eight since 2.22.0 (owner decision; six since 2.21.0, four before): on 2.22.0's pull request (#606) single files
+        # Eight since 2.22.0 (six since 2.21.0, four before): on 2.22.0's pull request (#606) single files
         # took 9-15 minutes under coverage and one or two of six shards reached the 20-minute limit on every run. Six since
         # 2.21.0: the suite grew about 28 % (CI test legs 2,612 -> 3,350 s) and three of four shards reached the limit (#596).
         shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
@@ -482,8 +482,8 @@ jobs:
     # The bit-identity hash locks on macOS arm64. They were recorded on Linux x64
     # (docs/NUMERICAL_CORRECTNESS.md, "Test hash locks and platforms"); three of them
     # hold on x64 only and are checked here against their recorded arm64 hashes (#508).
-    # It is a required check of the main ruleset and blocks a merge like the others (owner
-    # decision 2026-11-21, ci-21 in #703: until 2.28.0 this comment called it informational
+    # It is a required check of the main ruleset and blocks a merge like the others
+    # (2026-11-21, ci-21 in #703: until 2.28.0 this comment called it informational
     # and the job set continue-on-error, which does not change a failed job's check result).
     # A failure is a portability finding to investigate before merging. GitHub-hosted macOS
     # minutes are free for this public repository. It also reports on merge-queue entries;

@@ -89,4 +89,4 @@ It does not replace the authoritative **linear** export encoding ([linear captur
 
 **Research.** The [ICC sRGB encoding registry](https://registry.color.org/rgb-registry/srgb) defines the standard primaries, the white and reference assumptions, and the component transfer equations. These public numerical facts and equations informed independently written code and tests. No third-party implementation, ICC profile binaries, protected prose, calibration data or colour tables are included.
 
-The `calculated` provenance refers to the deterministic rendering arithmetic. It does not mean physical or perceptual accuracy, or commercial-camera calibration. Human review of science and provenance, and DCO contributor certification, are still required before inclusion.
+The `calculated` provenance refers to the deterministic rendering arithmetic. It does not mean physical or perceptual accuracy, or commercial-camera calibration.

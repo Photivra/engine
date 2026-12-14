@@ -86,7 +86,7 @@ Flash (TTL) metering is kept separate from ambient metering. The ambient meter r
 
 The guide number (GN) tells you how far a flash reaches at a given aperture:
 
-```text
+```formula
 GN = d · N                       (correct flash exposure at distance d and f-number N)
 GN(p, ISO) = GN_full · √p · √(ISO/100)
 p(d) = (d · N / (GN_full · √(ISO/100)))²,  clamped to [p_min, 1]
@@ -114,12 +114,17 @@ The engine does not model how a guide number is measured (the reflectance, meter
 
 TTL (through-the-lens) flash fires a small pre-flash, measures the result, and then sets the main flash power. `resolveTtlFlashExposure()` (`preflash-linear-ttl` 1.0.0) takes two measurements of the same zones with the existing relative meter: ambient only, and ambient plus a pre-flash at a known power fraction `p_pre`.
 
-```text
-f_i  = pre_i − ambient_i                  flash-only signal per zone (must be ≥ 0)
-A    = M(ambient),  F = M(f) / p_pre      M = the profile's metering policy (linear policies only)
-k    = ambient integration in the main exposure / in the measurement window (same aperture and ISO)
-T'   = target · 2^FEC
-p    = (T' − k·A) / (F · s),  clamped to [p_min, 1];  s = 1 (front/rear curtain) or η·t_e/D (HSS)
+```formula
+f_i = pre_i − ambient_i
+A   = M(ambient)
+F   = M(f) / p_pre
+T'  = target · 2^FEC
+p   = (T' − k·A) / (F · s), clamped to [p_min, 1]
+s   = 1 (front/rear curtain) or η·t_e/D (HSS)
+
+f_i: flash-only signal per zone (must be ≥ 0)
+M: the profile's metering policy (linear policies only)
+k: ambient integration in the main exposure / in the measurement window (same aperture and ISO)
 ```
 
 (FEC is flash exposure compensation.)
@@ -147,7 +152,7 @@ The pre-flash happens before the main exposure, so any movement or ambient chang
 
 **Derivation.** Let `E_pulse = ∫ pulse(t) dt` be the energy of a full-power ordinary pulse (relative units), and `D = T + τ_close` the burst duration, from the first line opening to the last line closing. At power `p`, the burst carries `E_burst = η·p·E_pulse` at constant output `P = E_burst / D`. A line whose slit is open for `t_e` collects `P·t_e`:
 
-```text
+```formula
 line energy          = η · p · E_pulse · t_e / D
 relative to a pulse  = η · t_e / D                (same power p)
 GN_HSS / GN          = √(η · t_e / D)             (exposure ∝ GN², from GN = d·N)
@@ -177,7 +182,7 @@ This matches its documented definition, so its id and behaviour are unchanged. B
 
 **Highlight-priority metering places highlights.** `highlight-priority` takes the `highlightPercentile` quantile `Q_p` of the zone signals, weighted by area. It uses the lower quantile of the weighted empirical distribution (Hyndman & Fan 1996, type 1). It then places that value `headroomStops` below a declared relative saturation signal:
 
-```text
+```formula
 placement = saturationRelativeSignal · 2^(−headroomStops)       (the profile target must equal this)
 scale     = placement / Q_p
 ```

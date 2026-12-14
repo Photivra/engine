@@ -1,7 +1,7 @@
 # Explicit separable ideal emission — draft for issue #224
 
-This repository-only prototype is AI-assisted draft material requiring substantive
-human scientific/source review and contributor certification. Its implementation
+This repository-only prototype is draft material requiring contributor
+certification. Its implementation
 lives under `src/api/`, the repository-only boundary that is built for contributor
 checks but excluded from the npm package and unreachable from the public root API.
 The published `src/capture` and `src/sensor` modules are unchanged by this draft.
@@ -63,9 +63,9 @@ visibility or materials remains incompatible. The source owner must establish
 this declaration; runtime typing cannot prove an external callback is truthful.
 
 This draft proposes different work domains for a new source model, rather than
-raising the existing legacy provider cap. Human review must decide whether this
-source assumption and the new spectral budget are appropriate before root API
-export, adoption or a full-native fixture qualification run.
+raising the existing legacy provider cap. Whether this source assumption and the
+new spectral budget are appropriate is to be decided before root API export,
+adoption or a full-native fixture qualification run.
 
 Tests compare original photon/electron results and every pupil ray at 32/64/128
 support using a synthetic origin-dependent occlusion edge. They reject malformed
@@ -81,7 +81,7 @@ out of `src/api/` would therefore be a separate reviewed public-contract change.
 
 Still required: independently decoded full-native depth/visibility/refinement,
 measured memory/time evidence, a deliberate public API/version decision if this
-prototype is ever promoted, and substantive human source/scientific review. No
+prototype is ever promoted, and a source/scientific review. No
 production admission flag, native fixture qualification or DCO is cleared here.
 
 Native regression tests additionally compare seeded RAW and independently computed

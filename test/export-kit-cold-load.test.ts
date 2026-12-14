@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 import { scaledTimeout } from "./helpers/test-timeout.js";
 
 /*
- * 2.26.0 (owner decision 2026-11-16, "Move export code out"): the JPEG and PNG writers are the export kit (src/facade/export-kit.ts),
+ * 2.26.0 (2026-11-16, "Move export code out"): the JPEG and PNG writers are the export kit (src/facade/export-kit.ts),
  * loaded where simulateCapture parses output.format "jpeg" or "png". From a fresh module graph (a cold worker) the kit is not loaded
  * until the first export asks for it, loads once, and gives the same bytes as a warm export.
  */

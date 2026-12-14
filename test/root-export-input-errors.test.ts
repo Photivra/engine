@@ -9,6 +9,7 @@ import {
   InvalidScientificResultError
 } from "../src/index.js";
 import { probeSubObjects } from "./helpers/sub-object-probe.js";
+import { scaledTimeout } from "./helpers/test-timeout.js";
 
 /** Domain error classes a caller can handle; anything else escaping a root function is a defect. */
 function isDomainError(error: unknown): boolean {
@@ -375,4 +376,450 @@ describe("nested objects reject unknown fields (2.0.0 pre-release review)", () =
     await expect(engine.simulateCapture({ scene: { preset: "uniform" }, output: { width: 2, height: 2, jpegQuantizationStep: 2 } }))
       .rejects.toThrow(InvalidConfigurationError);
   });
+});
+
+describe("a caller camera preset's ranges are checked when the request is read (#906)", () => {
+  type Preset = { body: { exposure: { shutter: { durationSecondsRange: { value: { minimum: number; maximum: number } } } } };
+    lens: { exposure: { focalLengthMmRange: { value: { maximum: number } }; aperture: { widestAvailableFNumber: unknown; narrowestAvailableFNumber: { value: number } } };
+      matchedReference: Record<string, unknown>; evidence?: unknown } };
+  const tiers = engine.resolveGenericEquipmentTierCatalog({ presetVersion: "2.1.0" });
+  const copy = (change: (preset: Preset) => void = () => undefined): engine.GenericEquipmentTierPreset => {
+    const preset = structuredClone(tiers[2]!) as unknown as Preset;
+    change(preset);
+    return preset as unknown as engine.GenericEquipmentTierPreset;
+  };
+  const at = (camera: engine.GenericEquipmentTierPreset, more: Partial<engine.SimulateCaptureOptions> = {}): Promise<unknown> =>
+    engine.simulateCapture({ camera, scene: { preset: "uniform" }, output: { width: 8, height: 8 }, ...more });
+  const manual = (shutterSeconds: number, fNumber = 8): Partial<engine.SimulateCaptureOptions> => ({ lens: { fNumber }, exposure: { mode: "manual", shutterSeconds, iso: 100 } });
+  const refused = (camera: engine.GenericEquipmentTierPreset, text: string): Promise<void> => expect(at(camera)).rejects.toThrow(new InvalidConfigurationError(text));
+  const next = (value: number, direction: 1 | -1): number => {
+    const view = new DataView(new ArrayBuffer(8));
+    view.setFloat64(0, value);
+    view.setBigUint64(0, view.getBigUint64(0) + BigInt(direction));
+    return view.getFloat64(0);
+  };
+
+  it("renders each end and refuses the next double outside it with the field's name", async () => {
+    await expect(at(copy((p) => { p.body.exposure.shutter.durationSecondsRange.value.maximum = 1e12; }), manual(1e12))).resolves.toBeDefined();
+    await refused(copy((p) => { p.body.exposure.shutter.durationSecondsRange.value.maximum = next(1e12, 1); }),
+      "camera.body.exposure.shutter.durationSecondsRange.value.maximum must be at most 1e12 s.");
+    await expect(at(copy((p) => { p.lens.exposure.aperture.narrowestAvailableFNumber.value = 1000; }), manual(1 / 125, 1000))).resolves.toBeDefined();
+    await refused(copy((p) => { p.lens.exposure.aperture.narrowestAvailableFNumber.value = next(1000, 1); }),
+      "camera.lens.exposure.aperture.narrowestAvailableFNumber.value must be at most 1000.");
+    const widest = (fNumber: number) => (p: Preset): void => {
+      p.lens.exposure.aperture.widestAvailableFNumber = { kind: "constant", fNumber: { value: fNumber, evidence: (p.lens.exposure.aperture.narrowestAvailableFNumber as { evidence?: unknown }).evidence } };
+    };
+    await expect(at(copy(widest(0.5)), manual(1 / 125, 0.5))).resolves.toBeDefined();
+    await refused(copy(widest(next(0.5, -1))), "camera.lens.exposure.aperture.widestAvailableFNumber must be at least 0.5.");
+    for (const transmission of [0, 1]) await expect(at(copy((p) => { p.lens.matchedReference.transmission = transmission; }))).resolves.toBeDefined();
+    const transmissionText = "camera.lens.matchedReference.transmission must be a number from 0 to 1.";
+    for (const transmission of [next(1, 1), -0.5, Number.NaN, "0.9"]) await refused(copy((p) => { p.lens.matchedReference.transmission = transmission; }), transmissionText);
+    await refused(copy((p) => { delete p.lens.matchedReference.transmission; }), transmissionText);
+  }, scaledTimeout(60_000));
+
+  it("refuses a piecewise widest f-number with a sample below 0.5, and renders the three shipped tier presets copied", async () => {
+    const piecewise = (a: number) => (p: Preset): void => {
+      p.lens.exposure.focalLengthMmRange.value.maximum = 51;
+      p.lens.exposure.aperture.widestAvailableFNumber = { kind: "piecewise-linear-by-focal-length",
+        samples: { value: [{ focalLengthMm: 50, fNumber: a }, { focalLengthMm: 51, fNumber: 0.5 }], evidence: (p.lens.exposure.aperture.narrowestAvailableFNumber as { evidence?: unknown }).evidence } };
+    };
+    await refused(copy(piecewise(0.4)), "camera.lens.exposure.aperture.widestAvailableFNumber must be at least 0.5.");
+    await expect(at(copy(piecewise(0.5)), { lens: { fNumber: 0.5 } })).resolves.toBeDefined();
+    for (const tier of tiers) await expect(at(structuredClone(tier) as engine.GenericEquipmentTierPreset), tier.tier).resolves.toBeDefined();
+  }, scaledTimeout(60_000));
+
+  it("renders one request with every end at its limit (1 ns to 1e12 s, f/0.5 to f/1000, the least flash, Auto ISO)", async () => {
+    const camera = copy((p) => {
+      p.body.exposure.shutter.durationSecondsRange.value = { minimum: 1e-9, maximum: 1e12 };
+      p.lens.exposure.aperture.narrowestAvailableFNumber.value = 1000;
+      p.lens.exposure.aperture.widestAvailableFNumber = { kind: "constant", fNumber: { value: 0.5, evidence: (p.lens.exposure.aperture.narrowestAvailableFNumber as { evidence?: unknown }).evidence } };
+    });
+    const leastFlash = { flash: { output: { guideNumberM: 1e-80 }, powerFraction: 1e-80, position: { xM: 1e6, yM: 1e6, heightM: 1e-3 } } };
+    for (const [shutterSeconds, fNumber] of [[1e-9, 0.5], [1e12, 1000], [1e-9, 1000], [1e12, 0.5]] as const)
+      await expect(at(camera, { scene: { preset: "uniform", reflectance: 1 }, illumination: leastFlash, lens: { fNumber }, exposure: { mode: "manual", shutterSeconds, iso: "auto" } }),
+        shutterSeconds + " s, f/" + fNumber).resolves.toBeDefined();
+  }, scaledTimeout(60_000));
+});
+
+describe("a caller camera preset's ISO descriptions must agree (#906)", () => {
+  type IsoPreset = { body: {
+    exposure: { iso: { range: { value: { minimum: number; maximum: number } }; settingGrid: { kind: string; values?: { value: number[] } } } };
+    iso: { standard: { exposureIndexRange: { minimum: number; maximum: number }; settingGrid: { kind: string; values?: number[] } }; autoIso: { standardExposureIndexRange: { minimum: number; maximum: number } } };
+    signalChain: { captureModeBindings: { standardRegimeBands: Record<string, unknown>[] }[] };
+    readout: { profile: { regimes: Record<string, unknown>[] } }[] } };
+  const professional = engine.resolveGenericEquipmentTierCatalog({ presetVersion: "2.1.0" })[2]!;
+  const preset = (change: (p: IsoPreset) => void): engine.GenericEquipmentTierPreset => {
+    const p = structuredClone(professional) as unknown as IsoPreset;
+    change(p);
+    return p as unknown as engine.GenericEquipmentTierPreset;
+  };
+  /** Adds `iso` below 100 or above the top to body.exposure.iso. */
+  const exposureIso = (p: IsoPreset, iso: number): void => {
+    const i = p.body.exposure.iso;
+    if (iso < 100) { i.range.value.minimum = iso; i.settingGrid.values!.value.unshift(iso); } else { i.range.value.maximum = iso; i.settingGrid.values!.value.push(iso); }
+  };
+  /** The same in body.iso. */
+  const profileIso = (p: IsoPreset, iso: number): void => {
+    const s = p.body.iso.standard, auto = p.body.iso.autoIso.standardExposureIndexRange;
+    if (iso < 100) { s.exposureIndexRange.minimum = iso; s.settingGrid.values!.unshift(iso); auto.minimum = iso; } else { s.exposureIndexRange.maximum = iso; s.settingGrid.values!.push(iso); auto.maximum = iso; }
+  };
+  /** A regime band and a readout regime for `iso`, cloned from the nearest ones. */
+  const regimes = (p: IsoPreset, iso: number): void => {
+    const bands = p.body.signalChain.captureModeBindings[0]!.standardRegimeBands, low = iso < 100;
+    const band = { ...structuredClone(low ? bands[0]! : bands[bands.length - 1]!), minimumExposureIndex: iso, maximumExposureIndex: iso, readoutRegimeId: "iso-x" };
+    if (low) bands.unshift(band); else bands.push(band);
+    for (const asset of p.body.readout) {
+      const list = asset.profile.regimes, regime = { ...structuredClone(low ? list[0]! : list[list.length - 1]!), regimeId: "iso-x" };
+      if (low) list.unshift(regime); else list.push(regime);
+    }
+  };
+  const at = (camera: engine.GenericEquipmentTierPreset, exposure: NonNullable<engine.SimulateCaptureOptions["exposure"]>, illuminanceLux?: number): Promise<engine.SimulateCaptureResult> =>
+    engine.simulateCapture({ camera, subjectDistanceM: 2, scene: { preset: "uniform" }, output: { width: 8, height: 8 }, exposure, ...(illuminanceLux === undefined ? {} : { illuminanceLux }) });
+  const manual = (iso: number): NonNullable<engine.SimulateCaptureOptions["exposure"]> => ({ mode: "manual", shutterSeconds: 1 / 125, iso });
+  const unresolved = (iso: number, cause: string): InvalidConfigurationError => new InvalidConfigurationError("camera.body.exposure.iso offers ISO " + iso +
+    ", which camera.body.iso, camera.body.signalChain and camera.body.readout do not resolve: " + cause);
+
+  it("refuses an offered ISO the preset's ISO profile, signal chain or readout cannot resolve, by those fields", async () => {
+    const unsupported = "Requested standard exposure index is not supported by the selected ISO capability/mode.";
+    for (const iso of [50, 51200]) {
+      await expect(at(preset((p) => exposureIso(p, iso)), manual(iso)), "exposure only " + iso).rejects.toThrow(unresolved(iso, unsupported));
+      await expect(at(preset((p) => { exposureIso(p, iso); profileIso(p, iso); }), manual(iso)), "and the ISO profile " + iso)
+        .rejects.toThrow(unresolved(iso, "Standard ISO setting must match exactly one signal-chain regime band."));
+      await expect(at(preset((p) => { exposureIso(p, iso); profileIso(p, iso); regimes(p, iso); }), manual(iso)), "and the regimes " + iso)
+        .rejects.toThrow(unresolved(iso, "The bound readout regime declares an ISO-gain derivation for a different exposure index."));
+    }
+    await expect(at(preset((p) => { p.body.exposure.iso.settingGrid = { kind: "continuous-within-range" }; }), manual(110))).rejects.toThrow(unresolved(110, unsupported));
+    await expect(at(preset((p) => { p.body.exposure.iso.settingGrid.values!.value.splice(1, 0, 110); }), manual(110))).rejects.toThrow(unresolved(110, unsupported));
+  }, scaledTimeout(60_000));
+
+  it("refuses a preset that does not offer ISO 100, the capture's exposure reference", async () => {
+    const text = new InvalidConfigurationError("camera.body.exposure.iso must offer ISO 100, the capture's exposure reference.");
+    const without = preset((p) => { const i = p.body.exposure.iso; i.range.value.minimum = 125; i.settingGrid.values!.value.splice(i.settingGrid.values!.value.indexOf(100), 1); });
+    await expect(at(without, manual(125))).rejects.toThrow(text);
+    await expect(at(preset((p) => { p.body.exposure.iso.settingGrid = { kind: "continuous-within-range" }; p.body.exposure.iso.range.value.minimum = 125; }), manual(125))).rejects.toThrow(text);
+    await expect(at(preset((p) => { p.body.exposure.iso.settingGrid = { kind: "continuous-within-range" }; }), manual(100))).resolves.toBeDefined();
+  }, scaledTimeout(60_000));
+
+  it("Auto ISO on a lowest ISO of 64 steps over every setting; the tiers' Auto ISO choices are unchanged", async () => {
+    // The whole stops from ISO 64 (64, 125, 250, ...) leave out ISO 100; the grid is kept whole, so Auto ISO can pick ISO 2000.
+    const result = await at(preset((p) => exposureIso(p, 64)), { mode: "manual", shutterSeconds: 1 / 125, iso: "auto" }, 1000);
+    expect(result.exposure.settings.iso).toBe(2000);
+    // Measured on the parent commit (w3/p906l-before.txt) and unchanged.
+    for (const tier of ["consumer", "prosumer", "professional"] as const) for (const [lux, settings] of [[1, { fNumber: 4, shutterSeconds: 1.024, iso: 3200 }],
+      [1000, { fNumber: 4, shutterSeconds: 0.04296159314856946, iso: 100 }], [1e6, { fNumber: 16, shutterSeconds: 0.0006873854903771105, iso: 100 }]] as const) {
+      const r = await engine.simulateCapture({ camera: tier, subjectDistanceM: 2, scene: { preset: "uniform" }, output: { width: 8, height: 8 }, illuminanceLux: lux, exposure: { mode: "program", iso: "auto" } });
+      expect({ fNumber: r.exposure.settings.fNumber, shutterSeconds: r.exposure.settings.shutterSeconds, iso: r.exposure.settings.iso }, tier + " " + lux + " lux").toEqual(settings);
+    }
+  }, scaledTimeout(60_000));
+
+  /** The ISOs added to all four ISO descriptions (range and grid, ISO profile, regime band, readout regime), every other range at its end. */
+  const consistent = (isos: number[]): engine.GenericEquipmentTierPreset => preset((p) => {
+    for (const iso of isos) {
+      exposureIso(p, iso); profileIso(p, iso);
+      const bands = p.body.signalChain.captureModeBindings[0]!.standardRegimeBands, low = iso < 100;
+      const band = { ...structuredClone(low ? bands[0]! : bands[bands.length - 1]!), minimumExposureIndex: iso, maximumExposureIndex: iso, readoutRegimeId: "iso-x" + iso };
+      if (low) bands.unshift(band); else bands.push(band);
+      for (const asset of p.body.readout) {
+        const list = asset.profile.regimes, regime = structuredClone(low ? list[0]! : list[list.length - 1]!) as { regimeId: string; exposureIndexGain: { analogGain: number; exposureIndex: number } };
+        regime.exposureIndexGain.analogGain = regime.exposureIndexGain.analogGain * iso / regime.exposureIndexGain.exposureIndex;
+        regime.regimeId = "iso-x" + iso; regime.exposureIndexGain.exposureIndex = iso;
+        if (low) list.unshift(regime); else list.push(regime);
+      }
+    }
+    const q = p as unknown as { body: { exposure: { shutter: { durationSecondsRange: { value: object } } } }; lens: { exposure: { aperture: Record<string, unknown> & { narrowestAvailableFNumber: { value: number; evidence: unknown } } } } };
+    q.body.exposure.shutter.durationSecondsRange.value = { ...q.body.exposure.shutter.durationSecondsRange.value, minimum: 1e-9, maximum: 1e12 };
+    const aperture = q.lens.exposure.aperture;
+    aperture.narrowestAvailableFNumber.value = 1000;
+    aperture.widestAvailableFNumber = { kind: "constant", fNumber: { value: 0.5, evidence: aperture.narrowestAvailableFNumber.evidence } };
+  });
+
+  it("refuses a lowest ISO below 1 and a highest ISO above 1e9 by name", async () => {
+    const minimum = new InvalidConfigurationError("camera.body.exposure.iso.range.value.minimum must be at least 1.");
+    const maximum = new InvalidConfigurationError("camera.body.exposure.iso.range.value.maximum must be at most 1e9.");
+    // The next doubles below 1 and above 1e9; each rendered ISO 100 on the parent commit.
+    await expect(at(preset((p) => { p.body.exposure.iso.range.value.minimum = 0.9999999999999999; }), manual(100))).rejects.toThrow(minimum);
+    await expect(at(preset((p) => { p.body.exposure.iso.range.value.maximum = 1000000000.0000001; }), manual(100))).rejects.toThrow(maximum);
+    // ISO 1e-300 added to body.exposure.iso only was refused with #885's strong-light text, a false cause.
+    await expect(at(preset((p) => exposureIso(p, 1e-300)), manual(1e-300))).rejects.toThrow(minimum);
+    await expect(at(preset((p) => exposureIso(p, 1e-300)), { mode: "shutter-priority", shutterSeconds: 1 / 125, iso: 1e-300 })).rejects.toThrow(minimum);
+  }, scaledTimeout(60_000));
+
+  describe("Auto ISO reads the ISO profile's availability and range (#906)", () => {
+    type Profile = { autoIso: Record<string, unknown> & { standardExposureIndexRange?: { minimum: number; maximum: number } }; captureModePolicies: unknown[];
+      standard: { exposureIndexRange: { maximum: number }; settingGrid: { values: number[] } } };
+    const profile = (change: (iso: Profile) => void): engine.GenericEquipmentTierPreset => preset((p) => change(p.body.iso as unknown as Profile));
+    const evidence = (professional as unknown as { body: { iso: { autoIso: { evidence: unknown } } } }).body.iso.autoIso.evidence;
+    const policy = (captureModeId: string, autoIso: Record<string, unknown>): Record<string, unknown> => ({ captureModeId, standardExposureIndexRange: { minimum: 100, maximum: 25600 },
+      expandedSettingIds: [], autoIso: { ...autoIso, evidence }, evidence });
+    const range = (minimum: number, maximum: number) => (iso: Profile): void => { iso.autoIso.standardExposureIndexRange = { minimum, maximum }; };
+    const modes: [string, NonNullable<engine.SimulateCaptureOptions["exposure"]>][] = [["manual", { mode: "manual", shutterSeconds: 1 / 125, iso: "auto" }],
+      ["program", { mode: "program", iso: "auto" }], ["aperture-priority", { mode: "aperture-priority", iso: "auto", autoIso: { slowestPreferredShutterSeconds: 1 / 60 } }],
+      ["shutter-priority", { mode: "shutter-priority", shutterSeconds: 1 / 125, iso: "auto" }]];
+    const unavailable = (path: string, availability: string): InvalidConfigurationError =>
+      new InvalidConfigurationError('exposure.iso "auto" needs a body with Auto ISO; ' + path + '.availability is "' + availability + '".');
+    const empty = (minimum: number, maximum: number): InvalidConfigurationError => new InvalidConfigurationError("camera.body.iso.autoIso.standardExposureIndexRange (ISO " + minimum +
+      " to " + maximum + ") holds none of camera.body.exposure.iso's settings.");
+
+    it("keeps Auto ISO inside the profile's range in every mode, and reports the narrowed range", async () => {
+      // [preset, ISO at 1e7 lux, ISO at 1e-3 lux]; on the parent commit every row gave 100 and 25600 (the whole body.exposure.iso range).
+      const rows: [string, engine.GenericEquipmentTierPreset, number, number, number, number][] = [["200 to 25600", profile(range(200, 25600)), 200, 25600, 200, 25600],
+        ["100 to 800", profile(range(100, 800)), 100, 800, 100, 800], ["150 to 900", profile(range(150, 900)), 200, 800, 150, 900],
+        ["120 to 180, no whole stop inside", profile(range(120, 180)), 125, 160, 120, 180],
+        ["a native-still policy, 400 to 1600", profile((iso) => { iso.captureModePolicies = [policy("native-still", { availability: "supported", standardExposureIndexRange: { minimum: 400, maximum: 1600 } })]; }),
+          400, 1600, 400, 1600]];
+      for (const [label, camera, bright, dim] of rows) for (const [mode, exposure] of modes) {
+        expect((await at(camera, exposure, 1e7)).exposure.settings.iso, label + ", " + mode + ", 1e7 lux").toBe(bright);
+        expect((await at(camera, exposure, 1e-3)).exposure.settings.iso, label + ", " + mode + ", 1e-3 lux").toBe(dim);
+      }
+      for (const [label, camera, , , minimum, maximum] of rows) {
+        const result = await at(camera, modes[0]![1], 1e7);
+        expect({ minimum: result.exposure.autoIso!.autoIsoMinimum, maximum: result.exposure.autoIso!.autoIsoMaximum }, label).toEqual({ minimum, maximum });
+        expect(result.assumptions.find((a) => a.id === "exposure.autoIso")!.value, label).toMatchObject({ minimum, maximum });
+      }
+    }, scaledTimeout(120_000));
+
+    it("refuses Auto ISO where the profile has none, or none of the body's settings in its range; a fixed ISO renders", async () => {
+      const rows: [string, engine.GenericEquipmentTierPreset, InvalidConfigurationError][] = [
+        ["unsupported", profile((iso) => { iso.autoIso = { availability: "unsupported", evidence }; }), unavailable("camera.body.iso.autoIso", "unsupported")],
+        ["unknown", profile((iso) => { iso.autoIso = { availability: "unknown", evidence }; }), unavailable("camera.body.iso.autoIso", "unknown")],
+        ["a native-still policy without Auto ISO", profile((iso) => { iso.captureModePolicies = [policy("native-still", { availability: "unsupported" })]; }),
+          unavailable("camera.body.iso.captureModePolicies[0].autoIso", "unsupported")],
+        ["101 to 120", profile(range(101, 120)), empty(101, 120)],
+        ["standard to 51200, Auto ISO 32000 to 51200", profile((iso) => { iso.standard.exposureIndexRange.maximum = 51200; iso.standard.settingGrid.values.push(32000, 40000, 51200);
+          range(32000, 51200)(iso); }), empty(32000, 51200)]];
+      for (const [label, camera, text] of rows) {
+        for (const [mode, exposure] of modes) await expect(at(camera, exposure), label + ", " + mode).rejects.toThrow(text);
+        expect((await at(camera, manual(100))).exposure.settings.iso, label + ", fixed ISO").toBe(100);
+      }
+    }, scaledTimeout(60_000));
+
+    it("holds exposure.autoIso.limits to the narrowed range with the existing text", async () => {
+      const camera = profile(range(200, 25600)), limited = (minimum: number, maximum: number): NonNullable<engine.SimulateCaptureOptions["exposure"]> =>
+        ({ mode: "manual", shutterSeconds: 1 / 125, iso: "auto", autoIso: { limits: { minimum, maximum } } });
+      await expect(at(camera, limited(100, 6400), 1e7)).rejects.toThrow(
+        new InvalidConfigurationError("exposure.autoIso.limits.minimum (ISO 100) must be within the body's Auto ISO range, ISO 200 to 25600."));
+      expect((await at(camera, limited(200, 800), 1e7)).exposure.settings.iso).toBe(200);
+    }, scaledTimeout(30_000));
+
+    it("leaves what rendered or was refused before: the exposure field's refusal, a wider profile, a whole-stop grid, another mode's policy", async () => {
+      const exposureField = preset((p) => { (p.body.exposure.iso as unknown as { autoIso: { value: string } }).autoIso.value = "unsupported"; });
+      for (const [mode, exposure] of modes) await expect(at(exposureField, exposure), mode).rejects.toThrow(
+        new InvalidConfigurationError('exposure.iso "auto" needs a body with Auto ISO; this camera\'s Auto ISO is unsupported.'));
+      const same: [string, engine.GenericEquipmentTierPreset][] = [["wider", profile((iso) => { iso.standard.exposureIndexRange.maximum = 51200; iso.standard.settingGrid.values.push(32000, 40000, 51200);
+        iso.autoIso.standardExposureIndexRange!.maximum = 51200; })],
+      ["whole stops", profile((iso) => { iso.standard.settingGrid.values = iso.standard.settingGrid.values.filter((v) => Math.log2(v / 100) % 1 === 0); })],
+      ["another mode's policy", profile((iso) => { iso.captureModePolicies = [policy("video", { availability: "supported", standardExposureIndexRange: { minimum: 400, maximum: 1600 } })]; })]];
+      for (const [label, camera] of same) for (const [mode, exposure] of modes) {
+        expect((await at(camera, exposure, 1e7)).exposure.settings.iso, label + ", " + mode).toBe(100);
+        expect((await at(camera, exposure, 1e-3)).exposure.settings.iso, label + ", " + mode).toBe(25600);
+      }
+    }, scaledTimeout(60_000));
+  });
+
+  it("renders ISO 1 to 1e9 with every other range at its end; only a 2e-294 reflectance at ISO 1, f/1000 and 1 ns is refused, by #885", async () => {
+    const camera = consistent([1, 1e9]);
+    const DEEP_RED = { kind: "spectrum", spectrum: { kind: "tabulated", samples: [{ wavelengthNanometers: 380, value: 1e-9 }, { wavelengthNanometers: 770, value: 1e-9 },
+      { wavelengthNanometers: 771, value: 1 }, { wavelengthNanometers: 780, value: 1 }] } } as const;
+    const near = { xM: 0, yM: 0, heightM: 0.001 };
+    const brightest = { flash: { illuminant: DEEP_RED, output: { candelaSeconds: 1e9 }, position: near },
+      points: Array.from({ length: 8 }, () => ({ illuminant: "cie-a" as const, position: near, intensity: { candela: 1e9 } })) };
+    const leastFlash = { flash: { output: { guideNumberM: 1e-80 }, powerFraction: 1e-80, position: { xM: 1e6, yM: 1e6, heightM: 1e-3 } } };
+    const scenes: [string, Partial<engine.SimulateCaptureOptions>][] = [["dim", { scene: { preset: "uniform", reflectance: 2e-294 } }], ["18 %", {}],
+      ["brightest", { scene: { preset: "uniform", reflectance: 1 }, illumination: brightest }], ["least flash", { scene: { preset: "uniform", reflectance: 1 }, illumination: leastFlash }]];
+    const requests: [string, engine.SimulateCaptureOptions][] = [];
+    const base = { camera, subjectDistanceM: 2, scene: { preset: "uniform" }, output: { width: 8, height: 8 } } as const;
+    for (const iso of [1, 1e9, "auto"] as const) {
+      for (const [fNumber, shutterSeconds] of [[1000, 1e-9], [0.5, 1e12], [1000, 1e12], [0.5, 1e-9]] as const) for (const [name, more] of scenes)
+        requests.push(["ISO " + iso + " f/" + fNumber + " " + shutterSeconds + " s " + name, { ...base, ...more, lens: { fNumber }, exposure: { mode: "manual", shutterSeconds, iso } }]);
+      // Aperture priority with Auto ISO needs exposure.autoIso.slowestPreferredShutterSeconds; it is left out.
+      for (const mode of ["program", "aperture-priority", "shutter-priority"] as const) if (!(mode === "aperture-priority" && iso === "auto")) for (const [name, more] of scenes.slice(0, 3))
+        requests.push([mode + " ISO " + iso + " " + name, { ...base, ...more, exposure: { mode, iso, ...(mode === "shutter-priority" ? { shutterSeconds: 1 / 125 } : {}) } }]);
+    }
+    const refused: string[] = [];
+    for (const [label, options] of requests) {
+      try { expect((await engine.simulateCapture(options)).image.samples.length, label).toBe(8 * 8 * 3); }
+      catch (error) {
+        expect(error, label).toBeInstanceOf(InvalidConfigurationError);
+        expect((error as Error).message, label).toMatch(/^The scene's metered luminance \(.* cd\/m²\) is too low for exposure\.standardExposureIlluminanceLux: raise the scene's reflectance/u);
+        refused.push(label);
+      }
+    }
+    expect(requests.length).toBe(72);
+    expect(refused).toEqual(["ISO 1 f/1000 1e-9 s dim"]);
+  }, scaledTimeout(120_000));
+});
+
+describe("lens.vignetting's profile is checked when the request is read (#908)", () => {
+  it("refuses a profile without coefficients, a kind of its own, wrong types or no throughput, in the capture and the display view; a valid profile renders", async () => {
+    // Before: the capture failed with InvalidScientificInputError "Radial throughput requires a declared profile and coefficients." (or the
+    // profile's own text), the display view with "profile.coefficients must be an object.", neither naming the option.
+    const valid = { normalizationRadiusMm: 21.6, maximumNormalizedRadius: 1.2, coefficients: { r2: -0.2, r4: 0, r6: 0 } };
+    const request = (vignetting: unknown): engine.SimulateCaptureOptions => ({ camera: "professional", subjectDistanceM: 2, output: { width: 8, height: 8 },
+      scene: { preset: "slanted-edge" }, exposure: { mode: "manual", shutterSeconds: 1 / 125, iso: 100 }, lens: { vignetting } } as engine.SimulateCaptureOptions);
+    for (const [label, vignetting, text] of [
+      ["{}", {}, "profile.coefficients must be an object."],
+      // #928: the profile's fields only, by name (before, a kind was refused only for its missing coefficients).
+      ["kind cos4", { kind: "cos4" }, "Unknown lens.vignetting field: kind."],
+      ["coefficients a string", { ...valid, coefficients: "r2" }, "lens.vignetting.coefficients must be an object."],
+      ["r2 a string", { ...valid, coefficients: { r2: "-0.2", r4: 0, r6: 0 } }, "profile.coefficients.r2 must be finite."],
+      ["throughput reaching zero", { ...valid, coefficients: { r2: -1, r4: 0, r6: 0 } },
+        "Illumination vignetting profile must keep relative linear throughput strictly greater than zero over maximumNormalizedRadius."]] as const) {
+      const error = new InvalidConfigurationError(/lens\.vignetting/.test(text) ? text : "lens.vignetting: " + text);
+      await expect(engine.simulateCapture(request(vignetting)), label).rejects.toThrow(error);
+      await expect(engine.simulateDisplayView(request(vignetting), { width: 8, height: 8 }), "view, " + label).rejects.toThrow(error);
+    }
+    await expect(engine.simulateCapture(request(valid))).resolves.toBeDefined();
+    await expect(engine.simulateDisplayView(request(valid), { width: 8, height: 8 })).resolves.toBeDefined();
+  }, scaledTimeout(60_000));
+});
+
+describe("lens.psf's profile is checked when the request is read (#908)", () => {
+  // Before: a malformed profile failed with a raw TypeError ("….nodes ?? []).map is not a function", "Cannot read properties of undefined")
+  // or the parser's text without the option's name; a field grid short of the frame's sites failed in the calculation with
+  // InvalidScientificInputError "fieldPointMm.x lies outside the declared PSF profile grid; extrapolation is not permitted."
+  type Psf = { configuration: { psf: { profile: { interpolation: string; axes: { fieldXmm: number[]; fieldYmm: number[] };
+    nodes: { coordinate: { fieldXmm: number; fieldYmm: number }; kernel: Record<string, unknown> }[] } } } };
+  const request = (pitch: number, lens: object): engine.SimulateCaptureOptions => ({ camera: "professional", subjectDistanceM: 2, scene: { preset: "slanted-edge" },
+    output: { width: 8, height: 8 }, exposure: { mode: "manual", shutterSeconds: 30, iso: 100 }, lens: { ideal: { focalLengthMm: 1 }, fNumber: 8, ...lens },
+    sensor: { pixelPitchMicrometers: pitch } } as engine.SimulateCaptureOptions);
+  // The diffraction PSF of a 100 µm capture (8×8 sites, 10×10 native): its field grid spans ±0.5 mm, the outer site centres sit 0.45 mm from the axis.
+  const source = async (projection?: string): Promise<Psf> => structuredClone((await engine.simulateCapture(request(100,
+    { ...(projection ? { projection } : {}), diffraction: { kind: "circular-aperture", kernelRadiusSamples: 2 } }))).request.diffraction!.psf) as unknown as Psf;
+  const GRID = "lens.psf: fieldPointMm.x lies outside the declared PSF profile grid; extrapolation is not permitted. The profile's field grid must cover the frame's sites (to ";
+
+  it("refuses a malformed profile by name in the capture and the ideal reference, after the refusals of lens.psf with another option, the display view and a layered scene", async () => {
+    const psf = await source();
+    const viewRefusal = new InvalidConfigurationError("simulateDisplayView does not support lens.psf: only the engine-built diffraction kernels (lens.diffraction) are tabulated.");
+    for (const [label, change, text] of [
+      ["nodes 5", (p: Psf): void => { (p.configuration.psf.profile as { nodes: unknown }).nodes = 5; }, "lensPsfProfile.nodes must be an array."],
+      ["no profile", (p: Psf): void => { delete (p.configuration.psf as { profile?: unknown }).profile; }, "lensPsfProfile must be an object."],
+      ["no configuration.psf", (p: Psf): void => { delete (p.configuration as { psf?: unknown }).psf; }, "lensPsfProfile must be an object."],
+      ["a kernel pitch a string", (p: Psf): void => { p.configuration.psf.profile.nodes[0]!.kernel.samplePitchMicrometersX = "100"; },
+        "lensPsfProfile.nodes[0].kernel.samplePitchMicrometersX must be finite."]] as const) {
+      const bad = structuredClone(psf);
+      change(bad);
+      const error = new InvalidConfigurationError("lens.psf: " + text);
+      await expect(engine.simulateCapture(request(100, { psf: bad })), label).rejects.toThrow(error);
+      await expect(engine.simulateDisplayView(request(100, { psf: bad }), { width: 8, height: 8 }), "view, " + label).rejects.toThrow(viewRefusal);
+    }
+    await expect(engine.simulateDisplayView(request(100, { psf }), { width: 8, height: 8 })).rejects.toThrow(viewRefusal);
+    // A refusal that holds whatever the profile is comes first: the combinations with lens.diffraction and lens.defocus, and a
+    // layered scene. The ideal reference checks the profile as the capture does.
+    const bad = structuredClone(psf);
+    delete (bad.configuration.psf as { profile?: unknown }).profile;
+    await expect(engine.simulateCapture(request(100, { psf: bad, diffraction: { kind: "circular-aperture", kernelRadiusSamples: 2 } }))).rejects.toThrow(
+      new InvalidConfigurationError("lens.diffraction cannot be combined with lens.psf: diffraction would be counted twice."));
+    await expect(engine.simulateCapture(request(100, { psf: bad, defocus: { model: "geometric-disc" } }))).rejects.toThrow(
+      new InvalidConfigurationError("lens.defocus cannot be combined with lens.psf: a caller PSF declares its own defocus, so it could be counted twice."));
+    await engine.prepareLayeredChartScenes();
+    await expect(engine.simulateCapture({ output: { width: 8, height: 8 }, scene: { kind: "layered-chart" }, lens: { psf: bad } } as unknown as engine.SimulateCaptureOptions)).rejects.toThrow(
+      new InvalidConfigurationError("scene.kind \"layered-chart\" does not support lens.psf in 2.29.0: a caller PSF declares its own defocus. Omit it, or use a single-plane scene."));
+    await expect(engine.simulateIdealReference(request(100, { psf: bad }))).rejects.toThrow(new InvalidConfigurationError("lens.psf: lensPsfProfile must be an object."));
+  }, scaledTimeout(60_000));
+
+  it("refuses a field grid that does not reach the frame's sites and their query offsets, 2-D and rotationally symmetric", async () => {
+    const psf = await source();
+    const scaled = (extentMm: number): Psf => {
+      const p = structuredClone(psf), profile = p.configuration.psf.profile, f = extentMm / 0.5;
+      profile.axes.fieldXmm = profile.axes.fieldXmm.map((v) => v * f);
+      profile.axes.fieldYmm = profile.axes.fieldYmm.map((v) => v * f);
+      for (const node of profile.nodes) { node.coordinate.fieldXmm *= f; node.coordinate.fieldYmm *= f; }
+      return p;
+    };
+    // Threshold probe: the capture resolves the kernel at each site's centre plus its query offsets (a 2×2 box: ±0.25 site).
+    await expect(engine.simulateCapture(request(100, { psf: scaled(0.4501) }))).resolves.toBeDefined();
+    await expect(engine.simulateCapture(request(100, { psf: scaled(0.4499) }))).rejects.toThrow(new InvalidConfigurationError(GRID + "0.45 mm by 0.45 mm from the axis)."));
+    const box = { pixelAperture: { kind: "box", samplesPerAxis: 2 } };
+    await expect(engine.simulateCapture({ ...request(100, { psf: scaled(0.476) }), sensor: { pixelPitchMicrometers: 100, ...box } } as engine.SimulateCaptureOptions)).resolves.toBeDefined();
+    await expect(engine.simulateCapture({ ...request(100, { psf: scaled(0.474) }), sensor: { pixelPitchMicrometers: 100, ...box } } as engine.SimulateCaptureOptions))
+      .rejects.toThrow(new InvalidConfigurationError(GRID + "0.475 mm by 0.475 mm from the axis)."));
+    // A rotationally symmetric profile: its field axis is the radius, so it must reach the corner, hypot(0.45, 0.45) = 0.6364 mm.
+    const rotational = (radiusMm: number): Psf => {
+      const p = structuredClone(psf), profile = p.configuration.psf.profile, [x0, x1] = profile.axes.fieldXmm as [number, number], y0 = profile.axes.fieldYmm[0];
+      profile.interpolation = "rotationally-symmetric-radial-field-centroid-aligned";
+      profile.nodes = profile.nodes.filter((node) => node.coordinate.fieldYmm === y0);
+      for (const node of profile.nodes) { node.coordinate.fieldXmm = node.coordinate.fieldXmm === x0 ? 0 : radiusMm; node.coordinate.fieldYmm = 0; }
+      profile.axes.fieldXmm = [0, radiusMm]; profile.axes.fieldYmm = [0];
+      expect(x1).toBeGreaterThan(x0);
+      return p;
+    };
+    await expect(engine.simulateCapture(request(100, { psf: rotational(0.64) }))).resolves.toBeDefined();
+    await expect(engine.simulateCapture(request(100, { psf: rotational(0.63) }))).rejects.toThrow(/^lens\.psf: .* The profile's field grid must cover the frame's sites \(to 0\.45 mm by 0\.45 mm from the axis\)\.$/u);
+    // With a filter whose offsets do not form a grid ((±60, 0) and (0, ±60) µm), the farthest point a corner site reads is
+    // hypot(0.51, 0.45) = 0.680 mm from the axis, not hypot(0.51, 0.51) = 0.721 mm: radii 0.69 to 0.71 mm cover it.
+    const cross = { antiAliasing: { kind: "point-splitting", components: [[60, 0], [-60, 0], [0, 60], [0, -60]].map(([x, y]) => ({ offsetMicrometers: { x, y }, normalizedWeight: 0.25 })) } };
+    const crossed = (radiusMm: number): engine.SimulateCaptureOptions => ({ ...request(100, { psf: rotational(radiusMm) }), sensor: { pixelPitchMicrometers: 100, ...cross } } as engine.SimulateCaptureOptions);
+    for (const radiusMm of [0.69, 0.7, 0.71]) await expect(engine.simulateCapture(crossed(radiusMm)), "cross filter, radius " + radiusMm).resolves.toBeDefined();
+    await expect(engine.simulateCapture(crossed(0.67))).rejects.toThrow(/^lens\.psf: The field radius of fieldPointMm .* The profile's field grid must cover the frame's sites \(to 0\.51 mm by 0\.51 mm from the axis\)\.$/u);
+    // A wavelength axis that stops short of the spectral nodes is refused with the resolver's text alone (no field grid sentence).
+    const short = structuredClone(psf), wavelengths = (short.configuration.psf.profile.axes as unknown as { wavelengthNm: number[] }).wavelengthNm, last = wavelengths.pop()!;
+    short.configuration.psf.profile.nodes = short.configuration.psf.profile.nodes.filter((node) => (node.coordinate as unknown as { wavelengthNm: number }).wavelengthNm !== last);
+    await expect(engine.simulateCapture(request(100, { psf: short }))).rejects.toThrow(
+      new InvalidConfigurationError("lens.psf: wavelengthNm lies outside the declared PSF profile grid; extrapolation is not permitted."));
+    // The reproduction: the 1 mm equidistant fisheye's 100 µm diffraction PSF used as lens.psf at 200 µm (outer site centres 0.9 mm from the axis).
+    await expect(engine.simulateCapture(request(200, { projection: "fisheye-equidistant", psf: await source("fisheye-equidistant") })))
+      .rejects.toThrow(new InvalidConfigurationError(GRID + "0.9 mm by 0.9 mm from the axis)."));
+  }, scaledTimeout(120_000));
+
+  it("checks the points read farthest along x and from the axis, and nearest the axis", async () => {
+    const psf = await source();
+    // A 2-D grid of half extents x and y (mm), or a rotationally symmetric one with radii [inner, outer] (mm).
+    const grid = (xMm: number, yMm: number): Psf => {
+      const p = structuredClone(psf), profile = p.configuration.psf.profile;
+      profile.axes.fieldXmm = profile.axes.fieldXmm.map((v) => v * xMm / 0.5);
+      profile.axes.fieldYmm = profile.axes.fieldYmm.map((v) => v * yMm / 0.5);
+      for (const node of profile.nodes) { node.coordinate.fieldXmm *= xMm / 0.5; node.coordinate.fieldYmm *= yMm / 0.5; }
+      return p;
+    };
+    const rotational = (outerMm: number, innerMm = 0): Psf => {
+      const p = structuredClone(psf), profile = p.configuration.psf.profile, x0 = profile.axes.fieldXmm[0], y0 = profile.axes.fieldYmm[0];
+      profile.interpolation = "rotationally-symmetric-radial-field-centroid-aligned";
+      profile.nodes = profile.nodes.filter((node) => node.coordinate.fieldYmm === y0);
+      for (const node of profile.nodes) { node.coordinate.fieldXmm = node.coordinate.fieldXmm === x0 ? innerMm : outerMm; node.coordinate.fieldYmm = 0; }
+      profile.axes.fieldXmm = [innerMm, outerMm]; profile.axes.fieldYmm = [0];
+      return p;
+    };
+    const filtered = (p: Psf, offsets: readonly (readonly [number, number])[], size = 8): engine.SimulateCaptureOptions => ({ ...request(100, { psf: p }), output: { width: size, height: size },
+      sensor: { pixelPitchMicrometers: 100, ...(offsets.length ? { antiAliasing: { kind: "point-splitting", components: offsets.map(([x, y]) => ({ offsetMicrometers: { x, y }, normalizedWeight: 1 / offsets.length })) } } : {}) } }) as engine.SimulateCaptureOptions;
+    const RADIUS = /^lens\.psf: The field radius of fieldPointMm lies outside the declared PSF profile grid; extrapolation is not permitted\. The profile's field grid must cover the frame's sites/u;
+    // The farthest point from the axis is neither the farthest along x nor along y: with (±60, 0), (0, ±60) and (±55, ±55) µm the corner site
+    // reads (0.51, 0.45), (0.45, 0.51) and (0.505, 0.505) mm, radii 0.680 and 0.714 mm.
+    const ring = [[60, 0], [-60, 0], [0, 60], [0, -60], [55, 55], [-55, -55], [55, -55], [-55, 55]] as const;
+    await expect(engine.simulateCapture(filtered(rotational(0.72), ring)), "ring, 0.72 mm").resolves.toBeDefined();
+    await expect(engine.simulateCapture(filtered(rotational(0.7), ring)), "ring, 0.70 mm").rejects.toThrow(RADIUS);
+    // The farthest point along x is neither the farthest along y nor from the axis: with (80, 0) and (0, ±300) µm the left corner sites read
+    // x = −0.53 mm at (−0.53, ±0.45) mm, 0.695 mm from the axis, and (−0.45, ±0.75) mm, 0.875 mm; a 2-D grid short of it only in x is
+    // refused, the same grid 1 µm wider renders.
+    const lopsided = [[80, 0], [0, 300], [0, -300]] as const;
+    await expect(engine.simulateCapture(filtered(grid(0.5305, 0.9), lopsided)), "x to 0.5305 mm").resolves.toBeDefined();
+    await expect(engine.simulateCapture(filtered(grid(0.5295, 0.9), lopsided)), "x to 0.5295 mm").rejects.toThrow(/^lens\.psf: fieldPointMm\.x lies outside the declared PSF profile grid/u);
+    // A rotational profile whose radii start above zero: the sites nearest the axis read 0.071 mm from it on 8 × 8 sites (10 × 10 native),
+    // 0 on 9 × 9 (11 × 11 native, a site on the axis).
+    await expect(engine.simulateCapture(filtered(rotational(0.9, 0.05), [])), "8 × 8, from 0.05 mm").resolves.toBeDefined();
+    for (const [size, innerMm] of [[8, 0.08], [8, 0.1], [8, 0.2], [9, 0.05], [9, 0.2]] as const) {
+      await expect(engine.simulateCapture(filtered(rotational(0.9, innerMm), [], size)), size + " × " + size + ", from " + innerMm + " mm").rejects.toThrow(RADIUS);
+    }
+    // The nearest point uses every offset, the nearest over them, the nearest site by rounding, clamped to the raster (rows from the rule):
+    // 9 × 9, (150, 150) and (250, 150) µm: 0.0707 mm; 9 × 9, (150, 150) and (100, 100) µm: the second reads the axis; 2 × 2 (4 × 4 native),
+    // (400, 400) and (380, 390) µm: 0.3324 mm; 9 × 9, (60, 0) and (60, 60) µm: 0.04 mm.
+    for (const [label, size, offsets, renders, refused] of [
+      ["offsets", 9, [[150, 150], [250, 150]], 0.06, 0.08], ["nearest offset", 9, [[150, 150], [100, 100]], 0, 0.05],
+      ["clamp", 2, [[400, 400], [380, 390]], 0.33, 0.335], ["rounding", 9, [[60, 0], [60, 60]], 0.03, 0.05]] as const) {
+      if (renders > 0) await expect(engine.simulateCapture(filtered(rotational(1.2, renders), offsets, size)), label + ", from " + renders + " mm").resolves.toBeDefined();
+      await expect(engine.simulateCapture(filtered(rotational(1.2, refused), offsets, size)), label + ", from " + refused + " mm").rejects.toThrow(RADIUS);
+    }
+    // output.region reads only its native rectangle: region (0, 0) 2 × 2 of 8 × 8 reads sites 0 to 3 on each axis (the demosaic margin),
+    // centres 0.45 to 0.15 mm from the axis on each side, so its nearest point is 0.2121 mm from the axis and its x at most −0.15 mm.
+    const corner = (p: Psf): engine.SimulateCaptureOptions => ({ ...filtered(p, []), output: { width: 8, height: 8, region: { x: 0, y: 0, width: 2, height: 2 } } }) as engine.SimulateCaptureOptions;
+    await expect(engine.simulateCapture(corner(rotational(0.9, 0.21))), "region, from 0.21 mm").resolves.toBeDefined();
+    await expect(engine.simulateCapture(corner(rotational(0.9, 0.215))), "region, from 0.215 mm").rejects.toThrow(RADIUS);
+    const xs = (x1: number): Psf => {
+      const p = grid(0.9, 0.9), profile = p.configuration.psf.profile, top = Math.max(...profile.axes.fieldXmm);
+      profile.axes.fieldXmm = profile.axes.fieldXmm.map((v) => (v === top ? x1 : v));
+      for (const node of profile.nodes) if (node.coordinate.fieldXmm === top) node.coordinate.fieldXmm = x1;
+      return p;
+    };
+    await expect(engine.simulateCapture(corner(xs(-0.149))), "region, x to −0.149 mm").resolves.toBeDefined();
+    await expect(engine.simulateCapture(corner(xs(-0.151))), "region, x to −0.151 mm").rejects.toThrow(/^lens\.psf: fieldPointMm\.x lies outside the declared PSF profile grid/u);
+  }, scaledTimeout(120_000));
 });

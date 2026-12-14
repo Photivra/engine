@@ -14,6 +14,7 @@ import { checkBudgets, pageKind } from "../checks/budgets.mjs";
 import { checkFonts, parseCharset } from "../checks/fonts.mjs";
 import { checkHtml } from "../checks/html.mjs";
 import { samplePages } from "../checks/browser.mjs";
+import { checkPatches, checkTables } from "../checks/tables.mjs";
 
 const root = fileURLToPath(new URL("../../", import.meta.url));
 const config = JSON.parse(readFileSync(join(root, "site/site.config.json"), "utf8"));
@@ -108,4 +109,35 @@ test("html.mjs passes valid markup and fails invalid markup", async () => {
 test("the browser pass samples one page of each kind and the heaviest of each kind", () => {
   const sample = samplePages([{ url: "/api/a/", html: "x" }, { url: "/api/b/", html: "x".repeat(100) + Math.random().toString(36).repeat(50) }, { url: "/", html: "h" }]);
   assert.deepEqual(sample, ["/", "/api/a/", "/api/b/"]);
+});
+
+test("tables.mjs passes swatched hex values and short pinned names, and fails a missing or wrong swatch and a long pinned name", () => {
+  const sw = (hex, extra = ' aria-hidden="true" focusable="false"') => `<svg class="sw" viewBox="0 0 1 1"${extra}><rect width="1" height="1" fill="${hex}"/></svg>`;
+  const table = (cls, first, cell) => `<div class="scroll"><table${cls ? ` class="${cls}"` : ""}><thead><tr><th scope="col">A</th><th scope="col">B</th></tr></thead>
+<tbody><tr><th scope="row"><span class="v">${first}</span></th><td>${cell}</td></tr></tbody></table></div>`;
+  const pages = (body) => [{ url: "/t/", html: `<main>${body}</main>` }];
+  assert.deepEqual(checkTables(pages(table("data pin", "PV-N1", `<span class="v">${sw("#F4F4F4")}<code>#F4F4F4</code></span> <code>#nothex</code>`))).failures, []);
+  const failures = [
+    checkTables(pages(table("", "a", "<code>#F4F4F4</code>"))).failures,
+    checkTables(pages(table("", "a", `<span class="v">${sw("#F4F4F5")}<code>#F4F4F4</code></span>`))).failures,
+    checkTables(pages(table("", "a", `<span class="v">${sw("#F4F4F4", "")}<code>#F4F4F4</code></span>`))).failures,
+    checkTables(pages(table("data pin", "a name of 13ch", "b"))).failures
+  ].map((list) => list.join("\n"));
+  assert.match(failures[0], /has no swatch before it/u);
+  assert.match(failures[1], /is filled with #F4F4F5/u);
+  assert.match(failures[2], /without aria-hidden/u);
+  assert.match(failures[3], /over 12 characters/u);
+});
+
+test("tables.mjs passes a patches figure whose codes match its key and fails a missing code, a wrong count and a closed key", () => {
+  const figure = (codes, rows, { open = true, count = rows.length } = {}) => [{ url: "/p/", html: `<figure class="example patches"><div class="plate">
+<img src="/a.png" width="2" height="1" alt="Patches. Each patch carries its code, from ${rows[0]} at the top left to ${rows.at(-1)} at the bottom right.">
+<ol class="chips c2" aria-hidden="true">${codes.map((code) => `<li><span>PV-</span>${code.slice(3)}</li>`).join("")}</ol></div>
+<figcaption><details${open ? " open" : ""}><summary>Patch key: ${count} patches</summary><div class="scroll"><table class="data key pin"><tbody>
+${rows.map((row) => `<tr><th scope="row"><span class="v">${row}</span></th><td>x</td></tr>`).join("")}</tbody></table></div></details></figcaption></figure>` }];
+  assert.deepEqual(checkPatches(figure(["PV-N1", "PV-N2"], ["PV-N1", "PV-N2"])).failures, []);
+  assert.match(checkPatches(figure(["PV-N1"], ["PV-N1", "PV-N2"])).failures.join("\n"), /differ from the key's rows/u);
+  assert.match(checkPatches(figure(["PV-N2", "PV-N1"], ["PV-N1", "PV-N2"])).failures.join("\n"), /or their order/u);
+  assert.match(checkPatches(figure(["PV-N1", "PV-N2"], ["PV-N1", "PV-N2"], { count: 3 })).failures.join("\n"), /counts 3 patches/u);
+  assert.match(checkPatches(figure(["PV-N1", "PV-N2"], ["PV-N1", "PV-N2"], { open: false })).failures.join("\n"), /not open/u);
 });

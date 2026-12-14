@@ -7,7 +7,7 @@
  */
 
 /**
- * The format default of the top-level `fast` (owner rule, 2.20.0): fast for the sRGB sample formats (`output.format` "srgb-8"
+ * The format default of the top-level `fast` (a rule since 2.20.0): fast for the sRGB sample formats (`output.format` "srgb-8"
  * and "srgb-16") and the display view; exact (full quality) for the exports ("dng", "jpeg", "png") and the ideal reference.
  */
 export function fastFormatDefault(format: string, run: "capture" | "display-view" | "ideal-reference"): boolean {

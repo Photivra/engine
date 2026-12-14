@@ -7,19 +7,32 @@ import ts from "typescript";
 import { describe, expect, it } from "vitest";
 
 /*
- * #803: V8 rounds `x ** y` and `Math.pow(x, y)` with a non-integer exponent differently on Node 22 and on Node 24 and 26
- * (ECMA-262 leaves them implementation-approximated); integer powers, Math.exp, Math.log2, Math.log10, the trigonometric
- * functions and Math.hypot gave the same bits on all three over 2·10⁵ arguments each (#803). This static check lists every
- * `**`, `**=` and `Math.pow` in src/ whose exponent is not an integer by its form: an integer literal, a sum, difference or
- * product of such, a bitwise or shift expression, or Math.floor, Math.ceil, Math.round or Math.trunc of anything.
+ * #803, #861: V8 rounds `x ** y` and `Math.pow(x, y)` differently on Node 22 and on Node 24 and 26 (ECMA-262 leaves them
+ * implementation-approximated). Measured on Node 22.23.5 against Node 24.22.3 (x64, 2·10⁵ seeded x in [0, 1), #861): the exponents
+ * 0, 1 and 2 gave the same float64 results; 3, 4, 5, 8 and 16 differed in about 10 % of them, as did non-integer exponents such
+ * as 0.75, 1.25 and 2.5, and the literal forms `x ** 3` and `Math.pow(x, 3)` did too. Math.exp, Math.log2, Math.log10, the
+ * trigonometric functions and Math.hypot gave the same bits on all three lines over 2·10⁵ arguments each (#803).
+ *
+ * This static check lists every `**`, `**=` and `Math.pow` in src/ that is not portable by its form. Portable by form: the literal
+ * exponent 0, 1 or 2, or a literal power of two (2, 4, 0.5, ...) as the base with an exponent that is an integer by its form (an
+ * integer literal, a sum, difference or product of such, a bitwise or shift expression, or Math.floor, Math.ceil, Math.round or
+ * Math.trunc of anything), which is exact.
  *
  * A new entry fails the test. Where the result must be the same on every engine, use src/core/portable-math.ts
- * (portableExp2, portablePow, portableExp) or an exact form (an integer power times Math.SQRT2, for
+ * (portableExp2, portablePow, portableExp), a product (x * x) or an exact form (an integer power of two times Math.SQRT2, for
  * example). Otherwise add the expression to RECORDED with the reason in the commit.
  *
- * RECORDED: the uses present when the check was added (2.30.0). They are not all reviewed: many exponents are integers at run
- * time (bit depths, binary exponents, loop counters) that the form test cannot see; the others are candidates for the portable
- * helpers in a later release. The two of #803 (the sunny-16 aperture and the Durand-Dorsey last pass) are no longer here.
+ * #863: only the files whose text can hold a power are parsed: those containing `Math.pow`, or `**` once each `/**` that is not
+ * preceded by `*` is removed. The filter's one lexical gap is a regular expression literal directly followed by `**` (as in
+ * `/a/**b`), which `tsc` rejects.
+ *
+ * RECORDED: the uses present when the check was added (2.30.0). They are not all reviewed: many exponents are integers at run time
+ * (bit depths, binary exponents, loop counters) that the form test cannot see, and some integer powers have integer results below
+ * 2^53; the others are candidates for the portable helpers. The two of #803 (the sunny-16 aperture and the Durand-Dorsey last pass),
+ * the three of the exposure fusion's weight (#829), and the Zernike radial power `rho ** (n - 2 * k)` are no longer here. The 22
+ * integer powers with an exponent of 3 or more that the check passed until #861 are converted to products, portablePow or exact
+ * forms and are not recorded (test/portable-integer-powers.test.ts pins their bits, test/generic-lens-record.test.ts the two
+ * lens-record sites; the singularity guard's product in colorimetry-math.ts has no pin).
  */
 const RECORDED = [
   "src/capture/dng-development.ts: 2 ** (baseline + push)",
@@ -101,7 +114,6 @@ const RECORDED = [
   "src/optics/front-of-lens-filter.ts: Math.pow(10, -transmission .opticalDensityBase10 .value)",
   "src/optics/generic-nd-filter-presets.ts: 2 ** -stops",
   "src/optics/radial-distortion-newton.ts: 2 ** (52 - BISECTION_ITERATIONS + 1)",
-  "src/optics/zernike-wavefront.ts: rho ** (n - 2 * k)",
   "src/output/developed-lens-corrections.ts: 2 ** (-cornerStops / 2)",
   "src/output/developed-lens-corrections.ts: 2 ** (-cornerStops / 2)",
   "src/output/lens-corrections.ts: throughput**(-component.strength)",
@@ -120,9 +132,6 @@ const RECORDED = [
   "src/output/sdr-rendering.ts: 2**p.renderingExposureEv",
   "src/processing/development-detail.ts: 2 ** profile.bitDepth",
   "src/processing/development-detail.ts: 2 ** profile.renderingExposureEv",
-  "src/processing/tone-mapping.ts: c ** wc",
-  "src/processing/tone-mapping.ts: e ** we",
-  "src/processing/tone-mapping.ts: s ** ws",
   "src/sensor/dark-current.ts: ratio ** alpha",
   "src/sensor/fixed-pattern-noise.ts: n ** 0.75",
   "src/sensor/raw-readout.ts: 2 ** bitDepth",
@@ -159,15 +168,44 @@ function isIntegerByForm(node: ts.Expression, file: ts.SourceFile): boolean {
   return ts.isCallExpression(node) && INTEGER_CALLS.has(node.expression.getText(file));
 }
 
+/** True for a numeric literal whose value is a power of two (2^k for an integer k). */
+function isPowerOfTwoLiteral(node: ts.Expression): boolean {
+  while (ts.isParenthesizedExpression(node)) node = node.expression;
+  if (!ts.isNumericLiteral(node)) return false;
+  const v = Number(node.text);
+  return v > 0 && Number.isInteger(Math.log2(v)) && 2 ** Math.log2(v) === v;
+}
+
+/** #861: true when the power is portable by its form: the literal exponent 0, 1 or 2, or a literal power of two to an integer exponent. */
+function isPortableByForm(base: ts.Expression, exponent: ts.Expression, file: ts.SourceFile): boolean {
+  let e = exponent;
+  while (ts.isParenthesizedExpression(e)) e = e.expression;
+  if (ts.isNumericLiteral(e) && ["0", "1", "2"].includes(String(Number(e.text)))) return true;
+  return isPowerOfTwoLiteral(base) && isIntegerByForm(exponent, file);
+}
+
+/**
+ * #863: true when the text can hold a power: it contains `Math.pow`, or `**` once each `/**` that is not preceded by `*` (the
+ * opening of a doc comment) is removed. Only these files are parsed.
+ */
+function mayHoldPower(text: string): boolean {
+  return text.includes("Math.pow") || text.replace(/(?<!\*)\/\*\*/g, "").includes("**");
+}
+
 /** "path: expression" for every power in the file whose exponent is not an integer by its form. */
-function nonIntegerPowers(path: string): string[] {
-  const file = ts.createSourceFile(path, readFileSync(path, "utf8"), ts.ScriptTarget.Latest, true), found: string[] = [];
-  const name = relative(root, path).replace(/\\/g, "/");
+function unportablePowers(path: string): string[] {
+  const text = readFileSync(path, "utf8");
+  return mayHoldPower(text) ? unportablePowersIn(relative(root, path).replace(/\\/g, "/"), text) : [];
+}
+
+/** The powers of `unportablePowers` in one text; the source file is created without parent links (#863). */
+function unportablePowersIn(name: string, text: string): string[] {
+  const file = ts.createSourceFile(name, text, ts.ScriptTarget.Latest, false), found: string[] = [];
   const visit = (node: ts.Node): void => {
-    let exponent: ts.Expression | undefined;
-    if (ts.isBinaryExpression(node) && (node.operatorToken.kind === K.AsteriskAsteriskToken || node.operatorToken.kind === K.AsteriskAsteriskEqualsToken)) exponent = node.right;
-    else if (ts.isCallExpression(node) && node.expression.getText(file) === "Math.pow") exponent = node.arguments[1];
-    if (exponent !== undefined && !isIntegerByForm(exponent, file)) {
+    let base: ts.Expression | undefined, exponent: ts.Expression | undefined;
+    if (ts.isBinaryExpression(node) && (node.operatorToken.kind === K.AsteriskAsteriskToken || node.operatorToken.kind === K.AsteriskAsteriskEqualsToken)) [base, exponent] = [node.left, node.right];
+    else if (ts.isCallExpression(node) && node.expression.getText(file) === "Math.pow") [base, exponent] = [node.arguments[0], node.arguments[1]];
+    if (base !== undefined && exponent !== undefined && !isPortableByForm(base, exponent, file)) {
       found.push(name + ": " + node.getText(file).replace(/\s+/g, " ").replace(/\( /g, "(").replace(/ \)/g, ")"));
     }
     ts.forEachChild(node, visit);
@@ -178,8 +216,14 @@ function nonIntegerPowers(path: string): string[] {
 
 describe("non-integer powers in src/ (#803)", () => {
   it("are the recorded ones; a new one uses a portable helper or is recorded with its reason", () => {
-    const found = sourceFiles(join(root, "src")).flatMap(nonIntegerPowers).sort();
+    const found = sourceFiles(join(root, "src")).flatMap(unportablePowers).sort();
     expect(found).toEqual([...RECORDED].sort());
+  });
+
+  it("parses every file that can hold a power and skips one with only a doc comment (#863)", () => {
+    for (const text of ["a ** b", "x **= 2", "Math.pow(a, 3)", "/* c */** b"]) expect(mayHoldPower(text), text).toBe(true);
+    expect(mayHoldPower("/** doc */\nexport const a = 1;\n")).toBe(false);
+    expect(unportablePowersIn("t.ts", "/** doc */\nconst y = a /* c */** 3;")).toEqual(["t.ts: a /* c */** 3"]);
   });
 
   it("tells integer exponents from others by their form", () => {
@@ -195,5 +239,21 @@ describe("non-integer powers in src/ (#803)", () => {
     expect(check("a ** 2; a ** -3; a ** (n >> 1); a ** (4 - ((s + 1) >> 1)); a ** Math.floor(x); a ** (2 * 3 - 1); a ** ~x")).toEqual([]);
     expect(check("a ** 0.5; a ** x; a ** (x / 2); a ** (4 - s / 2); a ** Math.log10(x); a ** 1.5")).toEqual(["a ** 0.5", "a ** x", "a ** (x / 2)",
       "a ** (4 - s / 2)", "a ** Math.log10(x)", "a ** 1.5"]);
+  });
+
+  it("lists integer exponents other than 0, 1 and 2 unless the base is a literal power of two (#861)", () => {
+    const check = (source: string): string[] => {
+      const file = ts.createSourceFile("t.ts", source, ts.ScriptTarget.Latest, true), out: string[] = [];
+      const visit = (node: ts.Node): void => {
+        if (ts.isBinaryExpression(node) && node.operatorToken.kind === K.AsteriskAsteriskToken && !isPortableByForm(node.left, node.right, file)) out.push(node.getText(file));
+        if (ts.isCallExpression(node) && node.expression.getText(file) === "Math.pow" && !isPortableByForm(node.arguments[0]!, node.arguments[1]!, file)) out.push(node.getText(file));
+        ts.forEachChild(node, visit);
+      };
+      visit(file);
+      return out;
+    };
+    expect(check("x ** 0; x ** 1; x ** 2; Math.pow(x, 2); 2 ** 10; 2 ** -3; 4 ** (n | 0); 0.5 ** (2 * 3 - 1); 2 ** (b >> 1); Math.pow(2, 7)")).toEqual([]);
+    expect(check("x ** 3; x ** -1; x ** 16; Math.pow(x, 3); 10 ** 3; 3 ** 2.5; 2 ** n; 2 ** 0.5; x ** n")).toEqual(["x ** 3", "x ** -1", "x ** 16",
+      "Math.pow(x, 3)", "10 ** 3", "3 ** 2.5", "2 ** n", "2 ** 0.5", "x ** n"]);
   });
 });

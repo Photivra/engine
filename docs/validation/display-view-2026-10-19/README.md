@@ -25,7 +25,7 @@ SSIM; false colour; slanted-edge MTF50 in cycles per display pixel; the display 
 
 - case 138, 12 MP phone, Quality, uniform 18 % grey, f/8, ISO 6400, 800 wide (16 × 16): predicted noise ÷ reference
   R 1.164, G 1.133, B 1.030 against the 0.85–1.15 limit. It is the known limit of the Quality noise model below,
-  recorded with case 92 under #379 and accepted for 2.6.0 by the owner's decision of October 20, 2026; the limit is
+  recorded with case 92 under #379 and accepted for 2.6.0 (October 20, 2026); the limit is
   unchanged.
 
 **Known limit (Quality, #379).** Where a display pixel covers few sensor pixels, the Quality view's noise has too much

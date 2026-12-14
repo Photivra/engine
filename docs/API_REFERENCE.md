@@ -1,6 +1,6 @@
 # Public API reference
 
-Generated from the exact root exports for **@photivra/engine 2.30.0 / root contract 2.30.0** by `node scripts/generate-api-reference.mjs`. No module deep import is supported.
+Generated from the exact root exports for **@photivra/engine 2.31.0 / root contract 2.31.0** by `node scripts/generate-api-reference.mjs`. No module deep import is supported.
 
 Use [the developer guide](https://github.com/Photivra/engine/blob/main/docs/DEVELOPERS.md) for executable paths and scientific boundaries. Types are contracts, not runtime validation: parse untrusted data, preserve units/reference frames, read assessment blockers, and retain evidence/limitations. Optional properties do not imply a universal default. Model/schema IDs remain independent of the distribution.
 
@@ -1089,6 +1089,15 @@ Start here to find a function by task. [Using Photivra from an agent](AGENT_GUID
 | --- | --- |
 | [`GENERIC_THIRD_STOP_ISO_SETTINGS`](api/equipment-generic-iso-settings.md#generic_third_stop_iso_settings) | Runtime |
 | [`GENERIC_WHOLE_STOP_ISO_SETTINGS`](api/equipment-generic-iso-settings.md#generic_whole_stop_iso_settings) | Runtime |
+
+## equipment/generic-lens-by-id.ts
+
+[Detailed contracts](api/equipment-generic-lens-by-id.md) · [Source](https://github.com/Photivra/engine/blob/main/src/equipment/generic-lens-by-id.ts)
+
+| Export | Kind |
+| --- | --- |
+| [`resolveGenericLensById`](api/equipment-generic-lens-by-id.md#resolvegenericlensbyid) | Runtime |
+| [`ResolveGenericLensByIdInput`](api/equipment-generic-lens-by-id.md#resolvegenericlensbyidinput) | Type |
 
 ## equipment/generic-lens-catalogue-data.ts
 

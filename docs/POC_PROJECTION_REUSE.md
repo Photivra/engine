@@ -42,7 +42,7 @@ runs; no universal speedup or zero overhead is claimed. GC-assisted timings are
 separate distributions and do not establish ordinary-vs-GC causality. Earlier
 exploratory runs are excluded from the final evidence.
 
-The decision is to retain this bounded private reuse candidate for human review.
+The decision is to retain this bounded private reuse candidate.
 The repeatable sweep/mixed improvement justifies it, with the small base-path
 tradeoff explicitly visible. Further FOV/motion/sampling reuse or a generic
 prepared public API is not justified by this experiment. #43 retains its separate

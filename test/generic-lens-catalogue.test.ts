@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 /**
- * #549: the generic lens catalogue's data (30 lenses and, #554, 3 phone lenses, owner's names, apertures, close focus, projections, set baselines and
+ * #549: the generic lens catalogue's data (30 lenses and, #554, 3 phone lenses, names, apertures, close focus, projections, set baselines and
  * adjustments), its resolution on a sensor, the seeded focus-scatter sampler, and the PSF builder (against the engine's own
  * diffraction kernels, its sampling, and the orientation of coma and lateral colour).
  */
@@ -18,7 +18,7 @@ const FULL_FRAME = { widthMm: 36, heightMm: 24 };
 const EVIDENCE = [{ sourceOrigin: "photivra" as const, sourceReference: "test:generic-lens-catalogue", reuseStatus: "photivra-owned" as const }];
 
 describe("the generic lens catalogue (#549)", () => {
-  it("defines the owner's 33 lenses: 17 professional, 13 consumer and 3 phone (#554), named PV <focal> <aperture>", () => {
+  it("defines the 33 lenses: 17 professional, 13 consumer and 3 phone (#554), named PV <focal> <aperture>", () => {
     const pro = [[8, 3.5, "PV 8 3.5 Fisheye Pro"], [10, 3.2, "PV 10 3.2 Pro"], [15, 2.8, "PV 15 2.8 Fisheye Pro"], [16, 1.8, "PV 16 1.8 Pro"], [20, 1.4, "PV 20 1.4 Pro"],
       [24, 1.4, "PV 24 1.4 Pro"], [35, 1.2, "PV 35 1.2 Pro"], [50, 1.2, "PV 50 1.2 Pro"], [85, 1.2, "PV 85 1.2 Pro"], [100, 2.8, "PV 100 2.8 Macro Pro"], [200, 2, "PV 200 2 Pro"],
       [300, 2.8, "PV 300 2.8 Pro"], [400, 2.8, "PV 400 2.8 Pro"], [500, 4, "PV 500 4 Pro"], [600, 4, "PV 600 4 Pro"], [800, 5.6, "PV 800 5.6 Pro"], [1200, 8, "PV 1200 8 Pro"]] as const;
@@ -90,7 +90,7 @@ describe("the generic lens catalogue (#549)", () => {
     expect(resolveGenericLens({ lensId: "pv-15-2.8-fisheye-pro", activeImagingArea: FULL_FRAME }).imageCircleRadiusMm!).toBeGreaterThan(Math.hypot(18, 12) - 0.5);
   });
 
-  it("gives every set baseline the owner's ordering: professional better than consumer", () => {
+  it("gives every set baseline its ordering: professional better than consumer", () => {
     const pro = GENERIC_LENS_SET_BASELINES.professional, consumer = GENERIC_LENS_SET_BASELINES.consumer;
     for (const key of Object.keys(pro) as (keyof typeof pro)[]) {
       if (key === "breathingFraction") expect(Math.abs(pro[key])).toBeLessThan(Math.abs(consumer[key]));
@@ -253,8 +253,18 @@ describe("the catalogue PSF builder (#549)", () => {
       // Lateral colour moves the 450 nm image outward and the 650 nm image inward by L·R·H·D(λ).
       const radial = (m: { x: number; y: number }): number => (m.x * ux + m.y * uy) * 2;
       const expected = (nm: number): number => lens.character.lateralColor.fraction * lens.halfDiagonalMm * 1000 * genericLensDispersion(nm);
-      expect(radial(blue)).toBeCloseTo(expected(450), 0);
-      expect(radial(red)).toBeCloseTo(expected(650), 0);
+      // #837: alignKernelCentroid moves the centroid onto the model's shift (#589; the cells' own quantized centroid is replaced). When it
+      // leaves through its threshold the residual is under 1e-9 sites per axis; after its 8-pass cap there is no bound (other nodes of
+      // this profile end there at 4e-6 to 9e-6 sites). These corner nodes leave through the threshold after 3 or 4 shifts per axis, so
+      // the radial moment is within (|ux| + |uy|)·1e-9 sites of the shift, in µm at the 2 µm pitch.
+      const tolerance = (Math.abs(ux) + Math.abs(uy)) * 1e-9 * 2;
+      for (const [m, nm] of [[blue, 450], [red, 650]] as const) {
+        const label = sx + "," + sy + " " + nm + " nm";
+        expect(Math.abs(radial(m) - expected(nm)), label).toBeLessThanOrEqual(tolerance);
+        // The comparison fails when the expected shift moves by 2 × the tolerance either way. The tolerance's tightness is shown by
+        // the measured residual (1.2e-10 µm at most) and by the threshold raised to 1e-6 sites failing the line above, not by this one.
+        for (const side of [1, -1]) expect(Math.abs(radial(m) - (expected(nm) + side * 2 * tolerance)), label).toBeGreaterThan(tolerance);
+      }
       expect(radial(blue)).toBeGreaterThan(0);
       expect(radial(red)).toBeLessThan(0);
     }

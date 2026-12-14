@@ -381,7 +381,7 @@ describe("what-if labels (2.28.0)", () => {
 });
 
 describe("what-if noise check without a measurement (2.28.0)", () => {
-  // #719, owner decision 2026-11-21 (option b): a file whose noise cannot be measured stays allowed, and the result says the
+  // #719, 2026-11-21 (option b): a file whose noise cannot be measured stays allowed, and the result says the
   // NoiseProfile was not verified.
   it("allows a file whose noise cannot be measured and says its NoiseProfile was not verified", async () => {
     const note = "The file's noise could not be measured, so its NoiseProfile was not verified.";

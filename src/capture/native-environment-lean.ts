@@ -421,8 +421,10 @@ function geometry(t: Template, k: PlanConstants, frame: NativeEnvironmentLeanFra
                 if (!Number.isFinite(reference.z) || reference.z <= 0) return undefined;
                 lx = pd * (reference.x / reference.z); ly = pd * (reference.y / reference.z); lz = pd;
               } else {
-                const scale = k.mappedScaleMm!, reference = applyPhysicalCameraRotation(k.lensMapping.mapping.outsideImageCircle === "backward-ray" &&
-                  !insideRadialImageCircle(model, scale, Math.hypot(ideal.x, ideal.y)) ? { x: 0, y: 0, z: -1 } : lensProjectionDirectionValue(model, scale, ideal.x, ideal.y), displacement, "camera-to-reference");
+                // Outside the image circle the ray looks straight back whatever the rotation, as the full planner's.
+                const scale = k.mappedScaleMm!, reference = k.lensMapping.mapping.outsideImageCircle === "backward-ray" &&
+                  !insideRadialImageCircle(model, scale, Math.hypot(ideal.x, ideal.y)) ? { x: 0, y: 0, z: -1 } :
+                  applyPhysicalCameraRotation(lensProjectionDirectionValue(model, scale, ideal.x, ideal.y), displacement, "camera-to-reference");
                 lx = reference.x; ly = reference.y; lz = reference.z;
               }
               const length = hypot3(lx, ly, lz);

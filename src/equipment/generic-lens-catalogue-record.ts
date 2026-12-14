@@ -11,11 +11,14 @@ import { InvalidConfigurationError } from "../core/configuration-error.js";
 import { GENERIC_LENS_CATALOGUE, GENERIC_LENS_SET_BASELINES, type GenericLensAdjustments, type GenericLensCatalogueEntry } from "./generic-lens-catalogue-data.js";
 import { resolveGenericLensRecordFor, type GenericLensCharacterValues, type GenericLensRecord, type ResolvedGenericLens } from "./generic-lens-record.js";
 
-/** @internal The catalogue entry of an id, or a domain error naming the ids. */
-export function genericLensEntry(lensId: unknown): GenericLensCatalogueEntry {
+/**
+ * @internal The catalogue entry of an id, or a domain error naming the ids under `name`, the caller's option (#883: "lens.catalogue" or
+ * "lens.catalogue.kind" in a capture, "catalogue" or "catalogue.kind" in the framing functions; default "lensId").
+ */
+export function genericLensEntry(lensId: unknown, name = "lensId"): GenericLensCatalogueEntry {
   // Strict equality with an entry's id (a string): a value that is not a string finds none.
   const found = GENERIC_LENS_CATALOGUE.find((lens) => lens.lensId === lensId);
-  if (!found) throw new InvalidConfigurationError("lensId must be a generic lens catalogue id (GENERIC_LENS_IDS), for example \"pv-50-1.2-pro\" or \"pv-50-1.8\".");
+  if (!found) throw new InvalidConfigurationError(name + " must be a generic lens catalogue id (GENERIC_LENS_IDS), for example \"pv-50-1.2-pro\" or \"pv-50-1.8\".");
   return found;
 }
 

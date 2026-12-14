@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 /**
- * #731 (owner decision 2026-11-21: fast and exact requests): a capture's tabulated RAW path with kernels (diffraction, a small defocus
+ * #731 (2026-11-21: fast and exact requests): a capture's tabulated RAW path with kernels (diffraction, a small defocus
  * disc) on a chart or material scene takes the display view's per-tap sum of the pre-integrated spectral radiance (#643, #653): one
  * set of (2R + 1)² taps per site instead of one per lattice group (N² groups for an N × N box pixel aperture). The same sum regrouped:
  * the expected electrons agree with the per-material sums to rounding (measured below), and the run-time check against the chain

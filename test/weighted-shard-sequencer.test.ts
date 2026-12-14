@@ -40,7 +40,7 @@ describe("weighted coverage shards", () => {
     expect(partition(["new", "a", "b", "c"], 2, { a: 1, b: 2, c: 9 })).toEqual([["c"], ["b", "new", "a"]]);
   });
 
-  // #665 (owner decision 2026-11-21): a file without a recorded time may be the slowest of its part, so it starts first.
+  // #665 (2026-11-21): a file without a recorded time may be the slowest of its part, so it starts first.
   it("starts files without a recorded time first, then the recorded ones longest first", () => {
     expect(startOrder(["a", "new", "b", "c"], { a: 1, b: 2, c: 9 })).toEqual(["new", "c", "b", "a"]);
     expect(startOrder(["a", "zeta", "b", "alpha"], { a: 1, b: 2 })).toEqual(["alpha", "zeta", "b", "a"]);
@@ -63,9 +63,10 @@ describe("weighted coverage shards", () => {
     expect(longest[1], longest[0]).toBeLessThanOrEqual(900_000);
   });
 
-  // #665 (owner decision 2026-11-21): a new test file needs a time in test/shard-weights.json in the pull request that adds it, so
+  // #665 (2026-11-21): a new test file needs a time in test/shard-weights.json in the pull request that adds it, so
   // several new slow files cannot land in one part at the median's weight. Enter an estimate by hand (its local time under coverage
-  // times about 2.8); measured times come at the next full re-record from all ten `coverage-timings-k` artifacts of one run
+  // times the CI-to-local ratio of the machine it was timed on: about 2.8 on Apple silicon with --maxWorkers=4, about 1.5 on a 4-CPU
+  // Intel Xeon with --maxWorkers=2; docs/DEVELOPERS.md); measured times come at the next full re-record from all ten `coverage-timings-k` artifacts of one run
   // (scripts/record-shard-weights.mjs rewrites the whole table). The table also names no file that no longer exists.
   it("has a recorded time for every test file, and none for a file that no longer exists", () => {
     const recorded = Object.keys(weights.files);

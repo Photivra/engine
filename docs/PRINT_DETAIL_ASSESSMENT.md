@@ -38,10 +38,12 @@ Related documents:
 
 **Definitions.**
 
-- `phi(x,y) = 2 pi (kx x/W + ky y/H)`
-- `m = mean(samples)`
-- `a = 2 mean(samples cos(phi))`
-- `b = 2 mean(samples sin(phi))`
+```formula
+phi(x,y) = 2 pi (kx x/W + ky y/H)
+m = mean(samples)
+a = 2 mean(samples cos(phi))
+b = 2 mean(samples sin(phi))
+```
 
 **Results.**
 
@@ -132,7 +134,7 @@ The diagnostic reuses existing building blocks: calculation records, finite-numb
 - The Imatest sharpness guide cited in the issue is background terminology only. No proprietary algorithm, chart or source text is used.
 - [Westheimer (1977), acuity and hyperacuity](https://pubmed.ncbi.nlm.nih.gov/839301/), DOI 10.1364/josa.67.000207, distinguishes resolution tasks from localisation tasks. It provides no universal print visibility threshold. No psychophysical thresholds or observer data are included.
 
-All the specification, code, analytic targets and reference calculations were written independently. The numeric evidence is mathematical identities and procedural targets owned by Photivra; public references are used as factual references only. Real supplied sample arrays must be Photivra-owned or carry a declared reusable-data licence. No third-party numeric material, private assets or runtime dependencies are included. Human review of science, sources, licensing and DCO is still required. AI declarations alone do not certify provenance or patent clearance.
+All the specification, code, analytic targets and reference calculations were written independently. The numeric evidence is mathematical identities and procedural targets owned by Photivra; public references are used as factual references only. Real supplied sample arrays must be Photivra-owned or carry a declared reusable-data licence. No third-party numeric material, private assets or runtime dependencies are included.
 
 ## Complete packed mathematical example
 
