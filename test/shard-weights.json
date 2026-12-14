@@ -448,6 +448,7 @@
   "test/sensor-geometry.test.ts": 13,
   "test/sensor-native-report.test.ts": 2680,
   "test/sensor-profile-auto-iso.test.ts": 21770,
+  "test/sensor-profile-check.test.ts": 13000,
   "test/sensor-profile-pins.test.ts": 6309,
   "test/sensor-profiles-2-25.test.ts": 72450,
   "test/sensor-profiles.test.ts": 58837,

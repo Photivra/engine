@@ -109,7 +109,7 @@ describe("root exports reject malformed input with domain errors (API review #4)
     "prepareDisplayView", "serializeSimulatedCaptureDngFromParts", "simulateCapture", "simulateCaptureFromParts", "simulateDisplayView", "simulateExposureBuildUp", "simulateIdealReference", "simulatePackedSensorRaw", "simulateSensorRawFrame",
     // 2.25 (#620): serializeRewrittenDng's own allowlist ("serializeRewrittenDng: unknown input field ...").
     "serializeRewrittenDng",
-    // 2.25 (#635): a whole sensor profile record, checked by parseSensorProfile as a capture checks it ("Unknown profile field: ...").
+    // 2.25 (#635): a whole sensor profile record, checked by parseSensorProfile as a capture checks it (2.32.0, #938: "profile has unknown field ...").
     "resolveSensorProfileIsoSettings",
     // #739 (2.28.0): the capture request, checked as simulateCapture checks it; its second argument has its own allowlist ("measure").
     "simulateFalseColor",

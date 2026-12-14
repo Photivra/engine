@@ -2,6 +2,26 @@
 
 The package and root API versions are recorded once in [Navigation](../API_REFERENCE.md) · [Developer guide](https://github.com/Photivra/engine/blob/main/docs/DEVELOPERS.md). Generated signatures retain independent schema/model versions. Only the exports listed here are root-package contracts; module-local helpers are not supported deep imports.
 
+## parseSensorProfile
+
+The profile record checked strictly: every field present, no unknown field, each value in range, base ISO no higher than
+the maximum, and a dual-gain switch above base ISO with its storage limit (no switch: one read noise, no storage limit).
+2.32.0 (#939): the record's ranges and rules are the ones the capture's body builder enforces, so a record accepted here is one
+`simulateCapture`'s `sensor.profile` accepts (rules about the rest of a request, such as a phone profile's lenses, stay with the
+capture): PRNU 0 to 0.5 and DSNU 0 to 5 (the fixed-pattern parser's limits), and with a switch at or below `maximumIso` a
+`highGainFullWellElectrons` that holds the charge of the switch ISO, full well / min(switch ISO / base ISO, maximumAnalogGain).
+Refusals are `InvalidConfigurationError`s naming the field (`path` and the field's path below it).
+2.32.0 (#940): returns a plain-data copy of the record it checked, frozen all the way down: each of the record's own enumerable
+fields is read once, so a getter or a Proxy cannot give the check one value and the capture another, and a field that is
+inherited or not enumerable is missing, as in `parseGenericLensRecord` (#842, #882).
+Exported from the package root in 2.32.0 (#938), to check a caller's own record before a capture.
+
+```ts
+export function parseSensorProfile(value: unknown, path = "sensor.profile"): SensorProfile;
+```
+
+This call is synchronous; any supplied provider must follow its explicit synchronous contract.
+
 ## SENSOR_PROFILE_ISO_MARKINGS
 
 Third-stop ISO markings from ISO 32 to 102 400 (S = 100·2^(k/3), rounded; the tiers' list in the middle): a profile's ISO settings.

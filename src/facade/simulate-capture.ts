@@ -2866,8 +2866,9 @@ async function runCaptureBody(options: SimulateCaptureOptions, run: CaptureRun,
   if (!(SIMULATE_CAPTURE_METERING_MODES as readonly unknown[]).includes(metering)) fail('exposure.metering must be "scene-average" or "grey-card".');
   const mode = pick<SimulateCaptureExposureMode>(exposureOptions, "mode", "exposure.mode", "manual", "Manual exposure.");
   if (!["manual", "aperture-priority", "shutter-priority", "program"].includes(mode)) fail("Unknown exposure mode.");
-  // #554: a profile whose range starts above ISO 100 defaults to its base ISO.
+  // #554: a profile whose range starts above ISO 100 defaults to its base ISO; #941: one whose range ends below ISO 100, to its highest ISO.
   const isoOption = profile && profile.baseIso > DEFAULTS.iso ? pick<unknown>(exposureOptions, "iso", "exposure.iso", profile.baseIso, "The sensor profile's base ISO.") :
+    profile && profile.maximumIso < DEFAULTS.iso ? pick<unknown>(exposureOptions, "iso", "exposure.iso", profile.maximumIso, "The sensor profile's highest ISO, below ISO 100.") :
     pick<unknown>(exposureOptions, "iso", "exposure.iso", DEFAULTS.iso, "ISO 100, the tiers' base ISO.");
   // #516: "auto" resolves the ISO with the mode's Auto ISO resolver; NaN marks the ISO as not yet known.
   const automaticIso = isoOption === "auto";
@@ -2886,7 +2887,7 @@ async function runCaptureBody(options: SimulateCaptureOptions, run: CaptureRun,
   // the anchor takes the shortest shutter instead, a lower N²/t; the meter, the resolvers and the program line all measure from the anchor.
   // An f-number clamped to the lens's range (#583 limits the program line's f/4 and f/16 with it).
   // #554: a profile whose range starts above ISO 100 takes the same N²/(t·S) at its base ISO (a shorter t). #614 shares the code (program-exposure.ts).
-  const { clamp, sameShutter, reference } = facadeExposureAnchor(lensRange, capabilities.shutter.minimumSeconds, profile?.baseIso), referenceAperture = reference.aperture;
+  const { clamp, sameShutter, reference } = facadeExposureAnchor(lensRange, capabilities.shutter.minimumSeconds, profile?.baseIso, profile?.maximumIso), referenceAperture = reference.aperture;
   // #886 (#730 facade-05): a fixed setting outside the camera's range or setting grid is refused by its option and range; the
   // resolvers name their own fields (manualAperture, manualShutterSeconds, isoControl.iso). `offer` replaces both sentences. A caller
   // preset without the reference's aperture or shutter failed in the resolvers in every mode ("referenceExposure.aperture lies outside

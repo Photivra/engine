@@ -1,5 +1,29 @@
 # Changelog
 
+## Unreleased
+
+- **A check for a caller's sensor profile record (#938).** `parseSensorProfile(record, path?)` is exported from the package root:
+  the capture's own check of `sensor.profile`, so an application can refuse a person's own profile when it is entered. It returns
+  a plain-data copy, frozen all the way down, or throws an `InvalidConfigurationError` naming the field under `path` (default
+  `"sensor.profile"`). One new root export.
+- **Fixes, each with a test that fails without it:**
+  - *A record the check accepted could be refused by the capture (#939).* The record's ranges now include the body's own limits:
+    `fixedPattern.prnu` 0 to 0.5 (was 0 to 1), `fixedPattern.dsnu` 0 to 5 (was 0 to 100), and with a dual-gain switch at or below
+    `maximumIso`, `highGainFullWellElectrons` at least full well / min(switch ISO / base ISO, `maximumAnalogGain`). Each such record
+    was already refused by `simulateCapture`; `calculateSensorProfileFrame` and `resolveSensorProfileIsoSettings` now refuse it too.
+    Every catalogue profile passes unchanged. A seeded test of 160 in-range records checks that each one the check accepts renders,
+    with and without fixed-pattern noise.
+  - *The record is read once (#940).* The check reads each of the record's own enumerable fields once into a copy and checks that;
+    the capture, the frame and the ISO settings use the copy. An inherited or non-enumerable field is missing (as for the lens record,
+    #882), and a getter can no longer pass the check with one value and reach the capture with another.
+  - *A profile whose ISO range ends below ISO 100 (#941)* defaults to its highest ISO, with the exposure anchor at that ISO; before,
+    it rendered only with a manual `exposure.iso`.
+- **Sizes.** The capture worker's on-demand row measures 52,033 B gzip (2.31.0: 51,970 B), its limit set to that row (pending
+  the owner's review); the fast row stays within its limit (338,636 B). The lens record check and the sensor profile check share one
+  read-once copy function.
+- **Refusal text.** An unknown field of a sensor profile record is refused as `sensor.profile has unknown field "x".` (was
+  `Unknown sensor.profile field: x.`), as the other record parsers refuse it.
+
 ## 2.31.0 — published December 14, 2026
 
 A minor release: refusals that name the caller's option in place of late failures, for camera presets and Auto ISO, settings,

@@ -1291,6 +1291,7 @@ Start here to find a function by task. [Using Photivra from an agent](AGENT_GUID
 
 | Export | Kind |
 | --- | --- |
+| [`parseSensorProfile`](api/equipment-sensor-profile-record.md#parsesensorprofile) | Runtime |
 | [`SENSOR_PROFILE_ISO_MARKINGS`](api/equipment-sensor-profile-record.md#sensor_profile_iso_markings) | Runtime |
 | [`SensorProfile`](api/equipment-sensor-profile-record.md#sensorprofile) | Type |
 | [`SensorProfileValueKind`](api/equipment-sensor-profile-record.md#sensorprofilevaluekind) | Type |

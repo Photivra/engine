@@ -5683,7 +5683,7 @@ Beyond the line's ends the resolver holds them as before. A range that holds f/4
 bytes. The limited line is recorded as its profile (id `"facade-generic-program-line-lens-range"`), with node stops measured from the
 capture's exposure anchor (f/8, 1/125 s; the same N²/t at the range's aperture nearest f/8; or, #585, that aperture at the
 body's shortest shutter when the same N²/t would need a shorter one). A sensor profile whose base ISO is above 100 moves the
-anchor to a shorter shutter (the same N²/(t·S) at its base ISO); its line has the same f/16, f/4 and shutter nodes with stops
+anchor to a shorter shutter (the same N²/(t·S) at its base ISO; from 2.32.0, #941, one whose range ends below ISO 100 to a longer one at its highest ISO); its line has the same f/16, f/4 and shutter nodes with stops
 measured from that anchor, recorded under the id `"facade-generic-program-line-base-iso"` (#673). An approximation of a generic
 program, not a manufacturer's.
 
@@ -7687,6 +7687,22 @@ or labelled design values, with no maker or product named. `simulateCapture({ se
 it replaces the body's ISO range, readout regimes, readout time and fixed-pattern noise, and the #555 characteristics
 override it one at a time. `resolveSensorProfile(id)` returns one profile; `SENSOR_PROFILE_ISO_ANCHOR` is the ISO anchor its base ISO is re-rated from. Values, sources and the ISO
 rating: [SENSOR_PROFILES.md](https://github.com/Photivra/engine/blob/main/docs/SENSOR_PROFILES.md).
+
+`parseSensorProfile(record, path?)` (2.32.0, #938) is the capture's check of a profile record, to refuse a person's own record
+when it is entered: it returns a frozen plain-data copy, or throws an `InvalidConfigurationError` naming the field. A record it
+accepts is one `sensor.profile` accepts; the rest of the request (lens, pitch, characteristics) is checked by the capture.
+
+```ts
+import { InvalidConfigurationError, parseSensorProfile, resolveSensorProfile, simulateCapture } from "@photivra/engine";
+
+const entered = { ...resolveSensorProfile("aps-c-26mp-bsi-2020s"), id: "own-1", name: "My sensor", peakQuantumEfficiency: 0.6 };
+try {
+  const profile = parseSensorProfile(entered, "own");
+  await simulateCapture({ scene: { preset: "uniform" }, sensor: { profile } });
+} catch (error) {
+  if (error instanceof InvalidConfigurationError) console.log(error.message); // for example "own.peakQuantumEfficiency must be a number from 0.05 to 0.9."
+}
+```
 
 ```ts
 import { SENSOR_PROFILES, simulateCapture } from "@photivra/engine";

@@ -1909,7 +1909,9 @@ export { EXPOSURE_BUILD_UP_MAXIMUM_FRACTIONS, EXPOSURE_BUILD_UP_STREAM_BASE, sim
   type SimulateExposureBuildUpResult } from "./facade/exposure-build-up.js";
 export type { SimulateCaptureSensorCharacteristics, SimulateCaptureSensorReport, SimulateCaptureNoiseComponents, SimulateCaptureNativeSensorReport, SimulateCaptureMidGreyFigure } from "./sensor/sensor-characteristics.js";
 export { SENSOR_PROFILES, SENSOR_PROFILE_IDS, resolveSensorProfile } from "./equipment/sensor-profiles.js";
-export { SENSOR_PROFILE_ISO_ANCHOR, SENSOR_PROFILE_ISO_MARKINGS, resolveSensorProfileIsoSettings, type SensorProfile, type SensorProfileValueKind } from "./equipment/sensor-profile-body.js";
+export { SENSOR_PROFILE_ISO_ANCHOR, SENSOR_PROFILE_ISO_MARKINGS, resolveSensorProfileIsoSettings, type SensorProfile, type SensorProfileValueKind,
+  // 2.32.0 (#938): a caller's profile record checked as a capture checks it, before any capture.
+  parseSensorProfile } from "./equipment/sensor-profile-body.js";
 export { calculateSensorProfileFrame, type CalculateSensorProfileFrameInput, type SensorProfileFrame } from "./equipment/sensor-profile-frame.js";
 export type { SimulateCaptureSubjectMotion } from "./motion/subject-motion.js";
 // #641: the hand-shake trajectory of `motion.handheld`.

@@ -10,7 +10,7 @@
 
 import { InvalidConfigurationError } from "../core/configuration-error.js";
 import { rejectUnknownFields, requireInputObject } from "../core/record-validation.js";
-import { checkFieldRanges, fieldsAt, type FieldRange } from "../core/field-ranges.js";
+import { checkFieldRanges, fieldsAt, plainFieldsCopy, type FieldRange } from "../core/field-ranges.js";
 import type { GenericLensCharacterValues, GenericLensRecord } from "./generic-lens-record.js";
 
 /**
@@ -50,7 +50,7 @@ const SCHEMA: Readonly<Record<string, FieldRange>> = /* @__PURE__ */ Object.assi
  */
 export function parseGenericLensRecord(value: unknown, path = "record"): GenericLensRecord {
   requireInputObject(value, path);
-  return checkGenericLensRecord(plainRecord(value as object, "", path), path);
+  return checkGenericLensRecord(plainFieldsCopy(SCHEMA, value, "", path), path);
 }
 
 /**
@@ -82,26 +82,6 @@ function knownFields(record: Record<string, unknown>, prefix: string, path: stri
     const child = record[key];
     if (SCHEMA[prefix + key] === 0 && typeof child === "object" && child !== null) knownFields(child as Record<string, unknown>, prefix + key + ".", path + "." + key);
   }
-}
-
-/**
- * #842: `record` at `prefix` (refusals name `path`) as plain data, each field read once. Unknown fields are refused first, as the other
- * record parsers refuse them (`<path> has unknown field "x".`), then the schema's fields are read in its order (only the record's own
- * enumerable fields, #882) and a nested record of the schema is copied likewise, so the refusals come in the order they always have. The
- * copy keeps the record's own field order, then the schema's fields it does not own; an array stays an array (refused as one by the
- * check). Every level is frozen, so the record returned is frozen all the way down (#683).
- */
-function plainRecord(record: object, prefix: string, path: string): Record<string, unknown> {
-  const known = fieldsAt(SCHEMA, prefix), own = Object.keys(record), out: Record<string, unknown> = Array.isArray(record) ? ([] as unknown as Record<string, unknown>) : {};
-  rejectUnknownFields(record, known, path);
-  // The record's own field order, kept by placeholders that the reads below overwrite (no field outside the schema is left: refused above).
-  for (const key of own) out[key] = 0;
-  for (const key of known) {
-    // #882: only the record's own enumerable fields count, as in a capture's copy of lens.catalogue.record.
-    const value = own.includes(key) ? (record as Record<string, unknown>)[key] : undefined;
-    out[key] = SCHEMA[prefix + key] === 0 && typeof value === "object" && value !== null ? plainRecord(value, prefix + key + ".", path + "." + key) : value;
-  }
-  return Object.freeze(out);
 }
 
 /**

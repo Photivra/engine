@@ -6563,6 +6563,11 @@
       "kind": "runtime"
     },
     {
+      "name": "parseSensorProfile",
+      "source": "src/equipment/sensor-profile-record.ts",
+      "kind": "runtime"
+    },
+    {
       "name": "parseSensorRateTemporalStationarityProfile",
       "source": "src/sensor/constant-rate-temporal-integration.ts",
       "kind": "runtime"
