@@ -497,7 +497,8 @@ The display view's row is the difference of two bundles' eager gzip: it rose bec
   ∝, ≤ or ≥ aligns its sign with the = signs. The site has one dark theme, whatever the reader's color-scheme setting, with
   section headings in yellow (#e6c02a); print sets black on white with its own tokens.
 - **Print layout and the focused header link (#935, #936).** A documentation page prints in one column at any paper width;
-  on paper of 64rem or more (US Letter landscape) the article printed in the hidden side column's 15rem track, about 240 px
+  when the printable width was 64rem or more (A4 landscape with common margins; US Letter landscape only without margins)
+  the article printed in the hidden side column's 15rem track, about 240 px
   wide. At 320 px a header link reached by keyboard is shown in full with its outline: Releases, the row's last link, stayed
   under the row's end fade and past the screen's edge (about 328 px in a 320 px viewport), since browsers do not scroll a link
   that is already partly in view. The focused link is now the row's scroll snap area, so the row scrolls it in. The site

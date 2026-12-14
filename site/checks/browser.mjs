@@ -454,7 +454,7 @@ export async function checkBrowser(directory, { all = false, log = (line) => pro
         const reached = new Set();
         for (let index = 0; index < 20; index++) {
           await tab();
-          const state = await session.evaluate(`${frames(1)}.then(() => ({ text: document.activeElement.textContent.trim(),
+          const state = await session.evaluate(`${frames(2)}.then(() => ({ text: document.activeElement.textContent.trim(),
             search: document.activeElement.matches("header form.search *"), failures: ${HEADER_FOCUS_PROBE} }))`);
           if (state.search) break;
           if (state.failures === null) continue;
@@ -542,8 +542,9 @@ export async function checkBrowser(directory, { all = false, log = (line) => pro
       sheet.insertRule(".prose table.pin tbody th { background: #111113 !important }", sheet.cssRules.length); return true; })()`);
     const smudged = await session.evaluate(PRINT_PROBE);
     if (!smudged.some((f) => f.startsWith("text p")) || !smudged.some((f) => f.includes("rgb(17, 17, 19)"))) findings.fail(`${current}: the print probe misses gray text or a dark pinned cell (${JSON.stringify(smudged)})`);
-    // Print layout (#935): one documentation page of each kind on paper at 64rem and wider (1056 px is US Letter landscape,
-    // 1587 px A3 landscape, over 80rem), one column with the article as wide as the page allows.
+    // Print layout (#935): one documentation page of each kind at a printable width of 64rem and more (1056 px is US
+    // Letter landscape without margins, 1587 px A3 landscape, over 80rem), one column with the article as wide as the page
+    // allows.
     const documented = [...new Map(pages.filter((page) => /<div class="wrap doc[" ]/u.test(page.html)).map((page) => [pageKind(page.url), page.url])).values()].sort();
     if (!documented.length) findings.fail("no documentation page to check the print layout on");
     for (const url of documented) {
