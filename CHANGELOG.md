@@ -10,7 +10,7 @@ capture's whole `lens.catalogue` in the pixel query and the framing functions, a
 #868, #882, #883, #884); layered captures back to 2.29.0's CPU time and large blurs read in bands (#848, #888), layered preset
 fixes (#830 to #834, #876, #878, #881), a region estimate by content (#843) and clearer layered refusals (#841, #889); portable
 powers (#829, #861 to #863); GPU allocation errors (#836, #887); bundles (#658, #844); and the documentation site's tables, text
-weight, search page and local preview (#835, #846, #847, #849 to #853, #859, #860, #864, #865, #869, #875, #912); and the fixes of
+weight, search page and local preview (#835, #846, #847, #849 to #853, #859, #860, #864, #865, #869, #875, #912, #935, #936); and the fixes of
 the release review: refusals by name for hostile or out-of-range input, requests read once, the layered digest and texts (#913 to
 #933). It is minor because it
 changes some outputs, refusals and result types (listed first below) and adds 2 root exports (2,149 → 2,151; runtime exports
@@ -496,6 +496,13 @@ The display view's row is the difference of two bundles' eager gzip: it rose bec
   and has a patch key with each patch's published color and its color in the picture (#851). A formula line that starts with ≈,
   ∝, ≤ or ≥ aligns its sign with the = signs. The site has one dark theme, whatever the reader's color-scheme setting, with
   section headings in yellow (#e6c02a); print sets black on white with its own tokens.
+- **Print layout and the focused header link (#935, #936).** A documentation page prints in one column at any paper width;
+  when the printable width was 64rem or more (A4 landscape with common margins; US Letter landscape only without margins)
+  the article printed in the hidden side column's 15rem track, about 240 px
+  wide. At 320 px a header link reached by keyboard is shown in full with its outline: Releases, the row's last link, stayed
+  under the row's end fade and past the screen's edge (about 328 px in a 320 px viewport), since browsers do not scroll a link
+  that is already partly in view. The focused link is now the row's scroll snap area, so the row scrolls it in. The site
+  checks' browser pass covers both, each with a failing fixture.
 - **Search page (#847, #875).** Only the result lists near the screen are laid out (`content-visibility: auto`), and the "needs
   JavaScript" notice is inside `<noscript>`, so the lists no longer move up about 156 px after the first paint.
 - **Local preview (#849, #859, #860, #864, #865).** The documentation site can be built and viewed locally with one command, `npm

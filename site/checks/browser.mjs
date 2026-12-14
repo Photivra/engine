@@ -11,6 +11,10 @@
 //   only on the nested page, each pre's edge at least 1.5:1 against the page and its text at least 4.5:1, the header's
 //   Search button border at least 3:1 with an outline when focused; at 320 px the link row scrolls and the page does not;
 //   section headings at least 4.5:1 against the page, and the numbers of numbered lists inside the screen, there and on the longest list of sections (a guide's contents);
+//   at 320 px each header link focused by Tab shown in full with its outline, inside the viewport and the row and clear of
+//   the row's end fade (#936);
+// - print layout (#935): one documentation page of each kind, printed at 1056 and 1587 px, in one column with the article
+//   as wide as the page allows;
 // - tables (#850, #852), on every page with a table at 1280 and 375 px: no first-column code span or value (.v) on more
 //   than one line box, no <wbr> in a value, other code broken only after a <wbr>, a space or a hyphen and only when over
 //   24 characters, and no sideways scrolling; the probe's own passing and failing fixtures first;
@@ -243,6 +247,52 @@ export const PRINT_PROBE = `(() => {
   return [...failures.keys()];
 })()`;
 
+/**
+ * Print layout (#935): with print media emulated on paper wide enough for the screen's side columns (64rem or more), a
+ * documentation page is one column and its article as wide as the page allows (the page's width inside its padding, or
+ * the article's max-width when that is less). Before the fix the hidden side column kept its 15rem track and the article
+ * printed in it.
+ */
+export const PRINT_LAYOUT_PROBE = `(() => {
+  const doc = document.querySelector("main .doc"), article = doc?.querySelector(":scope > article");
+  if (!doc || !article) return ["no documentation layout (main .doc > article)"];
+  const failures = [], style = getComputedStyle(doc);
+  const columns = style.gridTemplateColumns.trim().split(/\\s+/).length;
+  if (columns !== 1) failures.push("the page is laid out in " + columns + " columns (" + style.gridTemplateColumns + ")");
+  const inner = doc.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+  const max = parseFloat(getComputedStyle(article).maxWidth);
+  const expected = Math.min(inner, Number.isNaN(max) ? Infinity : max), width = article.getBoundingClientRect().width;
+  if (width < expected - 1) failures.push("the article is " + Math.round(width) + " px wide, not " + Math.round(expected) + " px");
+  return failures;
+})()`;
+
+/**
+ * The focused header link (#936), on the active element when it is a header link: the link and its outline (width plus
+ * offset, when that reaches outside the link) inside the viewport, inside the link row's scrollport (the GitHub link at
+ * the end of the brand row is positioned outside the row and is checked against the viewport only), and clear of the
+ * row's end fade (its ::after, sticky at the row's right edge, or at the end of the row's content when scrolled to it).
+ * Returns null when the active element is not a header link.
+ */
+export const HEADER_FOCUS_PROBE = `(() => {
+  const link = document.activeElement;
+  if (!link?.matches?.("header.site nav.primary a")) return null;
+  const style = getComputedStyle(link), ul = link.closest("ul"), row = ul.getBoundingClientRect(), box = link.getBoundingClientRect();
+  const grow = style.outlineStyle === "none" ? 0 : Math.max(0, parseFloat(style.outlineWidth) + parseFloat(style.outlineOffset));
+  const left = box.left - grow, right = box.right + grow, view = document.documentElement.clientWidth;
+  const name = JSON.stringify(link.textContent.trim()), at = " (" + left.toFixed(1) + " to " + right.toFixed(1) + " px";
+  const failures = [];
+  if (left < -0.5 || right > view + 0.5) failures.push(name + " with its outline is outside the viewport" + at + ", viewport " + view + " px)");
+  if (link.closest("li.out")) return failures;
+  const portLeft = row.left + ul.clientLeft, portRight = portLeft + ul.clientWidth;
+  if (left < portLeft - 0.5 || right > portRight + 0.5) failures.push(name + " with its outline is clipped by the link row" + at + ", row shows " + portLeft.toFixed(1) + " to " + portRight.toFixed(1) + " px)");
+  const after = getComputedStyle(ul, "::after");
+  if (after.content !== "none" && after.display !== "none") {
+    const fade = parseFloat(after.width), fadeLeft = Math.min(portLeft + ul.scrollWidth - fade - ul.scrollLeft, portRight - fade);
+    if (right > fadeLeft + 0.5 && left < fadeLeft + fade) failures.push(name + " with its outline is under the row's end fade" + at + ", fade from " + fadeLeft.toFixed(1) + " px)");
+  }
+  return failures;
+})()`;
+
 const frames = (count) => `new Promise((resolve) => { let n = ${count}; const step = () => (--n <= 0 ? resolve(true) : requestAnimationFrame(step)); requestAnimationFrame(step); })`;
 
 export async function checkBrowser(directory, { all = false, log = (line) => process.stdout.write(`${line}\n`) } = {}) {
@@ -277,6 +327,7 @@ export async function checkBrowser(directory, { all = false, log = (line) => pro
       const overflow = await session.evaluate(`${frames(1)}.then(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)`);
       if (overflow > 0) findings.fail(`${current}: scrolls sideways by ${overflow} px at ${width} px wide`);
     };
+    const addRule = (rule) => session.evaluate(`(() => { const sheet = document.styleSheets[document.styleSheets.length - 1]; sheet.insertRule(${JSON.stringify(rule)}, sheet.cssRules.length); return true; })()`);
     // The table probe's own fixtures (section 15: a passing and a failing fixture for each check).
     current = "table probe fixtures";
     const fixture = async (html) => {
@@ -399,7 +450,32 @@ export async function checkBrowser(directory, { all = false, log = (line) => pro
         const narrow = await session.evaluate(PHONE_PROBE);
         if (narrow.rows !== 1 || narrow.rowScroll <= 0) findings.fail(`${url} (320 px, ${value}): the link row does not scroll in one row (${narrow.rows} rows, ${narrow.rowScroll} px)`);
         if (narrow.overflow > 0) findings.fail(`${url} (320 px, ${value}): the page scrolls sideways by ${narrow.overflow} px`);
+        // Keyboard at 320 px (#936): each header link, focused by Tab, is shown in full with its outline.
+        const reached = new Set();
+        for (let index = 0; index < 20; index++) {
+          await tab();
+          const state = await session.evaluate(`${frames(2)}.then(() => ({ text: document.activeElement.textContent.trim(),
+            search: document.activeElement.matches("header form.search *"), failures: ${HEADER_FOCUS_PROBE} }))`);
+          if (state.search) break;
+          if (state.failures === null) continue;
+          reached.add(state.text);
+          for (const failure of state.failures) findings.fail(`${url} (320 px, ${value}): ${failure}`);
+        }
+        if (reached.size !== 6) findings.fail(`${url} (320 px, ${value}): Tab reached ${reached.size} header links, not 6 (${[...reached].join(", ")})`);
       }
+    }
+    // The header focus probe's failing fixture: Releases focused without scrolling the row (and without the row's snap),
+    // so it sits under the fade and past the row's end.
+    current = "header focus probe fixture";
+    await metrics(320, 844);
+    await session.navigate(`${server.origin}/install/`);
+    await addRule("nav.primary ul { scroll-snap-type: none !important; }");
+    const hidden = await session.evaluate(`document.fonts.ready.then(() => ${frames(1)}).then(() => {
+      const ul = document.querySelector("header.site nav.primary ul"); ul.scrollLeft = 0;
+      [...ul.querySelectorAll("li:not(.out) a")].at(-1).focus({ preventScroll: true, focusVisible: true }); ul.scrollLeft = 0;
+      return ${HEADER_FOCUS_PROBE}; })`);
+    if (!hidden?.some((f) => f.includes("under the row's end fade")) || !hidden.some((f) => f.includes("clipped by the link row"))) {
+      findings.fail(`the header focus probe misses a link under the fade and past the row's end (${JSON.stringify(hidden)})`);
     }
 
     // The color patches figure (#851), at 1280 and 375 px.
@@ -466,6 +542,23 @@ export async function checkBrowser(directory, { all = false, log = (line) => pro
       sheet.insertRule(".prose table.pin tbody th { background: #111113 !important }", sheet.cssRules.length); return true; })()`);
     const smudged = await session.evaluate(PRINT_PROBE);
     if (!smudged.some((f) => f.startsWith("text p")) || !smudged.some((f) => f.includes("rgb(17, 17, 19)"))) findings.fail(`${current}: the print probe misses gray text or a dark pinned cell (${JSON.stringify(smudged)})`);
+    // Print layout (#935): one documentation page of each kind at a printable width of 64rem and more (1056 px is US
+    // Letter landscape without margins, 1587 px A3 landscape, over 80rem), one column with the article as wide as the page
+    // allows.
+    const documented = [...new Map(pages.filter((page) => /<div class="wrap doc[" ]/u.test(page.html)).map((page) => [pageKind(page.url), page.url])).values()].sort();
+    if (!documented.length) findings.fail("no documentation page to check the print layout on");
+    for (const url of documented) {
+      current = url;
+      await session.navigate(`${server.origin}${url}`);
+      for (const width of [1056, 1587]) {
+        await metrics(width);
+        for (const failure of await session.evaluate(`${frames(1)}.then(() => ${PRINT_LAYOUT_PROBE})`)) findings.fail(`${url} (print, ${width} px): ${failure}`);
+      }
+    }
+    // Its failing fixture: the screen's two-column grid kept in print.
+    await addRule(".doc { grid-template-columns: 15rem minmax(0, 1fr) !important; }");
+    const narrowPrint = await session.evaluate(`${frames(1)}.then(() => ${PRINT_LAYOUT_PROBE})`);
+    if (!narrowPrint.some((f) => f.includes("2 columns")) || !narrowPrint.some((f) => f.startsWith("the article is"))) findings.fail(`the print layout probe misses a two-column print (${JSON.stringify(narrowPrint)})`);
     await session.send("Emulation.setEmulatedMedia", { media: "", features: [] });
     await scheme("light");
 
@@ -547,7 +640,6 @@ export async function checkBrowser(directory, { all = false, log = (line) => pro
     await session.evaluate("(() => { scrollBy(0, 120); return true; })()");
     if (Math.abs(await headingTop("r-modules")) <= 1) findings.fail("/search/: the anchor probe misses a heading 120 px off the top of the viewport");
 
-    const addRule = (rule) => session.evaluate(`(() => { const sheet = document.styleSheets[document.styleSheets.length - 1]; sheet.insertRule(${JSON.stringify(rule)}, sheet.cssRules.length); return true; })()`);
     const ruleOff = ".searchpage ul.results { content-visibility: visible !important; contain-intrinsic-size: none !important; }";
 
     // Filtered height (#847): only the index lists skip their layout, so a fresh load with a query is as tall as with the

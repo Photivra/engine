@@ -397,9 +397,13 @@
   .hero { padding: 2rem 0; }
   .band { padding: 2rem 0; }
 }
-/* Under 22.5rem (narrow screens, or enlarged text) the row scrolls sideways and fades at its end. */
+/* Under 22.5rem (narrow screens, or enlarged text) the row scrolls sideways and fades at its end. A link reached by
+   keyboard is shown in full, clear of the fade (#936): browsers do not scroll a focused link that is already partly in
+   view, so the focused link is the row's one snap area, and the row snaps it in (its end 2rem from the row's end). With
+   no link focused there is no snap area and the row scrolls freely. */
 @media (width < 22.5rem) {
-  nav.primary ul { justify-content: flex-start; }
+  nav.primary ul { justify-content: flex-start; scroll-snap-type: x mandatory; scroll-padding-inline-end: 2rem; }
+  nav.primary li:not(.out) a:focus-visible { scroll-snap-align: end; }
   nav.primary ul::after {
     content: ""; flex: none; position: sticky; right: 0; width: 2rem; pointer-events: none;
     background: linear-gradient(to right, transparent, var(--ground));
@@ -426,6 +430,8 @@
     --ground: #fff; --surface: #fff; --ink: #000; --muted: #555555; --rule: #767676; --control: #767676; --heading: #000;
   }
   header.site nav, form.search, .side, .toc, footer.site ul, .skip, .pager { display: none; }
+  /* One column at any paper width (#935): the side columns are not printed, so their tracks go too. */
+  .doc, .doc:not(.no-side), .doc.with-toc, .doc.with-toc.no-side { grid-template-columns: minmax(0, 1fr); }
   body, h2, h3 { background: #fff; color: #000; }
   /* Links dark and underlined, the breadcrumb and source links included. */
   a, .crumbs a, .meta a { color: #000; text-decoration: underline; }

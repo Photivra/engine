@@ -20,7 +20,7 @@
     #834, #876, #878, #881), a region estimate by content (#843), clearer refusals (#841, #889);
   - portable powers (#829, #861 to #863), GPU allocation errors (#836, #887), bundles (#658, #844), tests (#837, #866, #877, #912);
   - the documentation site's tables, text weight, search page, local preview and equations, and documents that state facts
-    (#835, #846, #847, #849 to #853, #859, #860, #864, #865, #869, #875);
+    (#835, #846, #847, #849 to #853, #859, #860, #864, #865, #869, #875), print layout and the focused header link (#935, #936);
   - the fixes of the release review, each with a test (#913 to #933; [Release review](#release-review)).
 - **Why a minor version:**
   - Some outputs, refusals and result types change ([Default and output changes](#default-and-output-changes)).
@@ -226,6 +226,11 @@ camera-rotation text (#929), the site preview's HTML cache (#930, pass F), `lens
 the layered preset's macro refusals (#932) and a capture that froze the caller's `lens.psf` (#933, fixed by #920's copy; its
 test is `10d66e72`'s). The CHANGELOG lists each under 2.31.0.
 
+The manual accessibility pass of the site preview (`docs/design/engine-site.md`, section 10) found two more, each filed and
+fixed with a browser-pass check that fails without the fix: documentation pages printed in a narrow column when the printable
+width was 64rem or more (#935), and at 320 px the focused Releases link stayed under the header row's end fade (#936). The browser pass, the site's tests (66 of 66), the site's static checks and
+`npm run docs:check` ran on this fix's tree.
+
 Decisions:
 - **Pass E, finding 1, is not a bug:** a synchronous throw between `pushErrorScope` and `popErrorScope`
   (`src/gpu/webgpu-runtime.ts`, lines of 2.30.0) would leave error scopes open, but no input reaches it: every buffer size is a
@@ -279,7 +284,7 @@ capture fixes), `60d15db2` (#933's test), `c04b566e` (the flash exports first, #
 `c60967d0`'s ([Sizes](#sizes)), and equal those measured on that merge.
 
 Not repeated after the fixes: the whole suite under coverage (the row above is of `a5f2051`'s
-tree), `test:webgpu` (no file in `src/gpu` changed after `a5f2051`), the browser pass and Lighthouse (#930 changes the preview's
+tree), `test:webgpu` (no file in `src/gpu` changed after `a5f2051`), the browser pass (except for #935 and #936, above) and Lighthouse (#930 changes the preview's
 header only; the checks' server keeps `max-age=600`, which its test pins), and `npm run release:consumer-check`. The pull
 request's CI runs the whole suite under coverage, the WebGPU conformance run and the consumer check (in three jobs) on the final
 tree, and the publish workflow runs the consumer check again.
