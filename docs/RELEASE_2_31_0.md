@@ -218,6 +218,7 @@ package. Each bug found was filed in the 2.31.0 milestone and fixed with a test 
 | D, numbers | none | — |
 | E, GPU | none | — |
 | F, tooling, site and package | none | — |
+| Site preview, manual accessibility pass | 2: print on wide paper (#935), the focused header link at 320 px (#936) | `22860acf` |
 
 The passes' probes and the fixes' own probes found more, each filed and fixed in the same way: distances near the double limit
 (#923), a tiny pixel pitch with a catalogue lens (#924), the layered pixel query's pitches (#925), the framing functions' bound
@@ -228,8 +229,9 @@ test is `10d66e72`'s). The CHANGELOG lists each under 2.31.0.
 
 The manual accessibility pass of the site preview (`docs/design/engine-site.md`, section 10) found two more, each filed and
 fixed with a browser-pass check that fails without the fix: documentation pages printed in a narrow column when the printable
-width was 64rem or more (#935), and at 320 px the focused Releases link stayed under the header row's end fade (#936). The browser pass, the site's tests (66 of 66), the site's static checks and
-`npm run docs:check` ran on this fix's tree.
+width was 64rem or more (#935), and at 320 px the focused Releases link stayed under the header row's end fade (#936).
+The browser pass, the site's tests (66 of 66), the site's static checks and `npm run docs:check` ran on this fix's tree,
+merged as `62e4f40f`.
 
 Decisions:
 - **Pass E, finding 1, is not a bug:** a synchronous throw between `pushErrorScope` and `popErrorScope`
@@ -284,8 +286,8 @@ capture fixes), `60d15db2` (#933's test), `c04b566e` (the flash exports first, #
 `c60967d0`'s ([Sizes](#sizes)), and equal those measured on that merge.
 
 Not repeated after the fixes: the whole suite under coverage (the row above is of `a5f2051`'s
-tree), `test:webgpu` (no file in `src/gpu` changed after `a5f2051`), the browser pass (except for #935 and #936, above) and Lighthouse (#930 changes the preview's
-header only; the checks' server keeps `max-age=600`, which its test pins), and `npm run release:consumer-check`. The pull
+tree), `test:webgpu` (no file in `src/gpu` changed after `a5f2051`), the browser pass (except for #935 and #936, above) and
+Lighthouse (#930 changes the preview's header only; the checks' server keeps `max-age=600`, which its test pins), and `npm run release:consumer-check`. The pull
 request's CI runs the whole suite under coverage, the WebGPU conformance run and the consumer check (in three jobs) on the final
 tree, and the publish workflow runs the consumer check again.
 
@@ -322,7 +324,21 @@ Not run: the quiet-machine timings (they test no fix;
 [Benchmarks](#benchmarks)) and a local run of the consumer check on the final commit (the pull request's CI and the publish
 workflow run it).
 
-- [ ] The hardware GPU run, recorded in [WEBGPU_DEVICES.md](WEBGPU_DEVICES.md), and the Safari screenshots (Mac).
-- [ ] The site preview and the accessibility pass (`docs/design/engine-site.md`, section 10).
+- [x] The hardware GPU run, on the owner's Mac (Apple M5 Pro, Metal) at `c0a9de97`, December 14, 2026 (00:33–00:47 UTC):
+  `test:webgpu:hardware` passed 213 of 213 in 9 files, none skipped, `softwareAdapter: false`; the catalogue-lens file alone
+  passed 7 of 7 (`catalogueMilliseconds` 16.5, `primeMilliseconds` 28.7, `catalogueOverPrime` 0.57); the preview acceptance's
+  `app-lens` case (`accept:gpu:hardware -- --charts app-lens --options speed`) passed 2 of 2 on `webgpu-f32`, every pixel
+  identical to the browser CPU reference's. Recorded in [WEBGPU_DEVICES.md](WEBGPU_DEVICES.md). #935 and #936 change the site only.
+- [x] The screenshots for #853 (body text against `strong`): taken in WebKit (Playwright's build of Safari's engine) and
+  Chromium, headless, at 1280 px and 2× on `/guides/agent-guide/`: body text at weight 400, `strong` at 700, both antialiased;
+  the two read clearly apart. Safari itself was not captured; by the owner's decision of
+  December 13, 2026 the WebKit screenshots stand in.
+- [x] The site preview (`npm run site:preview -- --release`, 488 pages) and the accessibility pass (`docs/design/engine-site.md`,
+  section 10), headless in Chromium and WebKit (Playwright; Firefox did not start on this Mac): one page of each of the 14
+  templates, keyboard-only from the skip link (up to 60 Tab stops) at 320 px and 1280 px, with no sideways scrolling; forced
+  colors and print (screen and PDF, Letter portrait and landscape) on three pages (home, an API page, a guide) in Chromium only.
+  640 px and browser zoom were not run in this pass; the site checks' browser pass covers sideways scrolling at 320 px and
+  640 px. It found #935 and #936, fixed above. The screen reader part was not run, by the owner's decision of December 13,
+  2026.
 - [ ] The pull request's CI run and the WebGPU conformance run on the release commit, with their run numbers.
 - [ ] The owner's approval to tag `v2.31.0` (AGENTS.md rule 3), and publication.
