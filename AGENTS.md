@@ -68,6 +68,15 @@ Run the relevant tests while working and the full set above before merging.
 - Validate untrusted input and fail with a clear domain error; never let NaN or Infinity
   escape a result.
 - Add deterministic tests (fixed seeds) for new behaviour and regressions.
+- **New code is fully covered, by unit tests** (owner's decision of 2026-12-15).
+  - New and changed code in `src/` and `scripts/` is covered 100%, lines and branches. The
+    whole-suite thresholds in `vitest.config.ts` still apply and may not drop.
+  - Tests are unit tests. Use a functional test (one that runs the full pipeline, the built
+    package or a browser) only where a unit test truly can't check the behaviour, and say why
+    in the pull request. Logic that a functional test exercises is still unit-tested.
+  - Content needs no coverage: documentation (`docs/`, the README, guides), example prose,
+    data tables taken from a cited source, and images. Code that reads or builds content
+    (the docs and API reference generators) is still code and is covered.
 - Update `docs/` and `docs/USAGE.md` when public behaviour changes. Examples must compile.
 
 ## Pull requests and releases
