@@ -255,11 +255,15 @@ describe("Full color development of an imported DNG (2.24.0)", () => {
     expect(dev).toMatchObject({ width: 96, height: 64, format: "srgb-8", demosaic: "bilinear", fast: { requested: true, defaultedFrom: "format" } });
     expect(dev.whiteBalance.source).toBe("as-shot-neutral");
     // #795: the default white balance (Planckian 6500 K) read back from AsShotNeutral through the DNG's color matrix. The read-back is
-    // deterministic (the rationals keep 1e-9) and lands 2.1 K low: the scene-illuminant white is summed over the capture's 380-780 nm,
-    // the temperature's locus over 360-830 nm (an explicit 6500 K white balance reads back within 2e-6 K). 0.1 % (6.5 K, 0.15 mired)
-    // is three times that and fails a default 0.2 mired or more away, where ±50 K passed one 1.2 mired away.
-    expect(Math.abs((dev.whiteBalance.correlatedColorTemperatureKelvin ?? Number.NaN) / 6500 - 1)).toBeLessThan(1e-3);
+    // deterministic (the rationals keep 1e-9). #942 (2.32.0): the scene-illuminant white is the capture's own channel response, so at
+    // the default 20 nm spectral step it carries that quadrature and reads back 6445.5 K (0.84 % low; 6492.1 K at 10 nm); at 5 nm
+    // and finer it reads 2.3 K low (6497.7 K at 5 and 1 nm), as before #942: the white is summed over the capture's 380-780 nm, the
+    // temperature's locus over 360-830 nm. 1 % and 0.1 % are the bounds at the two steps.
+    expect(Math.abs((dev.whiteBalance.correlatedColorTemperatureKelvin ?? Number.NaN) / 6500 - 1)).toBeLessThan(1e-2);
     expect(interior(srgb, dev.samples)).toEqual({ mean: 0, max: 0 });
+    const fine = await simulateCapture({ ...options(), sensor: { noiseSeed: 3, spectralStepNanometers: 5 }, output: { width: 96, height: 64, format: "dng" } });
+    const fineWhite = (await developDngImage(parseDngRawImage({ bytes: fine.image.dng! }))).whiteBalance.correlatedColorTemperatureKelvin ?? Number.NaN;
+    expect(Math.abs(fineWhite / 6500 - 1)).toBeLessThan(1e-3);
   }, scaledTimeout(60_000));
 
   it("re-develops with another white balance: the same as the engine's capture at that setting, and as the file shot at it", async () => {

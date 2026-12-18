@@ -66,17 +66,17 @@ describe("simulateCapture without the 2.1 options is byte-identical to 2.0.0", (
   // metadata digest, then lacks the default-step entry).
   const cases: Record<string, [SimulateCaptureOptions, string, string]> = {
     edge: [{ scene: { preset: "slanted-edge" }, output: { width: 24, height: 16 } },
-      "0cce9455f8a541eed2ebe6f652556d7ea0d10601f2a35f8529768311e8ec0acf", "69526538a1691db1d8aedbe083484d2a96c60f9f0357868deb9e3b251282c17b"],
+      "8268f8d720d3bf2484bd655a875993a08cfe256dcf3694b057a823aac3ec6f60", "69526538a1691db1d8aedbe083484d2a96c60f9f0357868deb9e3b251282c17b"],
     star: [{ scene: { preset: "siemens-star" }, output: { width: 20, height: 20, format: "png" }, lens: { fNumber: 4 } },
-      "775575f46b684c0eb44196270893632995c8ae7ca9400e878efcf2e29c9a7f1b", "337227d118bcc91eee37569123265059dada53ce101e4f20e515b17efdaa44a5"],
+      "adcfe7c50fe76523b7ac9b2d2823ea4c82c74d844057c804d9b2883d3d55c9bb", "3a099f0ace5c34e88499bfd4eabb0c37c01086c293fd681f9739519f2546bcd1"],
     jpeg: [{ scene: { preset: "checkerboard" }, output: { width: 16, height: 16, format: "jpeg", whiteBalance: "auto", jpegQuantizationStep: 2 } },
       "afeb03932b61751778c2ac285ce8245cd6feec4d0c18ffe7732f0a2d0588b70c", "e0ecb67a4c25685403219f8982ae44f40b0c25f5c802da92cedd4cba5afca18f"],
     mirror: [{ scene: { preset: "grey-ramp" }, output: { width: 16, height: 12, demosaic: "bilinear", borderHandling: "mirror", format: "srgb-16" } },
-      "f8f7c5dc63ba0ad1ee0390d03ac08f3ee202bf57a560f9a834942303e3924c39", "561d7383f7238103a5734d4d7845989f5db3cc930db9b5c53258337630b5cb3e"],
+      "c403fd1b05311bb1633df5672ad76e2e2f5f06a3afac88e0d77e8110b8531144", "561d7383f7238103a5734d4d7845989f5db3cc930db9b5c53258337630b5cb3e"],
     p3: [{ scene: { preset: "step-wedge" }, output: { width: 16, height: 8, format: "png", colorEncoding: "display-p3" } },
-      "ffd78b35089083915e69cccbf16476a79690ce31095c1e428d6edc8672ecca0c", "9c9e36cf9b5d3d46d7acd9892718153210fcc192717922a1272d6021a4d592f7"],
+      "ab75c95af9a42aacf3cae2d31cca9b0cbe8ba63aec55a5b1153d10bbe633c719", "9c9e36cf9b5d3d46d7acd9892718153210fcc192717922a1272d6021a4d592f7"],
     dng: [{ scene: { preset: "point-grid" }, output: { width: 12, height: 12, format: "dng" }, exposure: { mode: "program" } },
-      "faaf9e2bf9ae86261adb153f4aea04a29476b4e38c3e3acc616d4aee3fe3a106", "9d917666a823508149186980324b5dd237b49091d3262b899cc53ff6e0bc9dab"]
+      "0dc9df7b02fa4853668bfe477610a91c37c13feb35ef7fbe141462fcc3d211c4", "9d917666a823508149186980324b5dd237b49091d3262b899cc53ff6e0bc9dab"]
   };
   const expectedOptions: Record<string, readonly string[]> = { edge: [], star: ["output.format.png"], jpeg: ["output.whiteBalance.auto", "output.format.jpeg"],
     mirror: ["output.borderHandling.mirror"], p3: ["output.colorEncoding.wide-gamut", "output.format.png"], dng: ["output.format.dng"] };

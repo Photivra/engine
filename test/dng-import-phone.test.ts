@@ -348,22 +348,22 @@ describe("ProfileGainTableMap and RGBTables (#598)", () => {
       digests[name + " " + mode] = sha(out.samples) + " " + out.clippedPixelCount;
     }
     expect(digests).toEqual({
-      "both binned": "be89873d49e515a4a785a6bcf65a0de6 67",
-      "both exact": "a526f8d10616aa2e227d0b37cfed8949 236",
-      "both fast": "e941d48a6c442057affc8c9e943c1b39 229",
-      "both half": "2c2ed1d76b0f41564aa635d8063ad320 67",
-      "pgtm binned": "cf9359973a8d02cde29cf82e1ec9f206 67",
-      "pgtm exact": "01616133b29f91f5e60e28040952baec 236",
-      "pgtm fast": "871686268a83eb9ee7d4157b1e793061 229",
-      "pgtm half": "9186fce8294823a4d4fd2bb926bc135c 67",
-      "plain binned": "c957279599bcd2093368ade45ecd8c41 67",
-      "plain exact": "b1bb37edf5df5397a4319cf318206dae 236",
-      "plain fast": "67d24bdb0c722bc625a1af52a4552c0a 229",
-      "plain half": "cea558761c53404fe979c6fd9c92bf9f 67",
-      "tables binned": "f1b69e523f5c7fc425bba0a079e3e785 67",
-      "tables exact": "cd156fddd5624b15aa96f1cca0ce9487 236",
-      "tables fast": "c53937158284cea42444166195369df1 229",
-      "tables half": "545113765a547f2351aab264aff4b121 67"
+      "both binned": "3538c82cb95f1c054f85bb817d708d58 67",
+      "both exact": "03358b9e89aea6fd3df0a2b3cd7126e9 237",
+      "both fast": "fa649aaeb8a3e20ec36d656d19ab8841 229",
+      "both half": "d1a405f43d98e94a9d12885535f6fde4 67",
+      "pgtm binned": "3380bd8c1c7cbca8fc0a52393c1397c2 67",
+      "pgtm exact": "80e1128454eeb8f150ebe94e2418404f 237",
+      "pgtm fast": "b77b2c4379988873900f2db4ec39094f 229",
+      "pgtm half": "a64d8e4633441212b0ed4d7b9fd81a95 67",
+      "plain binned": "738955803888c2d1f7bd672eb4900030 67",
+      "plain exact": "0230403055f05facf5e34d49872e0452 237",
+      "plain fast": "2e5de762aeb411934312507730939777 229",
+      "plain half": "e57c163e497701c420f1491f18589cd9 67",
+      "tables binned": "8d6aca4031387bf6081c65995c16b548 67",
+      "tables exact": "89b748748f46299b1b9b8ce3369d4faf 237",
+      "tables fast": "3e497415b801fc61439dfb78ff210b7c 229",
+      "tables half": "b01bc35b1b3dddba854c1a5567433892 67"
     });
   }, scaledTimeout(60_000));
 });

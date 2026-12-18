@@ -1308,19 +1308,16 @@ function wholeStopIsoCapabilities(capabilities: ResolvedGenericEquipmentExposure
   if (whole.length === values.length || at(whole) < 0) return capabilities;
   return { ...capabilities, iso: { ...capabilities.iso, settingGrid: { kind: "discrete-values", values: Object.freeze(whole) } } };
 }
-/** The white balance measured from a perfect white diffuser under the scene illuminant ("scene-illuminant"). */
-export function sceneIlluminantWhiteBalance(illuminant: ResolvedCaptureIlluminant): ResolvedWhiteBalanceState {
-  const xyz = illuminantXyz(illuminant), camera = XYZ_TO_CAMERA.map((row) => row[0] * xyz[0] + row[1] * xyz[1] + row[2] * xyz[2]);
+/**
+ * The white balance measured from a perfect white diffuser under the scene illuminant ("scene-illuminant"): each channel's
+ * signal is the capture's own response to the illuminant, Σ a_c(λ)·S(λ) over the capture's spectral nodes (#942). The
+ * response's quadrature is the capture's, so a spectrally flat reflectance develops neutral at every spectral step (before:
+ * the white was integrated at 1 nm and the capture at its step, a cast of up to 2 code values at 20 nm).
+ */
+export function sceneIlluminantWhiteBalance(illuminant: ResolvedCaptureIlluminant, electronsPerRadiance: Readonly<Record<Channel, ReadonlyMap<number, number>>>): ResolvedWhiteBalanceState {
+  const [red, green, blue] = CHANNELS.map((c) => { let e = 0; for (const [nm, a] of electronsPerRadiance[c]) e += a * illuminant.shape.evaluate(nm); return e; }) as [number, number, number];
   return resolveCustomWhiteBalance({ stateId: "facade-wb-scene-illuminant", sampleSet: { imageStateId: "facade-white-diffuser",
-    inputDomain: "relative-pre-wb-camera-linear-rgb", samples: [{ sampleId: "white", red: camera[0]!, green: camera[1]!, blue: camera[2]!, weight: 1, clipped: false }] } });
-}
-function illuminantXyz(illuminant: ResolvedCaptureIlluminant): [number, number, number] {
-  let x = 0, y = 0, z = 0;
-  for (let nm = FACADE_SPECTRAL_RANGE_NANOMETERS.minimum; nm <= FACADE_SPECTRAL_RANGE_NANOMETERS.maximum; nm++) {
-    const s = illuminant.shape.evaluate(nm), c = estimateCie1931ColorMatchingFunctions(nm);
-    x += s * c.x; y += s * c.y; z += s * c.z;
-  }
-  return [x / y, 1, z / y];
+    inputDomain: "relative-pre-wb-camera-linear-rgb", samples: [{ sampleId: "white", red, green, blue, weight: 1, clipped: false }] } });
 }
 /** Bilinear RGGB demosaic as explicit linear neighbourhood kernels (weights sum to one per output channel). */
 export function bilinearPhaseProfiles(): RawFrameReconstructionPhaseProfile[] {
@@ -1827,7 +1824,7 @@ export interface DisplayViewRunContext {
   aspect: number;
   assume: (id: string, kind: SimulateCaptureAssumption["kind"], value: unknown, explanation: string) => void;
   assumptions: SimulateCaptureAssumption[];
-  axisChannelResponse: (caller: string) => { electronsPerRadiance: Record<Channel, Map<number, number>>; wavelengths: number[]; relativePerElectron: Record<Channel, number>; };
+  axisChannelResponse: (caller: string, unfiltered?: boolean) => { electronsPerRadiance: Record<Channel, Map<number, number>>; wavelengths: number[]; relativePerElectron: Record<Channel, number>; };
   boxSamples: number;
   buildProvider: (sceneIlluminant: ResolvedCaptureIlluminant, scale: number, light?: ResolvedMixedIllumination) => PlanarSceneRadianceProvider;
   callerScene: ResolvedCallerScene | undefined;
@@ -3535,7 +3532,7 @@ async function runCaptureBody(options: SimulateCaptureOptions, run: CaptureRun,
     needsAuto = true;
   }
   else if (whiteBalanceOption === "scene-illuminant") {
-    whiteBalanceState = sceneIlluminantWhiteBalance(illuminant);
+    // #942: measured below, once the capture's channel response exists.
     if (mixed) assume("output.whiteBalanceSource", "model", { source: mixed.center.strongestSource, illuminant: illuminant.id },
       "Mixed lighting (#550): measured under the light strongest at the frame center (the largest illuminance there, w_i·E_i or a point's I·cos θ/d²; the first on a tie). An explicit white balance is used as given.");
   }
@@ -3695,18 +3692,18 @@ async function runCaptureBody(options: SimulateCaptureOptions, run: CaptureRun,
         ...(defocusKernel ? [defocusImageSpace ? "Radiance is the sensor-plane irradiance before any PSF convolved with the geometric defocus disc on the sensor's site lattice, divided by " +
           "the queried point's field factor (image-space convolution, lens.defocus)." : "Radiance is the scene radiance convolved with the geometric defocus disc mapped onto the scene plane (object-space convolution, lens.defocus)."] : [])] } };
   const lensId = lensExposure.profileId;
-  const opticsProfile = { schemaVersion: "0.1.0" as const, profileId: lensId + ":facade-transmission", profileVersion: SIMULATE_CAPTURE_FACADE_VERSION, lensProfileId: lensId,
+  // #942: also the white balance's optics, without the filter.
+  const opticsOf = (filter: typeof lensFilter, t: number): Record<string, unknown> => ({ profile: { schemaVersion: "0.1.0" as const, profileId: lensId + ":facade-transmission", profileVersion: SIMULATE_CAPTURE_FACADE_VERSION, lensProfileId: lensId,
     scientificStatus: "approximation" as const, applicability: { focalLengthMm: { minimum: capabilities.selectedFocalLengthMm, maximum: capabilities.selectedFocalLengthMm },
       nominalFNumber: { minimum: capabilities.aperture.widestAvailableFNumber, maximum: capabilities.aperture.narrowestAvailableFNumber }, focus: { kind: "any" as const } },
     transmission: { kind: "spectral-transmission" as const, scientificStatus: "approximation" as const, wavelengthBasis: "vacuum" as const,
       // #624: lens.filter multiplies the lens transmission at each sample wavelength (the filter's own samples for a spectral one).
-      samples: { value: lensFilter ? lensFilter.sampleWavelengths.map((nm) => ({ wavelengthNanometers: nm, linearTransmissionFactor: lens.matchedReference.transmission * lensFilter.transmissionAt(nm) })) :
-        [{ wavelengthNanometers: range.minimum, linearTransmissionFactor: lens.matchedReference.transmission },
-          { wavelengthNanometers: range.maximum, linearTransmissionFactor: lens.matchedReference.transmission }], evidence: lensFilter ? [...preset.evidence, ...lensFilter.evidence] : preset.evidence },
+      samples: { value: (filter ? filter.sampleWavelengths : [range.minimum, range.maximum]).map((wavelengthNanometers) => ({ wavelengthNanometers,
+        linearTransmissionFactor: t * (filter ? filter.transmissionAt(wavelengthNanometers) : 1) })), evidence: filter ? [...preset.evidence, ...filter.evidence] : preset.evidence },
       uncertainty: { kind: "not-quantified" as const, limitation: "Synthetic spectrally flat transmission from the tier preset." } },
-    ...SCENE_TO_SENSOR_BRIDGE_SCOPE, evidence: preset.evidence, limitations: [...lens.limitations, "Flat transmission applied across the lens capability by the capture facade."] };
-  const optics = { profile: opticsProfile, focalLengthMm, nominalFNumber: fNumber,
-    focus: { kind: "ideal-symmetric-thin-lens" as const, objectDistanceM: focusDistanceM, pupilMagnificationAssumption: "unity" as const } };
+    ...SCENE_TO_SENSOR_BRIDGE_SCOPE, evidence: preset.evidence, limitations: [...lens.limitations, "Flat transmission applied across the lens capability by the capture facade."] },
+    focalLengthMm, nominalFNumber: fNumber, focus: { kind: "ideal-symmetric-thin-lens" as const, objectDistanceM: focusDistanceM, pupilMagnificationAssumption: "unity" as const } });
+  const optics = opticsOf(lensFilter, lens.matchedReference.transmission);
   const motion = { angularVelocityRadPerSec: angular, timeReference: "first-opening-boundary-phase" as const, environmentDirectionConvention: "outgoing-radiance-toward-camera" as const,
     ...(handShake ? { handShake } : {}) };
   const fieldThroughput = vignetting ? { kind: "radial-illumination-vignetting" as const, profile: vignetting, evidence,
@@ -3952,13 +3949,15 @@ async function runCaptureBody(options: SimulateCaptureOptions, run: CaptureRun,
   const evaluations = nativeWidth * nativeHeight * perSite;
   // The native task admits at most 100 000 radiance queries per tile.
   const tileWidth = Math.max(1, Math.min(256, Math.floor(100_000 / perSite)));
+  // #942: the capture's own channel response, without lens.filter, measures the white.
+  if (whiteBalanceOption === "scene-illuminant") whiteBalanceState = sceneIlluminantWhiteBalance(illuminant, axisChannelResponse(displayView ? "simulateDisplayView" : "simulateCapture", true).electronsPerRadiance);
   const environmentRaw: NativeEnvironmentRawInput = { raw: buildRawInput(intentOf(whiteBalanceState)), sceneBinding,
     maximumProviderEvaluations: Math.min(nativeRawMaximumProviderEvaluations(raisedPixels === undefined ? {} : { maximumPixels: raisedPixels }),
       Math.max(nativeWidth * nativeHeight, evaluations)) };
 
   // The facade's environment chain at a site next to the optical axis, shared by the ideal reference (2.3) and the display
   // view: expected electrons per unit spectral radiance per channel and node, and the normalized RAW signal per electron.
-  function axisChannelResponse(caller: string): { electronsPerRadiance: Record<Channel, Map<number, number>>; wavelengths: number[]; relativePerElectron: Record<Channel, number> } {
+  function axisChannelResponse(caller: string, unfiltered?: boolean): { electronsPerRadiance: Record<Channel, Map<number, number>>; wavelengths: number[]; relativePerElectron: Record<Channel, number> } {
     // 1. Electrons per unit spectral radiance at each spectral node, per channel: the facade's own environment chain at a
     //    site next to the optical axis, with the ideal optics (no PSF, pupil, distortion, vignetting or motion). The signal
     //    is linear in the radiance node values and, for this planar scene, the same at every site (paraxial π/(4N_w²)).
@@ -3976,6 +3975,9 @@ async function runCaptureBody(options: SimulateCaptureOptions, run: CaptureRun,
       delete environment.lensFieldMapping;
       delete environment.evaluateRadiance;
       delete environment.evaluateApertureRadiance;
+      // #942: the white balance measures the light before lens.filter (so a spectral filter keeps its colour), through the lens's
+      // flat transmission (or 1 where it is 0, which would leave the ratio undefined). Without a filter this is the capture's own record.
+      if (unfiltered) environment.optics = opticsOf(undefined, lens.matchedReference.transmission || 1);
       environments[channel] = environment;
     }
     // The responses are a function of these records without their scene bindings: the radiance is replaced at every node,

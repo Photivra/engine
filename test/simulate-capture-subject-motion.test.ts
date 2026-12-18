@@ -96,15 +96,15 @@ describe("subject motion (#551)", () => {
     };
     // RAW codes and samples by SHA-256 (first 16 hex digits), recorded on the code before #676.
     const pinned = [
-      ["whole scene 0.5 m/s","78750a48ce337a0a","3c0642bee5e02032"],
-      ["3 x 2 cm region, diagonal","b6f4d8cb3012dc67","512a2a6fb6462bb9"],
-      ["region rotating 40 rad/s","2acc56c7504e91c7","b5c13fcf7e2e8bac"],
-      ["rolling shutter","d585fdae4f8d2e1a","ecdb50321b62552c"],
-      ["color patches, fast","cf05fd3f38f6b422","cb0c42f6d974b6ab"],
-      ["chartSize","78750a48ce337a0a","3c0642bee5e02032"],
-      ["material-function scene","7d6767f3f3d4c212","e0fdb266579da7c6"],
-      ["mixed lighting","cefbb39455f18fce","a99efc44a1ca0723"],
-      ["output.region","2fffb549ce744350","406a317af6f0fd6d"],
+      ["whole scene 0.5 m/s","78750a48ce337a0a","b47c4fac1c0ba360"],
+      ["3 x 2 cm region, diagonal","b6f4d8cb3012dc67","1ef06a91c991bf6a"],
+      ["region rotating 40 rad/s","2acc56c7504e91c7","66b9dc8e99ec1886"],
+      ["rolling shutter","d585fdae4f8d2e1a","47acfc918ba2e421"],
+      ["color patches, fast","cf05fd3f38f6b422","5b97a602732278bb"],
+      ["chartSize","78750a48ce337a0a","b47c4fac1c0ba360"],
+      ["material-function scene","7d6767f3f3d4c212","37e237e42b04cfca"],
+      ["mixed lighting","cefbb39455f18fce","e240393a8abb3dcb"],
+      ["output.region","2fffb549ce744350","595e408f6c4108ae"],
     ];
     for (const [name, codes, image] of pinned) {
       calls = 0;

@@ -95,18 +95,18 @@ describe("display view without diffraction keeps its bytes (#444)", () => {
   // explanation shortened (its measured AHD figures now point to docs/DISPLAY_VIEW.md); samples, expected values and noise unchanged.
   const cases: [string, SimulateCaptureOptions, SimulateDisplayViewOptions, string][] = [
     ["caller material scene, mirror borders, exact area mean", { scene: checker, sensor: speed, output: { width: 240, height: 160, borderHandling: "mirror" } },
-      { width: 80, height: 54 }, "88614416ef0fcbbff7d695eeaeec793b0951c64eeda0695c77cb7122f5b3a900"],
+      { width: 80, height: 54 }, "2b7033da9b25912e009a7449add3002df7e8306f308930fc01eea5e66ce1dc7c"],
     ["caller material scene, part at a corner, 16-bit", { scene: checker, sensor: speed, output: { width: 240, height: 160, borderHandling: "mirror" } },
-      { width: 80, height: 54, region: { x: 60, y: 40, width: 20, height: 14 }, format: "srgb-16" }, "8f03a919449620648cfb27dbfc2994dd961b9d0cd323c4b86865ae4832869ae4"],
-    ["caller material scene, stratified estimator", { scene: checker, sensor: speed, output: { width: 240, height: 160 } }, { width: 24, height: 16 }, "6ead9437c338654c9b4fa0df6ba8f07f965d53665e346aa1032cec7bf624aaad"],
+      { width: 80, height: 54, region: { x: 60, y: 40, width: 20, height: 14 }, format: "srgb-16" }, "606bf42b158d25ce39a7ab807dc9f5ea2f8713b3019092b4a185eb397606ea9c"],
+    ["caller material scene, stratified estimator", { scene: checker, sensor: speed, output: { width: 240, height: 160 } }, { width: 24, height: 16 }, "ec8153074adc4521dd775bbecdaac11427f3f4dc0b06de26e49f903cb0b278bb"],
     ["chart preset, AHD at ISO 3200, 1.4 µm", { scene: { preset: "patches", patches: [{ patchId: "a", reflectance: 0.18 }, { patchId: "b", reflectance: 0.6 }], columns: 2 }, exposure: { mode: "manual", iso: 3200, shutterSeconds: 1 / 4000 },
       sensor: { pixelPitchMicrometers: 1.4, pixelAperture: { kind: "box", samplesPerAxis: 2 } }, output: { width: 120, height: 90, demosaic: "ahd" } },
-      { width: 40, height: 30, region: { x: 14, y: 10, width: 12, height: 10 } }, "037b28bbf837e1b3d6ae727442baf68996659456de8a6b6c9bbeb3c68cf976d1"],
+      { width: 40, height: 30, region: { x: 14, y: 10, width: 12, height: 10 } }, "c81f200a2073e9d700b0b2ed01fc241c036731f5cf0a68161b12b74d6305b26f"],
     // 2.22.0 integration: the AHD case carries both parts' changes, checked separately: its samples are those of the AHD correction's
     // removal (above; the same sample digest as that part alone), and its assumptions differ from that part only by #599's new
     // sensor.isoAreaNormalization explanation text (samples, expected values and noise unchanged by #599 at 1.4 µm).
     ["radiance scene (not tracked)", { scene: { kind: "radiance-function", sceneId: "speed-radiance-lock", evaluate: (p: { u: number; v: number }) => 0.02 * (1.25 + 0.5 * Math.floor(4 * p.u) / 4 - 0.25 * Math.floor(3 * p.v) / 3) },
-      sensor: speed, output: { width: 120, height: 80 } }, { width: 40, height: 27 }, "724e9bcb5028c54d6d6c29ea085a9a6c790edc92711dead5085132b8cb47321f"]
+      sensor: speed, output: { width: 120, height: 80 } }, { width: 40, height: 27 }, "76712f91ba4cc81f6eb4eeb948f89aaa04777f45c594750d5248a9acbd9006af"]
   ];
   it.each(cases)("%s", async (name, options, view, expected) => {
     const { result, internals } = await simulateDisplayViewWithInternals(options, view);

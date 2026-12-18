@@ -307,11 +307,11 @@ describe("backward compatibility", () => {
       { scene: { preset: "step-wedge", steps: 12, spacing: "linear" }, centerU: 0.1, centerV: -0.5, width: 0.9, height: 0.12 },
       { scene: { preset: "siemens-star", profile: "sine", cycles: 64 }, centerU: 0, centerV: 0, width: 0.6, height: 0.6, mask: "ellipse" },
       { scene: { preset: "uniform", reflectance: warm }, centerU: -0.2, centerV: 0.5, width: 0.2, height: 0.1 }] }, output: { width: 48, height: 32 } },
-      "777cc88b8ac58965bfe69b5bcb9742759dac8dfa3f06dd5caf326af9b5f61166", "71f8b74544f6e0029d7eb7dbfceea12968e898e4cf362c2261fafcecc138e2b9"],
+      "777cc88b8ac58965bfe69b5bcb9742759dac8dfa3f06dd5caf326af9b5f61166", "e37a15a97efc515658db425756b69a52d002914a42a081bc4e34e8d3cafec08f"],
     ["patches with caller spectra under illuminant A", { scene: { preset: "patches", columns: 3, patches: [{ patchId: "a", reflectance: 0.5 }, { patchId: "b", reflectance: warm },
       { patchId: "c", reflectance: { kind: "function", wavelengthRangeNanometers: { minimum: 360, maximum: 830 }, evaluate: (nm: number) => 0.2 + 0.5 * Math.exp(-0.5 * ((nm - 520) / 40) ** 2) } }] },
-      illuminant: "cie-a", output: { width: 24, height: 8 } }, "6bffeed35b196b5920cd225b75cfe93b672c84a0bfd4953f99533810c775c388", "b741902e69d9437b9ff4affa90f4719bb85f14d80f410755bd6ab3e6bae5791f"],
-    ["uniform scalar", { scene: { preset: "uniform", reflectance: 0.42 }, output: { width: 8, height: 8, format: "srgb-16" } }, "6f35a1b6c5e7e71d8aef3f950ce6385c25828147e003de7eeb54b832fa534bbd", "d5c22471fe6cbd720e9c61d00d69947d0000068e170681016e75fffe20e06f3c"]
+      illuminant: "cie-a", output: { width: 24, height: 8 } }, "6bffeed35b196b5920cd225b75cfe93b672c84a0bfd4953f99533810c775c388", "63e28f153898432c3517943cc2b0e49011b4553e36e40e4c3bc8f14eb5465504"],
+    ["uniform scalar", { scene: { preset: "uniform", reflectance: 0.42 }, output: { width: 8, height: 8, format: "srgb-16" } }, "6f35a1b6c5e7e71d8aef3f950ce6385c25828147e003de7eeb54b832fa534bbd", "c417e1eb51d7147905b46e56e40b004fb6facc7285e99cdbc51713ada197ce76"]
   ];
   for (const [label, request, source, samples] of cases) {
     it("renders " + label + " exactly as 2.13.0", async () => {
