@@ -53,8 +53,9 @@ and a worker-split measurement (#896, #954). It is minor because it changes defa
     `dof-near-s1` 4.79/4.94/4.78/4.62 against 4.40/4.33/4.43/4.08 (about 1.1×);
   - the GPU display view's float64 host finishing (#902; the portable logarithm, exponential, power and cosine, the seeded noise
     draw, the clipped-normal centre and the sRGB encode, ported operation for operation): a 2028 × 1352 view's finishing 4.9 to
-    3.9 CPU s with mid-tones, 10.3 to 7.7 CPU s with a fifth of the pixels at the clip edges (the same 8,225,568 values). The
-    GPU stage times on a real GPU are not measured yet; a GPU view now reports the finishing's decision as `diagnostics.kernels`.
+    3.9 CPU s with mid-tones, 10.3 to 7.7 CPU s with a fifth of the pixels at the clip edges (the same 8,225,568 values); on
+    an Apple M5 Pro, 2.63 to 2.03 CPU s and 6.19 to 5.11 CPU s. The WebGPU stage times on that Mac are unchanged from 2.31.0
+    (`docs/RELEASE_2_32_0.md`, "On the maintainer's Mac"). A GPU view now reports the finishing's decision as `diagnostics.kernels`.
 - **Speed without WebAssembly, the same bytes (#950, #951, #900, #899, #947).** Paired runs of `scripts/profile-user-paths.mjs`:
   - the display view's camera rotation prepares each instant's rotation once and computes on plain numbers (#950): `motion-yaw`
     about 22 % less CPU time, `rolling-yaw` about 12 %;
@@ -106,8 +107,8 @@ and a worker-split measurement (#896, #954). It is minor because it changes defa
 
 ### Sizes
 
-The capture worker's rows grow while the release builds; their limits sit at the measured rows until the maintainer's size
-decision (`docs/RELEASE_2_32_0.md`, "Sizes"). Fast worker 340,355 B (2.31.0's limit 338,641 B), on demand 52,344 B, exact grid
+The capture worker's rows grew; the maintainer accepted the measured rows as the limits
+(`docs/RELEASE_2_32_0.md`, "Sizes"). Fast worker 340,355 B (2.31.0's limit 338,641 B), on demand 52,344 B, exact grid
 1,998 B, the new kernels row 9,022 B (loaded only on a path with a kernel), the display view added to a capture bundle 18,650 B.
 - **Refusal text.** An unknown field of a sensor profile record is refused as `sensor.profile has unknown field "x".` (was
   `Unknown sensor.profile field: x.`), as the other record parsers refuse it.

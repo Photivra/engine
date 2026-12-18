@@ -23,7 +23,7 @@
   - Default outputs change ([Default and output changes](#default-and-output-changes)).
   - 10 new root exports, 2,151 → 2,161 (runtime exports 738 → 743), and a new result field. Nothing is removed from the root, no
     export changes kind.
-- **Capture-worker sizes:** the rows grew; their limits sit at the measured rows until the maintainer's size decision
+- **Capture-worker sizes:** the rows grew; the maintainer accepted the measured rows as the limits on December 18, 2026
   ([Sizes](#sizes)).
 
 ## Scope
@@ -100,7 +100,7 @@ one over collision-heavy inputs).
 ## Sizes
 
 Measured on the capture worker's shape (`test/capture-bundle.test.ts`) and `test/typical-processing-bundle.test.ts`, with
-rolldown 1.2.14, gzip level 9, on this branch's tree. Every limit below sits at its measured row until the maintainer's decision.
+rolldown 1.2.14, gzip level 9, on this branch's tree. Every limit below is its measured row, accepted by the maintainer on December 18, 2026.
 
 | Row | 2.31.0 | 2.32.0 | Of which |
 | --- | --- | --- | --- |
@@ -134,8 +134,34 @@ CPU seconds of the render. Each change's commit message records its runs.
 | `quality-capture` | #899 | median 9.23 (5 runs) | median 8.37 (5 runs) |
 
 Times are host-dependent; the benchmarks are informational and not run by CI. The earlier kernel figures, before the fixed memory,
-are in the commit messages of #897, #898 and #903. #902's figures are the finishing alone, on the CPU (no GPU in the build
-machine); the GPU stage times and the finishing's share of a real GPU view are to be measured on the maintainer's Mac.
+are in the commit messages of #897, #898 and #903. #902's figures are the finishing alone, on the CPU.
+
+### On the maintainer's Mac
+
+Apple M5 Pro (6 performance and 12 efficiency cores), macOS 27.3, Node.js 26.13.1, on AC power, this branch at `edbf7b7` against
+`main` at `e1eb63c`.
+
+- **WebGPU stage times** (`npm run bench:webgpu:hardware`, Apple Metal adapter, not a fallback; base and release alternating, three
+  runs each; GPU ms with upload and readback, medians). The release changes no WebGPU stage, and the two builds measure the same
+  within run-to-run noise (single runs vary up to about 30 %):
+
+  | Stage | 6 MP main / release | 12 MP main / release | 24 MP main / release |
+  | --- | --- | --- | --- |
+  | temporal sum, 8 frames | 33.3 / 33.3 | 70.3 / 72.0 | 88.3 / 84.7 |
+  | convolution, radius 7 | 48.7 / 49.1 | 99.7 / 102.9 | 196.6 / 195.3 |
+  | sensor | 107.7 / 103.6 | 203.0 / 191.4 | 370.4 / 366.0 |
+
+- **#902's host finishing** (2028 × 1352 pixels, JavaScript and kit alternating, CPU s; every run gave the same bytes):
+
+  | Pixels | JavaScript | Kit |
+  | --- | --- | --- |
+  | mid-tones, 8-bit | 2.57 / 2.64 / 2.63 / 2.63 / 2.64 | 2.03 / 2.00 / 2.05 / 2.04 / 2.03 |
+  | a fifth at the clip edges, 8-bit | 6.18 / 6.21 / 6.16 / 6.19 / 6.20 | 5.12 / 5.10 / 5.11 / 5.13 / 5.10 |
+  | mid-tones, 16-bit | 2.57 / 2.59 / 2.61 | 2.01 / 2.02 / 2.01 |
+
+  The kit takes 23 % less CPU time for mid-tones and 17 % less with a fifth of the pixels at the clip edges (medians).
+
+- **Worker split (#954):** `docs/benchmarks/worker-split-2.32.0.md`, "Apple silicon".
 
 ## Hash locks on arm64
 
@@ -147,7 +173,15 @@ The pull request's `hash locks (macos-latest)` job checks them on macOS arm64.
 
 ## Local runs on the integration branch
 
-Filled in by the final runs before the pull request.
+On `edbf7b7` (the commit after it changes only comments and documentation), a 4-CPU Linux machine, Node.js 22:
+
+- `npm run check:static` (lint, typecheck, licence, licence-header, identity and browser-surface gates): passed.
+- `npm run build`, `npm run pack:check` (1,402 files), `npm run check:kernels` (10,113 bytes, two builds equal) and
+  `npm run docs:check` (429 Markdown files): passed.
+- The bundle-size tests (`test/capture-bundle.test.ts`, `test/typical-processing-bundle.test.ts`): 15 passed.
+- `npx vitest run --coverage --maxWorkers=2`: 571 files passed, 1 skipped; 5,885 tests passed, 5 skipped; statements 96.41 %,
+  branches 93.19 %, functions 98.57 %, lines 97.98 %, within the thresholds.
+- The arm64 hash locks under emulation: 40 of 40 ([Hash locks on arm64](#hash-locks-on-arm64)).
 
 ## Release gates
 
@@ -156,7 +190,7 @@ Filled in by the final runs before the pull request.
 
 ## Before the tag
 
-- [ ] The maintainer's size decision ([Sizes](#sizes)).
+- [x] The maintainer's size decision ([Sizes](#sizes)): the measured rows, accepted December 18, 2026.
 - [ ] The pull request's CI run and the WebGPU conformance run on the release commit.
 - [ ] The maintainer's approval to tag `v2.32.0`, and publication.
 - [ ] After publication: npm version, dist-tag, integrity and provenance verified; GitHub release notes; publication dates in

@@ -122,7 +122,7 @@ describe("display-view bundles", () => {
   // 2.32.0 (#903): the view's radiance kernel call site (loading the kit for a radiance scene's sites and reporting a render that
   // takes another path) measured 18,591 B gzip (18,592 B with the version 2.32.0). #903's defocus runs kernel (the kit loaded for a
   // regrouped or large disc, and its report): 18,640 B; #902's GPU finishing reported as the view's kernels: 18,650 B. Limit at the
-  // measured value until the maintainer's size decision.
+  // measured value, accepted by the maintainer on December 18, 2026.
   it("keep the display view's added size within its budget", async () => {
     const base = await bundle(["simulateCapture", "simulateIdealReference"]);
     const view = await bundle(["simulateCapture", "simulateIdealReference", "simulateDisplayView"]);

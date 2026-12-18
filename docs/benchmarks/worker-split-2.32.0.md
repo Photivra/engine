@@ -72,5 +72,21 @@ in a browser this has not been measured.
   each band. Shared preparation is the change these numbers point to; it is not part of 2.32.0.
 - **Module load is a fixed cost per worker:** about 0.12 s alone, 0.16–0.19 s each at 4 workers on 4 CPUs. A long-lived
   worker pays it once.
-- **Not measured here:** a browser's workers, Apple silicon, and more cores than 4. The script runs unchanged on the
-  maintainer's Mac for those numbers.
+- **Not measured:** a browser's workers.
+
+## Apple silicon
+
+The same script on the same commit on the maintainer's Mac: Apple M5 Pro (6 performance and 12 efficiency cores), macOS 27.3,
+Node.js 26.13.1, on AC power. One run per row; wall seconds:
+
+| Case | Copy × 1 | × 2 | × 4 | × 8 | Move × 1 | × 2 | × 4 | × 8 |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| default-fast | 0.63 | 0.47 | 0.33 | 0.34 | 0.58 | 0.37 | 0.29 | 0.30 |
+| catalogue-fast | 1.46 | 1.12 | 0.74 | 0.84 | 1.39 | 0.89 | 0.77 | 0.74 |
+| mixed-light | 10.99 | 5.35 | 3.28 | 2.15 | 10.40 | 5.69 | 3.08 | 2.09 |
+| dof-near-s1 | 1.63 | 1.01 | 0.74 | 0.66 | 1.53 | 0.94 | 0.73 | 0.68 |
+
+At 4 workers the wall time is 0.52× (default-fast), 0.51× (catalogue-fast), 0.30× (mixed-light) and 0.45× (dof-near-s1) of one
+worker. Only mixed-light keeps gaining at 8 workers (0.20×); for the fast cases the module load, about 0.07 s with one worker and
+0.7–0.8 s summed at 8, cancels the gain past 4. Handing back 4.7 MB took 0.6–1.2 ms by copy and 0.1–0.7 ms by move, within the
+run-to-run noise of the totals. Peak heap was 26–53 MiB per worker.

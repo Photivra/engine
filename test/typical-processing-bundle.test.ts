@@ -62,8 +62,8 @@ describe("simulateTypicalProcessing bundles (#740)", () => {
     expect(withTypical.chunks.filter((c) => c.imports.includes(body[0]!.fileName))).toEqual([]);
     expect(body[0]!.gzip).toBeLessThanOrEqual(17_900);
     // 2.32.0: the stub adds the same modules, but the larger first load (#897's kit loader among it) compresses them less well:
-    // 1,392 B before #897, 1,428 B with it, 1,418 B on the release tree. Limit at the measured row until the maintainer's size
-    // decision at integration.
+    // 1,392 B before #897, 1,428 B with it, 1,418 B on the release tree. Limit at the measured row, accepted by the maintainer
+    // on December 18, 2026.
     expect(withTypical.eagerGzip - worker.eagerGzip).toBeLessThanOrEqual(1_418);
   }, testTimeout(120_000));
 });
