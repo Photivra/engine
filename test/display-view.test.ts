@@ -16,11 +16,12 @@ import { displayViewDigests } from "./helpers/display-view-digests.js";
 interface Lock { samples: string; internals: string }
 const ARM64_DISPLAY_VIEW_HASHES: Readonly<Record<string, string>> = {
   // #697: the internals locks whose bytes differ on arm64 (the samples locks are the same on both). Re-recorded for #732.
-  "d486281f67dbb29cb9a297853dd85a57e99df8b2e12c9871a149491116c19b51": "0dc4b29c250bffca3cc437e5d343ab60cc01639d08200527c9870ea2ac148a13",
-  "93e1475a8ccda10fa0ff0701b54ace3ac142fe223c2a5ba613dee233f09414f1": "7059af9c31ea3d5ed5964aab51c506b7991cd6503ad373a28c4e650173730353",
-  "aed822141bf5908488d5d23d122a81500870632ad99ae0b46077c6584ff878fe": "1a025aff25f12ed65401e13d14cdc3d1e5beec24cb7bfee67552090dfb3515d5",
-  "df9cb74dde2e647b24d00c5b901f0eefd3959ab0f0145c52f7be365017a16347": "127c1db2455806ee6c2e54ef8564055784de1eeb191d6633b24221d0c7f4eca5",
-  "df7b3c1aede9a558df9acb85c6e364fed1ba97548f2bbca573b680a9e0cfdcfa": "c7b6a96d6bbcb44f059e86b13a5843280c2230ebafcc0712c0b0229f4d08b2e5"
+  // #942 (2.32.0): re-recorded on Linux arm64 (Node 26.15.1 under QEMU user-mode emulation; it reproduced main's arm64 locks first).
+  "d486281f67dbb29cb9a297853dd85a57e99df8b2e12c9871a149491116c19b51": "46860728b9e2d181a17211dd3dd7f394a7c5c9534414b282fa84ee3c8e767649",
+  "93e1475a8ccda10fa0ff0701b54ace3ac142fe223c2a5ba613dee233f09414f1": "e1cd785e452218e670c6ba87d18dbe3339b79dd1a4d257b5c3cb791dab391dc6",
+  "aed822141bf5908488d5d23d122a81500870632ad99ae0b46077c6584ff878fe": "716087f942a8d2017dd1b355832774eee14dd07924addca2a880ba25456eed66",
+  "df9cb74dde2e647b24d00c5b901f0eefd3959ab0f0145c52f7be365017a16347": "9dcc7985b7e3f987e69c48352b7f644747727c5d39fe731a7e7f774b30adfc56",
+  "df7b3c1aede9a558df9acb85c6e364fed1ba97548f2bbca573b680a9e0cfdcfa": "0bbaee5685745a01b8f132d54b75b583bcdd33bcadc13cce279a0085b97d9aff"
 };
 
 const decode = (code: number, maximum: number): number => { const e = code / maximum; return e <= 0.04045 ? e / 12.92 : ((e + 0.055) / 1.055) ** 2.4; };

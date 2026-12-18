@@ -31,7 +31,8 @@ import { displayViewDigests } from "./helpers/display-view-digests.js";
 interface Lock { samples: string; internals: string }
 const ARM64_PIXEL_MEMO_HASHES: Readonly<Record<string, string>> = {
   // #697: the internals locks whose bytes differ on arm64 (the samples locks are the same on both).
-  "eb0f683436972fcd081ac74d0cf8d8183138729e0776234a05796f0e31a92f5b": "4609390df12291c129be1edf470894fb2d0cf2aebf876870256b5b703f36a472"
+  // #942 (2.32.0): re-recorded on Linux arm64 (Node 26.15.1 under QEMU user-mode emulation; it reproduced main's arm64 locks first).
+  "eb0f683436972fcd081ac74d0cf8d8183138729e0776234a05796f0e31a92f5b": "31aeb7ad0e505f967b257a50e694fb332e27687a94b2d288d7064560eef51c3f"
 };
 
 describe("display view per-real-pixel memo (#392)", () => {
