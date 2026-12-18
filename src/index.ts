@@ -1946,6 +1946,7 @@ export { calculateLateralColorFringe, type CalculateLateralColorFringeInput, typ
 export { calculateChartFraming, calculateSubjectDistanceForFraming, type CalculateChartFramingInput, type CalculateSubjectDistanceForFramingInput, type ChartFraming,
   type SubjectFraming, type SubjectFramingCatalogueLens, type SubjectFramingFit, type SubjectFramingLens, type SubjectFramingSensorProfile } from "./facade/subject-framing.js";
 export { calculateThinLensChartFraming, calculateThinLensSubjectDistanceForFraming, type ThinLensChartFramingInput, type ThinLensSubjectDistanceForFramingInput } from "./facade/subject-framing-thin-lens.js";
+export { calculateChartFramingById, calculateSubjectDistanceForFramingById } from "./facade/subject-framing-by-id.js";
 export { CHART_SCENE_PRESETS, CHART_SCENE_DEFAULTS, CHART_SPECTRAL_RANGE_NANOMETERS, resolveChartScene, calculateStepWedgeReflectances,
   calculatePointGridCenters, type ChartScene, type ChartScenePresetId, type ChartReflectance, type ResolvedChartScene, type UniformChartScene,
   type SlantedEdgeChartScene, type SiemensStarChartScene, type StepWedgeChartScene, type GreyRampChartScene, type CheckerboardChartScene,

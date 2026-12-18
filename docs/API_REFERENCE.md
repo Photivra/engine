@@ -1942,6 +1942,15 @@ Start here to find a function by task. [Using Photivra from an agent](AGENT_GUID
 | [`prepareDisplayView`](api/facade-simulate-display-view.md#preparedisplayview) | Runtime |
 | [`simulateDisplayView`](api/facade-simulate-display-view.md#simulatedisplayview) | Runtime |
 
+## facade/subject-framing-by-id.ts
+
+[Detailed contracts](api/facade-subject-framing-by-id.md) · [Source](https://github.com/Photivra/engine/blob/main/src/facade/subject-framing-by-id.ts)
+
+| Export | Kind |
+| --- | --- |
+| [`calculateChartFramingById`](api/facade-subject-framing-by-id.md#calculatechartframingbyid) | Runtime |
+| [`calculateSubjectDistanceForFramingById`](api/facade-subject-framing-by-id.md#calculatesubjectdistanceforframingbyid) | Runtime |
+
 ## facade/subject-framing-thin-lens.ts
 
 [Detailed contracts](api/facade-subject-framing-thin-lens.md) · [Source](https://github.com/Photivra/engine/blob/main/src/facade/subject-framing-thin-lens.ts)

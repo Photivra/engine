@@ -628,6 +628,11 @@
       "kind": "runtime"
     },
     {
+      "name": "calculateChartFramingById",
+      "source": "src/facade/subject-framing-by-id.ts",
+      "kind": "runtime"
+    },
+    {
       "name": "CalculateChartFramingInput",
       "source": "src/facade/subject-framing-thin-lens.ts",
       "kind": "type"
@@ -1750,6 +1755,11 @@
     {
       "name": "calculateSubjectDistanceForFraming",
       "source": "src/facade/subject-framing.ts",
+      "kind": "runtime"
+    },
+    {
+      "name": "calculateSubjectDistanceForFramingById",
+      "source": "src/facade/subject-framing-by-id.ts",
       "kind": "runtime"
     },
     {
