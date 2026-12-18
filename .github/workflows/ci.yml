@@ -25,14 +25,33 @@ concurrency:
 # reports success; any other tree, a different Node.js release or a failed lookup runs it in
 # full. A pull request never skips on a proof. A docs-only change (.github/ci-scope.mjs)
 # skips the test suite and the coverage run and keeps every other gate.
+#
+# Test once per pull request (#956). A pull request runs the whole suite once, under coverage on
+# the primary leg (the ten coverage shards). The other Node.js lines run their `package` part and
+# a smoke list (.github/line-smoke.mjs) in part 1/4; parts 2/4 to 4/4 have no work there. A push to
+# main runs the four full parts on every line, and publish.yml requires them (a proof of each, or
+# the part run there) on the tree it publishes, so every supported line is tested in full before a
+# release.
+#
+# A test-only fix after a failed run (#955, .github/test-only-fix.mjs). When the pull request's
+# earlier run failed only in its tests and this commit changes only test files, the change scope
+# job finds the targets (the changed test files and those that read a changed helper or fixture):
+# the test parts run the targets, the coverage shards that hold a target or failed run in full and
+# the others take the earlier run's blob report, the macOS hash locks run when a lock changed or
+# failed, and every other gate runs in full. Anything else, or any doubt, runs the full CI.
 jobs:
   scope:
+    # Also on a push to main (#956), where the test parts run in full on every line.
     name: change scope
-    if: github.event_name != 'push'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     outputs:
       tests: ${{ steps.scope.outputs.tests }}
+      targeted: ${{ steps.fix.outputs.targeted }}
+      base_run: ${{ steps.fix.outputs.base_run }}
+      files: ${{ steps.fix.outputs.files }}
+      hash_locks: ${{ steps.fix.outputs.hash_locks }}
+      failed_shards: ${{ steps.fix.outputs.failed_shards }}
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -66,6 +85,21 @@ jobs:
             BASE="HEAD^1"
           fi
           node .github/ci-scope.mjs "$BASE" HEAD
+      - name: Test-only fix of the earlier run (#955)
+        # targeted=true only when every condition of .github/test-only-fix.mjs holds; any doubt gives the full run.
+        id: fix
+        if: github.event_name == 'pull_request' && steps.scope.outputs.tests == 'true'
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: node .github/test-only-fix.mjs plan
+      - name: Keep the test-only fix's record
+        if: steps.fix.outputs.targeted == 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: test-only-fix-record
+          path: ${{ runner.temp }}/test-only-fix.json
+          if-no-files-found: error
+          retention-days: 7
 
   test:
     # The suite on every supported line, in four parts balanced by measured time (two before 2.23.0;
@@ -99,6 +133,9 @@ jobs:
         part: ["1/4", "2/4", "3/4", "4/4", "package"]
     env:
       RUNS: ${{ matrix.part == 'package' || needs.scope.outputs.tests == 'true' }}
+      # #956: the four full parts run on a push to main and a merge-queue entry; a pull request runs the smoke list in part 1/4.
+      FULL: ${{ github.event_name != 'pull_request' || matrix.part == 'package' }}
+      WORK: ${{ github.event_name != 'pull_request' || matrix.part == 'package' || matrix.part == '1/4' }}
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -127,16 +164,39 @@ jobs:
         run: node .github/node-lts-lookahead.mjs --same-as-primary
       - name: Proof of this tree
         id: proof
-        if: github.event_name == 'merge_group' && env.RUNS == 'true' && steps.same.outputs.skip != 'true'
+        if: github.event_name != 'pull_request' && env.RUNS == 'true' && steps.same.outputs.skip != 'true'
         env:
           GITHUB_TOKEN: ${{ github.token }}
         run: node .github/ci-proof.mjs find "test-${{ matrix.part }}"
       - name: Install
-        if: env.RUNS == 'true' && steps.proof.outputs.found != 'true' && steps.same.outputs.skip != 'true'
+        if: env.RUNS == 'true' && env.WORK == 'true' && steps.proof.outputs.found != 'true' && steps.same.outputs.skip != 'true'
         run: npm ci --ignore-scripts
       - name: Test suite, this part
         if: matrix.part != 'package' && env.RUNS == 'true' && steps.proof.outputs.found != 'true' && steps.same.outputs.skip != 'true'
-        run: npx vitest run --shard=${{ matrix.part }}
+        env:
+          PART: ${{ matrix.part }}
+          TARGETED: ${{ needs.scope.outputs.targeted }}
+          TARGETS: ${{ needs.scope.outputs.files }}
+        run: |
+          if [ "$FULL" = "true" ]; then
+            npx vitest run --shard="$PART"
+          elif [ "$PART" != "1/4" ]; then
+            echo "A pull request runs the whole suite once, under coverage on the primary leg, and the smoke list in part 1/4 here (#956)."
+          else
+            if [ "$TARGETED" = "true" ]; then
+              # A test-only fix (#955): the smoke files among its targets; the earlier run passed the others on the same engine code.
+              # shellcheck disable=SC2086
+              FILES="$(node .github/line-smoke.mjs --among $TARGETS)"
+            else
+              FILES="$(node .github/line-smoke.mjs)"
+            fi
+            if [ -n "$FILES" ]; then
+              # shellcheck disable=SC2086
+              npx vitest run $FILES
+            else
+              echo "No smoke file is among the test-only fix's targets."
+            fi
+          fi
       - name: Build
         if: matrix.part == 'package' && steps.proof.outputs.found != 'true' && steps.same.outputs.skip != 'true'
         run: npm run build
@@ -146,8 +206,9 @@ jobs:
       # Benchmark and native profiling evidence runs in native-performance.yml
       # when its source paths change, nightly, and on manual dispatch.
       - name: Name the proof
+        # Only for a full part (#956): a pull request's smoke list proves no part.
         id: proof-name
-        if: env.RUNS == 'true' && steps.proof.outputs.found != 'true' && steps.same.outputs.skip != 'true'
+        if: env.RUNS == 'true' && env.FULL == 'true' && steps.proof.outputs.found != 'true' && steps.same.outputs.skip != 'true'
         run: |
           node .github/ci-proof.mjs name "test-${{ matrix.part }}"
           echo "$GITHUB_RUN_ID" > "$RUNNER_TEMP/ci-proof.txt"
@@ -220,6 +281,8 @@ jobs:
     # varies about 2x, so a shard near 20 minutes was cancelled at random.
     name: coverage shard (${{ matrix.shard }}/10)
     needs: scope
+    # Not on a push to main: main's smoke run uses the pull request's or the merge queue's coverage proof.
+    if: github.event_name != 'push'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     strategy:
@@ -255,12 +318,28 @@ jobs:
       - name: Install
         if: env.RUNS == 'true' && steps.proof.outputs.found != 'true'
         run: npm ci --ignore-scripts
+      - name: Test-only fix, does this shard run (#955)
+        # It runs when it failed in the earlier run or holds a target; otherwise it takes the earlier run's blob report.
+        id: fix
+        if: env.RUNS == 'true' && steps.proof.outputs.found != 'true' && needs.scope.outputs.targeted == 'true'
+        env:
+          TARGET_FILES: ${{ needs.scope.outputs.files }}
+          FAILED_SHARDS: ${{ needs.scope.outputs.failed_shards }}
+        run: node .github/test-only-fix.mjs shard ${{ matrix.shard }} 10
       - name: Tests with coverage, this quarter
-        if: env.RUNS == 'true' && steps.proof.outputs.found != 'true'
+        if: env.RUNS == 'true' && steps.proof.outputs.found != 'true' && steps.fix.outputs.run != 'false'
         run: >-
           npx vitest run --coverage --shard=${{ matrix.shard }}/10
           --reporter=blob --outputFile.blob=.vitest-reports/blob-${{ matrix.shard }}-10.json
           --reporter=json --outputFile.json=.vitest-timings/coverage-${{ matrix.shard }}-10.json
+      - name: The earlier run's part, for a shard with no target (#955)
+        if: steps.fix.outputs.run == 'false'
+        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          name: ${{ format('coverage-part-{0}', matrix.shard) }}
+          run-id: ${{ needs.scope.outputs.base_run }}
+          github-token: ${{ github.token }}
+          path: .vitest-reports
       - name: Mark this part as proven
         # Merge-queue entries only (the only lookup): the part found the `coverage` proof of this tree on this runner's release.
         if: github.event_name == 'merge_group' && env.RUNS == 'true' && steps.proof.outputs.found == 'true'
@@ -283,7 +362,7 @@ jobs:
           overwrite: true
       - name: Keep the per-file times
         # Also after a failed run (the JSON report names the failing test, which the blob reporter does not print).
-        if: ${{ !cancelled() && env.RUNS == 'true' && steps.proof.outputs.found != 'true' }}
+        if: ${{ !cancelled() && env.RUNS == 'true' && steps.proof.outputs.found != 'true' && steps.fix.outputs.run != 'false' }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: coverage-timings-${{ matrix.shard }}
@@ -352,6 +431,9 @@ jobs:
       - name: Unit tests of the documentation, licence and identity gates
         if: steps.proof.outputs.found != 'true'
         run: node --test scripts/test-gates.mjs
+      - name: Unit tests of the CI tools that need the install (#955)
+        if: steps.proof.outputs.found != 'true'
+        run: node --test .github/test-ci-tools-installed.mjs
       - name: Download the ten coverage parts
         if: env.TESTS == 'true' && steps.proof.outputs.found != 'true'
         uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
@@ -376,9 +458,20 @@ jobs:
       - name: Generated documentation and navigation
         if: steps.proof.outputs.found != 'true'
         run: npm run docs:check
+      - name: WebAssembly kernels are the build of their Rust source (#897)
+        # rust-toolchain.toml pins the compiler and the wasm32 target; rustup on the runner installs them. Two builds must give the same
+        # bytes, and the committed src/kernels/kernel-module.ts must be that build.
+        if: steps.proof.outputs.found != 'true'
+        run: npm run check:kernels
       - name: Layered scenes benchmark, quick case (#822; fails unless it finishes on the CPU reference)
         if: steps.proof.outputs.found != 'true'
         run: node scripts/benchmark-layered-scenes.mjs --quick
+      - name: User-path profile, quick cases (#896; fails unless every case finishes)
+        if: steps.proof.outputs.found != 'true'
+        run: node scripts/profile-user-paths.mjs --quick
+      - name: Worker split measurement, quick cases (#954; fails unless every case finishes on 1 and 2 workers)
+        if: steps.proof.outputs.found != 'true'
+        run: node scripts/measure-worker-split.mjs --quick
       - name: Packed consumer acceptance
         if: steps.proof.outputs.found != 'true'
         run: npm run release:consumer-check
@@ -489,9 +582,13 @@ jobs:
     # minutes are free for this public repository. It also reports on merge-queue entries;
     # there it skips on a proof of the same tree.
     name: hash locks (macos-latest)
+    needs: scope
     if: github.event_name != 'push'
     runs-on: macos-latest
     timeout-minutes: 15
+    env:
+      # #955: a test-only fix whose earlier run passed these locks, and that changes none of them, takes that run's result.
+      EARLIER: ${{ needs.scope.outputs.targeted == 'true' && needs.scope.outputs.hash_locks != 'true' }}
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -512,10 +609,10 @@ jobs:
           GITHUB_TOKEN: ${{ github.token }}
         run: node .github/ci-proof.mjs find hash-locks-macos
       - name: Install
-        if: steps.proof.outputs.found != 'true'
+        if: steps.proof.outputs.found != 'true' && env.EARLIER != 'true'
         run: npm ci --ignore-scripts
       - name: Hash-lock tests
-        if: steps.proof.outputs.found != 'true'
+        if: steps.proof.outputs.found != 'true' && env.EARLIER != 'true'
         run: >-
           npx vitest run
           test/native-environment-bit-identity.test.ts
@@ -528,16 +625,21 @@ jobs:
         # results (#508); on arm64 they assert their own recorded arm64 hashes, so a
         # failure here is a real failure of this step (docs/NUMERICAL_CORRECTNESS.md,
         # "Test hash locks and platforms"). #670 adds the batch-figure locks.
-        if: steps.proof.outputs.found != 'true'
+        if: steps.proof.outputs.found != 'true' && env.EARLIER != 'true'
         run: >-
           npx vitest run
           test/display-view.test.ts
           test/display-view-pixel-memo.test.ts
           test/diffraction-psf-profile.test.ts
           test/figure-batch-hash-locks.test.mjs
+      - name: The earlier run passed these locks (#955)
+        if: env.EARLIER == 'true'
+        env:
+          BASE_RUN: ${{ needs.scope.outputs.base_run }}
+        run: echo "A test-only fix that changes no hash-lock file; run $BASE_RUN passed the locks on the same engine code."
       - name: Name the proof
         id: proof-name
-        if: steps.proof.outputs.found != 'true'
+        if: steps.proof.outputs.found != 'true' && env.EARLIER != 'true'
         run: |
           node .github/ci-proof.mjs name hash-locks-macos
           echo "$GITHUB_RUN_ID" > "$RUNNER_TEMP/ci-proof.txt"

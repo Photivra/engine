@@ -159,7 +159,7 @@ export function createRollingRegroupedLensSignal(source: RollingRegroupedLensInp
         samples.set(part[c]!.subarray((y - ya) * pw, (y - ya + 1) * pw), o + from);
       }
       // Sites of another channel are 0 in this channel's result, and x + 0 = x exactly.
-      const convolved = convolveSiteKernelRuns(samples, S, rows, runs, patterns(c, y0));
+      const convolved = convolveSiteKernelRuns(samples, S, rows, runs, patterns(c, y0), input.kernelKit);
       for (let i = 0; i < out.length; i++) out[i] = out[i]! + convolved[i]!;
     }
     edges.set(key, { xb, s: kept });

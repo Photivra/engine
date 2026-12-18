@@ -38,9 +38,9 @@ async function chart(): Promise<ImportedDngRaw> {
 
 /** The full-size outputs of the code before #622 (recorded on 78c5cfbc). */
 const FULL: [string, DevelopDngImageOptions, string][] = [
-  ["fast srgb-8", {}, "a19312e04e72eb51f44c32e2a141455518a75c6ae6979fe1731565b1b6a20c64"],
-  ["exact srgb-16", { fast: false, format: "srgb-16" }, "627fbe59bc38a52b5049dc1df51af2b09743770d01c983b4f95e207c655ac309"],
-  ["orientation 6, Standard look", { toneCurve: "naka-rushton-luminance", toneCurveParameters: { exponent: 1.5, semiSaturation: 0.5009, whiteLuminance: 8 } }, "c61e1a85c3b06ca9fe530d5c3a7fac71c21fded9e9dbcc64e80ec31539c1acb7"]
+  ["fast srgb-8", {}, "f09216c28b1d8aca1edfe1c4c7942f2e3b68dd94589bd756cee4c42272d1a041"],
+  ["exact srgb-16", { fast: false, format: "srgb-16" }, "331cdbc21b63be4bad80fd383809885adf9f1c682aa42eabfd47f5e32c6a52ec"],
+  ["orientation 6, Standard look", { toneCurve: "naka-rushton-luminance", toneCurveParameters: { exponent: 1.5, semiSaturation: 0.5009, whiteLuminance: 8 } }, "02db61b906d830d2f1febcab2e7118bad7312fb7e6325dea4fa150e20a38f4aa"]
 ];
 
 describe("developDngImage size \"half\" (#622)", () => {

@@ -1,0 +1,21 @@
+# SPDX-License-Identifier: Apache-2.0
+# The engine's WebAssembly kernels (#897): no_std, core only, no dependencies; built by scripts/build-kernels.mjs.
+[package]
+name = "photivra-kernels"
+version = "0.0.0"
+edition = "2021"
+license = "Apache-2.0"
+publish = false
+
+[lib]
+crate-type = ["cdylib"]
+path = "src/lib.rs"
+
+[profile.release]
+opt-level = "s"
+lto = true
+codegen-units = 1
+panic = "abort"
+debug = false
+strip = true
+incremental = false

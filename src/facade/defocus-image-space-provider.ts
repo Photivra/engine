@@ -55,7 +55,8 @@ import { hypot3 } from "../core/portable-math.js";
 import { isInternalSceneRadianceEvaluator, markInternalSceneRadianceEvaluator, registerInternalRadianceAccess } from "../core/internal-radiance-evaluator.js";
 import type { SceneRadianceEvaluationRequest, SceneRadianceEvaluationResult } from "../schema/scene-radiance.js";
 import { insideRadialImageCircle, lensProjectionDirectionValue, lensProjectionImagePointValue, type LensProjectionModel } from "../camera/lens-projection.js";
-import { applyPhysicalCameraRotation, resolveProjectionDistanceMm, shakenAngularVelocity, type CameraAngularVelocityRadPerSec } from "../motion/camera-rotation.js";
+import { applyPhysicalCameraRotation, applyPreparedCameraRotation, preparePhysicalCameraRotation, resolveProjectionDistanceMm, shakenAngularVelocity,
+  type CameraAngularVelocityRadPerSec } from "../motion/camera-rotation.js";
 import { prepareIlluminationVignettingThroughput, type IlluminationVignettingProfile } from "../optics/illumination-vignetting.js";
 import { distortedImagePoint, undistortedImagePoint, type PreparedEnvironmentLensFieldMapping } from "../optics/sensor-environment-query.js";
 import { checkedSiteKernel, createZonedGather, DIFFRACTION_KERNEL_PITCH, gatherInterior, kernelTaps, type SiteKernelFieldZones } from "./diffraction-provider.js";
@@ -102,6 +103,9 @@ export interface PreparedDefocusImageSpaceGeometry {
   timeDependent: boolean;
 }
 
+/** #950: the most instants whose prepared rotation `lookOf` keeps (about 100 B each); past it the set starts again. */
+const ROTATIONS_KEPT = 4096;
+
 /** Internal: prepares {@link PreparedDefocusImageSpaceGeometry} with the environment's own conventions and arithmetic. */
 export function prepareDefocusImageSpaceGeometry(geometry: DefocusImageSpaceGeometry): PreparedDefocusImageSpaceGeometry {
   const { focalLengthMm, focusDistanceM, angularVelocityRadPerSec: omega, handShake, lensMapping, vignetting } = geometry, undistort = geometry.undistort ?? undistortedImagePoint;
@@ -132,8 +136,21 @@ export function prepareDefocusImageSpaceGeometry(geometry: DefocusImageSpaceGeom
   };
   // #685: a still camera's rotation is the identity (applyPhysicalCameraRotation returns a copy of its vector), so the ray is
   // taken as it is, without the displacement, its Math.hypot and the copy; the same values.
-  const toReference = (v: { x: number; y: number; z: number }, t: number): { x: number; y: number; z: number } =>
-    timeDependent ? applyPhysicalCameraRotation(v, displacement(t), "camera-to-reference") : v;
+  // #950: with rotation, the camera-to-reference rotation of each instant is prepared once (its axis, cos and sin) and applied to
+  // plain numbers: the same operations per vector as applyPhysicalCameraRotation, so the same bits, without its objects. Up to
+  // ROTATIONS_KEPT instants are kept (a global shutter has a few; a rolling one an instant per row and midpoint).
+  const rotations = new Map<number, Float64Array>(), ray = new Float64Array(3);
+  const toReference = (x: number, y: number, z: number, t: number): Float64Array => {
+    if (!timeDependent) { ray[0] = x; ray[1] = y; ray[2] = z; return ray; }
+    let rotation = rotations.get(t);
+    if (rotation === undefined) {
+      if (rotations.size >= ROTATIONS_KEPT) rotations.clear();
+      rotation = preparePhysicalCameraRotation(displacement(t), "camera-to-reference");
+      rotations.set(t, rotation);
+    }
+    applyPreparedCameraRotation(rotation, x, y, z, ray);
+    return ray;
+  };
   // #685: the non-allocating inverse's outputs (ideal x and y, area factor, the point's Math.hypot), read before the next call.
   const inverse = new Float64Array(4);
   return {
@@ -145,13 +162,15 @@ export function prepareDefocusImageSpaceGeometry(geometry: DefocusImageSpaceGeom
       let lx: number, ly: number, lz: number;
       if (model === "rectilinear") {
         // calculateInverseCameraRotationImageMapping: the captured ray (x/pd, y/pd, 1) in reference axes, projected at pd.
-        const reference = toReference({ x: ix / pd, y: iy / pd, z: 1 }, t);
-        if (!(reference.z > 0)) throw new InvalidConfigurationError("lens.defocus: a lattice point's ray points to or behind the reference camera plane.");
-        lx = pd * (reference.x / reference.z); ly = pd * (reference.y / reference.z); lz = pd;
-      } else {
+        const reference = toReference(ix / pd, iy / pd, 1, t);
+        if (!(reference[2]! > 0)) throw new InvalidConfigurationError("lens.defocus: a lattice point's ray points to or behind the reference camera plane.");
+        lx = pd * (reference[0]! / reference[2]!); ly = pd * (reference[1]! / reference[2]!); lz = pd;
+      } else if (backward && !insideRadialImageCircle(model, pd, Math.hypot(ix, iy))) {
         // Outside the image circle the ray looks straight back whatever the camera's rotation: such a point sees no scene at any instant.
-        const reference = backward && !insideRadialImageCircle(model, pd, Math.hypot(ix, iy)) ? { x: 0, y: 0, z: -1 } : toReference(lensProjectionDirectionValue(model, pd, ix, iy), t);
-        lx = reference.x; ly = reference.y; lz = reference.z;
+        lx = 0; ly = 0; lz = -1;
+      } else {
+        const direction = lensProjectionDirectionValue(model, pd, ix, iy), reference = toReference(direction.x, direction.y, direction.z, t);
+        lx = reference[0]!; ly = reference[1]!; lz = reference[2]!;
       }
       const length = hypot3(lx, ly, lz);
       // #685: from the Newton inverse, the throughput takes its radius of the same point (Math.hypot(x, −y), finite): one hypot per point.

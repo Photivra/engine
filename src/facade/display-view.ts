@@ -37,6 +37,8 @@
 import { createDeterministicUniformStream, deriveNativeSiteStreamSeedUint32, samplePortableStandardNormal } from "../sensor/stochastic-seed.js";
 import { encodeSrgbComponentPortable } from "../color/srgb-transfer.js";
 import { InvalidConfigurationError } from "../core/configuration-error.js";
+import type { KernelKit } from "../kernels/kernel-kit.js";
+import type { KernelsDiagnostics } from "../core/backends.js";
 import { portableCbrt, portablePow } from "../core/portable-math.js";
 
 /** Stream IDs of the display view's two seeded streams, distinct from the native charge (0) and read-noise (1) streams. */
@@ -60,6 +62,8 @@ import type { ResolvedChartMaterialLayers } from "./chart-material-layers.js";
  */
 export interface DisplayViewGpuSetup {
   signalInput: DisplayViewExpectedSignalInput;
+  /** #902: the kernel kit for the host finishing of a GPU render, set by the GPU session when the backends setting allows the kit and it loads. */
+  kernelKit?: KernelKit;
   /** The resolved chart (portable), or null for a caller scene or a declared `material-layers` scene. */
   chart: ResolvedChartScene | null;
   /** #491: the declared `material-layers` scene (its `chart` is the chart under the layers), or null. */
@@ -249,6 +253,8 @@ export interface DisplayViewCorrection {
 }
 
 export interface DisplayViewRenderResult {
+  /** #902: on the GPU, the host finishing's kernel-kit decision (the view reports it as its kernels diagnostics). */
+  kernels?: KernelsDiagnostics;
   samples: Uint8Array | Uint16Array;
   /** Mean linear-light value of each display pixel before the noise draw (diagnostics and validation). */
   expected: Float64Array;

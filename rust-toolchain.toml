@@ -1,0 +1,7 @@
+# SPDX-License-Identifier: Apache-2.0
+# The engine's WebAssembly kernels (#897): the pinned Rust toolchain and its one target. `npm run build:kernels` builds
+# src/kernels/rust with it; rustup installs this toolchain on first use. Rust is MIT OR Apache-2.0 (THIRD_PARTY.md).
+[toolchain]
+channel = "1.97.0"
+targets = ["wasm32-unknown-unknown"]
+profile = "minimal"

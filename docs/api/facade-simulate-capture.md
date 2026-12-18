@@ -74,7 +74,9 @@ export interface DisplayViewResult {
    * Work done: real pixels sampled, real-site expectations evaluated, scene queries, display pixels sampled in full (detail) or with
    * a quarter of the samples per axis (uniform), and wall-clock milliseconds (diagnostic only; never affects the samples).
    */
-  diagnostics: { sampleCount: number; siteEvaluations: number; sceneLookups: number; detailPixelCount: number; uniformPixelCount: number;
+  diagnostics: { sampleCount: number; siteEvaluations: number; sceneLookups: number;
+    /** 2.32.0 (#948): what ran the view's tight loops, WebAssembly or JavaScript, and why. */
+    kernels: KernelsDiagnostics; detailPixelCount: number; uniformPixelCount: number;
     /**
      * Display pixels whose value included the AHD low-signal correction (2.10–2.21).
      * @deprecated Since 2.22.0 the view has no such correction, and this is always 0. Removed in 3.0.0.
@@ -943,6 +945,13 @@ export interface SimulateCaptureOptions {
    * (docs/DISPLAY_VIEW.md). The exact result also carries `result.sensor.midGrey` (#535). Calculators should pass `fast: false`.
    */
   fast?: boolean;
+  /**
+   * 2.32.0 (#948): this call's backends, each `"auto"` (default), `"off"` or `"require"` (see {@link BackendsOption}); the realm's
+   * `setBackends` is a veto. `wasm` chooses WebAssembly kernels, whose bytes equal the JavaScript loops' (`diagnostics.kernels`
+   * reports what ran). `webgpu` accepts `"auto"` and `"off"` and changes nothing; `"require"` is refused, because captures and
+   * exports run on the CPU. A display view takes `backends` in `prepareDisplayView`'s options, not in its request.
+   */
+  backends?: BackendsOption;
   /** Aborting cancels the running task; the promise rejects with a domain error and returns no partial image. */
   signal?: AbortSignal;
   /**
@@ -1125,6 +1134,8 @@ export interface SimulateCaptureResult {
   };
   diagnostics: {
     providerEvaluationCount: number;
+    /** 2.32.0 (#948): what ran the capture's tight loops, WebAssembly or JavaScript, and why (`backends.wasm`). */
+    kernels: KernelsDiagnostics;
     highlight: RawHighlightDiagnostics;
     rendering: SdrRenderingResult["diagnostics"];
     /** Present with output.gamutMapping "perceptual": pixels whose chroma or lightness the mapping changed. */

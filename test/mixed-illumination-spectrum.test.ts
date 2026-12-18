@@ -97,10 +97,10 @@ describe("mixed lighting resolved per point (#735)", () => {
     // Recorded at e228-int 8405ae2, before the change (the same on x64 and arm64: image samples).
     // 2.30.0 (#791): the tabulated check reads eight verification sites instead of four, so 640 more provider evaluations.
     const LOCKS: Record<string, string> = {
-      gradient: "c52eb398e33a422f74ecab75664611a353967210a6a7e2be357f1a735a775be3",
-      radial: "867a0eb540f5a00072eb2d8085c3046870debcb87f648b42e7a5e75e8c99bf7c",
-      regions: "8eea295c358e8917e02982725b748e495cdd4190704dd01e6b03e791b171200f",
-      points: "f915f24db31377f8233c26db37b5033c5652cca83dc5f4dfc6e2b9d29fa6f22a"
+      gradient: "0da29c4556cef80e0cd8744b93728a9cad8dcad893afb477f6455fbb0572412a",
+      radial: "ffbd087ad8515ec8d49a017ad944dc5e124669fcf9ed113f94ce245ae911ef60",
+      regions: "ca69a5b6e81ece1b57e7af8f576d41c38b57694602ae088892a225604c5cb48f",
+      points: "0412d24431dac49c8140945566aa77f694e9c100fffdc9d1c71a1fd64f2cdc49"
     };
     for (const [name, illumination] of Object.entries(LIGHTS)) {
       const options: SimulateCaptureOptions = { scene: { preset: "color-patches" }, illumination, sensor: { spectralStepNanometers: 5 }, output: { width: 96, height: 64 }, fast: false };
@@ -116,9 +116,9 @@ describe("mixed lighting resolved per point (#735)", () => {
       chartSize: { widthM: 0.01, heightM: 0.006 }, output: { format: "srgb-16", width: 48, height: 32 } };
     for (const fast of [true, false]) {
       const result = await simulateCapture({ ...options, fast });
-      expect(result.image.samples[0], String(fast)).toBe(26054);
+      expect(result.image.samples[0], String(fast)).toBe(25977); // #942 (2.32.0): 26054 before, the white balance at 1 nm
       expect(result.image.samples[(16 * 48 + 24) * 3], String(fast)).toBe(182);
-      expect(sha(result.image.samples), String(fast)).toBe("7cc18fe42ad90b3014efbdbad372a033defc4c81594d0f3ddbadb19cc02c191f");
+      expect(sha(result.image.samples), String(fast)).toBe("302845d2a760a716b567da1822238c261329953d3f28ad9129835d2b27dfa18c");
     }
     expect(calls).toBeGreaterThan(0);
   }, scaledTimeout(60_000));

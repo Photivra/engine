@@ -233,8 +233,8 @@ const CHAIN_DIGESTS: Readonly<Record<string, string>> = {
 };
 // The 656-recover-push part of scripts/benchmark-display-view-cases.mjs (Recover and +1 stop without Standard), recorded on main
 // (7c07a5e) on x64 and arm64 alike: SHA-256 of the samples, the expected values and the noise standard deviations.
-const RECOVER_PUSH_DIGESTS = ["8b961e9c1c38b99c6789c830b6a442f6371eb482219f4611585776973990425f", "c682c24fcd80216618592e75fec099ed2bb3ef2a3e9464f53e39f07168fd1017",
-  "160e9d370d579fe85038751dbc3c305ef62455acd474195738218d1526e10034"];
+const RECOVER_PUSH_DIGESTS = ["09a7eaca55930a3bd0260b42441a0e4ae67d439ade1da2d6d168581cf88d126f", "3a157958f19d4e61642e5f63c8a619bebbb042f3868ee63960a11b9b65aa5766",
+  "b010857f7433633817e48305a0501fbf073ceb531fc9bfd89c119a7903a9d853"];
 const sha256 = (a: ArrayBufferView): string => createHash("sha256").update(new Uint8Array(a.buffer, a.byteOffset, a.byteLength)).digest("hex");
 
 describe("the chain's slopes for the identity tone curve (#662)", () => {

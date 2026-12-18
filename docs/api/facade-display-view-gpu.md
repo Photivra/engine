@@ -98,5 +98,10 @@ export interface PrepareDisplayViewOptions {
    * Refused when `gpu` is or defaults to `"off"`.
    */
   gpuDevice?: unknown;
+  /**
+   * 2.32.0 (#948): the view's backends, as on `simulateCapture` (see {@link BackendsOption}). `webgpu` is the same as `gpu` (giving
+   * both is refused); `wasm` chooses WebAssembly kernels, read when the view is prepared.
+   */
+  backends?: BackendsOption;
 }
 ```

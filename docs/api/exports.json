@@ -1,6 +1,6 @@
 {
-  "packageVersion": "2.31.0",
-  "engineApiVersion": "2.31.0",
+  "packageVersion": "2.32.0",
+  "engineApiVersion": "2.32.0",
   "exports": [
     {
       "name": "AbsoluteUncertaintyEstimate",
@@ -275,6 +275,21 @@
     {
       "name": "AxisSamplingPitchMicrometers",
       "source": "src/motion/camera-rotation.ts",
+      "kind": "type"
+    },
+    {
+      "name": "BackendMode",
+      "source": "src/core/backends.ts",
+      "kind": "type"
+    },
+    {
+      "name": "Backends",
+      "source": "src/core/backends.ts",
+      "kind": "type"
+    },
+    {
+      "name": "BackendsOption",
+      "source": "src/core/backends.ts",
       "kind": "type"
     },
     {
@@ -625,6 +640,11 @@
     {
       "name": "calculateChartFraming",
       "source": "src/facade/subject-framing.ts",
+      "kind": "runtime"
+    },
+    {
+      "name": "calculateChartFramingById",
+      "source": "src/facade/subject-framing-by-id.ts",
       "kind": "runtime"
     },
     {
@@ -1750,6 +1770,11 @@
     {
       "name": "calculateSubjectDistanceForFraming",
       "source": "src/facade/subject-framing.ts",
+      "kind": "runtime"
+    },
+    {
+      "name": "calculateSubjectDistanceForFramingById",
+      "source": "src/facade/subject-framing-by-id.ts",
       "kind": "runtime"
     },
     {
@@ -4583,6 +4608,11 @@
       "kind": "type"
     },
     {
+      "name": "getBackends",
+      "source": "src/core/backends.ts",
+      "kind": "runtime"
+    },
+    {
       "name": "getColorPatchSet",
       "source": "src/facade/color-patches.ts",
       "kind": "runtime"
@@ -4604,7 +4634,7 @@
     },
     {
       "name": "getWebGpuEnabled",
-      "source": "src/gpu/webgpu-switch.ts",
+      "source": "src/core/backends.ts",
       "kind": "runtime"
     },
     {
@@ -5155,6 +5185,16 @@
     {
       "name": "JxlOxideModule",
       "source": "src/capture/jpeg-xl-tiles.ts",
+      "kind": "type"
+    },
+    {
+      "name": "KernelFallbackReason",
+      "source": "src/core/backends.ts",
+      "kind": "type"
+    },
+    {
+      "name": "KernelsDiagnostics",
+      "source": "src/core/backends.ts",
       "kind": "type"
     },
     {
@@ -6560,6 +6600,11 @@
     {
       "name": "parseSensorPhysicalChargeCapacityProfile",
       "source": "src/sensor/physical-charge-capacity.ts",
+      "kind": "runtime"
+    },
+    {
+      "name": "parseSensorProfile",
+      "source": "src/equipment/sensor-profile-record.ts",
       "kind": "runtime"
     },
     {
@@ -9708,6 +9753,11 @@
       "kind": "runtime"
     },
     {
+      "name": "setBackends",
+      "source": "src/core/backends.ts",
+      "kind": "runtime"
+    },
+    {
       "name": "setC2paManifestStore",
       "source": "src/capture/c2pa-embed.ts",
       "kind": "runtime"
@@ -9754,7 +9804,7 @@
     },
     {
       "name": "setWebGpuEnabled",
-      "source": "src/gpu/webgpu-switch.ts",
+      "source": "src/core/backends.ts",
       "kind": "runtime"
     },
     {

@@ -85,6 +85,9 @@ const LICENSE_ALLOWLIST = [
   { path: "CHANGELOG.md", license: "CC-BY-4.0", reason: LICENCE_NAMES_IN_DOCS },
   { path: "CHANGELOG.md", license: "MIT", reason: LICENCE_NAMES_IN_DOCS },
   { path: "THIRD_PARTY.md", license: "Apache-2.0 OR MIT", reason: LICENCE_NAMES_IN_DOCS },
+  // 2.32.0 (#897, #961): the Rust toolchain's licence named where the kernels' build is set up; nothing of Rust is copied there.
+  { path: "rust-toolchain.toml", license: "MIT OR Apache-2.0", reason: LICENCE_NAMES_IN_DOCS },
+  { path: "docs/DEVELOPERS.md", license: "MIT OR Apache-2.0", reason: LICENCE_NAMES_IN_DOCS },
   { path: "THIRD_PARTY.md", license: "BSD-2-Clause", reason: LICENCE_NAMES_IN_DOCS },
   { path: "THIRD_PARTY.md", license: "BSD-3-Clause", reason: LICENCE_NAMES_IN_DOCS },
   { path: "THIRD_PARTY.md", license: "CC-BY-ND-3.0", reason: LICENCE_NAMES_IN_DOCS },

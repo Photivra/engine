@@ -22,15 +22,15 @@ export interface FacadeLensRange { id: string; focalLengthMm: number; widestFNum
  * #569, #585, #554: the exposure anchor and the f-number clamp to the lens's range. A lens whose range excludes f/8 takes the
  * anchor at the aperture of its range nearest f/8, N0, with t = 1/125 s × (N0/8)² (the same N²/t); when that t is shorter than
  * the body's shortest shutter, the shortest shutter. A profile whose range starts above ISO 100 takes the same N²/(t·S) at its
- * base ISO (a shorter t).
+ * base ISO (a shorter t); #941: one whose range ends below ISO 100, at its highest ISO (a longer t).
  */
 export function facadeExposureAnchor(lensRange: Pick<FacadeLensRange, "widestFNumber" | "narrowestFNumber"> | undefined, shutterMinimumSeconds: number,
-  baseIso: number | undefined): { clamp: (n: number) => number; sameShutter: number; reference: { aperture: number; shutterSeconds: number; iso: number } } {
+  baseIso: number | undefined, maximumIso?: number): { clamp: (n: number) => number; sameShutter: number; reference: { aperture: number; shutterSeconds: number; iso: number } } {
   const anchor = FACADE_EXPOSURE_ANCHOR;
   const clamp = (n: number): number => lensRange ? Math.min(lensRange.narrowestFNumber, Math.max(lensRange.widestFNumber, n)) : n, referenceAperture = clamp(anchor.fNumber);
   // (N0/8)² is exactly 1 at f/8, so f/8 keeps 1/125 s exactly.
   const sameShutter = anchor.shutterSeconds * (referenceAperture / anchor.fNumber) ** 2;
-  const referenceIso = baseIso !== undefined && baseIso > anchor.iso ? baseIso : anchor.iso;
+  const referenceIso = baseIso !== undefined && baseIso > anchor.iso ? baseIso : maximumIso !== undefined && maximumIso < anchor.iso ? maximumIso : anchor.iso;
   return { clamp, sameShutter, reference: { aperture: referenceAperture, shutterSeconds: Math.max(sameShutter * anchor.iso / referenceIso, shutterMinimumSeconds), iso: referenceIso } };
 }
 

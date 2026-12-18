@@ -19,7 +19,7 @@ import { widest, frame, regionCapture, edge, slantedEdge, point, radialCentroidO
 describe("simulateCapture lens.catalogue on the charts (#549)", () => {
   const PRO = "pv-24-1.4-pro", CONSUMER = "pv-24-1.8";
 
-  it("sharpness across the frame: the pro lens's edges are sharper at the centre and the corner, and the consumer's corner is softer than its centre", async () => {
+  it("sharpness across the frame: the pro lens's corner is sharper, the centres match within 0.03 px, and the consumer's corner is softer than its centre", async () => {
     const rise = async (id: string, where: "centre" | "corner", fNumber = widest(id)): Promise<number> => {
       const exact = edge(await regionCapture(id, fNumber, 6, 48, where, slantedEdge)).rise, fast = edge(await regionCapture(id, fNumber, 6, 48, where, slantedEdge, true)).rise;
       fastAgrees("rise", id + " " + where, fast, exact);
@@ -27,10 +27,13 @@ describe("simulateCapture lens.catalogue on the charts (#549)", () => {
     };
     const proCentre = await rise(PRO, "centre"), proCorner = await rise(PRO, "corner"), consumerCentre = await rise(CONSUMER, "centre"), consumerCorner = await rise(CONSUMER, "corner");
     expect(proCorner).toBeLessThan(consumerCorner);
-    expect(proCentre).toBeLessThanOrEqual(consumerCentre);
+    // #942 (2.32.0): at the centre each lens, at its own widest aperture (f/1.4 and f/1.8), is as sharp as the other within 0.03 px.
+    expect(proCentre).toBeLessThanOrEqual(consumerCentre + 0.03);
     expect(consumerCorner).toBeGreaterThan(consumerCentre + 0.2);
-    // Measured 2026-11-09 (6 µm, 48 rows): pro 0.91 / 1.32 px, consumer 1.01 / 1.56 px (centre / corner). #589's centroid alignment
-    // widened the corner kernels (2026-11-07, before it: pro 1.08 px, consumer 1.43 px at the corner).
+    // Measured 2026-12-18 (6 µm, 48 rows, 50 nm step): pro 0.97 / 1.32 px, consumer 0.95 / 1.55 px (centre / corner); at 10 nm 0.96 / 1.38
+    // and 0.95 / 1.54, the same before and after #942. Before #942 the 50 nm step's white balance missed neutral and mixed the camera's
+    // channels into the measured green (pro 0.91, consumer 1.00 at the centre); the centre's order was that cast's, not the lenses'.
+    // #589's centroid alignment widened the corner kernels (2026-11-07, before it: pro 1.08 px, consumer 1.43 px at the corner).
     expect(consumerCorner - proCorner).toBeGreaterThan(0.2);
   }, scaledTimeout(120_000));
 

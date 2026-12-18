@@ -58,7 +58,25 @@ them (for example its main thread) and passes the chosen record. The capture che
 100–1e10 e⁻, pitch 0.5–100 µm, readout 1 µs–1 s), base, maximum and switch ISO on the third-stop markings from ISO 32 to
 102 400, base ISO no higher than the maximum, and a dual-gain switch above base ISO with a high-gain storage no larger
 than the full well (without a switch, equal read noises and no storage). The engine's readout and fixed-pattern parsers
-check the built body again. A modified copy keeps the ISO rule's report: its `sensitivityOffsetStops` is the distance
+check the built body again.
+
+**Checking a record before a capture (2.32.0, #938).** `parseSensorProfile(record, path?)` is the capture's own check,
+exported: an application that lets a person enter or load their own profile can refuse a bad one when it is entered. It
+returns a plain-data copy of the record, frozen all the way down, and throws an `InvalidConfigurationError` that names the
+field under `path` (default `"sensor.profile"`; for example `own.fixedPattern.prnu must be a number from 0 to 0.5.`), and an
+unknown field as `own has unknown field "x".` Only the record's own enumerable fields are read, each once: an inherited or
+non-enumerable field counts as missing, and a getter cannot give the check one value and the capture another (#940; the
+capture checks the same copy). A record it accepts is accepted by `simulateCapture`'s `sensor.profile`, with or without
+`sensor.fixedPatternNoise` (#939; tested on a seeded set of in-range records): from 2.32.0 the record's ranges include the
+limits the body's parsers apply, PRNU 0 to 0.5 and DSNU 0 to 5, and with a switch at or below `maximumIso` a high-gain storage
+of at least the charge at the switch ISO, full well / min(switch ISO / base ISO, `maximumAnalogGain`) (the catalogue's
+profiles sit at that limit). Before 2.32.0 the check let those through and the capture refused them. What the rest of a
+request adds is still checked by the capture: for example a phone profile takes only the phone lenses, and a pixel pitch or
+sensor characteristic has its own ranges.
+
+**A range below ISO 100 (2.32.0, #941).** A profile whose ISO range ends below ISO 100 defaults to its highest ISO, and the
+exposure anchor takes the same N²/(t·S) there (a longer shutter), as a range that starts above ISO 100 takes its base ISO.
+Before 2.32.0 such a profile rendered only with a manual `exposure.iso`. A modified copy keeps the ISO rule's report: its `sensitivityOffsetStops` is the distance
 from its own S0. The parser and body builder are part of `simulateCapture` (the catalogue itself is never imported by it, so a
 capture bundle does not carry it), and a request without `sensor.profile` is byte-identical to one before #554.
 

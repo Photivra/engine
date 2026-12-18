@@ -25,6 +25,7 @@ import { chartPresetMaterialModule } from "./display-view-chart-material-module.
 import { encodeSrgbComponentPortable } from "../color/srgb-transfer.js";
 import { createDeterministicUniformStream, deriveNativeSiteStreamSeedUint32, samplePortableStandardNormal } from "../sensor/stochastic-seed.js";
 import { createHostYieldGate } from "../capture/host-yield-cadence.js";
+import type { KernelKit } from "../kernels/kernel-kit.js";
 import { ImageKernelExecutionError, WEBGPU_F32_UNIT_ROUNDOFF, webGpuExecution, type ChartCompositeProbeRecord, type ImageKernelExecution, type ImageKernelRelativeErrorBound } from "./image-kernel-execution.js";
 import { bindBuffers, BUFFER_USAGE, GpuResourceScope, abortedError, createComputePipeline, linearDispatch, runComputePass, type WebGpuRuntime, throwIfAborted as checkAbort } from "./webgpu-runtime.js";
 import { DISPLAY_VIEW_AUX, DISPLAY_VIEW_FLAG_WORDS, DISPLAY_VIEW_SPEED_MAXIMUM_NODES, DISPLAY_VIEW_GEOMETRY_STRIDE, DISPLAY_VIEW_GPU_MAXIMUM_OFFSETS, DISPLAY_VIEW_GPU_MAXIMUM_PIXELS_PER_AXIS,
@@ -279,6 +280,20 @@ export function finishDisplayViewPixel(moments: ArrayLike<number>, pixels: numbe
 }
 
 /**
+ * #902: `finishDisplayViewPixel` for `count` consecutive display pixels of a row, in the kernel kit when `kit` is given and the pixels
+ * fit it (the same operations, so the same bits), else by the JavaScript function. Pixel i reads its moments at `first + i·stride`,
+ * its Σ(w/A)² is `column[i]·row/area2` and its view index `index + i`; its outputs go to `out + 3i`.
+ */
+export function finishDisplayViewRow(kit: KernelKit | undefined, moments: Float32Array | Float64Array, first: number, stride: number, count: number, column: ArrayLike<number>,
+  row: number, area2: number, seed: number, index: number, step: number, maximum: number, samples: Uint8Array | Uint16Array, expected: Float64Array, noiseStd: Float64Array, out: number): void {
+  if (kit?.finish(moments, first, stride, count, column, row, area2, seed, index, step, maximum, samples, expected, noiseStd, out)) return;
+  for (let i = 0; i < count; i++) {
+    const o = first + i * stride;
+    finishDisplayViewPixel(moments.subarray(o, o + 9), column[i]! * row / area2, seed, index + i, step, maximum, samples, expected, noiseStd, out + 3 * i);
+  }
+}
+
+/**
  * #496: how far the host's quantization term Σ(w/A)²·q(m) of a display pixel can move when each component's mean carries the
  * bound relative·|m| + absolute (see QUANTIZATION_SLOPE), the largest over the three components, doubled. Added to the pixel's
  * absolute variance bound; it changes no computed value.
@@ -406,11 +421,13 @@ export async function renderDisplayViewSpeedOnGpu(runtime: WebGpuRuntime, bandBy
     const rowOverlaps = overlaps((region.y + ry) * shape.sy, (region.y + ry + 1) * shape.sy, setup.frameHeight);
     for (let rx = 0; rx < region.width; rx++, i++) saturated[i] = displayViewDecidedSaturation(columnOverlaps[rx]!, rowOverlaps, area, flagWords[DISPLAY_VIEW_FLAG_WORDS * i + 1]!, flagWords[DISPLAY_VIEW_FLAG_WORDS * i + 2]!);
   }
+  const columnWw = Float64Array.from(columnSums, (sums) => sums.ww);
   for (let ry = 0, i = 0; ry < region.height; ry++) {
     const rowWw = rowSums[ry]!.ww, ny = counts[(region.width + ry) * stride + 1]!;
+    finishDisplayViewRow(setup.gpu?.kernelKit, moments, i * DISPLAY_VIEW_OUTPUT_FLOATS, DISPLAY_VIEW_OUTPUT_FLOATS, region.width, columnWw, rowWw, area * area, setup.seed,
+      (region.y + ry) * setup.viewWidth + region.x, step, maximum, samples, expected, noiseStd, i * 3);
     for (let rx = 0; rx < region.width; rx++, i++) {
-      const pixels = columnSums[rx]!.ww * rowWw / (area * area), vy = region.y + ry, vx = region.x + rx, o = i * DISPLAY_VIEW_OUTPUT_FLOATS;
-      finishDisplayViewPixel(moments.subarray(o, o + 9), pixels, setup.seed, vy * setup.viewWidth + vx, step, maximum, samples, expected, noiseStd, i * 3);
+      const pixels = columnSums[rx]!.ww * rowWw / (area * area), o = i * DISPLAY_VIEW_OUTPUT_FLOATS;
       meanBound[i] = MARGIN * moments[o + 9]!; varianceBound[i] = MARGIN * moments[o + 10]! + displayViewSpeedQuantizationBound(moments.subarray(o, o + 3), relative.mean, meanBound[i]!, pixels, step);
       largestMean = Math.max(largestMean, meanBound[i]!); largestVariance = Math.max(largestVariance, varianceBound[i]!);
       const nx = counts[rx * stride + 1]!;

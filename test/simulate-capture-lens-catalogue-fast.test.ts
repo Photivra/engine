@@ -193,7 +193,7 @@ describe("the capture's catalogue lines for #855, #825 and #826 (2.31.0)", () =>
   const crop = (r: SimulateCaptureResult, width: number, x0: number, y0: number, w: number, h: number): number[] =>
     Array.from({ length: h }, (_, y) => Array.from(r.image.samples.subarray(((y0 + y) * width + x0) * 3, ((y0 + y) * width + x0 + w) * 3))).flat();
 
-  it("#825: a fast request with sensor.antiAliasing takes the fast method where the run-time check passes; an exact one keeps the exact method", async () => {
+  it("#825, #907: a request with sensor.antiAliasing takes the fast method where the run-time check passes, fast or exact (each spot with its own kernel)", async () => {
     // PV 50 1.8 on the Siemens star at 192 × 128: the check passes (a fisheye at 96 × 64 and PV 800 9 on a fiducial fall back).
     const fast = fullFrame("pv-50-1.8", 1.8, 192, star, { fast: true, sensor: fourSpot(192) });
     const whole = await simulateCapture(fast);
@@ -204,13 +204,19 @@ describe("the capture's catalogue lines for #855, #825 and #826 (2.31.0)", () =>
     const part = await simulateCapture({ ...fast, output: { ...fast.output, region: { x: 64, y: 32, width: 32, height: 32 } } });
     expect(part.diagnostics.fast.applied["lens.catalogue"]).toBe(true);
     expect(Array.from(part.image.samples)).toEqual(crop(whole, 192, 64, 32, 32, 32));
-    // An exact request with lens.catalogue.fast and the filter: the exact method, the samples of lens.catalogue.fast: false.
+    // #907: an exact request with lens.catalogue.fast and the filter: the exact grid, each spot with its own kernel, within the check;
+    // lens.catalogue.fast: false keeps the exact method.
     const exactOf = (catalogueFast: boolean): SimulateCaptureOptions => ({ ...fullFrame("pv-50-1.8", 8, 48, star, { fast: false, sensor: { ...fourSpot(48), spectralStepNanometers: 80 } }),
       lens: { catalogue: { kind: "pv-50-1.8", fast: catalogueFast }, fNumber: 8 } });
     const [exact, plain] = [await simulateCapture(exactOf(true)), await simulateCapture(exactOf(false))];
-    expect(exact.diagnostics.fast.applied["lens.catalogue"]).toBe(false);
-    expect(method(exact)).not.toBe(GRID);
+    expect(exact.diagnostics.fast.applied["lens.catalogue"]).toBe(true);
+    expect(expected(exact).method).toBe(GRID);
+    expect(expected(exact).verificationRelativeDifference!).toBeLessThanOrEqual(CATALOGUE_FAST_VERIFICATION_TOLERANCE);
+    expect(plain.diagnostics.fast.applied["lens.catalogue"]).toBe(false);
+    expect(method(plain)).not.toBe(GRID);
+    // Here the grid's electrons round to the exact method's samples.
     expect(Array.from(exact.image.samples)).toEqual(Array.from(plain.image.samples));
+    expect(exact.assumptions.find((a) => a.id === "fast.lens.catalogue")!.explanation).toContain("each spot takes its own grid kernel (#907)");
   }, scaledTimeout(180_000));
 
   it("#825: a one-spot point-splitting filter (0.4 site in x) takes the fast method within the run-time check (768 × 512, a region)", async () => {
@@ -230,6 +236,12 @@ describe("the capture's catalogue lines for #855, #825 and #826 (2.31.0)", () =>
       const [flared, plain] = [await simulateCapture(request(true)), await simulateCapture(request(false))];
       expect(Array.from(flared.image.samples), "fast " + fast).not.toEqual(Array.from(plain.image.samples));
     }
+    // #907: an exact request with flare and lens.catalogue.fast keeps each spot's exact kernels (no grid kernel per spot with the veil).
+    const exactFlare = (catalogueFast: boolean): SimulateCaptureOptions => ({ ...fullFrame("pv-50-1.8", 8, 48, star, { fast: false, sensor: { ...fourSpot(48), spectralStepNanometers: 80 } }),
+      lens: { catalogue: { kind: "pv-50-1.8", flare: true, fast: catalogueFast }, fNumber: 8 } });
+    const [grid, exact] = [await simulateCapture(exactFlare(true)), await simulateCapture(exactFlare(false))];
+    expect(grid.diagnostics.fast.applied["lens.catalogue"]).toBe(false);
+    expect(Array.from(grid.image.samples)).toEqual(Array.from(exact.image.samples));
   }, scaledTimeout(180_000));
 
   it("#855: an exact request whose grid is over the edge check's tolerance takes the exact chain", async () => {

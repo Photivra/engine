@@ -5683,7 +5683,7 @@ Beyond the line's ends the resolver holds them as before. A range that holds f/4
 bytes. The limited line is recorded as its profile (id `"facade-generic-program-line-lens-range"`), with node stops measured from the
 capture's exposure anchor (f/8, 1/125 s; the same N²/t at the range's aperture nearest f/8; or, #585, that aperture at the
 body's shortest shutter when the same N²/t would need a shorter one). A sensor profile whose base ISO is above 100 moves the
-anchor to a shorter shutter (the same N²/(t·S) at its base ISO); its line has the same f/16, f/4 and shutter nodes with stops
+anchor to a shorter shutter (the same N²/(t·S) at its base ISO; from 2.32.0, #941, one whose range ends below ISO 100 to a longer one at its highest ISO); its line has the same f/16, f/4 and shutter nodes with stops
 measured from that anchor, recorded under the id `"facade-generic-program-line-base-iso"` (#673). An approximation of a generic
 program, not a manufacturer's.
 
@@ -7688,6 +7688,22 @@ it replaces the body's ISO range, readout regimes, readout time and fixed-patter
 override it one at a time. `resolveSensorProfile(id)` returns one profile; `SENSOR_PROFILE_ISO_ANCHOR` is the ISO anchor its base ISO is re-rated from. Values, sources and the ISO
 rating: [SENSOR_PROFILES.md](https://github.com/Photivra/engine/blob/main/docs/SENSOR_PROFILES.md).
 
+`parseSensorProfile(record, path?)` (2.32.0, #938) is the capture's check of a profile record, to refuse a person's own record
+when it is entered: it returns a frozen plain-data copy, or throws an `InvalidConfigurationError` naming the field. A record it
+accepts is one `sensor.profile` accepts; the rest of the request (lens, pitch, characteristics) is checked by the capture.
+
+```ts
+import { InvalidConfigurationError, parseSensorProfile, resolveSensorProfile, simulateCapture } from "@photivra/engine";
+
+const entered = { ...resolveSensorProfile("aps-c-26mp-bsi-2020s"), id: "own-1", name: "My sensor", peakQuantumEfficiency: 0.6 };
+try {
+  const profile = parseSensorProfile(entered, "own");
+  await simulateCapture({ scene: { preset: "uniform" }, sensor: { profile } });
+} catch (error) {
+  if (error instanceof InvalidConfigurationError) console.log(error.message); // for example "own.peakQuantumEfficiency must be a number from 0.05 to 0.9."
+}
+```
+
 ```ts
 import { SENSOR_PROFILES, simulateCapture } from "@photivra/engine";
 
@@ -7796,6 +7812,33 @@ const merged = composeNativeEnvironmentRawPartitions(input, partitions);
 console.log(merged.raw.codes.length, merged.providerEvaluationCount);
 ```
 
+## Choosing the backends: WebGPU and WebAssembly (2.32.0)
+
+One setting chooses whether the engine may use WebGPU and WebAssembly ([#948](https://github.com/Photivra/engine/issues/948)). Both are on by default. The JavaScript reference is always there and cannot be turned off.
+
+- **Engine-wide:** `setBackends({ webgpu?, wasm? })` with booleans; a field left out keeps its value, and `getBackends()` reads both. The setting belongs to the JavaScript realm: a Web Worker has its own. Each operation reads it when it starts, so changing it never changes a result already computed. `setWebGpuEnabled(x)` and `getWebGpuEnabled()` still work and are shorthands for the `webgpu` field.
+- **Per call:** `backends: { webgpu?, wasm? }`, each `"auto"` (the default), `"off"` or `"require"`, on `simulateCapture` (exports included) and in `prepareDisplayView`'s options. The engine-wide setting is a veto: when it is off, `"auto"` runs JavaScript and says why (`"disabled"`), and `"require"` throws `ImageKernelExecutionError` with that reason.
+- **`wasm`:** WebAssembly kernels give the same bytes as the JavaScript loops, so it applies to every call. `diagnostics.kernels` reports `{ requested, backend: "wasm-simd128" | "js", reason }`; `reason` is null when WebAssembly ran, else `"disabled"`, `"off"`, `"no-kernel"` (the request took no path that has a kernel), or why the kernels could not load here: `"no-webassembly"`, `"no-simd"` (the browser lacks 128-bit SIMD), `"compile-refused"` (for example a Content Security Policy without `'wasm-unsafe-eval'` in `script-src`) or `"kit-load-failed"` (the kit's chunk did not load). `"require"` throws `ImageKernelExecutionError` with the reason whenever WebAssembly did not run.
+- **Kernels in 2.32.0:** the fast method of `lens.catalogue` (`fast: true`), its field-grid sum ([#897](https://github.com/Photivra/engine/issues/897)); diffraction's per-tap sum of a chart site ([#898](https://github.com/Photivra/engine/issues/898)); and a radiance scene's site through the diffraction kernels, as under mixed lighting ([#903](https://github.com/Photivra/engine/issues/903)). The last two run in captures and in display views rendered on the CPU. A display view loads the kit when it is prepared, if its sites take one of them; `"require"` on a view without them throws `"no-kernel"` there, and a render that takes another path (the GPU, the regrouped defocus) reports `"no-kernel"`. The kernel kit is a module of about 3 KB gzip loaded on the first call that uses it; its WebAssembly module (1,975 bytes) is embedded, never fetched. A grid window larger than the kit's 256 MiB share runs its sums in JavaScript.
+- **`webgpu`:** on `prepareDisplayView` it is the same option as `gpu` (giving both is refused); see [Rendering on the GPU](https://github.com/Photivra/engine/blob/main/docs/DISPLAY_VIEW.md). Captures and exports run on the CPU: there `"auto"` and `"off"` change nothing and `"require"` is refused.
+
+```ts
+import { getBackends, prepareDisplayView, setBackends, simulateCapture } from "@photivra/engine";
+
+const request = { scene: { preset: "siemens-star" as const }, output: { width: 64, height: 64 } };
+setBackends({ wasm: false });          // this realm: JavaScript loops only; WebGPU unchanged
+console.log(getBackends());            // { webgpu: true, wasm: false }
+setBackends({ wasm: true });           // the default again
+
+const capture = await simulateCapture({ ...request, backends: { wasm: "off" } });
+console.log(capture.diagnostics.kernels); // { requested: "off", backend: "js", reason: "off" }
+
+const view = await prepareDisplayView(request, { backends: { webgpu: "off" } }); // the same as { gpu: "off" }
+const rendered = await view.render({ width: 32, height: 32 });
+console.log(rendered.diagnostics.kernels.backend, rendered.diagnostics.fast.execution.backend); // "js" "cpu-reference"
+view.dispose();
+```
+
 ## Optional WebGPU image kernels
 
 `createImageKernelAccelerator()` runs six heavy image operations: isoplanatic PSF convolution (one PSF per image patch), the temporal exposure sum, the sensor stage, native capture SDR, packed RAW development, and chart radiance.
@@ -7803,7 +7846,7 @@ console.log(merged.raw.codes.length, merged.providerEvaluationCount);
 - By default they run on the float64 CPU reference.
 - If you opt in, they run on the `webgpu-f32` backend (WebGPU, 32-bit floats).
 - Every result's `execution` label names the backend that actually ran, any reason for falling back, and the error bound against the reference, stated in advance.
-- One boolean chooses: `{ webgpu: true }` asks for the GPU and runs the reference if it is missing; `{ webgpu: false }` is the reference. `setWebGpuEnabled(false)` turns the GPU off for the whole realm, whatever callers ask, and labels those results `webgpu-disabled`.
+- One boolean chooses: `{ webgpu: true }` asks for the GPU and runs the reference if it is missing; `{ webgpu: false }` is the reference. `setBackends({ webgpu: false })` (or its shorthand `setWebGpuEnabled(false)`) turns the GPU off for the whole realm, whatever callers ask, and labels those results `webgpu-disabled`.
 
 See [WebGPU backend](https://github.com/Photivra/engine/blob/main/docs/WEBGPU.md) for the bounds, the supported domain and the browser test.
 

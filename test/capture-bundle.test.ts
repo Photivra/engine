@@ -119,11 +119,15 @@ describe("display-view bundles", () => {
   // and bundler versions; a change that adds to the display view raises them here and records its delta in the changelog.
   // Raised for #457's AHD choice (#527): measured October 31, 2026 at 45,546 B minified and 18,186 B gzip (+3,307 B and
   // +1,294 B, all in facade/display-view.ts); the budgets are about 2 % above that.
+  // 2.32.0 (#903): the view's radiance kernel call site (loading the kit for a radiance scene's sites and reporting a render that
+  // takes another path) measured 18,591 B gzip (18,592 B with the version 2.32.0). #903's defocus runs kernel (the kit loaded for a
+  // regrouped or large disc, and its report): 18,640 B; #902's GPU finishing reported as the view's kernels: 18,650 B. Limit at the
+  // measured value, accepted by the maintainer on December 18, 2026.
   it("keep the display view's added size within its budget", async () => {
     const base = await bundle(["simulateCapture", "simulateIdealReference"]);
     const view = await bundle(["simulateCapture", "simulateIdealReference", "simulateDisplayView"]);
     expect(view.minified - base.minified).toBeLessThanOrEqual(46_500);
-    expect(view.gzip - base.gzip).toBeLessThanOrEqual(18_550);
+    expect(view.gzip - base.gzip).toBeLessThanOrEqual(18_650);
   }, testTimeout(120_000));
 });
 
@@ -200,12 +204,14 @@ const isLens = (chunk: Bundle["chunks"][number]): boolean => chunk.modules.has("
  * for an exact catalogue request. It is its own measured row ("exact grid"), not part of the fast row, with its measured size as its limit.
  */
 const isExactGrid = (chunk: Bundle["chunks"][number]): boolean => chunk.modules.has("facade/catalogue-lens-grid-exact.ts");
+/** #897: the kernel kit (its loader and embedded WebAssembly module), one chunk loaded only on a path with a kernel: its own "kernels" row. */
+const isKernels = (chunk: Bundle["chunks"][number]): boolean => chunk.modules.has("kernels/kernel-kit.ts");
 describe("the app's capture-worker shape", () => {
   it("keeps the fast worker, the on-demand Quality chunks and the export kit within their measured sizes", async () => {
     const worker = await bundle(WORKER_SHAPE);
     const onDemand = worker.chunks.filter(isOnDemand), exportKit = worker.chunks.filter(isExport), lensKit = worker.chunks.filter(isLens);
-    const exactGrid = worker.chunks.filter(isExactGrid);
-    const fast = worker.chunks.filter((c) => !isOnDemand(c) && !isExport(c) && !isLens(c) && !isExactGrid(c));
+    const exactGrid = worker.chunks.filter(isExactGrid), kernels = worker.chunks.filter(isKernels);
+    const fast = worker.chunks.filter((c) => !isOnDemand(c) && !isExport(c) && !isLens(c) && !isExactGrid(c) && !isKernels(c));
     const sum = (chunks: Bundle["chunks"]): number => chunks.reduce((total, c) => total + c.gzip, 0);
     // 2026-11-16 ("Raise limits slightly"), for 2.25.0's named-lens work (#628-#633): measured
     // 338,815 B fast and 47,358 B on demand, limits set to those rounded up to the next 100 B.
@@ -223,7 +229,19 @@ describe("the app's capture-worker shape", () => {
     // 2.30.0 (the release's last merge; #658's savings, #809, #810, #820, #800, #821 and the fixes): 338,893 B on the release tree
     // (2.29.0: 338,820 B), limit lowered to the measured row.
     // 2.31.0 (#844, after the size pass and #908's refusal order): 338,641 B on the integration tree, limit lowered to the measured row.
-    expect(sum(fast)).toBeLessThanOrEqual(338_641);
+    // 2.32.0 (#942, the white balance measured through the capture's own channel response, after three rewrites: 338,644 B; #957,
+    // the exact finite scan's Set: 338,647 B; #948, the backends setting's parser, the WebAssembly decision and diagnostics.kernels
+    // after shortening its messages and sharing allowKeys: 339,026 B, +379 B; #950, the prepared camera rotation: 339,123 B, +97 B;
+    // #900, the batch resolver's kept brackets: 339,140 B, +17 B; #899, the pre-integrated fill's kept lattice rows: 339,233 B, +93 B;
+    // #947, the direct path's per-channel material signals: 339,260 B, +27 B; #907, a grid kernel per spot on exact requests: 339,405 B,
+    // +145 B; #897, the kernel kit's loading (loadKernels and its dynamic import) and the catalogue grid's call site: 339,750 B, +345 B;
+    // #898, the diffraction per-tap sum's call site in captures and views: 339,837 B, +87 B; #903, the radiance kernel's call
+    // site, after moving its loops into the kit: 340,046 B, +209 B; the version 2.32.0: 340,047 B, +1 B; #903's defocus runs kernel, its call sites in the disc's convolution and the
+    // kit loaded for a regrouped or large disc, after #958's fixed memory: 340,167 B, +120 B; #902, the GPU hosts' finishing by rows in
+    // the kit and the session's kit loading: 340,355 B, +188 B):
+    // limit at the measured row while the release builds.
+    // The maintainer decides the release's limit at integration with D8's measurement (docs/plans/2.32.0.md).
+    expect(sum(fast)).toBeLessThanOrEqual(340_355);
     // 2.26.0 (2026-11-16, "Raise to 49,400 B"): the on-demand row measured 49,382 B on release-2.26.0 after the
     // export kit moved out (flash #639 and hand-shake #641 in the opt-in kit, the record module from #646), limit rounded up to the
     // next 100 B. The fast limit stays 338,900 B.
@@ -244,7 +262,15 @@ describe("the app's capture-worker shape", () => {
     // 2.30.0 (the release's last merge; #658's savings, #808's fast corrected view and #790, and the lens record ranges frozen all the
     // way down, #683): 51,980 B on the release tree (2.29.0:
     // 51,743 B), limit lowered to the measured row. The #658 target stays 49,400 B.
-    expect(sum(onDemand)).toBeLessThanOrEqual(51_980);
+    // 2.32.0 (#938, #939, #940; the owner accepted the raise on 2026-12-14): the sensor profile check reads a frozen copy and holds the switch ISO's
+    // charge, in the opt-in kit with the parser: 52,033 B on the branch (2.31.0: 51,970 B). The read-once copy itself is shared with the
+    // lens record check in the entry chunk (the fast row stays within its limit). Limit set to the measured row; the #658 target stays 49,400 B.
+    // 2.32.0 (#957, the exact finite scan's Set): 52,036 B; #948 (the GPU session reads the backends module's WebGPU field): 52,061 B;
+    // #950 (the prepared camera rotation, which the Quality chunks share): 52,135 B; #900 (the kept blend buffers and
+    // brackets): 52,235 B; #903's defocus runs kernel (the lattice option it passes on): 52,236 B;
+    // #902, the GPU Quality host's finishing by runs of unflagged pixels: 52,344 B.
+    // Limit at the measured row until the release's size decision at integration.
+    expect(sum(onDemand)).toBeLessThanOrEqual(52_344);
     // 2.26.0 (2026-11-16, "Move export code out"): the export kit's row, measured at 10,403 B on release-2.26.0 (the JPEG
     // and PNG encoders, the export JPEG coder and the text-metadata writers), limit rounded up to the next 100 B. With it the fast row
     // measured 331,482 B (340,300 B before the move: the split costs 1,585 B in all, the kit compressing without the entry's dictionary
@@ -255,11 +281,21 @@ describe("the app's capture-worker shape", () => {
     // #661: the lens row, measured at 10,200 B; limit its measurement rounded up to the next 100 B.
     expect(lensKit).toHaveLength(1);
     expect(sum(lensKit)).toBeLessThanOrEqual(10_200);
-    // #855: the exact-grid row, measured at 1,765 B; loaded by the catalogue-lens chunk only.
+    // #855: the exact-grid row, measured at 1,765 B; loaded by the catalogue-lens chunk only. 2.32.0 (#907, the spots' signals of an
+    // exact request with the filter, kept here so the fast row does not carry them): 1,998 B, limit at the measured row until the size
+    // decision at integration.
     expect(exactGrid).toHaveLength(1);
-    expect(sum(exactGrid)).toBeLessThanOrEqual(1_765);
+    expect(sum(exactGrid)).toBeLessThanOrEqual(1_998);
+    // #897 (2.32.0): the kernels row (the kit's loader and its module as base64), measured at 1,460 B, limit at the measured row;
+    // loaded only by the backend decision's dynamic import, never statically. #898, the pre-integrated site kernel (the module built
+    // for size, opt-level "s", which measured as fast as opt-level 3): 2,666 B. #903, the radiance site kernel: 3,320 B. #903's
+    // disc-by-runs kernel and #958's fixed memory (the kit's own runs region): 4,241 B. #902,
+    // the GPU view's host finishing (the portable logarithm, exponential, power and cosine, the seeded stream): 9,022 B.
+    expect(kernels).toHaveLength(1);
+    expect(sum(kernels)).toBeLessThanOrEqual(9_022);
+    expect(worker.chunks.filter((c) => c.imports.includes(kernels[0]!.fileName))).toEqual([]);
     expect(worker.chunks.filter((c) => c.imports.includes(exactGrid[0]!.fileName))).toEqual([]);
-    expect(sum(fast) + sum(onDemand) + sum(exportKit) + sum(lensKit) + sum(exactGrid)).toBe(worker.totalGzip);
+    expect(sum(fast) + sum(onDemand) + sum(exportKit) + sum(lensKit) + sum(exactGrid) + sum(kernels)).toBe(worker.totalGzip);
     // 2.31.0 (size pass): the RAW readout and its fixed-pattern noise are in the entry chunk, not in a chunk of their own that only the
     // entry imports (1,390 to 1,514 B more on five trees measured). src/index.ts keeps them there by exporting
     // ./sensor/capture-color-sampling-binding.js and ./facade/sensor-figures.js first; if this fails after the exports were reordered,

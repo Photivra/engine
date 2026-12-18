@@ -25,12 +25,14 @@ Failure classes reported by {@link ImageKernelExecutionError}. `conformance-fail
 run-time self-check with `gpu: "require"`. `quality-code-unavailable` (2.22.0, #594): on-demand full-quality code could not be
 loaded (for example a failed chunk download); `prepareQualityPaths()` rejects with it, a display-view render with `gpu: "require"`
 fails with it (with `gpu: "auto"` it runs the CPU reference), and a CPU request whose full-quality or opt-in code does not load
-fails with it (nothing is remembered: the next request tries again).
+fails with it (nothing is remembered: the next request tries again). 2.32.0 (#948): `disabled` and `no-kernel`, a call's
+`backends.wasm: "require"` when WebAssembly is switched off in the realm or the request takes no path with a kernel; #897: and
+when the kernel kit does not load here (`no-webassembly`, `no-simd`, `compile-refused`, `kit-load-failed`).
 
 ```ts
 export type ImageKernelFailureReason = ImageKernelFallbackReason | "device-lost" | "out-of-memory" | "gpu-validation" |
   "aborted" | "disposed" | "busy" | "unsupported-on-backend" | "unsupported-float32-domain" | "indeterminate-float32-classification" | "conformance-failed" |
-  "quality-code-unavailable";
+  "quality-code-unavailable" | "disabled" | "no-kernel" | "no-webassembly" | "no-simd" | "compile-refused" | "kit-load-failed";
 ```
 
 ## ImageKernelFallbackReason

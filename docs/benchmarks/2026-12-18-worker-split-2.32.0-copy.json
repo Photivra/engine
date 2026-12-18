@@ -1,0 +1,1117 @@
+{
+  "schema": "photivra-worker-split/1",
+  "node": "v22.23.5",
+  "arch": "x64",
+  "cpus": 4,
+  "quick": false,
+  "records": [
+    {
+      "id": "default-fast",
+      "kind": "capture",
+      "workers": 1,
+      "transfer": "copy",
+      "wallSeconds": 1.05914306640625,
+      "cpuSeconds": 1.2419090000000002,
+      "importSeconds": {
+        "sum": 0.119123291015625,
+        "max": 0.119123291015625
+      },
+      "setupSeconds": {
+        "sum": 0.000086181640625,
+        "max": 0.000086181640625
+      },
+      "renderSeconds": {
+        "sum": 0.901289794921875,
+        "max": 0.901289794921875
+      },
+      "transferSeconds": {
+        "sum": 0.005981201171875,
+        "max": 0.005981201171875
+      },
+      "bytes": 4718592,
+      "heapUsedBytesMax": 32994400,
+      "parts": [
+        {
+          "region": {
+            "x": 2232,
+            "y": 1488,
+            "width": 1536,
+            "height": 1024
+          },
+          "renderSeconds": 0.901289794921875,
+          "transferSeconds": 0.005981201171875,
+          "bytes": 4718592
+        }
+      ]
+    },
+    {
+      "id": "default-fast",
+      "kind": "capture",
+      "workers": 2,
+      "transfer": "copy",
+      "wallSeconds": 0.739068603515625,
+      "cpuSeconds": 1.743893,
+      "importSeconds": {
+        "sum": 0.25484887695312497,
+        "max": 0.129148193359375
+      },
+      "setupSeconds": {
+        "sum": 0.000167724609375,
+        "max": 0.000085205078125
+      },
+      "renderSeconds": {
+        "sum": 1.11921044921875,
+        "max": 0.57153173828125
+      },
+      "transferSeconds": {
+        "sum": 0.005628173828125,
+        "max": 0.002820556640625
+      },
+      "bytes": 4718592,
+      "heapUsedBytesMax": 43870008,
+      "parts": [
+        {
+          "region": {
+            "x": 2232,
+            "y": 1488,
+            "width": 1536,
+            "height": 512
+          },
+          "renderSeconds": 0.5476787109375,
+          "transferSeconds": 0.002820556640625,
+          "bytes": 2359296
+        },
+        {
+          "region": {
+            "x": 2232,
+            "y": 2000,
+            "width": 1536,
+            "height": 512
+          },
+          "renderSeconds": 0.57153173828125,
+          "transferSeconds": 0.0028076171875,
+          "bytes": 2359296
+        }
+      ]
+    },
+    {
+      "id": "default-fast",
+      "kind": "capture",
+      "workers": 4,
+      "transfer": "copy",
+      "wallSeconds": 0.7656650390625,
+      "cpuSeconds": 2.760288,
+      "importSeconds": {
+        "sum": 0.7076325683593749,
+        "max": 0.1986298828125
+      },
+      "setupSeconds": {
+        "sum": 0.0003583984375,
+        "max": 0.0000947265625
+      },
+      "renderSeconds": {
+        "sum": 2.0917937011718752,
+        "max": 0.538501220703125
+      },
+      "transferSeconds": {
+        "sum": 0.008617919921875,
+        "max": 0.004662109375
+      },
+      "bytes": 4718592,
+      "heapUsedBytesMax": 41343176,
+      "parts": [
+        {
+          "region": {
+            "x": 2232,
+            "y": 1488,
+            "width": 1536,
+            "height": 256
+          },
+          "renderSeconds": 0.538501220703125,
+          "transferSeconds": 0.001311767578125,
+          "bytes": 1179648
+        },
+        {
+          "region": {
+            "x": 2232,
+            "y": 1744,
+            "width": 1536,
+            "height": 256
+          },
+          "renderSeconds": 0.5121650390625,
+          "transferSeconds": 0.004662109375,
+          "bytes": 1179648
+        },
+        {
+          "region": {
+            "x": 2232,
+            "y": 2000,
+            "width": 1536,
+            "height": 256
+          },
+          "renderSeconds": 0.519790771484375,
+          "transferSeconds": 0.00136474609375,
+          "bytes": 1179648
+        },
+        {
+          "region": {
+            "x": 2232,
+            "y": 2256,
+            "width": 1536,
+            "height": 256
+          },
+          "renderSeconds": 0.521336669921875,
+          "transferSeconds": 0.001279296875,
+          "bytes": 1179648
+        }
+      ]
+    },
+    {
+      "id": "default-fast",
+      "kind": "capture",
+      "workers": 8,
+      "transfer": "copy",
+      "wallSeconds": 1.2550185546875,
+      "cpuSeconds": 4.770905000000001,
+      "importSeconds": {
+        "sum": 2.8117795410156248,
+        "max": 0.4053359375
+      },
+      "setupSeconds": {
+        "sum": 0.0007468261718749999,
+        "max": 0.00012744140625
+      },
+      "renderSeconds": {
+        "sum": 5.841955078124999,
+        "max": 0.798511962890625
+      },
+      "transferSeconds": {
+        "sum": 0.013881347656250001,
+        "max": 0.008745849609375
+      },
+      "bytes": 4718592,
+      "heapUsedBytesMax": 43430816,
+      "parts": [
+        {
+          "region": {
+            "x": 2232,
+            "y": 1488,
+            "width": 1536,
+            "height": 128
+          },
+          "renderSeconds": 0.558071533203125,
+          "transferSeconds": 0.00058056640625,
+          "bytes": 589824
+        },
+        {
+          "region": {
+            "x": 2232,
+            "y": 1616,
+            "width": 1536,
+            "height": 128
+          },
+          "renderSeconds": 0.798511962890625,
+          "transferSeconds": 0.0013818359375,
+          "bytes": 589824
+        },
+        {
+          "region": {
+            "x": 2232,
+            "y": 1744,
+            "width": 1536,
+            "height": 128
+          },
+          "renderSeconds": 0.75074365234375,
+          "transferSeconds": 0.00047509765625,
+          "bytes": 589824
+        },
+        {
+          "region": {
+            "x": 2232,
+            "y": 1872,
+            "width": 1536,
+            "height": 128
+          },
+          "renderSeconds": 0.76811083984375,
+          "transferSeconds": 0.008745849609375,
+          "bytes": 589824
+        },
+        {
+          "region": {
+            "x": 2232,
+            "y": 2000,
+            "width": 1536,
+            "height": 128
+          },
+          "renderSeconds": 0.654938232421875,
+          "transferSeconds": 0.0005078125,
+          "bytes": 589824
+        },
+        {
+          "region": {
+            "x": 2232,
+            "y": 2128,
+            "width": 1536,
+            "height": 128
+          },
+          "renderSeconds": 0.7683798828125,
+          "transferSeconds": 0.00056103515625,
+          "bytes": 589824
+        },
+        {
+          "region": {
+            "x": 2232,
+            "y": 2256,
+            "width": 1536,
+            "height": 128
+          },
+          "renderSeconds": 0.762153564453125,
+          "transferSeconds": 0.000734375,
+          "bytes": 589824
+        },
+        {
+          "region": {
+            "x": 2232,
+            "y": 2384,
+            "width": 1536,
+            "height": 128
+          },
+          "renderSeconds": 0.78104541015625,
+          "transferSeconds": 0.000894775390625,
+          "bytes": 589824
+        }
+      ]
+    },
+    {
+      "id": "catalogue-fast",
+      "kind": "capture",
+      "workers": 1,
+      "transfer": "copy",
+      "wallSeconds": 2.6322294921875,
+      "cpuSeconds": 3.1958420000000007,
+      "importSeconds": {
+        "sum": 0.113873291015625,
+        "max": 0.113873291015625
+      },
+      "setupSeconds": {
+        "sum": 0.00007861328125,
+        "max": 0.00007861328125
+      },
+      "renderSeconds": {
+        "sum": 2.48078271484375,
+        "max": 2.48078271484375
+      },
+      "transferSeconds": {
+        "sum": 0.00507861328125,
+        "max": 0.00507861328125
+      },
+      "bytes": 4718592,
+      "heapUsedBytesMax": 38585728,
+      "parts": [
+        {
+          "region": {
+            "x": 2232,
+            "y": 1488,
+            "width": 1536,
+            "height": 1024
+          },
+          "renderSeconds": 2.48078271484375,
+          "transferSeconds": 0.00507861328125,
+          "bytes": 4718592
+        }
+      ]
+    },
+    {
+      "id": "catalogue-fast",
+      "kind": "capture",
+      "workers": 2,
+      "transfer": "copy",
+      "wallSeconds": 1.844662353515625,
+      "cpuSeconds": 4.581299000000001,
+      "importSeconds": {
+        "sum": 0.25252001953125003,
+        "max": 0.126321533203125
+      },
+      "setupSeconds": {
+        "sum": 0.00016162109375,
+        "max": 0.000082763671875
+      },
+      "renderSeconds": {
+        "sum": 3.335573486328125,
+        "max": 1.6812587890625
+      },
+      "transferSeconds": {
+        "sum": 0.003323486328125,
+        "max": 0.001672119140625
+      },
+      "bytes": 4718592,
+      "heapUsedBytesMax": 34492640,
+      "parts": [
+        {
+          "region": {
+            "x": 2232,
+            "y": 1488,
+            "width": 1536,
+            "height": 512
+          },
+          "renderSeconds": 1.654314697265625,
+          "transferSeconds": 0.001672119140625,
+          "bytes": 2359296
+        },
+        {
+          "region": {
+            "x": 2232,
+            "y": 2000,
+            "width": 1536,
+            "height": 512
+          },
+          "renderSeconds": 1.6812587890625,
+          "transferSeconds": 0.0016513671875,
+          "bytes": 2359296
+        }
+      ]
+    },
+    {
+      "id": "catalogue-fast",
+      "kind": "capture",
+      "workers": 4,
+      "transfer": "copy",
+      "wallSeconds": 1.85370654296875,
+      "cpuSeconds": 7.142489999999999,
+      "importSeconds": {
+        "sum": 0.64948486328125,
+        "max": 0.171123291015625
+      },
+      "setupSeconds": {
+        "sum": 0.00032763671875,
+        "max": 0.000083251953125
+      },
+      "renderSeconds": {
+        "sum": 6.511028076171875,
+        "max": 1.647978271484375
+      },
+      "transferSeconds": {
+        "sum": 0.005372314453125,
+        "max": 0.00219189453125
+      },
+      "bytes": 4718592,
+      "heapUsedBytesMax": 42579376,
+      "parts": [
+        {
+          "region": {
+            "x": 2232,
+            "y": 1488,
+            "width": 1536,
+            "height": 256
+          },
+          "renderSeconds": 1.625983642578125,
+          "transferSeconds": 0.00219189453125,
+          "bytes": 1179648
+        },
+        {
+          "region": {
+            "x": 2232,
+            "y": 1744,
+            "width": 1536,
+            "height": 256
+          },
+          "renderSeconds": 1.618919677734375,
+          "transferSeconds": 0.000805419921875,
+          "bytes": 1179648
+        },
+        {
+          "region": {
+            "x": 2232,
+            "y": 2000,
+            "width": 1536,
+            "height": 256
+          },
+          "renderSeconds": 1.618146484375,
+          "transferSeconds": 0.000851806640625,
+          "bytes": 1179648
+        },
+        {
+          "region": {
+            "x": 2232,
+            "y": 2256,
+            "width": 1536,
+            "height": 256
+          },
+          "renderSeconds": 1.647978271484375,
+          "transferSeconds": 0.001523193359375,
+          "bytes": 1179648
+        }
+      ]
+    },
+    {
+      "id": "catalogue-fast",
+      "kind": "capture",
+      "workers": 8,
+      "transfer": "copy",
+      "wallSeconds": 3.5327314453125,
+      "cpuSeconds": 12.969579,
+      "importSeconds": {
+        "sum": 2.9527343750000004,
+        "max": 0.449135498046875
+      },
+      "setupSeconds": {
+        "sum": 0.0047744140625,
+        "max": 0.004169677734375
+      },
+      "renderSeconds": {
+        "sum": 21.59686279296875,
+        "max": 3.02888671875
+      },
+      "transferSeconds": {
+        "sum": 0.01455322265625,
+        "max": 0.00796533203125
+      },
+      "bytes": 4718592,
+      "heapUsedBytesMax": 47729520,
+      "parts": [
+        {
+          "region": {
+            "x": 2232,
+            "y": 1488,
+            "width": 1536,
+            "height": 128
+          },
+          "renderSeconds": 2.767167236328125,
+          "transferSeconds": 0.00195849609375,
+          "bytes": 589824
+        },
+        {
+          "region": {
+            "x": 2232,
+            "y": 1616,
+            "width": 1536,
+            "height": 128
+          },
+          "renderSeconds": 3.02888671875,
+          "transferSeconds": 0.0010419921875,
+          "bytes": 589824
+        },
+        {
+          "region": {
+            "x": 2232,
+            "y": 1744,
+            "width": 1536,
+            "height": 128
+          },
+          "renderSeconds": 2.652185302734375,
+          "transferSeconds": 0.000716552734375,
+          "bytes": 589824
+        },
+        {
+          "region": {
+            "x": 2232,
+            "y": 1872,
+            "width": 1536,
+            "height": 128
+          },
+          "renderSeconds": 2.561762451171875,
+          "transferSeconds": 0.00085400390625,
+          "bytes": 589824
+        },
+        {
+          "region": {
+            "x": 2232,
+            "y": 2000,
+            "width": 1536,
+            "height": 128
+          },
+          "renderSeconds": 2.725930908203125,
+          "transferSeconds": 0.000798583984375,
+          "bytes": 589824
+        },
+        {
+          "region": {
+            "x": 2232,
+            "y": 2128,
+            "width": 1536,
+            "height": 128
+          },
+          "renderSeconds": 2.5700537109375,
+          "transferSeconds": 0.00796533203125,
+          "bytes": 589824
+        },
+        {
+          "region": {
+            "x": 2232,
+            "y": 2256,
+            "width": 1536,
+            "height": 128
+          },
+          "renderSeconds": 2.79377099609375,
+          "transferSeconds": 0.000684814453125,
+          "bytes": 589824
+        },
+        {
+          "region": {
+            "x": 2232,
+            "y": 2384,
+            "width": 1536,
+            "height": 128
+          },
+          "renderSeconds": 2.49710546875,
+          "transferSeconds": 0.000533447265625,
+          "bytes": 589824
+        }
+      ]
+    },
+    {
+      "id": "mixed-light",
+      "kind": "view",
+      "workers": 1,
+      "transfer": "copy",
+      "wallSeconds": 12.304219970703125,
+      "cpuSeconds": 12.837599000000004,
+      "importSeconds": {
+        "sum": 0.117294921875,
+        "max": 0.117294921875
+      },
+      "setupSeconds": {
+        "sum": 0.1691025390625,
+        "max": 0.1691025390625
+      },
+      "renderSeconds": {
+        "sum": 11.982559814453126,
+        "max": 11.982559814453126
+      },
+      "transferSeconds": {
+        "sum": 0.00021484375,
+        "max": 0.00021484375
+      },
+      "bytes": 25344,
+      "heapUsedBytesMax": 41013608,
+      "parts": [
+        {
+          "region": {
+            "x": 0,
+            "y": 229,
+            "width": 768,
+            "height": 11
+          },
+          "renderSeconds": 11.982559814453126,
+          "transferSeconds": 0.00021484375,
+          "bytes": 25344
+        }
+      ]
+    },
+    {
+      "id": "mixed-light",
+      "kind": "view",
+      "workers": 2,
+      "transfer": "copy",
+      "wallSeconds": 6.84628857421875,
+      "cpuSeconds": 13.675233000000006,
+      "importSeconds": {
+        "sum": 0.2518212890625,
+        "max": 0.129932373046875
+      },
+      "setupSeconds": {
+        "sum": 0.379206298828125,
+        "max": 0.19212451171875
+      },
+      "renderSeconds": {
+        "sum": 12.069671386718749,
+        "max": 6.484209228515625
+      },
+      "transferSeconds": {
+        "sum": 0.00042333984375,
+        "max": 0.00028173828125
+      },
+      "bytes": 25344,
+      "heapUsedBytesMax": 40137984,
+      "parts": [
+        {
+          "region": {
+            "x": 0,
+            "y": 229,
+            "width": 768,
+            "height": 6
+          },
+          "renderSeconds": 6.484209228515625,
+          "transferSeconds": 0.00028173828125,
+          "bytes": 13824
+        },
+        {
+          "region": {
+            "x": 0,
+            "y": 235,
+            "width": 768,
+            "height": 5
+          },
+          "renderSeconds": 5.585462158203125,
+          "transferSeconds": 0.0001416015625,
+          "bytes": 11520
+        }
+      ]
+    },
+    {
+      "id": "mixed-light",
+      "kind": "view",
+      "workers": 4,
+      "transfer": "copy",
+      "wallSeconds": 4.636875732421875,
+      "cpuSeconds": 16.821775000000002,
+      "importSeconds": {
+        "sum": 0.756526611328125,
+        "max": 0.219292236328125
+      },
+      "setupSeconds": {
+        "sum": 1.202322998046875,
+        "max": 0.329357177734375
+      },
+      "renderSeconds": {
+        "sum": 14.9972119140625,
+        "max": 4.114278076171875
+      },
+      "transferSeconds": {
+        "sum": 0.0006962890625,
+        "max": 0.0002197265625
+      },
+      "bytes": 25344,
+      "heapUsedBytesMax": 45360504,
+      "parts": [
+        {
+          "region": {
+            "x": 0,
+            "y": 229,
+            "width": 768,
+            "height": 3
+          },
+          "renderSeconds": 3.966787841796875,
+          "transferSeconds": 0.000173583984375,
+          "bytes": 6912
+        },
+        {
+          "region": {
+            "x": 0,
+            "y": 232,
+            "width": 768,
+            "height": 3
+          },
+          "renderSeconds": 4.114278076171875,
+          "transferSeconds": 0.00016552734375,
+          "bytes": 6912
+        },
+        {
+          "region": {
+            "x": 0,
+            "y": 235,
+            "width": 768,
+            "height": 2
+          },
+          "renderSeconds": 3.0971923828125,
+          "transferSeconds": 0.000137451171875,
+          "bytes": 4608
+        },
+        {
+          "region": {
+            "x": 0,
+            "y": 237,
+            "width": 768,
+            "height": 3
+          },
+          "renderSeconds": 3.81895361328125,
+          "transferSeconds": 0.0002197265625,
+          "bytes": 6912
+        }
+      ]
+    },
+    {
+      "id": "mixed-light",
+      "kind": "view",
+      "workers": 8,
+      "transfer": "copy",
+      "wallSeconds": 5.25005126953125,
+      "cpuSeconds": 19.686329999999998,
+      "importSeconds": {
+        "sum": 2.844931396484375,
+        "max": 0.39632177734375
+      },
+      "setupSeconds": {
+        "sum": 5.09546337890625,
+        "max": 0.7520517578125
+      },
+      "renderSeconds": {
+        "sum": 27.176568115234378,
+        "max": 4.16722509765625
+      },
+      "transferSeconds": {
+        "sum": 0.008878662109375001,
+        "max": 0.004669189453125
+      },
+      "bytes": 25344,
+      "heapUsedBytesMax": 43854192,
+      "parts": [
+        {
+          "region": {
+            "x": 0,
+            "y": 229,
+            "width": 768,
+            "height": 1
+          },
+          "renderSeconds": 2.887662353515625,
+          "transferSeconds": 0.000129150390625,
+          "bytes": 2304
+        },
+        {
+          "region": {
+            "x": 0,
+            "y": 230,
+            "width": 768,
+            "height": 2
+          },
+          "renderSeconds": 4.004666748046875,
+          "transferSeconds": 0.003286376953125,
+          "bytes": 4608
+        },
+        {
+          "region": {
+            "x": 0,
+            "y": 232,
+            "width": 768,
+            "height": 1
+          },
+          "renderSeconds": 3.016046630859375,
+          "transferSeconds": 0.000169189453125,
+          "bytes": 2304
+        },
+        {
+          "region": {
+            "x": 0,
+            "y": 233,
+            "width": 768,
+            "height": 2
+          },
+          "renderSeconds": 4.16722509765625,
+          "transferSeconds": 0.000135986328125,
+          "bytes": 4608
+        },
+        {
+          "region": {
+            "x": 0,
+            "y": 235,
+            "width": 768,
+            "height": 1
+          },
+          "renderSeconds": 3.111036865234375,
+          "transferSeconds": 0.000120361328125,
+          "bytes": 2304
+        },
+        {
+          "region": {
+            "x": 0,
+            "y": 236,
+            "width": 768,
+            "height": 1
+          },
+          "renderSeconds": 2.927749267578125,
+          "transferSeconds": 0.004669189453125,
+          "bytes": 2304
+        },
+        {
+          "region": {
+            "x": 0,
+            "y": 237,
+            "width": 768,
+            "height": 2
+          },
+          "renderSeconds": 4.044095947265625,
+          "transferSeconds": 0.00010302734375,
+          "bytes": 4608
+        },
+        {
+          "region": {
+            "x": 0,
+            "y": 239,
+            "width": 768,
+            "height": 1
+          },
+          "renderSeconds": 3.018085205078125,
+          "transferSeconds": 0.000265380859375,
+          "bytes": 2304
+        }
+      ]
+    },
+    {
+      "id": "dof-near-s1",
+      "kind": "view",
+      "workers": 1,
+      "transfer": "copy",
+      "wallSeconds": 3.4907646484375,
+      "cpuSeconds": 4.597278000000003,
+      "importSeconds": {
+        "sum": 0.114443359375,
+        "max": 0.114443359375
+      },
+      "setupSeconds": {
+        "sum": 0.162224365234375,
+        "max": 0.162224365234375
+      },
+      "renderSeconds": {
+        "sum": 3.177523681640625,
+        "max": 3.177523681640625
+      },
+      "transferSeconds": {
+        "sum": 0.00087255859375,
+        "max": 0.00087255859375
+      },
+      "bytes": 99072,
+      "heapUsedBytesMax": 26559072,
+      "parts": [
+        {
+          "region": {
+            "x": 0,
+            "y": 213,
+            "width": 768,
+            "height": 43
+          },
+          "renderSeconds": 3.177523681640625,
+          "transferSeconds": 0.00087255859375,
+          "bytes": 99072
+        }
+      ]
+    },
+    {
+      "id": "dof-near-s1",
+      "kind": "view",
+      "workers": 2,
+      "transfer": "copy",
+      "wallSeconds": 2.2489765625,
+      "cpuSeconds": 5.831254000000001,
+      "importSeconds": {
+        "sum": 0.265799072265625,
+        "max": 0.136921142578125
+      },
+      "setupSeconds": {
+        "sum": 0.3331572265625,
+        "max": 0.167772705078125
+      },
+      "renderSeconds": {
+        "sum": 3.7483271484375003,
+        "max": 1.9049833984375
+      },
+      "transferSeconds": {
+        "sum": 0.000373291015625,
+        "max": 0.00022412109375
+      },
+      "bytes": 99072,
+      "heapUsedBytesMax": 30658856,
+      "parts": [
+        {
+          "region": {
+            "x": 0,
+            "y": 213,
+            "width": 768,
+            "height": 22
+          },
+          "renderSeconds": 1.84334375,
+          "transferSeconds": 0.00022412109375,
+          "bytes": 50688
+        },
+        {
+          "region": {
+            "x": 0,
+            "y": 235,
+            "width": 768,
+            "height": 21
+          },
+          "renderSeconds": 1.9049833984375,
+          "transferSeconds": 0.000149169921875,
+          "bytes": 48384
+        }
+      ]
+    },
+    {
+      "id": "dof-near-s1",
+      "kind": "view",
+      "workers": 4,
+      "transfer": "copy",
+      "wallSeconds": 1.978689453125,
+      "cpuSeconds": 7.449553999999992,
+      "importSeconds": {
+        "sum": 0.7129291992187501,
+        "max": 0.190524169921875
+      },
+      "setupSeconds": {
+        "sum": 1.0735380859374999,
+        "max": 0.2787177734375
+      },
+      "renderSeconds": {
+        "sum": 5.80927197265625,
+        "max": 1.496612548828125
+      },
+      "transferSeconds": {
+        "sum": 0.003531982421875,
+        "max": 0.00223388671875
+      },
+      "bytes": 99072,
+      "heapUsedBytesMax": 39481768,
+      "parts": [
+        {
+          "region": {
+            "x": 0,
+            "y": 213,
+            "width": 768,
+            "height": 11
+          },
+          "renderSeconds": 1.367721435546875,
+          "transferSeconds": 0.00014013671875,
+          "bytes": 25344
+        },
+        {
+          "region": {
+            "x": 0,
+            "y": 224,
+            "width": 768,
+            "height": 11
+          },
+          "renderSeconds": 1.496612548828125,
+          "transferSeconds": 0.00109765625,
+          "bytes": 25344
+        },
+        {
+          "region": {
+            "x": 0,
+            "y": 235,
+            "width": 768,
+            "height": 10
+          },
+          "renderSeconds": 1.479167236328125,
+          "transferSeconds": 0.000060302734375,
+          "bytes": 23040
+        },
+        {
+          "region": {
+            "x": 0,
+            "y": 245,
+            "width": 768,
+            "height": 11
+          },
+          "renderSeconds": 1.465770751953125,
+          "transferSeconds": 0.00223388671875,
+          "bytes": 25344
+        }
+      ]
+    },
+    {
+      "id": "dof-near-s1",
+      "kind": "view",
+      "workers": 8,
+      "transfer": "copy",
+      "wallSeconds": 3.19550537109375,
+      "cpuSeconds": 12.354917999999998,
+      "importSeconds": {
+        "sum": 2.7543154296875,
+        "max": 0.40882470703125
+      },
+      "setupSeconds": {
+        "sum": 4.327894775390625,
+        "max": 0.625566162109375
+      },
+      "renderSeconds": {
+        "sum": 16.503128173828127,
+        "max": 2.23969921875
+      },
+      "transferSeconds": {
+        "sum": 0.0048781738281249995,
+        "max": 0.00305322265625
+      },
+      "bytes": 99072,
+      "heapUsedBytesMax": 42078736,
+      "parts": [
+        {
+          "region": {
+            "x": 0,
+            "y": 213,
+            "width": 768,
+            "height": 5
+          },
+          "renderSeconds": 1.88552685546875,
+          "transferSeconds": 0.000130859375,
+          "bytes": 11520
+        },
+        {
+          "region": {
+            "x": 0,
+            "y": 218,
+            "width": 768,
+            "height": 6
+          },
+          "renderSeconds": 2.093022216796875,
+          "transferSeconds": 0.000106201171875,
+          "bytes": 13824
+        },
+        {
+          "region": {
+            "x": 0,
+            "y": 224,
+            "width": 768,
+            "height": 5
+          },
+          "renderSeconds": 2.23364306640625,
+          "transferSeconds": 0.0005751953125,
+          "bytes": 11520
+        },
+        {
+          "region": {
+            "x": 0,
+            "y": 229,
+            "width": 768,
+            "height": 6
+          },
+          "renderSeconds": 1.8839189453125,
+          "transferSeconds": 0.00305322265625,
+          "bytes": 13824
+        },
+        {
+          "region": {
+            "x": 0,
+            "y": 235,
+            "width": 768,
+            "height": 5
+          },
+          "renderSeconds": 2.02717529296875,
+          "transferSeconds": 0.00009912109375,
+          "bytes": 11520
+        },
+        {
+          "region": {
+            "x": 0,
+            "y": 240,
+            "width": 768,
+            "height": 5
+          },
+          "renderSeconds": 1.981589599609375,
+          "transferSeconds": 0.000211181640625,
+          "bytes": 11520
+        },
+        {
+          "region": {
+            "x": 0,
+            "y": 245,
+            "width": 768,
+            "height": 6
+          },
+          "renderSeconds": 2.158552978515625,
+          "transferSeconds": 0.000173828125,
+          "bytes": 13824
+        },
+        {
+          "region": {
+            "x": 0,
+            "y": 251,
+            "width": 768,
+            "height": 5
+          },
+          "renderSeconds": 2.23969921875,
+          "transferSeconds": 0.000528564453125,
+          "bytes": 11520
+        }
+      ]
+    }
+  ]
+}

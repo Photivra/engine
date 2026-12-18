@@ -192,7 +192,7 @@ export function createDisplayViewCoupledRendering(choice: DisplayViewRenderingCh
   const g = Float64Array.from(gains), L = clipLevel, M = Float64Array.from(matrix.flat()), start = RAW_HIGHLIGHT_RECONSTRUCTION_START;
   const chainRule = gaussHermite(choice.fast ? DISPLAY_VIEW_CHAIN_POINTS.fast : DISPLAY_VIEW_CHAIN_POINTS.full), hermite8 = gaussHermite(DISPLAY_VIEW_LUMINANCE_FAST_POINTS);
   const rr = new Float64Array(2), b = new Float64Array(3), Jb = new Float64Array(9), y = new Float64Array(3), z = new Float64Array(3), Jt = new Float64Array(9), Jz = new Float64Array(9);
-  const T = new Float64Array(9), c = new Float64Array(3), out = new Float64Array(3), Jo = new Float64Array(9);
+  const T = new Float64Array(9), out = new Float64Array(3), Jo = new Float64Array(9);
   /** Nine scalar stores (TypedArray.fill costs more than the node's arithmetic on nine elements). */
   const zero9 = (a: Float64Array): void => { for (let i = 0; i < 9; i++) a[i] = 0; };
   if (simple) Jt[0] = Jt[4] = Jt[8] = 1;
@@ -363,14 +363,15 @@ export function createDisplayViewCoupledRendering(choice: DisplayViewRenderingCh
     const n = rule.x.length;
     let e0 = 0, e1 = 0, e2 = 0, q0 = 0, q1 = 0, q2 = 0, anyDesaturated = false;
     T.fill(0);
+    // #951: each node's channels are summed left to right as before, (cm + l·x0) + l·x1 + l·x2, with the partial sums of the outer
+    // nodes formed once per outer node: the same operations in the same order, so the same bits.
     for (let i = 0; i < n; i++) {
-      const x0 = rule.x[i]!, wi = rule.w[i]!;
+      const x0 = rule.x[i]!, wi = rule.w[i]!, c0 = cm[0]! + l00 * x0, a1 = cm[1]! + l10 * x0, a2 = cm[2]! + l20 * x0;
       for (let j = 0; j < (second ? n : 1); j++) {
-        const x1 = second ? rule.x[j]! : 0, wj = second ? wi * rule.w[j]! : wi;
+        const x1 = second ? rule.x[j]! : 0, wj = second ? wi * rule.w[j]! : wi, c1 = a1 + l11 * x1, b2 = a2 + l21 * x1;
         for (let k = 0; k < (l22 > 0 ? n : 1); k++) {
           const x2 = l22 > 0 ? rule.x[k]! : 0, weight = l22 > 0 ? wj * rule.w[k]! : wj;
-          c[0] = cm[0]! + l00 * x0; c[1] = cm[1]! + l10 * x0 + l11 * x1; c[2] = cm[2]! + l20 * x0 + l21 * x1 + l22 * x2;
-          develop(c[0], c[1], c[2]);
+          develop(c0, c1, b2 + l22 * x2);
           e0 += weight * out[0]!; e1 += weight * out[1]!; e2 += weight * out[2]!;
           q0 += weight * out[0]! * out[0]!; q1 += weight * out[1]! * out[1]!; q2 += weight * out[2]! * out[2]!;
           // ∂out/∂c = Jo·M·Jb. #662: with `simple`, Jo = diag(inside): row o adds weight·(M·Jb)[o][s] where inside (the other
@@ -378,12 +379,13 @@ export function createDisplayViewCoupledRendering(choice: DisplayViewRenderingCh
           if (simple) {
             for (let o = 0; o < 3; o++) if (probe || Jo[o * 4]) for (let s = 0; s < 3; s++) {
               const ms = M[o * 3]! * Jb[s]! + M[o * 3 + 1]! * Jb[3 + s]! + M[o * 3 + 2]! * Jb[6 + s]!;
-              Gy[o * 3 + s] = ms;
+              // #951: Gy is read only by the probe's slopes.
+              if (probe) Gy[o * 3 + s] = ms;
               if (Jo[o * 4]) T[o * 3 + s] = T[o * 3 + s]! + weight * ms;
             }
           } else for (let r = 0; r < 3; r++) for (let s = 0; s < 3; s++) {
             const ms = M[r * 3]! * Jb[s]! + M[r * 3 + 1]! * Jb[3 + s]! + M[r * 3 + 2]! * Jb[6 + s]!;
-            Gy[r * 3 + s] = ms;
+            if (probe) Gy[r * 3 + s] = ms;
             for (let o = 0; o < 3; o++) T[o * 3 + s] = T[o * 3 + s]! + weight * Jo[o * 3 + r]! * ms;
           }
           if (probe) { slopes(false); if (desaturated) anyDesaturated = true; }

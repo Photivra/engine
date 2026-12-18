@@ -35,7 +35,7 @@
  */
 
 import type { LensPsfKernel } from "../optics/lens-psf-profile.js";
-import type { CatalogueExactGrid, CatalogueLensSignalInput } from "./catalogue-lens-signal.js";
+import type { CatalogueExactGrid, CatalogueLensSignal, CatalogueLensSignalInput, CatalogueSpotSignals } from "./catalogue-lens-signal.js";
 
 /**
  * A node kernel's intensity centroid in samples from its center (lens-psf-profile.ts's `kernelCentroid`, written out here so that the
@@ -160,4 +160,24 @@ export const catalogueExactGrid: CatalogueExactGrid = (regular, input, fold) => 
       "(kinkLines), and it is checked at the centers of the cells on the segment from the axis to the frame's corner: edgeDifference is the largest difference that a straight " +
       "edge or a corner of one of the scene's materials beside black would show there between the cell's blend and the kernel resolved at the point, as a share of the material's " +
       "uniform signal. Above the tolerance the request takes the exact chain." } };
+};
+
+/**
+ * #907: an exact request with the anti-aliasing filter: one signal per spot, each with its spot's offsets (offset k belongs to spot
+ * k mod count) and its own grid kernel at their weighted mean, on one shared grid; a site is the sum of the spots' values.
+ */
+export const catalogueSpotSignals: CatalogueSpotSignals = (input, create) => {
+  const count = input.spots!.count, offsets = input.queryOffsets!, sharedGrid = { tables: [], resolved: 0 };
+  const signals = Array.from({ length: count }, (_, spot) => {
+    const own = offsets.filter((_, k) => k % count === spot);
+    let weight = 0, x = 0, y = 0;
+    for (const o of own) { weight += o.weight; x += o.weight * o.x; y += o.weight * o.y; }
+    return create({ ...input, spots: undefined, queryOffsets: own, kernelShift: { x: x / weight, y: y / weight }, sharedGrid });
+  });
+  return {
+    window(x0, y0, x1, y1): void { for (const signal of signals) signal.window(x0, y0, x1, y1); },
+    site(x, y): number { let s = 0; for (const signal of signals) s += signal.site(x, y); return s; },
+    get lookups(): number { let n = 0; for (const signal of signals) n += signal.lookups; return n; },
+    get grid(): CatalogueLensSignal["grid"] { return signals[0]!.grid; }
+  };
 };

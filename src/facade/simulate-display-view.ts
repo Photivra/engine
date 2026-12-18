@@ -31,6 +31,7 @@ import { createDefocusDiscSiteKernel } from "../optics/defocus-disc-kernel.js";
 import { calculateDefocusCircle } from "../optics/depth-of-field.js";
 import { FOCUS_MASK_LABEL, focusMaskScore, type DisplayViewFocusMask } from "./focus-mask.js";
 import { siteKernelRuns } from "../optics/site-kernel-runs.js";
+import { loadKernels, resolveKernels } from "../core/backends.js";
 import { cpuDisplayViewExecution, parsePrepareDisplayViewOptions, type DisplayViewExecution, type DisplayViewGpuRequest, type PrepareDisplayViewOptions } from "./display-view-gpu.js";
 import type { DisplayViewGpuSession } from "./display-view-gpu-session.js";
 
@@ -119,10 +120,12 @@ export interface PreparedDisplayView {
 export async function prepareDisplayView(options: SimulateCaptureOptions, prepareOptions?: PrepareDisplayViewOptions): Promise<PreparedDisplayView> {
   // 2.20.0: the GPU follows the request's fast (the display view's default is fast): "auto" when fast, "off" when exact.
   const gpuOptions = parsePrepareDisplayViewOptions(prepareOptions, (options as { fast?: unknown } | null | undefined)?.fast !== false);
+  // #948: the view's WebAssembly decision, read once when it is prepared.
+  const kernels = resolveKernels(gpuOptions.wasm, true);
   let frameWidth = 0, frameHeight = 0;
   const prepared = await runCapture(options, "display-view", DISPLAY_VIEW_WITHOUT_VIEW, (context) => {
     frameWidth = context.width; frameHeight = context.height;
-    return prepareView(context);
+    return prepareView(context, kernels);
   }) as PreparedViewParts;
   // The GPU code is loaded only when a GPU mode asks for it, so bundles on the default stay without it.
   const session: DisplayViewGpuSession | null = gpuOptions.gpu === "off" ? null :
@@ -229,7 +232,7 @@ async function renderDisplayViewResult(context: DisplayViewRunContext, viewInter
  * matrix). The returned function renders one view from it; it keeps no state between renders (each has its own expected-
  * signal caches, lookup count and assumptions), so its results are those of separate calls.
  */
-async function prepareView(context: DisplayViewRunContext): Promise<PreparedViewParts> {
+async function prepareView(context: DisplayViewRunContext, requested = context.kernels): Promise<PreparedViewParts> {
   const { ahd, antiAliasing, aspect, axisChannelResponse, boxSamples, buildProvider, callerScene, chart, materialLayers, chartReport, chartSize, diffraction, diffractionPsf, fNumber, focalLengthMm, focusDistanceM, height, highlightMode, exposureGain, illuminanceLux, illuminant, illuminantOption, imagingArea, intentOf, metresPerFrameUnit, noiseSeed, outputOptions, pitch, preset, provider, regimeByChannel, resolvedIso, isoReport, standardExposureDeviationStops, standardExposureIlluminanceLux, greyCardDeviationStops, metering, sceneOption, scenePreset, shutterSeconds, subjectDistanceM, toneCurve, whiteBalanceOption, whiteBalanceState, width, margin, mode, nativeHeight, nativeWidth, sourceSha256, lensGpu } = context;
   const kelvinInput = context.kelvinWhiteBalanceInput;
   // The engine's illuminant formulas (Planckian, CIE A, daylight locus) evaluated with the portable power and e^x − 1, so
@@ -242,11 +245,11 @@ async function prepareView(context: DisplayViewRunContext): Promise<PreparedView
   const stillViewProvider = buildProvider(viewIlluminant, viewIrradianceScale, viewMixed);
   // #551: a moving subject is read at each temporal midpoint as radiance (no material tables).
   const viewProvider = context.movingScene ? context.movingScene(stillViewProvider, viewIrradianceScale, (nm) => viewIlluminant.shape.evaluate(nm), viewMixed) : stillViewProvider;
-  const viewWhiteBalanceState = whiteBalanceOption === "scene-illuminant" ? sceneIlluminantWhiteBalance(viewIlluminant) : kelvinInput ? resolvePortableColorTemperatureWhiteBalance(kelvinInput) : whiteBalanceState;
+  const { electronsPerRadiance, wavelengths, relativePerElectron } = axisChannelResponse("simulateDisplayView");
+  const viewWhiteBalanceState = whiteBalanceOption === "scene-illuminant" ? sceneIlluminantWhiteBalance(viewIlluminant, axisChannelResponse("simulateDisplayView", true).electronsPerRadiance) : kelvinInput ? resolvePortableColorTemperatureWhiteBalance(kelvinInput) : whiteBalanceState;
   // The chart's materials likewise (a step wedge's geometric levels use the portable power); same geometry and order.
   const viewChart = chart ? resolvePortableChartScene({ scene: sceneOption as ChartScene, aspect: chartSize ? chartSize.heightM / chartSize.widthM : aspect }) : undefined;
   if (chart && viewChart!.materials.length !== chart.materials.length) fail("simulateDisplayView: the chart's materials could not be resolved portably.");
-  const { electronsPerRadiance, wavelengths, relativePerElectron } = axisChannelResponse("simulateDisplayView");
   const perNode = CHANNELS.map((c) => Float64Array.from(wavelengths, (nm) => electronsPerRadiance[c].get(nm) ?? 0)) as [Float64Array, Float64Array, Float64Array];
   // The tabulated expected signal's input (#394: shared with the capture's tabulated RAW path).
   const sceneMaterials = viewChart ? viewChart.materials : callerScene?.kind === "material-function" ? callerScene.materials : undefined;
@@ -273,8 +276,9 @@ async function prepareView(context: DisplayViewRunContext): Promise<PreparedView
   const layeredView = context.layered?.multi ? context.layered.view(context, { wavelengths, perNode, offsets, channelAt: built.signalInput.channelAt,
     diffraction: diffraction ? built.signalInput.kernels : undefined, white: Float64Array.from(wavelengths, (nm) => viewIrradianceScale * viewIlluminant.shape.evaluate(nm) / Math.PI) }) : undefined;
   const perTapSum = built.signalInput.kernels !== undefined && built.signalInput.scene.kind === "materials" && !context.lensPsf && !layeredView;
-  const signalInput: typeof built.signalInput = perTapSum ? { ...built.signalInput, perTapSum: true } : built.signalInput;
-  const kernels = signalInput.kernels, largeDefocus = signalInput.largeKernel;
+  // #898, #903: the per-tap sums, a radiance scene's sites through the combined kernels and a disc convolved by runs (below) have
+  // kernels; a view with none of them has none ("require" is refused here). A render on the GPU, or one that takes none of them, reports none.
+  const radianceSites = built.signalInput.kernels !== undefined && built.signalInput.scene.kind === "radiance" && !context.lensPsf && !layeredView;
   // #612 (2.25.0 a fast method; #670 win 1, 2.28.0: on every CPU render, fast and full quality, 2026-11-21): on the CPU, a
   // geometric disc much wider than the diffraction kernel is applied after each channel's in-focus signal, by runs (#564's path above
   // 64 sites), instead of as each node's diffraction kernel convolved with it. Defocus of a plane is space-invariant and the same at
@@ -287,10 +291,15 @@ async function prepareView(context: DisplayViewRunContext): Promise<PreparedView
   // #651: through the lens too (display-view-lens-regroup.ts); under a rolling shutter by row blocks (taken with fast: false too) for every
   // render whatever its size, so a request takes one method and a region equals the whole view (the cost rule acts under a global shutter only).
   const lensFactory = context.lens, lensRolling = lensFactory?.rolling;
-  const regroupEligible = defocusKernel !== null && !shaped && !largeDefocus && !context.lensPsf &&
+  const regroupEligible = defocusKernel !== null && !shaped && !built.signalInput.largeKernel && !context.lensPsf &&
     (lensRolling === undefined || lensFactory!.bandRows !== undefined) &&
     (2 * combinedRadius + 1) ** 2 > 4 * (2 * diffractionRadius + 1) ** 2;
-  const regroupedSignalInput = regroupEligible ? { ...buildExpectedSignalInput({ ...setupInput, largeDefocus: siteKernelRuns(defocusKernel!.weights, defocusKernel!.radius) }).signalInput, inFocusPerTap: true } : undefined;
+  // #903: a disc convolved by runs (#564's large kernel, the regrouped defocus) has a kernel too.
+  const runsPath = built.signalInput.largeKernel !== undefined || regroupEligible, sitesPath = (perTapSum || radianceSites) && !built.signalInput.largeKernel;
+  const { kit: kernelKit, kernels: viewKernels } = sitesPath || runsPath ? await loadKernels(requested.requested) : { kernels: resolveKernels(requested.requested) };
+  const signalInput: typeof built.signalInput = perTapSum || radianceSites || built.signalInput.largeKernel ? { ...built.signalInput, perTapSum, kernelKit } : built.signalInput;
+  const kernels = signalInput.kernels, largeDefocus = signalInput.largeKernel;
+  const regroupedSignalInput = regroupEligible ? { ...buildExpectedSignalInput({ ...setupInput, largeDefocus: siteKernelRuns(defocusKernel!.weights, defocusKernel!.radius) }).signalInput, inFocusPerTap: true, kernelKit } : undefined;
   // Readout moments per channel: normalized value k·e with variance k²·(e + σ_read²) plus the ADC quantization (1/12 code², times d² before a digital gain d).
   // #556: a development exposure push G multiplies the normalized value before the per-site clip at white: k → G·k and the constant variance → G²·(…).
   // Without a push G = 1, and x·1 = x exactly in IEEE 754 arithmetic, so the moments are bit-identical to those without the push.
@@ -450,7 +459,8 @@ async function prepareView(context: DisplayViewRunContext): Promise<PreparedView
       scene: { sceneId: chart ? "chart:" + chart.preset : callerScene!.sceneId, preset: scenePreset, parameters: (chart ?? callerScene as { parameters?: Readonly<Record<string, unknown>> }).parameters ?? {},
         illuminant: { id: illuminant.id, description: illuminant.description, illuminanceLux }, distanceM: subjectDistanceM,
         framedWidthM: context.framedWidthM, framedHeightM: context.framedWidthM * aspect, ...(chartReport ? { chart: chartReport } : {}), ...context.layered?.scene, sourceSha256 },
-      diagnostics: { sampleCount: rendered.sampleCount, siteEvaluations: rendered.siteCount, sceneLookups: signal.lookups, detailPixelCount: rendered.detailPixelCount,
+      diagnostics: { sampleCount: rendered.sampleCount, siteEvaluations: rendered.siteCount, sceneLookups: signal.lookups,
+        kernels: execution.backend === "webgpu-f32" && rendered.kernels ? rendered.kernels : viewKernels.reason === null && (execution.backend === "webgpu-f32" || !(regrouped || largeDefocus || sitesPath)) ? { ...viewKernels, backend: "js" as const, reason: "no-kernel" as const } : viewKernels, detailPixelCount: rendered.detailPixelCount,
         uniformPixelCount: rendered.uniformPixelCount, ahdCorrectedPixelCount: 0, timingsMs: { view: viewMs, total: Date.now() - started },
         fast: Object.freeze({ ...context.fastReport, assurance: execution.backend === "webgpu-f32" ? "approximation-with-a-priori-bound" as const : context.fastReport.assurance, execution }),
         highlight: Object.freeze({ saturatedPixelCount: rendered.saturatedPixelCount, statistic: "expected-value" as const }) },

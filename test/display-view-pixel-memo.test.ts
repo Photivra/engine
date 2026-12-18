@@ -31,21 +31,22 @@ import { displayViewDigests } from "./helpers/display-view-digests.js";
 interface Lock { samples: string; internals: string }
 const ARM64_PIXEL_MEMO_HASHES: Readonly<Record<string, string>> = {
   // #697: the internals locks whose bytes differ on arm64 (the samples locks are the same on both).
-  "079004b53b8cf2521b0207a3c74f555cd39d49363f755698d1618a1cdc4c8470": "4609390df12291c129be1edf470894fb2d0cf2aebf876870256b5b703f36a472"
+  // #942 (2.32.0): re-recorded on Linux arm64 (Node 26.15.1 under QEMU user-mode emulation; it reproduced main's arm64 locks first).
+  "eb0f683436972fcd081ac74d0cf8d8183138729e0776234a05796f0e31a92f5b": "31aeb7ad0e505f967b257a50e694fb332e27687a94b2d288d7064560eef51c3f"
 };
 
 describe("display view per-real-pixel memo (#392)", () => {
   it("keeps the bytes of views where samples share real pixels", async () => {
     const cases: [SimulateCaptureOptions, SimulateDisplayViewOptions, Lock][] = [
       // Speed (direct sites), 1.2 × 1.2 real pixels per display pixel.
-      [{ scene: { preset: "dead-leaves" }, sensor: { pixelPitchMicrometers: 2 }, output: { width: 60, height: 40 } }, { width: 50, height: 33 }, { samples: "3fb428007f59f143b175a161b359f0e03ecc775fbd3e386c1197415daf926886", internals: "865621939c2de3de2d429628ceb3c710ee93cc3506f7784b0d871354b56dc701" }],
+      [{ scene: { preset: "dead-leaves" }, sensor: { pixelPitchMicrometers: 2 }, output: { width: 60, height: 40 } }, { width: 50, height: 33 }, { samples: "097cdd40554408b91ea1a522c0bff0c74d8b473bff63492ca7d3aa896a9c866a", internals: "3dea0daba244643718c5d721bc9a105e1bda5abf451e223ac05892b190f30885" }],
       // Chart materials with diffraction (the filled path and the site ring) and the 2 × 2 box, with AHD.
       [{ scene: { preset: "siemens-star" }, lens: { fNumber: 11, diffraction: "circular-aperture" }, sensor: { pixelPitchMicrometers: 3, pixelAperture: { kind: "box", samplesPerAxis: 2 } },
-        output: { width: 60, height: 40, demosaic: "ahd" } }, { width: 50, height: 33 }, { samples: "0f4de02d7a22895b6ea3cb9880aaf6821573f6bac6586b9d986a9b46db2069ac", internals: "079004b53b8cf2521b0207a3c74f555cd39d49363f755698d1618a1cdc4c8470" }]
+        output: { width: 60, height: 40, demosaic: "ahd" } }, { width: 50, height: 33 }, { samples: "e7e0b5610cfb7ba9885c90748be68afaaaaf7cc03faaa12a099e7ecb74d837ef", internals: "eb0f683436972fcd081ac74d0cf8d8183138729e0776234a05796f0e31a92f5b" }]
     ];
     const recorded: unknown[] = [];
     for (const [k, [options, view, lock]] of cases.entries()) {
-      const { result, internals } = await simulateDisplayViewWithInternals(options, view);
+      const { result, internals, signalInput } = await simulateDisplayViewWithInternals(options, view);
       const diagnostics: Partial<typeof result.diagnostics> = { ...result.diagnostics };
       delete diagnostics.timingsMs;
       // #395: diagnostics.fast is additive; it is checked on its own and left out of the recorded digests.
@@ -56,6 +57,10 @@ describe("display view per-real-pixel memo (#392)", () => {
       // #533: diagnostics.highlight is additive too (it changes no sample); it is checked on its own and left out of the digests.
       expect(diagnostics.highlight).toEqual({ saturatedPixelCount: internals.saturatedPixelCount, statistic: "expected-value" });
       delete diagnostics.highlight;
+      // 2.32.0 (#948): diagnostics.kernels is additive too; checked on its own and left out of the digests. The kernel kit ran where the
+      // view's CPU signal had it (#898, #903): the same bytes either way (test/kernels-diffraction.test.ts).
+      expect(diagnostics.kernels).toEqual(signalInput.kernelKit ? { requested: "auto", backend: "wasm-simd128", reason: null } : { requested: "auto", backend: "js", reason: "no-kernel" });
+      delete diagnostics.kernels;
       const got = displayViewDigests(result.image.samples, [internals.expected, internals.noiseStd], JSON.stringify(diagnostics));
       if (process.env.RECORD_DISPLAY_VIEW_HASHES === "1") { recorded.push([k + 1, got]); continue; }
       for (const key of ["samples", "internals"] as const)

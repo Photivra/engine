@@ -347,6 +347,12 @@ console.log(capture.scene.chart?.frameWidthFraction);
 result (tested equal). Their module imports neither the lens catalogue nor the sensor profiles, so an application
 that only frames with a thin lens bundles about 5.8 KB gzip instead of the full functions' 12.5 KB (25.7 KB in 2.25.0).
 
+**Catalogue lens by id, smaller bundle (2.32.0, #945).** `calculateSubjectDistanceForFramingById` and
+`calculateChartFramingById` take the same input and return the same result (tested equal for every catalogue id) when
+`catalogue` is an id (`"pv-50-1.8"` or `{ kind, breathing }`). They refuse `catalogue.record`, `.values` and `.bokeh`,
+which only the full functions take, so a bundle of them leaves out the lens record check: 11.7 KB gzip instead of the
+full functions' 12.7 KB (rolldown, measured on the 2.32.0 branch).
+
 ### Chart coverage at any distance (2.5)
 
 `calculateChartFraming({ sensor, focalLengthMm | equivalentFocalLengthMm, chart, subjectDistanceM, focusDistanceM? })`
