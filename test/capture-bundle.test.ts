@@ -121,12 +121,13 @@ describe("display-view bundles", () => {
   // +1,294 B, all in facade/display-view.ts); the budgets are about 2 % above that.
   // 2.32.0 (#903): the view's radiance kernel call site (loading the kit for a radiance scene's sites and reporting a render that
   // takes another path) measured 18,591 B gzip (18,592 B with the version 2.32.0). #903's defocus runs kernel (the kit loaded for a
-  // regrouped or large disc, and its report): 18,640 B, limit at the measured value until the maintainer's size decision.
+  // regrouped or large disc, and its report): 18,640 B; #902's GPU finishing reported as the view's kernels: 18,650 B. Limit at the
+  // measured value until the maintainer's size decision.
   it("keep the display view's added size within its budget", async () => {
     const base = await bundle(["simulateCapture", "simulateIdealReference"]);
     const view = await bundle(["simulateCapture", "simulateIdealReference", "simulateDisplayView"]);
     expect(view.minified - base.minified).toBeLessThanOrEqual(46_500);
-    expect(view.gzip - base.gzip).toBeLessThanOrEqual(18_640);
+    expect(view.gzip - base.gzip).toBeLessThanOrEqual(18_650);
   }, testTimeout(120_000));
 });
 
@@ -236,10 +237,11 @@ describe("the app's capture-worker shape", () => {
     // +145 B; #897, the kernel kit's loading (loadKernels and its dynamic import) and the catalogue grid's call site: 339,750 B, +345 B;
     // #898, the diffraction per-tap sum's call site in captures and views: 339,837 B, +87 B; #903, the radiance kernel's call
     // site, after moving its loops into the kit: 340,046 B, +209 B; the version 2.32.0: 340,047 B, +1 B; #903's defocus runs kernel, its call sites in the disc's convolution and the
-    // kit loaded for a regrouped or large disc, after #958's fixed memory: 340,167 B, +120 B):
+    // kit loaded for a regrouped or large disc, after #958's fixed memory: 340,167 B, +120 B; #902, the GPU hosts' finishing by rows in
+    // the kit and the session's kit loading: 340,355 B, +188 B):
     // limit at the measured row while the release builds.
     // The maintainer decides the release's limit at integration with D8's measurement (docs/plans/2.32.0.md).
-    expect(sum(fast)).toBeLessThanOrEqual(340_167);
+    expect(sum(fast)).toBeLessThanOrEqual(340_355);
     // 2.26.0 (2026-11-16, "Raise to 49,400 B"): the on-demand row measured 49,382 B on release-2.26.0 after the
     // export kit moved out (flash #639 and hand-shake #641 in the opt-in kit, the record module from #646), limit rounded up to the
     // next 100 B. The fast limit stays 338,900 B.
@@ -265,9 +267,10 @@ describe("the app's capture-worker shape", () => {
     // lens record check in the entry chunk (the fast row stays within its limit). Limit set to the measured row; the #658 target stays 49,400 B.
     // 2.32.0 (#957, the exact finite scan's Set): 52,036 B; #948 (the GPU session reads the backends module's WebGPU field): 52,061 B;
     // #950 (the prepared camera rotation, which the Quality chunks share): 52,135 B; #900 (the kept blend buffers and
-    // brackets): 52,235 B; #903's defocus runs kernel (the lattice option it passes on): 52,236 B.
+    // brackets): 52,235 B; #903's defocus runs kernel (the lattice option it passes on): 52,236 B;
+    // #902, the GPU Quality host's finishing by runs of unflagged pixels: 52,344 B.
     // Limit at the measured row until the release's size decision at integration.
-    expect(sum(onDemand)).toBeLessThanOrEqual(52_236);
+    expect(sum(onDemand)).toBeLessThanOrEqual(52_344);
     // 2.26.0 (2026-11-16, "Move export code out"): the export kit's row, measured at 10,403 B on release-2.26.0 (the JPEG
     // and PNG encoders, the export JPEG coder and the text-metadata writers), limit rounded up to the next 100 B. With it the fast row
     // measured 331,482 B (340,300 B before the move: the split costs 1,585 B in all, the kit compressing without the entry's dictionary
@@ -286,9 +289,10 @@ describe("the app's capture-worker shape", () => {
     // #897 (2.32.0): the kernels row (the kit's loader and its module as base64), measured at 1,460 B, limit at the measured row;
     // loaded only by the backend decision's dynamic import, never statically. #898, the pre-integrated site kernel (the module built
     // for size, opt-level "s", which measured as fast as opt-level 3): 2,666 B. #903, the radiance site kernel: 3,320 B. #903's
-    // disc-by-runs kernel and #958's fixed memory (the kit's own runs region): 4,241 B.
+    // disc-by-runs kernel and #958's fixed memory (the kit's own runs region): 4,241 B. #902,
+    // the GPU view's host finishing (the portable logarithm, exponential, power and cosine, the seeded stream): 9,022 B.
     expect(kernels).toHaveLength(1);
-    expect(sum(kernels)).toBeLessThanOrEqual(4_241);
+    expect(sum(kernels)).toBeLessThanOrEqual(9_022);
     expect(worker.chunks.filter((c) => c.imports.includes(kernels[0]!.fileName))).toEqual([]);
     expect(worker.chunks.filter((c) => c.imports.includes(exactGrid[0]!.fileName))).toEqual([]);
     expect(sum(fast) + sum(onDemand) + sum(exportKit) + sum(lensKit) + sum(exactGrid) + sum(kernels)).toBe(worker.totalGzip);

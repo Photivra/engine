@@ -26,7 +26,7 @@
  */
 
 import { InvalidConfigurationError } from "../core/configuration-error.js";
-import { getWebGpuEnabled } from "../core/backends.js";
+import { getWebGpuEnabled, loadKernels, type BackendMode } from "../core/backends.js";
 import { acquireWebGpuRuntime, type WebGpuRuntime } from "../gpu/webgpu-runtime.js";
 import { ImageKernelExecutionError, WEBGPU_F32_LIMITATIONS, type ChartCompositeProbeRecord, type ImageKernelAdapterDescription } from "../gpu/image-kernel-execution.js";
 import { acceleratorRuntime, convolveIrradianceOnRuntime } from "../gpu/image-kernel-accelerator.js";
@@ -87,7 +87,7 @@ function isAccelerator(value: unknown): boolean {
  * Internal (#481): opens the GPU session of a prepared view, or throws (`"require"`) when the GPU cannot be used. Called only
  * for `gpu: "auto" | "require"`.
  */
-export async function openDisplayViewGpuSession(options: ParsedPrepareDisplayViewOptions, request: DisplayViewGpuRequest, signal: AbortSignal | undefined): Promise<DisplayViewGpuSession> {
+export async function openDisplayViewGpuSession(options: ParsedPrepareDisplayViewOptions & { wasm?: BackendMode | undefined }, request: DisplayViewGpuRequest, signal: AbortSignal | undefined): Promise<DisplayViewGpuSession> {
   if (!getWebGpuEnabled()) return fallBack(options, "webgpu-disabled", "WebGPU is switched off in this realm (setWebGpuEnabled(false)).");
   const factory = displayViewGpuRendererFactory();
   if (!factory) return fallBack(options, "unsupported-on-backend", "this version of the engine has no GPU display-view renderer (#478); no device was requested.");
@@ -206,7 +206,7 @@ function qualityCodeUnavailable(error: unknown): boolean {
   return error instanceof ImageKernelExecutionError && error.reason === "quality-code-unavailable";
 }
 
-function createSession(options: ParsedPrepareDisplayViewOptions, runtime: WebGpuRuntime, owned: boolean, renderer: DisplayViewGpuRenderer): DisplayViewGpuSession {
+function createSession(options: ParsedPrepareDisplayViewOptions & { wasm?: BackendMode | undefined }, runtime: WebGpuRuntime, owned: boolean, renderer: DisplayViewGpuRenderer): DisplayViewGpuSession {
   const adapter = runtime.adapter;
   let disposed = false, lost = false, conformance: DisplayViewGpuConformance | null = null, checking: Promise<DisplayViewGpuConformance> | null = null;
   /** The last GPU turn: renders queue behind it, so one dispatch runs at a time on the device. */
@@ -244,6 +244,7 @@ function createSession(options: ParsedPrepareDisplayViewOptions, runtime: WebGpu
     return onDemand = cases.then((list) => runConformance(runtime, list, session.signal, passed)).then((result) => conformance = result,
       (error: unknown) => { onDemand = null; throw error; });
   }
+  let kernels: ReturnType<typeof loadKernels> | undefined;
   function lostError(error: unknown): boolean { return (error instanceof ImageKernelExecutionError && error.reason === "device-lost") || runtime.isLost(); }
   return {
     async render(setup, signal, cpu): Promise<{ rendered: DisplayViewRenderResult; execution: DisplayViewExecution }> {
@@ -267,10 +268,13 @@ function createSession(options: ParsedPrepareDisplayViewOptions, runtime: WebGpu
         throw error;
       }
       if (!check.passed) return fallback("conformance-failed", "the device failed conformance case \"" + check.failedCase + "\": " + check.detail, cpu);
+      // #902: the kernel kit for the host's float64 finishing, loaded once per session when the view's WebAssembly setting allows it.
+      const finishing = await (kernels ??= loadKernels(options.wasm));
+      const kitSetup = finishing.kit && setup.gpu ? { ...setup, gpu: { ...setup.gpu, kernelKit: finishing.kit } } : setup;
       const turn = tail.then(async () => {
         if (disposed || lost || runtime.isLost()) return null;
         setup.checkAbort();
-        return renderer.render({ setup, signal });
+        return renderer.render({ setup: kitSetup, signal });
       });
       tail = turn.catch(() => undefined);
       let output: Awaited<typeof turn>;
@@ -295,7 +299,7 @@ function createSession(options: ParsedPrepareDisplayViewOptions, runtime: WebGpu
       const execution: DisplayViewExecution = Object.freeze({ gpu: options.gpu, backend: "webgpu-f32", requestedBackend: "webgpu-f32", fallbackReason: null, arithmetic: "float32",
         assurance: "approximation-with-a-priori-bound", fast: true, bitIdenticalToReference: false, errorBound, diagnosticsExact: uncertainty === 0,
         diagnosticUncertaintySampleCount: uncertainty, limitations: WEBGPU_F32_LIMITATIONS, adapter, conformance: check, compositeProbe });
-      return { rendered, execution };
+      return { rendered: { ...rendered, kernels: finishing.kernels }, execution };
     },
     dispose(): void {
       if (disposed) return;

@@ -6,6 +6,8 @@
 //! SIMD lane is the JavaScript loop's own sequence of IEEE 754 multiplications and additions.
 #![no_std]
 
+mod finish;
+
 use core::arch::wasm32::{f64x2_add, f64x2_mul, f64x2_splat, v128, v128_load, v128_store};
 
 #[panic_handler]

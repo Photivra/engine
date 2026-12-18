@@ -33,7 +33,7 @@ import type { DisplayViewGpuSetup } from "../facade/display-view.js";
 import type { DisplayViewMaterialModules } from "./display-view-composite-material-module.js";
 import type { DisplayViewGpuConformanceCase, DisplayViewGpuRuntimeHandle } from "../facade/display-view-gpu.js";
 import { chartPresetMaterialModule } from "./display-view-chart-material-module.js";
-import { CONFORMANCE_FRAME, LARGE_DEFOCUS_REASON, recomputeRuns, footprintShape, conformanceChannelAt, conformanceChart, conformanceResponses, conformanceSetup, conformanceVerdict, withConformanceAbort, axisRecord, finishDisplayViewPixel, gaussLegendre16, loadDisplayViewCoupled, queryGeometry,
+import { CONFORMANCE_FRAME, LARGE_DEFOCUS_REASON, recomputeRuns, footprintShape, conformanceChannelAt, conformanceChart, conformanceResponses, conformanceSetup, conformanceVerdict, withConformanceAbort, axisRecord, finishDisplayViewPixel, finishDisplayViewRow, gaussLegendre16, loadDisplayViewCoupled, queryGeometry,
   type DisplayViewGpuMaterialModule } from "./display-view-speed-gpu.js";
 import { createHostYieldGate } from "../capture/host-yield-cadence.js";
 import { createDefocusDiscSiteKernel } from "../optics/defocus-disc-kernel.js";
@@ -680,14 +680,27 @@ export async function renderDisplayViewQualityOnGpu(runtime: WebGpuRuntime, band
     const rowOverlaps = overlaps((region.y + ry) * shape.sy, (region.y + ry + 1) * shape.sy, setup.frameHeight);
     for (let rx = 0; rx < region.width; rx++, i++) saturated[i] = displayViewDecidedSaturation(columnOverlaps[rx]!, rowOverlaps, area, masks[2 * i]!, masks[2 * i + 1]!);
   }
+  const columnWw = Float64Array.from(columnSums, (sums) => sums.ww), isFlaggedHere = new Uint8Array(region.width);
   for (let ry = 0, i = 0; ry < region.height; ry++) {
-    const rowWw = rowSums[ry]!.ww, ny = counts[(region.width + ry) * stride + 1]!;
-    for (let rx = 0; rx < region.width; rx++, i++) {
-      const pixels = columnSums[rx]!.ww * rowWw / (area * area), vy = region.y + ry, vx = region.x + rx, o = i * DISPLAY_VIEW_QUALITY_OUTPUT_FLOATS;
-      let flag = (pixelFlags[i]! & DISPLAY_VIEW_QUALITY_FLAG.recompute) !== 0;
+    const rowWw = rowSums[ry]!.ww, ny = counts[(region.width + ry) * stride + 1]!, rowStart = i;
+    // #902: the row's unflagged pixels finished run by run (in the kernel kit when it is loaded), then their bounds and counts.
+    for (let rx = 0; rx < region.width; rx++) {
+      const o = (rowStart + rx) * DISPLAY_VIEW_QUALITY_OUTPUT_FLOATS;
+      let flag = (pixelFlags[rowStart + rx]! & DISPLAY_VIEW_QUALITY_FLAG.recompute) !== 0;
       for (let k = 0; k < DISPLAY_VIEW_QUALITY_OUTPUT_FLOATS && !flag; k++) if (!Number.isFinite(moments[o + k]!)) flag = true;
-      if (flag) { flagged.push(i); continue; }
-      finishDisplayViewPixel(moments.subarray(o, o + 9), pixels, setup.seed, vy * setup.viewWidth + vx, step, maximum, samples, expected, noiseStd, i * 3);
+      isFlaggedHere[rx] = flag ? 1 : 0;
+    }
+    for (let rx = 0; rx < region.width;) {
+      if (isFlaggedHere[rx] === 1) { rx++; continue; }
+      let end = rx + 1;
+      while (end < region.width && isFlaggedHere[end] === 0) end++;
+      finishDisplayViewRow(setup.gpu?.kernelKit, moments, (rowStart + rx) * DISPLAY_VIEW_QUALITY_OUTPUT_FLOATS, DISPLAY_VIEW_QUALITY_OUTPUT_FLOATS, end - rx, columnWw.subarray(rx, end),
+        rowWw, area * area, setup.seed, (region.y + ry) * setup.viewWidth + region.x + rx, step, maximum, samples, expected, noiseStd, (rowStart + rx) * 3);
+      rx = end;
+    }
+    for (let rx = 0; rx < region.width; rx++, i++) {
+      const pixels = columnSums[rx]!.ww * rowWw / (area * area), o = i * DISPLAY_VIEW_QUALITY_OUTPUT_FLOATS;
+      if (isFlaggedHere[rx] === 1) { flagged.push(i); continue; }
       meanBound[i] = MARGIN * moments[o + 9]!;
       varianceBound[i] = MARGIN * moments[o + 10]! + quantizationBound(moments, o, meanBound[i]!, pixels, step);
       largestMean = Math.max(largestMean, meanBound[i]!); largestVariance = Math.max(largestVariance, varianceBound[i]!);

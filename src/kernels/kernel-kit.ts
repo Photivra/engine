@@ -85,6 +85,15 @@ export interface KernelKit {
    * JavaScript loop then refuses the sample or convolves it).
    */
   runs(source: Float64Array, width: number, height: number, runs: KernelRuns, rows: (y: number) => { start: number; step: number } | null, maximum: number): Float64Array | undefined;
+  /**
+   * #902: `finishDisplayViewPixel` (display-view-speed-gpu.ts) for `count` consecutive display pixels of a GPU render: pixel i's
+   * nine moments at `moments[first + i·stride]`, its Σ(w/A)² as `column[i]·row/area2`, its view index `index + i`. Writes the codes to
+   * `samples`, the moments' means to `expected` and the noise standard deviations to `noise`, at `out + 3i`. False, having written
+   * nothing, when the pixels do not fit the kit's share of memory or the seed or an index is not a uint32 (the JavaScript loop then
+   * finishes them).
+   */
+  finish(moments: ArrayLike<number>, first: number, stride: number, count: number, column: ArrayLike<number>, row: number, area2: number, seed: number, index: number,
+    step: number, maximum: number, samples: Uint8Array | Uint16Array, expected: Float64Array, noise: Float64Array, out: number): boolean;
 }
 
 
@@ -97,6 +106,8 @@ interface Exports {
   radiance_site(taps: number, groups: number, count: number, nodes: number): number;
   runs_convolve(source: number, width: number, height: number, radius: number, groups: number, runs: number, taps: number, ints: number, floats: number,
     pattern: number, prefix: number, group: number, out: number, maximum: number): number;
+  finish_pixels(moments: number, stride: number, count: number, column: number, row: number, area2: number, seed: number, index: number, step: number,
+    maximum: number, samples: number, noise: number): void;
 }
 
 let loading: Promise<KernelKit | KernelKitFailure> | undefined;
@@ -288,6 +299,21 @@ export function createKit(exports: Exports): KernelKit {
       f64.set(source, sourceAt / 8);
       if (exports.runs_convolve(sourceAt, width, height, R, groups, count, taps, intsAt, floatsAt, patternAt, prefixAt, groupAt, outAt, maximum) !== 0) return undefined;
       return f64.slice(outAt / 8, outAt / 8 + width * height);
+    },
+    finish(moments, first, stride, count, column, row, area2, seed, index, step, maximum, samples, expected, noise, out): boolean {
+      // Byte offsets from the heap: the moments (nine a pixel), the column sums, the noise deviations, then the codes. It overwrites
+      // what a site kernel keeps there, so the next site kernel uploads again.
+      const momentsAt = heap, columnAt = momentsAt + 72 * count, noiseAt = columnAt + 8 * count, samplesAt = noiseAt + 24 * count;
+      if (samplesAt + 6 * count - heap > KERNEL_WINDOW_BYTES || !(seed >= 0 && seed <= 0xffffffff && Number.isInteger(seed)) ||
+        !(index >= 0 && index + count - 1 <= 0xffffffff && Number.isInteger(index))) return false;
+      active = undefined;
+      for (let i = 0, m = momentsAt / 8; i < count; i++) for (let k = 0, o = first + i * stride; k < 9; k++) f64[m++] = moments[o + k]!;
+      for (let i = 0; i < count; i++) f64[columnAt / 8 + i] = column[i]!;
+      exports.finish_pixels(momentsAt, 9, count, columnAt, row, area2, seed, index, step, maximum, samplesAt, noiseAt);
+      const codes = new Uint16Array(memoryBuffer, samplesAt, 3 * count);
+      samples.set(codes, out); noise.set(f64.subarray(noiseAt / 8, noiseAt / 8 + 3 * count), out);
+      for (let i = 0; i < count; i++) for (let c = 0; c < 3; c++) expected[out + 3 * i + c] = moments[first + i * stride + c]!;
+      return true;
     }
   };
 }

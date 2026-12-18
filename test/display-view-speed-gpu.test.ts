@@ -139,6 +139,15 @@ describe("display view Speed kernel (float32 emulation) vs the CPU reference", (
         let differing = 0;
         for (let i = 0; i < reference.image.samples.length; i++) { const d = Math.abs(view.image.samples[i]! - reference.image.samples[i]!); expect(d).toBeLessThanOrEqual(1); if (d) differing++; }
         expect(differing).toBeLessThanOrEqual(0.01 * reference.image.samples.length);
+        // #902: the host finishing ran in the kernel kit, and gives the JavaScript finishing's bytes (WebAssembly off).
+        expect(view.diagnostics.kernels).toEqual({ requested: "auto", backend: "wasm-simd128", reason: null });
+        const off = await prepareDisplayView(options, { gpu: "auto", gpuDevice: createFakeGpu().gpu, backends: { wasm: "off" } });
+        try {
+          const js = await off.render(SMALL_VIEW);
+          expect(js.diagnostics.fast.execution.backend).toBe("webgpu-f32");
+          expect(js.diagnostics.kernels).toEqual({ requested: "off", backend: "js", reason: "off" });
+          expect(Array.from(js.image.samples)).toEqual(Array.from(view.image.samples));
+        } finally { off.dispose(); }
         // A request the renderer does not cover falls back with the reason, and fails with "require".
         const ahd = { ...options, output: { ...output, demosaic: "ahd" as const } };
         const fallback = await prepareDisplayView(ahd, { gpu: "auto", gpuDevice: createFakeGpu().gpu });

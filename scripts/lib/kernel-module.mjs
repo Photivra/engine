@@ -21,13 +21,14 @@ import { TextDecoder } from "node:util";
 export const KERNEL_MEMORY_BYTES = 32 * 1048576;
 
 /** Exports the module may have. */
-export const KERNEL_EXPORTS = ["memory", "__heap_base", "catalogue_site", "preintegrated_site", "radiance_site", "runs_convolve"];
+export const KERNEL_EXPORTS = ["memory", "__heap_base", "catalogue_site", "preintegrated_site", "radiance_site", "runs_convolve", "finish_pixels"];
 
 /** SIMD opcodes (after the 0xfd prefix) the kernels may use, with their immediates. */
 export const KERNEL_SIMD_OPCODES = new Map([
   [0, "memarg"], [10, "memarg"], [11, "memarg"], // v128.load, v128.load64_splat, v128.store
   [12, "bytes16"], [13, "bytes16"], // v128.const, i8x16.shuffle
   [20, "none"], [33, "lane"], [34, "lane"], // f64x2.splat, f64x2.extract_lane, f64x2.replace_lane
+  [239, "none"], // f64x2.sqrt (correctly rounded, as Math.sqrt)
   [240, "none"], [241, "none"], [242, "none"], [243, "none"] // f64x2.add, f64x2.sub, f64x2.mul, f64x2.div
 ]);
 

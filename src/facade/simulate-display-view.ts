@@ -460,7 +460,7 @@ async function prepareView(context: DisplayViewRunContext, requested = context.k
         illuminant: { id: illuminant.id, description: illuminant.description, illuminanceLux }, distanceM: subjectDistanceM,
         framedWidthM: context.framedWidthM, framedHeightM: context.framedWidthM * aspect, ...(chartReport ? { chart: chartReport } : {}), ...context.layered?.scene, sourceSha256 },
       diagnostics: { sampleCount: rendered.sampleCount, siteEvaluations: rendered.siteCount, sceneLookups: signal.lookups,
-        kernels: viewKernels.reason === null && (execution.backend === "webgpu-f32" || !(regrouped || largeDefocus || sitesPath)) ? { ...viewKernels, backend: "js" as const, reason: "no-kernel" as const } : viewKernels, detailPixelCount: rendered.detailPixelCount,
+        kernels: execution.backend === "webgpu-f32" && rendered.kernels ? rendered.kernels : viewKernels.reason === null && (execution.backend === "webgpu-f32" || !(regrouped || largeDefocus || sitesPath)) ? { ...viewKernels, backend: "js" as const, reason: "no-kernel" as const } : viewKernels, detailPixelCount: rendered.detailPixelCount,
         uniformPixelCount: rendered.uniformPixelCount, ahdCorrectedPixelCount: 0, timingsMs: { view: viewMs, total: Date.now() - started },
         fast: Object.freeze({ ...context.fastReport, assurance: execution.backend === "webgpu-f32" ? "approximation-with-a-priori-bound" as const : context.fastReport.assurance, execution }),
         highlight: Object.freeze({ saturatedPixelCount: rendered.saturatedPixelCount, statistic: "expected-value" as const }) },
