@@ -1,6 +1,14 @@
 # Changelog
 
-## Unreleased
+## 2.32.0 — unreleased (prepared December 18, 2026)
+
+A minor release: one setting for WebGPU and WebAssembly, on the engine and per call (#948); the first WebAssembly kernels, the
+catalogue grid, the diffraction per-tap sum and a radiance scene's sites, each the same bytes as its JavaScript loop (#897, #898,
+#903); faster JavaScript paths with the same bytes (#950, #951, #900, #899, #947); scene-illuminant white balance from the
+capture's own channel response (#942); a grid kernel per anti-aliasing spot on exact catalogue requests (#907); a sensor profile
+check and framing by catalogue id as root exports (#938 to #941, #945); a faster exact finite scan (#957); and a profile script
+(#896). It is minor because it changes default outputs (listed under "Output and behavior changes") and adds 10 root exports
+(2,151 → 2,161; runtime exports 738 → 743).
 
 - **A check for a caller's sensor profile record (#938).** `parseSensorProfile(record, path?)` is exported from the package root:
   the capture's own check of `sensor.profile`, so an application can refuse a person's own profile when it is entered. It returns
@@ -21,6 +29,67 @@
 - **Sizes.** The capture worker's on-demand row measures 52,033 B gzip (2.31.0: 51,970 B), its limit set to that row (the owner
   accepted the raise); the fast row stays within its limit (338,636 B). The lens record check and the sensor profile check share one
   read-once copy function.
+- **One setting for WebGPU and WebAssembly (#948).** `setBackends({ webgpu?, wasm? })` and `getBackends()` set and read the
+  realm's backends, both on by default; `setWebGpuEnabled` and `getWebGpuEnabled` stay as shorthands of the `webgpu` field. Per
+  call, `backends: { webgpu?, wasm? }` takes `"auto"` (the default), `"off"` or `"require"` on `simulateCapture` (exports
+  included) and in `prepareDisplayView`'s options; the engine-wide setting is a veto. A capture refuses `webgpu: "require"`; on a
+  view `backends.webgpu` is the `gpu` option, and giving both is refused. `diagnostics.kernels` reports the WebAssembly side: the
+  backend used (`"wasm-simd128"` or `"js"`) and, for `"js"`, why (`"off"`, `"disabled"`, `"no-kernel"`, `"no-webassembly"`,
+  `"no-simd"`, `"compile-refused"`, `"kit-load-failed"`); `"require"` throws `ImageKernelExecutionError` with the reason.
+- **WebAssembly kernels (#897, #898, #903).** The kernel kit is an on-demand module with one embedded WebAssembly module (1,975
+  bytes, 128-bit SIMD), built from the Rust sources in `src/kernels/rust` with the toolchain pinned in `rust-toolchain.toml`
+  (`npm run build:kernels`; CI rebuilds it and compares the bytes). The package holds no `.wasm` file and fetches nothing; a
+  page's Content Security Policy needs `'wasm-unsafe-eval'` for it, and without it the engine runs JavaScript. Each kernel is the
+  exact counterpart of a JavaScript loop, which stays the reference and the fallback: the same operations in the same order, so
+  the same RAW codes and images with the kit on or off. Three kernels, measured in paired runs (Node.js, a 4-CPU Linux machine,
+  `backends.wasm` off against auto):
+  - the fast catalogue method's field-grid sum per site (#897): `catalogue-fast` 5.29/5.14/5.06 CPU s against 3.28/3.22/3.21
+    (about 1.6×);
+  - the diffraction path's pre-integrated per-tap sum (#898): `quality-capture` 8.57/8.43/8.51 against 7.12/7.15/7.02 (1.2×),
+    `bokeh-view` 9.74/9.62/9.34 against 5.90/6.09/6.13 (1.6×); figure views with diffraction measure no change;
+  - a radiance scene's sites through the combined kernels, as under mixed light (#903): `mixed-light` 18.34/16.54 against
+    14.61/13.47 (1.2×).
+- **Speed without WebAssembly, the same bytes (#950, #951, #900, #899, #947).** Paired runs of `scripts/profile-user-paths.mjs`:
+  - the display view's camera rotation prepares each instant's rotation once and computes on plain numbers (#950): `motion-yaw`
+    about 22 % less CPU time, `rolling-yaw` about 12 %;
+  - the coupled rendering's chain quadrature forms each node's channels once per outer node (#951): `dr-recover-push` about 4.5 %;
+  - the exact catalogue resolver keeps its brackets and blend buffers (#900): `catalogue-768-exact` about 14 %;
+  - the pre-integrated fill keeps each window column's last lattice row (#899): `quality-capture` about 9 %, `frame-768` 1 to 4 %.
+    The views' `sceneLookups` count falls (dof-near-s1 198,096 → 187,912);
+  - the direct path reads each material's channel signal from a table (#947), on exact requests with the four-spot filter.
+- **Framing by catalogue id without the lens record check (#945).** `calculateChartFramingById` and
+  `calculateSubjectDistanceForFramingById` give the full functions' results for a thin lens, a sensor profile or a catalogue id,
+  and refuse `catalogue.record`, `.values` and `.bokeh` naming the full function. A bundle of the two is 11,705 B gzip against the
+  full functions' 12,705 B. Two new root exports.
+- **A profile script (#896).** `scripts/profile-user-paths.mjs` runs 22 user paths (captures, views, exports, layered, spectral),
+  one Node.js process per case, and reports CPU and elapsed seconds and each render's counts; `--cpu-prof` writes a CPU profile
+  per case. Repository only; CI runs its `--quick` form.
+- **Fixes, each with a test that fails without it (continued):**
+  - *Scene-illuminant white balance (#942).* The white was integrated from the illuminant at 1 nm through the 3 × 3 camera matrix
+    while the capture integrates at its spectral step; at the default 20 nm a neutral came out 0.6 % low in blue, up to 2 code
+    values of warm cast in sRGB-8. The white is now the capture's own channel response to the illuminant, measured without
+    `lens.filter` (a spectral filter keeps its colour).
+  - *A slow exact finite scan (#957).* Results past 65,536 object visits kept the visited objects in a `WeakSet`, whose cost grew
+    faster than the tree: a 2 × 2 capture with 400,000 scene queries took 112 to 129 s in the scan. A `Set` takes 13.8 s.
+
+### Output and behavior changes (migration)
+
+- **Default captures move by a few code values (#942).** Every capture, display view and ideal reference with the default
+  `"scene-illuminant"` white balance changes: neutrals now develop with equal channels at every spectral step (0.8 reflectance
+  rendered 189, 188, 187 in sRGB-8 before, equal channels now). The x64 and arm64 hash locks are re-recorded. The DNG white
+  read-back at 20 nm is 6445.5 K (6497.7 K at 5 nm, as before).
+- **Exact catalogue requests with the anti-aliasing filter (#907).** Each filter spot gets its own grid kernel, blended at the
+  spot's point, instead of the exact method. Such requests report `applied["lens.catalogue"]` true, and their electrons move by at
+  most 4.23e-5 of the peak (one kernel for every spot measured 1.54e-3): in a 96 × 64 region of PV 50 1.8 at f/1.8, 34 of 18,432
+  8-bit samples moved by one code. That region takes 1.8 CPU s against 7.9.
+- **New result field (#948).** `diagnostics.kernels` on captures and display view renders.
+- **Hash locks of work counts (#899).** The `sceneLookups` of dof-near-s1 and dof-near-s4 are re-recorded (samples unchanged).
+
+### Sizes
+
+The capture worker's rows grow while the release builds; their limits sit at the measured rows until the maintainer's size
+decision at integration (`docs/RELEASE_2_32_0.md`, "Sizes"). Fast worker 340,046 B (2.31.0's limit 338,641 B), on demand
+52,235 B, exact grid 1,998 B, the new kernels row 3,320 B, the display view added to a capture bundle 18,591 B.
 - **Refusal text.** An unknown field of a sensor profile record is refused as `sensor.profile has unknown field "x".` (was
   `Unknown sensor.profile field: x.`), as the other record parsers refuse it.
 

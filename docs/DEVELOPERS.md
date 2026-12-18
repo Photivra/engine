@@ -1,6 +1,6 @@
 # Developer guide
 
-This is the entry point for **@photivra/engine 2.31.0**, root API contract **2.31.0**. 2.31.0 was published on December 14, 2026 ([2.31.0 release record](RELEASE_2_31_0.md)).
+This is the entry point for **@photivra/engine 2.32.0**, root API contract **2.32.0**. 2.32.0 was prepared on December 18, 2026; npm publishing runs only from the maintainer's `v2.32.0` tag, and the [2.32.0 release record](RELEASE_2_32_0.md) states whether that has happened. The latest published release is 2.31.0 (December 14, 2026, [record](RELEASE_2_31_0.md)).
 
 Repository `main` may later describe newer development. For the stable contract, use a published release's packaged docs or its exact tag. [Release notes and migration](RELEASE_1_3_0.md) explain why the package version and the root API version are now the same number.
 
@@ -10,13 +10,13 @@ The package does **not** supply a hosted API, a renderer, a UI, commercial camer
 
 ## Install and calculate
 
-Install with `npm install @photivra/engine@2.31.0`. The [2.31.0 release record](RELEASE_2_31_0.md) and the [changelog](../CHANGELOG.md) describe the current release.
+Install with `npm install @photivra/engine@2.32.0`. The [2.32.0 release record](RELEASE_2_32_0.md) and the [changelog](../CHANGELOG.md) describe the current release.
 
 ```ts
 import { calculateFieldOfView, ENGINE_API_VERSION } from "@photivra/engine";
 
 const horizontal = calculateFieldOfView({ focalLengthMm: 50, sensorDimensionMm: 36 });
-console.log(ENGINE_API_VERSION); // 2.31.0: matches the package version
+console.log(ENGINE_API_VERSION); // 2.32.0: matches the package version
 console.log(horizontal.value.degrees); // approximately 39.60, ideal infinity-focus geometry
 console.log(horizontal.provenance); // read assumptions/status with the value
 ```
@@ -259,7 +259,7 @@ What it prints (the version, page count and times are examples):
 | --- | --- |
 | Start | `Local preview of the documentation site. Nothing is published or deployed.` |
 | Default mode | `Mode: as a pull request builds it. (Use --release to see what a tag would publish.)` |
-| `--release` | `Mode: as the deployment after a publish builds it (2.31.0 shown as Published).` |
+| `--release` | `Mode: as the deployment after a publish builds it (2.32.0 shown as Published).` |
 | Tools up to date | `Engine: dist/ is up to date (2.31.0).` / `Site tools: up to date.` |
 | Tools missing | `Installing the pinned tools (npm ci --ignore-scripts) ...` / `Installing the site's pinned tools (npm ci --ignore-scripts --prefix site) ...` |
 | Tools missing or out of date, and `node_modules` (or `site/node_modules`) is a link | `<link> is a link to <target>, which does not hold the tools of <lock>.` / `The preview does not run npm ci through a link, because that would empty <target>.` / `Remove the link and start the preview again to install the tools here, or run npm ci --ignore-scripts in <folder> if its package-lock.json is the same.`, then `The site did not build. Nothing is being served.` (status 1; on Return, `The build failed. Still serving the previous build.`). `<link>` is `node_modules/` or `site/node_modules/`, `<lock>` is `package-lock.json` or `site/package-lock.json`, `<target>` the folder the link points to and `<folder>` the folder that holds it. |

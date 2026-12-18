@@ -120,12 +120,12 @@ describe("display-view bundles", () => {
   // Raised for #457's AHD choice (#527): measured October 31, 2026 at 45,546 B minified and 18,186 B gzip (+3,307 B and
   // +1,294 B, all in facade/display-view.ts); the budgets are about 2 % above that.
   // 2.32.0 (#903): the view's radiance kernel call site (loading the kit for a radiance scene's sites and reporting a render that
-  // takes another path) measured 18,591 B gzip, limit at the measured value until the maintainer's size decision at integration.
+  // takes another path) measured 18,591 B gzip (18,592 B with the version 2.32.0), limit at the measured value until the maintainer's size decision at integration.
   it("keep the display view's added size within its budget", async () => {
     const base = await bundle(["simulateCapture", "simulateIdealReference"]);
     const view = await bundle(["simulateCapture", "simulateIdealReference", "simulateDisplayView"]);
     expect(view.minified - base.minified).toBeLessThanOrEqual(46_500);
-    expect(view.gzip - base.gzip).toBeLessThanOrEqual(18_591);
+    expect(view.gzip - base.gzip).toBeLessThanOrEqual(18_592);
   }, testTimeout(120_000));
 });
 
@@ -234,10 +234,10 @@ describe("the app's capture-worker shape", () => {
     // #947, the direct path's per-channel material signals: 339,260 B, +27 B; #907, a grid kernel per spot on exact requests: 339,405 B,
     // +145 B; #897, the kernel kit's loading (loadKernels and its dynamic import) and the catalogue grid's call site: 339,750 B, +345 B;
     // #898, the diffraction per-tap sum's call site in captures and views: 339,837 B, +87 B; #903, the radiance kernel's call
-    // site, after moving its loops into the kit: 340,046 B, +209 B):
+    // site, after moving its loops into the kit: 340,046 B, +209 B; the version 2.32.0: 340,047 B, +1 B):
     // limit at the measured row while the release builds.
     // The maintainer decides the release's limit at integration with D8's measurement (docs/plans/2.32.0.md).
-    expect(sum(fast)).toBeLessThanOrEqual(340_046);
+    expect(sum(fast)).toBeLessThanOrEqual(340_047);
     // 2.26.0 (2026-11-16, "Raise to 49,400 B"): the on-demand row measured 49,382 B on release-2.26.0 after the
     // export kit moved out (flash #639 and hand-shake #641 in the opt-in kit, the record module from #646), limit rounded up to the
     // next 100 B. The fast limit stays 338,900 B.
