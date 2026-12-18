@@ -15,8 +15,13 @@
 import ts from "typescript";
 import { importedModules } from "./browser-surface.mjs";
 
-/** The src/ files (relative to src/) whose text may mention WebAssembly at all, comments included. */
-export const WEBASSEMBLY_MENTION_ALLOWLIST = ["capture/jpeg-xl-tiles.ts"];
+/**
+ * The src/ files (relative to src/) whose text may mention WebAssembly at all, comments included. 2.32.0 (#948): the backend
+ * setting's files name its `wasm` field (the setting, the call's option and `diagnostics.kernels`); they load no WebAssembly, and
+ * `findWebAssemblyUse` still holds for them. The kernel kit (#897) revises this boundary.
+ */
+export const WEBASSEMBLY_MENTION_ALLOWLIST = ["capture/jpeg-xl-tiles.ts", "core/backends.ts", "core/execution-error.ts", "facade/catalogue-lens-option.ts",
+  "facade/display-view-gpu.ts", "facade/simulate-capture.ts", "facade/simulate-display-view.ts"];
 
 const NAMES_WEBASSEMBLY = /(?:^|[^A-Za-z])WebAssembly(?:[^A-Za-z]|$)|\.wasm(?:\b|$)|application\/wasm/u;
 

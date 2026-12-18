@@ -911,6 +911,22 @@ Start here to find a function by task. [Using Photivra from an agent](AGENT_GUID
 | [`PRODUCTION_PLAN_CONSUMER_MANIFEST_VERSION`](api/composition-plan-consumer.md#production_plan_consumer_manifest_version) | Runtime |
 | [`ProductionPlanConsumerManifest`](api/composition-plan-consumer.md#productionplanconsumermanifest) | Type |
 
+## core/backends.ts
+
+[Detailed contracts](api/core-backends.md) · [Source](https://github.com/Photivra/engine/blob/main/src/core/backends.ts)
+
+| Export | Kind |
+| --- | --- |
+| [`BackendMode`](api/core-backends.md#backendmode) | Type |
+| [`Backends`](api/core-backends.md#backends) | Type |
+| [`BackendsOption`](api/core-backends.md#backendsoption) | Type |
+| [`getBackends`](api/core-backends.md#getbackends) | Runtime |
+| [`getWebGpuEnabled`](api/core-backends.md#getwebgpuenabled) | Runtime |
+| [`KernelFallbackReason`](api/core-backends.md#kernelfallbackreason) | Type |
+| [`KernelsDiagnostics`](api/core-backends.md#kernelsdiagnostics) | Type |
+| [`setBackends`](api/core-backends.md#setbackends) | Runtime |
+| [`setWebGpuEnabled`](api/core-backends.md#setwebgpuenabled) | Runtime |
+
 ## core/calculation-result.ts
 
 [Detailed contracts](api/core-calculation-result.md) · [Source](https://github.com/Photivra/engine/blob/main/src/core/calculation-result.ts)
@@ -2034,15 +2050,6 @@ Start here to find a function by task. [Using Photivra from an agent](AGENT_GUID
 | [`ImageKernelSeededRealizationBound`](api/gpu-image-kernel-execution.md#imagekernelseededrealizationbound) | Type |
 | [`WEBGPU_F32_TRANSFER_ABSOLUTE_BOUND`](api/gpu-image-kernel-execution.md#webgpu_f32_transfer_absolute_bound) | Runtime |
 | [`WEBGPU_F32_UNIT_ROUNDOFF`](api/gpu-image-kernel-execution.md#webgpu_f32_unit_roundoff) | Runtime |
-
-## gpu/webgpu-switch.ts
-
-[Detailed contracts](api/gpu-webgpu-switch.md) · [Source](https://github.com/Photivra/engine/blob/main/src/gpu/webgpu-switch.ts)
-
-| Export | Kind |
-| --- | --- |
-| [`getWebGpuEnabled`](api/gpu-webgpu-switch.md#getwebgpuenabled) | Runtime |
-| [`setWebGpuEnabled`](api/gpu-webgpu-switch.md#setwebgpuenabled) | Runtime |
 
 ## motion/camera-rotation.ts
 

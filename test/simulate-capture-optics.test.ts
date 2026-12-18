@@ -88,8 +88,10 @@ describe("simulateCapture without the 2.1 options is byte-identical to 2.0.0", (
       const parts = [r.raw.codes, r.image.samples, r.image.jpeg, r.image.png, r.image.dng].filter((a) => a !== undefined)
         .map((a) => Buffer.from(a.buffer, a.byteOffset, a.byteLength));
       expect(hex(Buffer.concat(parts))).toBe(bytes);
-      // diagnostics.options (2.1) and diagnostics.fast (#395), both additive, are checked below and left out of the 2.0.0 digest, like the timings.
-      expect(hex(JSON.stringify({ a: r.assumptions, c: r.provenance.composedContracts, d: { ...r.diagnostics, timingsMs: 0, options: undefined, fast: undefined } }))).toBe(meta);
+      // diagnostics.options (2.1), diagnostics.fast (#395) and diagnostics.kernels (2.32.0, #948), all additive, are checked below and left out
+      // of the 2.0.0 digest, like the timings.
+      expect(hex(JSON.stringify({ a: r.assumptions, c: r.provenance.composedContracts, d: { ...r.diagnostics, timingsMs: 0, options: undefined, fast: undefined, kernels: undefined } }))).toBe(meta);
+      expect(r.diagnostics.kernels).toEqual({ requested: "auto", backend: "js", reason: "no-kernel" });
       expect(r.diagnostics.options).toEqual(expectedOptions[name]);
       // 2.20.0: fast follows the format (fast for sRGB; no option here has a fast method, so the bytes are the same).
       expect(r.diagnostics.fast.defaultedFrom).toBe("format");

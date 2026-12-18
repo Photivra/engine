@@ -130,8 +130,9 @@ describe("root exports reject malformed input with domain errors (API review #4)
     "serializeDisplayViewCorrectionStates", "bindDisplayViewCorrectionStates",
     // #660 (2.28.0): a view returned by prepareDisplayView first (refused otherwise), then the view record, checked as render checks it.
     "estimateDisplayViewRender",
-    // #474: the realm's WebGPU switch: no argument, and one boolean.
-    "getWebGpuEnabled", "setWebGpuEnabled",
+    // #474: the realm's WebGPU switch: no argument, and one boolean. #948: the realm's backends, no argument (setBackends takes a
+    // record and refuses an unknown field with the shared message).
+    "getWebGpuEnabled", "setWebGpuEnabled", "getBackends",
     // #388: the text writers take a file's raw bytes and the text; the text rejects unknown fields as output.metadata does.
     "addJpegTextMetadata", "addPngTextMetadata",
     // 2.14: the built-in colour-patch set, a static contract with no argument.

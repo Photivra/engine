@@ -16,6 +16,8 @@
  */
 
 import { InvalidConfigurationError } from "../core/configuration-error.js";
+import type { BackendMode, BackendsOption } from "../core/backends.js";
+import { parseBackendsOption } from "./catalogue-lens-option.js";
 import type { ChartCompositeProbeRecord, ImageKernelAdapterDescription, ImageKernelBackend, ImageKernelExecution, ImageKernelFallbackReason } from "../gpu/image-kernel-execution.js";
 import type { DisplayViewRenderResult, DisplayViewSetup } from "./display-view.js";
 import type { SimulateCaptureFastReport } from "./simulate-capture.js";
@@ -45,22 +47,30 @@ export interface PrepareDisplayViewOptions {
    * Refused when `gpu` is or defaults to `"off"`.
    */
   gpuDevice?: unknown;
+  /**
+   * 2.32.0 (#948): the view's backends, as on `simulateCapture` (see {@link BackendsOption}). `webgpu` is the same as `gpu` (giving
+   * both is refused); `wasm` chooses WebAssembly kernels, read when the view is prepared.
+   */
+  backends?: BackendsOption;
 }
 
 /** The parsed form of {@link PrepareDisplayViewOptions}. @internal */
 export interface ParsedPrepareDisplayViewOptions { gpu: DisplayViewGpuMode; gpuDevice: unknown }
 
 /** Internal: validates the second argument of `prepareDisplayView`; `fast` is the request's resolved top-level fast (the GPU default). */
-export function parsePrepareDisplayViewOptions(value: unknown, fast = false): ParsedPrepareDisplayViewOptions {
+export function parsePrepareDisplayViewOptions(value: unknown, fast = false): ParsedPrepareDisplayViewOptions & { wasm?: BackendMode | undefined } {
   if (value === undefined) value = {};
-  if (typeof value !== "object" || value === null || Array.isArray(value)) throw new InvalidConfigurationError("prepareDisplayView options must be an object { gpu, gpuDevice }.");
-  for (const key of Object.keys(value)) if (key !== "gpu" && key !== "gpuDevice") throw new InvalidConfigurationError("Unknown prepareDisplayView options field: " + key + ".");
-  const { gpu, gpuDevice } = value as Record<string, unknown>;
-  const mode: DisplayViewGpuMode = gpu === undefined ? fast ? "auto" : "off" : gpu as DisplayViewGpuMode;
+  if (typeof value !== "object" || value === null || Array.isArray(value)) throw new InvalidConfigurationError("prepareDisplayView options must be an object { gpu, gpuDevice, backends }.");
+  for (const key of Object.keys(value)) if (key !== "gpu" && key !== "gpuDevice" && key !== "backends") throw new InvalidConfigurationError("Unknown prepareDisplayView options field: " + key + ".");
+  const { gpu, gpuDevice, backends } = value as Record<string, unknown>;
+  // #948: backends.webgpu is gpu under its other name.
+  const { webgpu, wasm } = parseBackendsOption(backends, "prepareDisplayView options.backends");
+  if (webgpu && gpu !== undefined) throw new InvalidConfigurationError("prepareDisplayView options.gpu and backends.webgpu are one option; give one.");
+  const mode = (webgpu ?? gpu ?? (fast ? "auto" : "off")) as DisplayViewGpuMode;
   if (mode !== "off" && mode !== "auto" && mode !== "require") throw new InvalidConfigurationError("prepareDisplayView options.gpu must be \"off\", \"auto\" or \"require\".");
   if (gpuDevice !== undefined && (typeof gpuDevice !== "object" || gpuDevice === null)) throw new InvalidConfigurationError("prepareDisplayView options.gpuDevice must be a WebGPU entry point (navigator.gpu) or an ImageKernelAccelerator.");
   if (gpuDevice !== undefined && mode === "off") throw new InvalidConfigurationError("prepareDisplayView options.gpuDevice needs gpu \"auto\" or \"require\".");
-  return { gpu: mode, gpuDevice };
+  return { gpu: mode, gpuDevice, wasm };
 }
 
 /**

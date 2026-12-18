@@ -26,7 +26,7 @@
  */
 
 import { InvalidConfigurationError } from "../core/configuration-error.js";
-import { getWebGpuEnabled } from "../gpu/webgpu-switch.js";
+import { getWebGpuEnabled } from "../core/backends.js";
 import { acquireWebGpuRuntime, type WebGpuRuntime } from "../gpu/webgpu-runtime.js";
 import { ImageKernelExecutionError, WEBGPU_F32_LIMITATIONS, type ChartCompositeProbeRecord, type ImageKernelAdapterDescription } from "../gpu/image-kernel-execution.js";
 import { acceleratorRuntime, convolveIrradianceOnRuntime } from "../gpu/image-kernel-accelerator.js";

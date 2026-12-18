@@ -117,6 +117,9 @@ describe("display view without diffraction keeps its bytes (#444)", () => {
     // #533: diagnostics.highlight is additive (it changes no sample); it is checked on its own and left out of the digests.
     expect(diagnostics.highlight).toEqual({ saturatedPixelCount: internals.saturatedPixelCount, statistic: "expected-value" });
     delete diagnostics.highlight;
+    // 2.32.0 (#948): diagnostics.kernels is additive too; checked on its own and left out of the digests.
+    expect(diagnostics.kernels).toEqual({ requested: "auto", backend: "js", reason: "no-kernel" });
+    delete diagnostics.kernels;
     for (const a of [result.image.samples, internals.expected, internals.noiseStd]) hash.update(new Uint8Array(a.buffer, a.byteOffset, a.byteLength));
     hash.update(JSON.stringify(diagnostics));
     hash.update(JSON.stringify(result.assumptions));

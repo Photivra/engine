@@ -278,6 +278,21 @@
       "kind": "type"
     },
     {
+      "name": "BackendMode",
+      "source": "src/core/backends.ts",
+      "kind": "type"
+    },
+    {
+      "name": "Backends",
+      "source": "src/core/backends.ts",
+      "kind": "type"
+    },
+    {
+      "name": "BackendsOption",
+      "source": "src/core/backends.ts",
+      "kind": "type"
+    },
+    {
       "name": "BarGroupsChartScene",
       "source": "src/facade/chart-scenes.ts",
       "kind": "type"
@@ -4593,6 +4608,11 @@
       "kind": "type"
     },
     {
+      "name": "getBackends",
+      "source": "src/core/backends.ts",
+      "kind": "runtime"
+    },
+    {
       "name": "getColorPatchSet",
       "source": "src/facade/color-patches.ts",
       "kind": "runtime"
@@ -4614,7 +4634,7 @@
     },
     {
       "name": "getWebGpuEnabled",
-      "source": "src/gpu/webgpu-switch.ts",
+      "source": "src/core/backends.ts",
       "kind": "runtime"
     },
     {
@@ -5165,6 +5185,16 @@
     {
       "name": "JxlOxideModule",
       "source": "src/capture/jpeg-xl-tiles.ts",
+      "kind": "type"
+    },
+    {
+      "name": "KernelFallbackReason",
+      "source": "src/core/backends.ts",
+      "kind": "type"
+    },
+    {
+      "name": "KernelsDiagnostics",
+      "source": "src/core/backends.ts",
       "kind": "type"
     },
     {
@@ -9723,6 +9753,11 @@
       "kind": "runtime"
     },
     {
+      "name": "setBackends",
+      "source": "src/core/backends.ts",
+      "kind": "runtime"
+    },
+    {
       "name": "setC2paManifestStore",
       "source": "src/capture/c2pa-embed.ts",
       "kind": "runtime"
@@ -9769,7 +9804,7 @@
     },
     {
       "name": "setWebGpuEnabled",
-      "source": "src/gpu/webgpu-switch.ts",
+      "source": "src/core/backends.ts",
       "kind": "runtime"
     },
     {

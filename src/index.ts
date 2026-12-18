@@ -1864,7 +1864,8 @@ export type { ImageKernelBackend, ImageKernelFallbackReason, ImageKernelFailureR
   ImageKernelRelativeErrorBound, ImageKernelSeededRealizationBound, ImageKernelAdapterDescription,
   ChartCompositeProbeComponent, ChartCompositeProbeMismatch, ChartCompositeProbeRecord } from "./gpu/image-kernel-execution.js";
 export { createImageKernelAccelerator } from "./gpu/image-kernel-accelerator.js";
-export { getWebGpuEnabled, setWebGpuEnabled } from "./gpu/webgpu-switch.js";
+export { getBackends, getWebGpuEnabled, setBackends, setWebGpuEnabled } from "./core/backends.js";
+export type { Backends, BackendMode, BackendsOption, KernelFallbackReason, KernelsDiagnostics } from "./core/backends.js";
 export type { ImageKernelAccelerator, ImageKernelAcceleratorOptions, ImageKernelAcceleratorState, ImageKernelRunOptions,
   AcceleratedNativeCaptureSdrOutput, AcceleratedNativeRawDevelopmentOutput, IrradianceConvolutionResult, AcceleratedPackedSensorRawResult,
   TemporalExposureSumResult, ChartRadianceResult } from "./gpu/image-kernel-accelerator.js";

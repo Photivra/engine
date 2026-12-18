@@ -287,6 +287,9 @@ describe("simulateDisplayView", () => {
       // #533: diagnostics.highlight is additive too (it changes no sample); it is checked on its own and left out of the digests.
       expect(diagnostics.highlight).toEqual({ saturatedPixelCount: internals.saturatedPixelCount, statistic: "expected-value" });
       delete diagnostics.highlight;
+      // 2.32.0 (#948): diagnostics.kernels is additive too; checked on its own and left out of the digests.
+      expect(diagnostics.kernels).toEqual({ requested: "auto", backend: "js", reason: "no-kernel" });
+      delete diagnostics.kernels;
       const got = displayViewDigests(result.image.samples, [internals.expected, internals.noiseStd], JSON.stringify(diagnostics));
       if (process.env.RECORD_DISPLAY_VIEW_HASHES === "1") { recorded.push([k + 1, got]); continue; }
       for (const key of ["samples", "internals"] as const)

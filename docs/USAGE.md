@@ -7812,6 +7812,32 @@ const merged = composeNativeEnvironmentRawPartitions(input, partitions);
 console.log(merged.raw.codes.length, merged.providerEvaluationCount);
 ```
 
+## Choosing the backends: WebGPU and WebAssembly (2.32.0)
+
+One setting chooses whether the engine may use WebGPU and WebAssembly ([#948](https://github.com/Photivra/engine/issues/948)). Both are on by default. The JavaScript reference is always there and cannot be turned off.
+
+- **Engine-wide:** `setBackends({ webgpu?, wasm? })` with booleans; a field left out keeps its value, and `getBackends()` reads both. The setting belongs to the JavaScript realm: a Web Worker has its own. Each operation reads it when it starts, so changing it never changes a result already computed. `setWebGpuEnabled(x)` and `getWebGpuEnabled()` still work and are shorthands for the `webgpu` field.
+- **Per call:** `backends: { webgpu?, wasm? }`, each `"auto"` (the default), `"off"` or `"require"`, on `simulateCapture` (exports included) and in `prepareDisplayView`'s options. The engine-wide setting is a veto: when it is off, `"auto"` runs JavaScript and says why (`"disabled"`), and `"require"` throws `ImageKernelExecutionError` with that reason.
+- **`wasm`:** WebAssembly kernels give the same bytes as the JavaScript loops, so it applies to every call. `diagnostics.kernels` reports `{ requested, backend: "wasm-simd128" | "js", reason }`; `reason` is null when WebAssembly ran, else `"disabled"`, `"off"` or `"no-kernel"` (the request took no path that has a kernel).
+- **`webgpu`:** on `prepareDisplayView` it is the same option as `gpu` (giving both is refused); see [Rendering on the GPU](https://github.com/Photivra/engine/blob/main/docs/DISPLAY_VIEW.md). Captures and exports run on the CPU: there `"auto"` and `"off"` change nothing and `"require"` is refused.
+
+```ts
+import { getBackends, prepareDisplayView, setBackends, simulateCapture } from "@photivra/engine";
+
+const request = { scene: { preset: "siemens-star" as const }, output: { width: 64, height: 64 } };
+setBackends({ wasm: false });          // this realm: JavaScript loops only; WebGPU unchanged
+console.log(getBackends());            // { webgpu: true, wasm: false }
+setBackends({ wasm: true });           // the default again
+
+const capture = await simulateCapture({ ...request, backends: { wasm: "off" } });
+console.log(capture.diagnostics.kernels); // { requested: "off", backend: "js", reason: "off" }
+
+const view = await prepareDisplayView(request, { backends: { webgpu: "off" } }); // the same as { gpu: "off" }
+const rendered = await view.render({ width: 32, height: 32 });
+console.log(rendered.diagnostics.kernels.backend, rendered.diagnostics.fast.execution.backend); // "js" "cpu-reference"
+view.dispose();
+```
+
 ## Optional WebGPU image kernels
 
 `createImageKernelAccelerator()` runs six heavy image operations: isoplanatic PSF convolution (one PSF per image patch), the temporal exposure sum, the sensor stage, native capture SDR, packed RAW development, and chart radiance.
@@ -7819,7 +7845,7 @@ console.log(merged.raw.codes.length, merged.providerEvaluationCount);
 - By default they run on the float64 CPU reference.
 - If you opt in, they run on the `webgpu-f32` backend (WebGPU, 32-bit floats).
 - Every result's `execution` label names the backend that actually ran, any reason for falling back, and the error bound against the reference, stated in advance.
-- One boolean chooses: `{ webgpu: true }` asks for the GPU and runs the reference if it is missing; `{ webgpu: false }` is the reference. `setWebGpuEnabled(false)` turns the GPU off for the whole realm, whatever callers ask, and labels those results `webgpu-disabled`.
+- One boolean chooses: `{ webgpu: true }` asks for the GPU and runs the reference if it is missing; `{ webgpu: false }` is the reference. `setBackends({ webgpu: false })` (or its shorthand `setWebGpuEnabled(false)`) turns the GPU off for the whole realm, whatever callers ask, and labels those results `webgpu-disabled`.
 
 See [WebGPU backend](https://github.com/Photivra/engine/blob/main/docs/WEBGPU.md) for the bounds, the supported domain and the browser test.
 

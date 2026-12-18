@@ -31,6 +31,7 @@ import { createDefocusDiscSiteKernel } from "../optics/defocus-disc-kernel.js";
 import { calculateDefocusCircle } from "../optics/depth-of-field.js";
 import { FOCUS_MASK_LABEL, focusMaskScore, type DisplayViewFocusMask } from "./focus-mask.js";
 import { siteKernelRuns } from "../optics/site-kernel-runs.js";
+import { resolveKernels } from "../core/backends.js";
 import { cpuDisplayViewExecution, parsePrepareDisplayViewOptions, type DisplayViewExecution, type DisplayViewGpuRequest, type PrepareDisplayViewOptions } from "./display-view-gpu.js";
 import type { DisplayViewGpuSession } from "./display-view-gpu-session.js";
 
@@ -119,10 +120,12 @@ export interface PreparedDisplayView {
 export async function prepareDisplayView(options: SimulateCaptureOptions, prepareOptions?: PrepareDisplayViewOptions): Promise<PreparedDisplayView> {
   // 2.20.0: the GPU follows the request's fast (the display view's default is fast): "auto" when fast, "off" when exact.
   const gpuOptions = parsePrepareDisplayViewOptions(prepareOptions, (options as { fast?: unknown } | null | undefined)?.fast !== false);
+  // #948: the view's WebAssembly decision, read once when it is prepared.
+  const kernels = resolveKernels(gpuOptions.wasm);
   let frameWidth = 0, frameHeight = 0;
   const prepared = await runCapture(options, "display-view", DISPLAY_VIEW_WITHOUT_VIEW, (context) => {
     frameWidth = context.width; frameHeight = context.height;
-    return prepareView(context);
+    return prepareView(context, kernels);
   }) as PreparedViewParts;
   // The GPU code is loaded only when a GPU mode asks for it, so bundles on the default stay without it.
   const session: DisplayViewGpuSession | null = gpuOptions.gpu === "off" ? null :
@@ -229,7 +232,7 @@ async function renderDisplayViewResult(context: DisplayViewRunContext, viewInter
  * matrix). The returned function renders one view from it; it keeps no state between renders (each has its own expected-
  * signal caches, lookup count and assumptions), so its results are those of separate calls.
  */
-async function prepareView(context: DisplayViewRunContext): Promise<PreparedViewParts> {
+async function prepareView(context: DisplayViewRunContext, viewKernels = context.kernels): Promise<PreparedViewParts> {
   const { ahd, antiAliasing, aspect, axisChannelResponse, boxSamples, buildProvider, callerScene, chart, materialLayers, chartReport, chartSize, diffraction, diffractionPsf, fNumber, focalLengthMm, focusDistanceM, height, highlightMode, exposureGain, illuminanceLux, illuminant, illuminantOption, imagingArea, intentOf, metresPerFrameUnit, noiseSeed, outputOptions, pitch, preset, provider, regimeByChannel, resolvedIso, isoReport, standardExposureDeviationStops, standardExposureIlluminanceLux, greyCardDeviationStops, metering, sceneOption, scenePreset, shutterSeconds, subjectDistanceM, toneCurve, whiteBalanceOption, whiteBalanceState, width, margin, mode, nativeHeight, nativeWidth, sourceSha256, lensGpu } = context;
   const kelvinInput = context.kelvinWhiteBalanceInput;
   // The engine's illuminant formulas (Planckian, CIE A, daylight locus) evaluated with the portable power and e^x − 1, so
@@ -450,7 +453,7 @@ async function prepareView(context: DisplayViewRunContext): Promise<PreparedView
       scene: { sceneId: chart ? "chart:" + chart.preset : callerScene!.sceneId, preset: scenePreset, parameters: (chart ?? callerScene as { parameters?: Readonly<Record<string, unknown>> }).parameters ?? {},
         illuminant: { id: illuminant.id, description: illuminant.description, illuminanceLux }, distanceM: subjectDistanceM,
         framedWidthM: context.framedWidthM, framedHeightM: context.framedWidthM * aspect, ...(chartReport ? { chart: chartReport } : {}), ...context.layered?.scene, sourceSha256 },
-      diagnostics: { sampleCount: rendered.sampleCount, siteEvaluations: rendered.siteCount, sceneLookups: signal.lookups, detailPixelCount: rendered.detailPixelCount,
+      diagnostics: { sampleCount: rendered.sampleCount, siteEvaluations: rendered.siteCount, sceneLookups: signal.lookups, kernels: viewKernels, detailPixelCount: rendered.detailPixelCount,
         uniformPixelCount: rendered.uniformPixelCount, ahdCorrectedPixelCount: 0, timingsMs: { view: viewMs, total: Date.now() - started },
         fast: Object.freeze({ ...context.fastReport, assurance: execution.backend === "webgpu-f32" ? "approximation-with-a-priori-bound" as const : context.fastReport.assurance, execution }),
         highlight: Object.freeze({ saturatedPixelCount: rendered.saturatedPixelCount, statistic: "expected-value" as const }) },
