@@ -3,11 +3,12 @@
 ## 2.32.0 — unreleased (prepared December 18, 2026)
 
 A minor release: one setting for WebGPU and WebAssembly, on the engine and per call (#948); the first WebAssembly kernels, the
-catalogue grid, the diffraction per-tap sum and a radiance scene's sites, each the same bytes as its JavaScript loop (#897, #898,
-#903); faster JavaScript paths with the same bytes (#950, #951, #900, #899, #947); scene-illuminant white balance from the
+catalogue grid, the diffraction per-tap sum, a radiance scene's sites, the defocus disc by runs and the GPU view's host finishing,
+each the same bytes as its JavaScript loop (#897, #898, #903, #902), in one fixed memory (#958); faster JavaScript paths with the
+same bytes (#950, #951, #900, #899, #947, #901); scene-illuminant white balance from the
 capture's own channel response (#942); a grid kernel per anti-aliasing spot on exact catalogue requests (#907); a sensor profile
 check and framing by catalogue id as root exports (#938 to #941, #945); a faster exact finite scan (#957); and a profile script
-(#896). It is minor because it changes default outputs (listed under "Output and behavior changes") and adds 10 root exports
+and a worker-split measurement (#896, #954). It is minor because it changes default outputs (listed under "Output and behavior changes") and adds 10 root exports
 (2,151 → 2,161; runtime exports 738 → 743).
 
 - **A check for a caller's sensor profile record (#938).** `parseSensorProfile(record, path?)` is exported from the package root:
@@ -36,19 +37,24 @@ check and framing by catalogue id as root exports (#938 to #941, #945); a faster
   view `backends.webgpu` is the `gpu` option, and giving both is refused. `diagnostics.kernels` reports the WebAssembly side: the
   backend used (`"wasm-simd128"` or `"js"`) and, for `"js"`, why (`"off"`, `"disabled"`, `"no-kernel"`, `"no-webassembly"`,
   `"no-simd"`, `"compile-refused"`, `"kit-load-failed"`); `"require"` throws `ImageKernelExecutionError` with the reason.
-- **WebAssembly kernels (#897, #898, #903).** The kernel kit is an on-demand module with one embedded WebAssembly module (1,975
-  bytes, 128-bit SIMD), built from the Rust sources in `src/kernels/rust` with the toolchain pinned in `rust-toolchain.toml`
+- **WebAssembly kernels (#897, #898, #903, #902).** The kernel kit is an on-demand module with one embedded WebAssembly module (10,113
+  bytes, 128-bit SIMD, one fixed 32 MiB memory: #958), built from the Rust sources in `src/kernels/rust` with the toolchain pinned in `rust-toolchain.toml`
   (`npm run build:kernels`; CI rebuilds it and compares the bytes). The package holds no `.wasm` file and fetches nothing; a
   page's Content Security Policy needs `'wasm-unsafe-eval'` for it, and without it the engine runs JavaScript. Each kernel is the
   exact counterpart of a JavaScript loop, which stays the reference and the fallback: the same operations in the same order, so
-  the same RAW codes and images with the kit on or off. Three kernels, measured in paired runs (Node.js, a 4-CPU Linux machine,
-  `backends.wasm` off against auto):
-  - the fast catalogue method's field-grid sum per site (#897): `catalogue-fast` 5.29/5.14/5.06 CPU s against 3.28/3.22/3.21
-    (about 1.6×);
-  - the diffraction path's pre-integrated per-tap sum (#898): `quality-capture` 8.57/8.43/8.51 against 7.12/7.15/7.02 (1.2×),
-    `bokeh-view` 9.74/9.62/9.34 against 5.90/6.09/6.13 (1.6×); figure views with diffraction measure no change;
-  - a radiance scene's sites through the combined kernels, as under mixed light (#903): `mixed-light` 18.34/16.54 against
-    14.61/13.47 (1.2×).
+  the same RAW codes and images with the kit on or off. Five kernels, measured in paired runs (Node.js 22, a 4-CPU Linux machine,
+  `backends.wasm` off against auto, with the fixed memory):
+  - the fast catalogue method's field-grid sum per site (#897): `catalogue-fast` 5.06/5.18 CPU s against 3.30/3.30 (about 1.5×);
+  - the diffraction path's pre-integrated per-tap sum (#898): `quality-capture` 8.06/8.00 against 6.10/6.30 (1.3×),
+    `bokeh-view` 9.59/9.09 against 5.78/5.84 (1.6×); figure views with diffraction measure no change;
+  - a radiance scene's sites through the combined kernels, as under mixed light (#903): `mixed-light` 16.13/15.61 against
+    12.48/12.52 (1.3×);
+  - the defocus disc by runs (#903; a capture's disc over 64 sites, the view's regrouped disc and a view's large disc):
+    `dof-near-s1` 4.79/4.94/4.78/4.62 against 4.40/4.33/4.43/4.08 (about 1.1×);
+  - the GPU display view's float64 host finishing (#902; the portable logarithm, exponential, power and cosine, the seeded noise
+    draw, the clipped-normal centre and the sRGB encode, ported operation for operation): a 2028 × 1352 view's finishing 4.9 to
+    3.9 CPU s with mid-tones, 10.3 to 7.7 CPU s with a fifth of the pixels at the clip edges (the same 8,225,568 values). The
+    GPU stage times on a real GPU are not measured yet; a GPU view now reports the finishing's decision as `diagnostics.kernels`.
 - **Speed without WebAssembly, the same bytes (#950, #951, #900, #899, #947).** Paired runs of `scripts/profile-user-paths.mjs`:
   - the display view's camera rotation prepares each instant's rotation once and computes on plain numbers (#950): `motion-yaw`
     about 22 % less CPU time, `rolling-yaw` about 12 %;
@@ -56,7 +62,10 @@ check and framing by catalogue id as root exports (#938 to #941, #945); a faster
   - the exact catalogue resolver keeps its brackets and blend buffers (#900): `catalogue-768-exact` about 14 %;
   - the pre-integrated fill keeps each window column's last lattice row (#899): `quality-capture` about 9 %, `frame-768` 1 to 4 %.
     The views' `sceneLookups` count falls (dof-near-s1 198,096 → 187,912);
-  - the direct path reads each material's channel signal from a table (#947), on exact requests with the four-spot filter.
+  - the direct path reads each material's channel signal from a table (#947), on exact requests with the four-spot filter;
+  - the PNG encoder's compressor skips hash-chain entries whose first three bytes differ (#901): its deflate of a 3072 × 2048
+    dead-leaves frame 1.56 to 1.45 CPU s; the `png-export` case (capture and export) stays within its run-to-run noise. The JPEG
+    encoder's transform is unchanged: an unrolled form measured slower (0.70 to 0.78 CPU s).
 - **Framing by catalogue id without the lens record check (#945).** `calculateChartFramingById` and
   `calculateSubjectDistanceForFramingById` give the full functions' results for a thin lens, a sensor profile or a catalogue id,
   and refuse `catalogue.record`, `.values` and `.bokeh` naming the full function. A bundle of the two is 11,705 B gzip against the
@@ -64,6 +73,10 @@ check and framing by catalogue id as root exports (#938 to #941, #945); a faster
 - **A profile script (#896).** `scripts/profile-user-paths.mjs` runs 22 user paths (captures, views, exports, layered, spectral),
   one Node.js process per case, and reports CPU and elapsed seconds and each render's counts; `--cpu-prof` writes a CPU profile
   per case. Repository only; CI runs its `--quick` form.
+- **A worker-split measurement (#954).** `scripts/measure-worker-split.mjs` renders a profile case in N bands of rows across N
+  Node.js worker threads through the engine's region option, copying or (`--move`) transferring each band's samples, and records
+  wall and CPU seconds, each worker's module load, setup and render, and the post-to-receipt time. Repository only; CI runs its
+  `--quick` form. Results: `docs/benchmarks/worker-split-2.32.0.md`.
 - **Fixes, each with a test that fails without it (continued):**
   - *Scene-illuminant white balance (#942).* The white was integrated from the illuminant at 1 nm through the 3 × 3 camera matrix
     while the capture integrates at its spectral step; at the default 20 nm a neutral came out 0.6 % low in blue, up to 2 code
@@ -71,6 +84,11 @@ check and framing by catalogue id as root exports (#938 to #941, #945); a faster
     `lens.filter` (a spectral filter keeps its colour).
   - *A slow exact finite scan (#957).* Results past 65,536 object visits kept the visited objects in a `WeakSet`, whose cost grew
     faster than the tree: a 2 × 2 capture with 400,000 scene queries took 112 to 129 s in the scan. A `Set` takes 13.8 s.
+  - *Growing the kernel kit's memory slowed all JavaScript (#958).* `memory.grow` detaches the memory's old buffer, and in V8 the
+    first detached `ArrayBuffer` of a realm slows every later typed-array access: about 20 % on the whole render (`dof-near-s1` with
+    WebAssembly off 4.4–4.8 to 5.4–5.5 CPU s after one unrelated buffer was transferred). The kit's module has one fixed 32 MiB
+    memory and no `memory.grow`; inputs that do not fit take the JavaScript loop. Transferring a buffer to or from a worker
+    detaches it the same way (an application's concern; see #954's record).
 
 ### Output and behavior changes (migration)
 
@@ -82,14 +100,15 @@ check and framing by catalogue id as root exports (#938 to #941, #945); a faster
   spot's point, instead of the exact method. Such requests report `applied["lens.catalogue"]` true, and their electrons move by at
   most 4.23e-5 of the peak (one kernel for every spot measured 1.54e-3): in a 96 × 64 region of PV 50 1.8 at f/1.8, 34 of 18,432
   8-bit samples moved by one code. That region takes 1.8 CPU s against 7.9.
-- **New result field (#948).** `diagnostics.kernels` on captures and display view renders.
+- **New result field (#948).** `diagnostics.kernels` on captures and display view renders. A display view rendered on the GPU
+  reports the host finishing's kernel (#902); a view whose regrouped or large disc ran in the kit reports `"wasm-simd128"` (#903).
 - **Hash locks of work counts (#899).** The `sceneLookups` of dof-near-s1 and dof-near-s4 are re-recorded (samples unchanged).
 
 ### Sizes
 
 The capture worker's rows grow while the release builds; their limits sit at the measured rows until the maintainer's size
-decision at integration (`docs/RELEASE_2_32_0.md`, "Sizes"). Fast worker 340,046 B (2.31.0's limit 338,641 B), on demand
-52,235 B, exact grid 1,998 B, the new kernels row 3,320 B, the display view added to a capture bundle 18,591 B.
+decision (`docs/RELEASE_2_32_0.md`, "Sizes"). Fast worker 340,355 B (2.31.0's limit 338,641 B), on demand 52,344 B, exact grid
+1,998 B, the new kernels row 9,022 B (loaded only on a path with a kernel), the display view added to a capture bundle 18,650 B.
 - **Refusal text.** An unknown field of a sensor profile record is refused as `sensor.profile has unknown field "x".` (was
   `Unknown sensor.profile field: x.`), as the other record parsers refuse it.
 

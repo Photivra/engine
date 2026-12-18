@@ -9,13 +9,16 @@
 - **The issues:**
   - one setting for WebGPU and WebAssembly, engine-wide and per call, with `diagnostics.kernels` (#948);
   - the first WebAssembly kernels, each the same bytes as its JavaScript loop: the catalogue grid (#897), the diffraction per-tap
-    sum (#898) and a radiance scene's sites (#903);
+    sum (#898), a radiance scene's sites and the defocus disc by runs (#903), and the GPU view's host finishing (#902), in one
+    fixed memory (#958);
   - faster JavaScript paths with the same bytes: camera rotation (#950), the chain quadrature (#951), the exact catalogue
-    resolver (#900), the pre-integrated fill (#899), the direct path's material signals (#947);
+    resolver (#900), the pre-integrated fill (#899), the direct path's material signals (#947), the PNG compressor (#901);
   - scene-illuminant white balance from the capture's own channel response (#942), a grid kernel per anti-aliasing spot on exact
     catalogue requests (#907);
   - a sensor profile check that matches the capture (#938 to #941) and framing by catalogue id (#945) as root exports;
-  - a faster exact finite scan (#957) and a profile script for the user paths (#896).
+  - a faster exact finite scan (#957), a profile script for the user paths (#896) and a worker-split measurement (#954);
+  - two trials measured and not kept: a catalogue preview gather kernel (#952) and row-at-a-time scene lookups (#953)
+    ([Measured and not kept](#measured-and-not-kept)).
 - **Why a minor version:**
   - Default outputs change ([Default and output changes](#default-and-output-changes)).
   - 10 new root exports, 2,151 → 2,161 (runtime exports 738 → 743), and a new result field. Nothing is removed from the root, no
@@ -41,13 +44,34 @@ The release branch is cut from `main` at `e1eb63c` (2.31.0 and its publication r
 | 4 | The kernel kit and its catalogue kernel (W1) | #897 | `712873c` |
 | 4 | The diffraction per-tap sum kernel (W2) | #898 | `54c78b7` |
 | 4 | The radiance site kernel (W3) | #903 | `195ad6d` |
-| 5 | Integration: version, changelog, this record, sizes, hash locks | — | this pull request |
+| 5 | Integration: version, changelog, this record, sizes | — | `899872b` |
+| 6 | The kit's fixed memory and the disc by runs | #958, #903 | `d704a38` |
+| 6 | The arm64 hash locks of #942 | #942 | `97bf2a8` |
+| 6 | The GPU view's host finishing in the kit | #902 | `b586f9f` |
+| 6 | The PNG compressor | #901 | `31e7032` |
+| 6 | The worker-split measurement | #954 | `1c9fc4a` |
+| 6 | The record of the later work, sizes | — | this pull request |
 
-**#903's second kernel, the disc by runs, is not in 2.32.0** (the maintainer's decision of December 18, 2026). Built and checked
-equal to its JavaScript loop on `dof-near-s1`, its convolution measured 2.1× faster in place (0.60 → 0.28 s), but the view's
-CPU time did not change in ten alternating pairs (5.02 against 5.03 CPU s on average): the JavaScript around it, which the
-kernel does not touch, ran slower by about as much (the in-focus rows 1.94 → 2.33 s). The cause was not found; the kernel is kept
-outside the repository for a later release.
+Wave 6 is the maintainer's decision of December 18, 2026 to bring the rest of the WebAssembly and SIMD speed-up work into 2.32.0
+(#952, #901, #902, #953, #954 and #903's disc by runs).
+
+**#903's disc by runs, and #958.** Built first without a fixed memory, the disc's kernel made its convolution 2.1× faster in place
+(0.60 → 0.28 s) while the `dof-near-s1` view's CPU time did not change (5.02 against 5.03 CPU s over ten pairs): the JavaScript
+around it ran slower by about as much. The cause was the kit's `memory.grow`, which detaches the memory's old buffer; in V8 the
+first detached `ArrayBuffer` of a realm slows every later typed-array access, about 20 % on a whole render. #958 has a
+reproduction without the engine. With one fixed 32 MiB memory the disc's kernel gives `dof-near-s1` about 1.1×, and the other
+kernels gain too ([Benchmarks](#benchmarks)).
+
+## Measured and not kept
+
+- **#952, a gather kernel for the catalogue preview.** Same bytes, no gain: `catalogue-768` 1.94 → 2.09 CPU s. Of about 470,000
+  sites only 7,398 take the gather path; 462,598 take the uniform path. On `catalogue-768-exact` (28–31 CPU s both ways) the zone
+  kernels change at every site. Not in the repository.
+- **#953, row-at-a-time scene lookups (step 1, trial).** The lookups of the CPU paths are already gathered a row or band at a time
+  into typed arrays (#899's lattice rows, the bands of the pre-integrated fill). What remains is the scene's own arithmetic: the
+  chart lookup is 7.7 % of `frame-768`'s self time and 7.9 % of `default-fast`'s, and 81 to 90 % of that is its `atan2`, `sin` and
+  level arithmetic per point, which a batch keeps for the same bytes. Batching can save at most about 1.5 % of those paths before
+  its buffers; step 2 is not pursued.
 
 ## New exports
 
@@ -66,9 +90,12 @@ and `prepareDisplayView` (#948).
 
 The full list is the changelog's "Output and behavior changes (migration)" under 2.32.0: default captures, views and ideal
 references move by a few code values (#942); exact catalogue requests with the anti-aliasing filter take a grid kernel per spot
-(#907); `diagnostics.kernels` is new (#948); two work counts of the dof-near figure locks fall (#899). The kernels change no
-output: every kernel gives the same RAW codes and images with `backends.wasm` off or on (`test/kernels-catalogue.test.ts`,
-`test/kernels-diffraction.test.ts`, `test/kernels-radiance.test.ts`, and the hash locks run with the kit on).
+(#907); `diagnostics.kernels` is new (#948), and a GPU view or a view whose disc ran in the kit reports the kernel (#902, #903);
+two work counts of the dof-near figure locks fall (#899). The kernels change no output: every kernel gives the same RAW codes and
+images with `backends.wasm` off or on (`test/kernels-catalogue.test.ts`, `test/kernels-diffraction.test.ts`,
+`test/kernels-radiance.test.ts`, `test/kernels-defocus.test.ts`, `test/kernels-finish.test.ts`, the GPU views of
+`test/display-view-speed-gpu.test.ts`, and the hash locks run with the kit on). #901 keeps the PNG bytes (its hash locks, and a new
+one over collision-heavy inputs).
 
 ## Sizes
 
@@ -77,11 +104,11 @@ rolldown 1.2.14, gzip level 9, on this branch's tree. Every limit below sits at 
 
 | Row | 2.31.0 | 2.32.0 | Of which |
 | --- | --- | --- | --- |
-| fast worker | 338,436 B (limit 338,641 B) | **340,047 B** | #948 and the kernel call sites (#897, #898, #903) +1,020 B (the plan's D8); the JavaScript fixes +385 B (#942 3, #957 3, #950 97, #900 17, #899 93, #947 27, #907 145); the version +1 B |
-| on demand | 51,970 B (limit 51,980 B) | **52,235 B** | #938 to #940 +63 B (accepted December 14), #957 3, #948 25, #950 74, #900 100 |
+| fast worker | 338,436 B (limit 338,641 B) | **340,355 B** | #948 and the kernel call sites (#897, #898, #903) +1,020 B (the plan's D8); the JavaScript fixes +385 B (#942 3, #957 3, #950 97, #900 17, #899 93, #947 27, #907 145); the version +1 B; wave 6: the disc's kernel +120 B, #902 +188 B |
+| on demand | 51,970 B (limit 51,980 B) | **52,344 B** | #938 to #940 +63 B (accepted December 14), #957 3, #948 25, #950 74, #900 100; wave 6: #903 1, #902 108 |
 | exact catalogue grid | 1,765 B | **1,998 B** | #907 +233 B |
-| kernels (new) | — | **3,320 B** | the kit's loader and its module (1,975 bytes as base64) |
-| display view added to a capture bundle | 18,434 B (limit 18,550 B) | **18,592 B** | #903's view call site +41 B, the version +1 B |
+| kernels (new) | — | **9,022 B** | the kit's loader and its module (10,113 bytes as base64); 3,320 B before wave 6, 4,241 B with the disc's kernel |
+| display view added to a capture bundle | 18,434 B (limit 18,550 B) | **18,650 B** | #903's view call sites +41 B and +48 B, the version +1 B, #902 +10 B |
 | typical processing: stub's first-load delta | 1,369 B (limit 1,400 B) | **1,418 B** | the same modules compress less well beside the kit's loader (1,392 B before #897) |
 
 ## Benchmarks
@@ -91,23 +118,32 @@ CPU seconds of the render. Each change's commit message records its runs.
 
 | Case | Change | Before | After |
 | --- | --- | --- | --- |
-| `catalogue-fast` | #897 (wasm off → auto) | 5.29 / 5.14 / 5.06 | 3.28 / 3.22 / 3.21 |
-| `quality-capture` | #898 (wasm off → auto) | 8.57 / 8.43 / 8.51 | 7.12 / 7.15 / 7.02 |
-| `bokeh-view` | #898 (wasm off → auto) | 9.74 / 9.62 / 9.34 | 5.90 / 6.09 / 6.13 |
-| `mixed-light` | #903 (wasm off → auto) | 18.34 / 16.54 | 14.61 / 13.47 |
+| `catalogue-fast` | #897 (wasm off → auto), fixed memory | 5.06 / 5.18 | 3.30 / 3.30 |
+| `quality-capture` | #898 (wasm off → auto), fixed memory | 8.06 / 8.00 | 6.10 / 6.30 |
+| `bokeh-view` | #898 (wasm off → auto), fixed memory | 9.59 / 9.09 | 5.78 / 5.84 |
+| `mixed-light` | #903 (wasm off → auto), fixed memory | 16.13 / 15.61 | 12.48 / 12.52 |
+| `dof-near-s1` | #903's disc by runs (wasm off → auto), fixed memory | 4.79 / 4.94 / 4.78 / 4.62 | 4.40 / 4.33 / 4.43 / 4.08 |
+| GPU view host finishing, 2028 × 1352, mid-tones | #902 (JavaScript → kit) | 4.92 / 4.89 | 3.90 / 3.90 |
+| GPU view host finishing, a fifth of the pixels at the clip edges | #902 (JavaScript → kit) | 10.44 / 10.26 | 7.76 / 7.73 |
+| PNG deflate, 3072 × 2048 dead leaves | #901 | 1.56 / 1.56 / 1.56 | 1.47 / 1.45 / 1.43 |
+| `png-export` | #901 | 1.54 / 1.53 / 1.56 | 1.49 / 1.62 / 1.50 (within noise) |
 | `motion-yaw` | #950 | 10.77 / 11.14 / 10.85 | 8.46 / 8.38 / 8.36 |
 | `rolling-yaw` | #950 | 2.11 / 2.09 / 2.11 | 1.82 / 1.90 / 1.83 |
 | `dr-recover-push` | #951 | 8.23 / 8.30 / 8.39 / 8.24 | 8.10 / 7.83 / 7.80 / 7.93 |
 | `catalogue-768-exact` | #900 | 42.63 / 40.82 / 43.59 | 35.17 / 37.17 / 36.96 |
 | `quality-capture` | #899 | median 9.23 (5 runs) | median 8.37 (5 runs) |
 
-Times are host-dependent; the benchmarks are informational and not run by CI.
+Times are host-dependent; the benchmarks are informational and not run by CI. The earlier kernel figures, before the fixed memory,
+are in the commit messages of #897, #898 and #903. #902's figures are the finishing alone, on the CPU (no GPU in the build
+machine); the GPU stage times and the finishing's share of a real GPU view are to be measured on the maintainer's Mac.
 
 ## Hash locks on arm64
 
 #942 moves the hash locks whose arm64 hashes differ from x64's (#508). They were re-recorded on Linux arm64 (Node.js 26.15.1,
 the `arm64` build, under QEMU user-mode emulation on the x64 build machine), after checking that the same setup reproduces
-`main`'s recorded arm64 hashes at `e1eb63c`. The pull request's `hash locks (macos-latest)` job checks them on macOS arm64.
+`main`'s recorded arm64 hashes at `e1eb63c`: 28 internals locks (`97bf2a8`); the samples locks are the same on both. The
+display-view, pixel-memo and figure-batch lock files and `test/kernels-defocus.test.ts` pass there with wave 6's kernels (40 of 40).
+The pull request's `hash locks (macos-latest)` job checks them on macOS arm64.
 
 ## Local runs on the integration branch
 
