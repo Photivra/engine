@@ -410,6 +410,9 @@ function radianceSpectrum(scene: Extract<DisplayViewScene, { kind: "radiance" }>
  * and the positions' flags into `flags` when given; it returns the scene lookups it made.
  */
 export type SpectralRadianceFill = (x0: number, y0: number, w: number, h: number, out: Float64Array, flags?: Int32Array) => number;
+/** #899: window columns whose last lattice rows {@link spectralRadianceFill} keeps, per group. */
+const LATTICE_ROWS_KEPT = 4096;
+
 export function spectralRadianceFill(input: DisplayViewExpectedSignalInput, tables: SignalTables): SpectralRadianceFill {
   const scene = input.scene;
   if (scene.kind !== "materials") throw new InvalidConfigurationError("The pre-integrated spectral radiance needs chart materials.");
@@ -421,23 +424,35 @@ export function spectralRadianceFill(input: DisplayViewExpectedSignalInput, tabl
   const members = memberW.length;
   const lattice: Int32Array[] = groups.map(() => new Int32Array(0));
   const at = new Int32Array(members), widths = new Int32Array(groups.length);
+  // #899: each group's last lattice row of the previous fill at each window column, by x0, with its row index after it (the tiles
+  // fill a column's rows in turn, so a window's first lattice row is often the one above's last). A lattice point's material is a
+  // function of the point alone, so a kept row is the same materials; at most LATTICE_ROWS_KEPT columns, all dropped when full.
+  const lastRows = groups.map(() => new Map<number, Int32Array>());
   return (x0, y0, w, h, out, flags) => {
     let lookups = 0;
     // Each group's lattice points [x0 + minIx, x0 + w + maxIx) × [y0 + minIy, y0 + h + maxIy), looked up once.
     groups.forEach((group, k) => {
       const gw = w + group.maxIx - group.minIx, gh = h + group.maxIy - group.minIy;
       if (lattice[k]!.length < gw * gh) lattice[k] = new Int32Array(gw * gh);
-      const material = lattice[k]!;
+      const material = lattice[k]!, rows = lastRows[k]!, kept = rows.get(x0);
       widths[k] = gw;
       for (let j = 0; j < gh; j++) {
         const q = y0 + group.minIy + j, v = group.fy === 0 ? -(q + 0.5 - H / 2) * g : -(q + 0.5 + group.fy - H / 2) * g;
+        if (kept?.length === gw + 1 && kept[gw] === q) { material.set(kept.subarray(0, gw), j * gw); continue; }
         for (let i = 0; i < gw; i++) {
           const p = x0 + group.minIx + i, m = scene.materialAt(group.fx === 0 ? (p + 0.5 - W / 2) * g : (p + 0.5 + group.fx - W / 2) * g, v);
           if (spectra[m] === undefined) throw new InvalidConfigurationError("Unknown chart material.");
           material[j * gw + i] = m;
         }
+        lookups += gw;
       }
-      lookups += gw * gh;
+      if (gh) {
+        const row = kept?.length === gw + 1 ? kept : new Int32Array(gw + 1);
+        if (rows.size >= LATTICE_ROWS_KEPT) rows.clear();
+        row.set(material.subarray(gh * gw - gw, gh * gw));
+        row[gw] = y0 + group.minIy + gh - 1;
+        rows.set(x0, row);
+      }
     });
     for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
       let first = -1, uniform = true;

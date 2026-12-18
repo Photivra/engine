@@ -42,6 +42,10 @@
  * Re-recorded for #861 (2.31.0, x64, the same on Node 22.23.5 and Node 24.22.3): the internals of catalogue-768 and catalogue-corrected,
  * both flags. Cause: the catalogue lens's a⁴ and a³ (a = 1.2 / 1.4) are products, so its spherical coefficient (and the W040 of its
  * bokeh) is 1 ulp from before; samples and work hold. No arm64 value was keyed by the four earlier digests.
+ *
+ * Re-recorded for #899 (2.32.0, x64): the sceneLookups of dof-near-s1 (198,096 → 187,912) and dof-near-s4 (203,992 → 195,416),
+ * both flags. The pre-integrated fill keeps each window column's last lattice row, so a row the window above looked up is not
+ * looked up again (a lattice point's material is a function of the point alone); samples and internals hold.
  */
 import { createHash } from "node:crypto";
 import { describe, expect, it } from "vitest";
@@ -151,8 +155,8 @@ const WORK = {
   "tele-200": { exact: [1536, 41540, 256048], default: [1536, 41540, 216160] },
   "wide-24": { exact: [1536, 41540, 256048], default: [1536, 41540, 216160] },
   "sensor-phone": { exact: [1536, 41616, 199056], default: [1536, 41616, 165480] },
-  "dof-near-s1": { exact: [96, 2588, 198096], default: [96, 2588, 198096] },
-  "dof-near-s4": { exact: [1536, 41540, 203992], default: [1536, 41540, 203992] },
+  "dof-near-s1": { exact: [96, 2588, 187912], default: [96, 2588, 187912] },
+  "dof-near-s4": { exact: [1536, 41540, 195416], default: [1536, 41540, 195416] },
   "bokeh-s1": { exact: [96, 2588, 381304], default: [96, 2588, 381304] },
   "motion-yaw": { exact: [1536, 41540, 1930353], default: [1536, 41540, 965488] },
   "detail-subject-motion": { exact: [103680], default: [51840] },
