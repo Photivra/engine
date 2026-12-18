@@ -227,10 +227,11 @@ describe("the app's capture-worker shape", () => {
     // the exact finite scan's Set: 338,647 B; #948, the backends setting's parser, the WebAssembly decision and diagnostics.kernels
     // after shortening its messages and sharing allowKeys: 339,026 B, +379 B; #950, the prepared camera rotation: 339,123 B, +97 B;
     // #900, the batch resolver's kept brackets: 339,140 B, +17 B; #899, the pre-integrated fill's kept lattice rows: 339,233 B, +93 B;
-    // #947, the direct path's per-channel material signals: 339,260 B, +27 B):
+    // #947, the direct path's per-channel material signals: 339,260 B, +27 B; #907, a grid kernel per spot on exact requests: 339,405 B,
+    // +145 B):
     // limit at the measured row while the release builds.
     // The maintainer decides the release's limit at integration with D8's measurement (docs/plans/2.32.0.md).
-    expect(sum(fast)).toBeLessThanOrEqual(339_260);
+    expect(sum(fast)).toBeLessThanOrEqual(339_405);
     // 2.26.0 (2026-11-16, "Raise to 49,400 B"): the on-demand row measured 49,382 B on release-2.26.0 after the
     // export kit moved out (flash #639 and hand-shake #641 in the opt-in kit, the record module from #646), limit rounded up to the
     // next 100 B. The fast limit stays 338,900 B.
@@ -269,9 +270,11 @@ describe("the app's capture-worker shape", () => {
     // #661: the lens row, measured at 10,200 B; limit its measurement rounded up to the next 100 B.
     expect(lensKit).toHaveLength(1);
     expect(sum(lensKit)).toBeLessThanOrEqual(10_200);
-    // #855: the exact-grid row, measured at 1,765 B; loaded by the catalogue-lens chunk only.
+    // #855: the exact-grid row, measured at 1,765 B; loaded by the catalogue-lens chunk only. 2.32.0 (#907, the spots' signals of an
+    // exact request with the filter, kept here so the fast row does not carry them): 1,998 B, limit at the measured row until the size
+    // decision at integration.
     expect(exactGrid).toHaveLength(1);
-    expect(sum(exactGrid)).toBeLessThanOrEqual(1_765);
+    expect(sum(exactGrid)).toBeLessThanOrEqual(1_998);
     expect(worker.chunks.filter((c) => c.imports.includes(exactGrid[0]!.fileName))).toEqual([]);
     expect(sum(fast) + sum(onDemand) + sum(exportKit) + sum(lensKit) + sum(exactGrid)).toBe(worker.totalGzip);
     // 2.31.0 (size pass): the RAW readout and its fixed-pattern noise are in the entry chunk, not in a chunk of their own that only the
