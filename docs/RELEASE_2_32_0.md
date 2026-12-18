@@ -51,6 +51,9 @@ The release branch is cut from `main` at `e1eb63c` (2.31.0 and its publication r
 | 6 | The PNG compressor | #901 | `31e7032` |
 | 6 | The worker-split measurement | #954 | `1c9fc4a` |
 | 6 | The record of the later work, sizes | — | this pull request |
+| 7 | Published declarations without the DOM lib (found by this pull request's package jobs) | #960 | this pull request |
+| 7 | The whole suite once per pull request; every line in full on main and before publishing | #956 | this pull request |
+| 7 | A test-only fix after a failed run reruns only what it fixed | #955 | this pull request |
 
 Wave 6 is the maintainer's decision of December 18, 2026 to bring the rest of the WebAssembly and SIMD speed-up work into 2.32.0
 (#952, #901, #902, #953, #954 and #903's disc by runs).
@@ -61,6 +64,14 @@ around it ran slower by about as much. The cause was the kit's `memory.grow`, wh
 first detached `ArrayBuffer` of a realm slows every later typed-array access, about 20 % on a whole render. #958 has a
 reproduction without the engine. With one fixed 32 MiB memory the disc's kernel gives `dof-near-s1` about 1.1×, and the other
 kernels gain too ([Benchmarks](#benchmarks)).
+
+Wave 7 is the maintainer's decision of December 18, 2026 to build the two CI changes of the 2.32.0 milestone before the merge
+(#955, #956). #956 began with the CI history its issue asks for: of 500 `ci.yml` runs (2.14.0 to 2.31.0), every failure on one
+Node.js line alone was a time-out on a slow runner, except Node 22's last-bit `x ** y` difference in 2.25.0 (an engine
+difference, since pinned to 12 significant digits by `test/lens-catalogue-optics-pins.test.ts`) and a colour-patch digest in
+2.14.0 that passes on Node 22.13.0 today. The maintainer chose to go ahead, with every line still run in full on `main` and before
+publishing (`NODE_SUPPORT.md`; the smoke list keeps both tests). #955 is described in `docs/DEVELOPERS.md`; it takes effect from a
+pull request's own workflow, so the first test-only fix after a failed run on a pull request that carries it is its dry run.
 
 ## Measured and not kept
 
@@ -185,7 +196,9 @@ On `edbf7b7` (the commit after it changes only comments and documentation), a 4-
 
 ## Release gates
 
-1. **GitHub CI** on the exact commit that is tagged (CI and WebGPU). Tag it only when its CI is green.
+1. **GitHub CI** on the exact commit that is tagged (CI and WebGPU). Tag it only when its CI is green. From this release
+   (#956), the push of the merge to `main` runs every Node.js line's four full test parts, and `publish.yml`'s `lines` job
+   requires them on the tagged tree (or runs them).
 2. **The maintainer's explicit approval** to tag `v2.32.0` (AGENTS.md rule 3).
 
 ## Before the tag

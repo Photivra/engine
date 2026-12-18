@@ -74,6 +74,13 @@ and a worker-split measurement (#896, #954). It is minor because it changes defa
 - **A profile script (#896).** `scripts/profile-user-paths.mjs` runs 22 user paths (captures, views, exports, layered, spectral),
   one Node.js process per case, and reports CPU and elapsed seconds and each render's counts; `--cpu-prof` writes a CPU profile
   per case. Repository only; CI runs its `--quick` form.
+- **CI: the whole suite once per pull request (#956).** A pull request runs the suite once, under coverage on the primary
+  leg; the other Node.js lines run the package part and a smoke list (`.github/line-smoke.mjs`). Pushes to `main` run every
+  line's four full parts, and `publish.yml` requires them on the tree it publishes. Repository only.
+- **CI: a test-only fix after a failed run reruns only what it fixed (#955).** `.github/test-only-fix.mjs` decides, from the
+  earlier run and the change, whether a commit that changes only test files can take the earlier run's passed work: its targets
+  run, the coverage shards that hold one rerun and the others reuse the earlier blob reports, and the thresholds still hold on
+  the whole suite (`docs/DEVELOPERS.md`). Repository only.
 - **A worker-split measurement (#954).** `scripts/measure-worker-split.mjs` renders a profile case in N bands of rows across N
   Node.js worker threads through the engine's region option, copying or (`--move`) transferring each band's samples, and records
   wall and CPU seconds, each worker's module load, setup and render, and the post-to-receipt time. Repository only; CI runs its
