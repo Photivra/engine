@@ -10,7 +10,7 @@ import { InvalidConfigurationError } from "../core/configuration-error.js";
 import type { ImagePlaneSignalScene } from "./scene-radiance.js";
 import { createSiteKernelRunsLattice, type SiteKernelRuns, type SiteKernelRunsLattice, type SiteKernelRunsRowPattern } from "../optics/site-kernel-runs.js";
 import { createSpectralLatticeTiles, type SpectralLatticeTiles } from "./spectral-lattice-tiles.js";
-import type { KernelKit, PreintegratedSiteKernel } from "../kernels/kernel-kit.js";
+import type { KernelKit, PreintegratedSiteKernel, RadianceSiteKernel } from "../kernels/kernel-kit.js";
 
 /** A query offset from a site centre in sites (+x right, +y down) and its weight (pixel-aperture node × filter spot). */
 export interface DisplayViewQueryOffset { x: number; y: number; weight: number }
@@ -84,8 +84,9 @@ export interface DisplayViewExpectedSignalInput {
    */
   perTapSum?: boolean;
   /**
-   * #898: the kernel kit, when the call's backends allow it, whose pre-integrated site kernel then forms the per-tap sums (`perTapSum`): the same
-   * operations in the same order as the JavaScript loop, so the same bits. Absent: the JavaScript loop.
+   * #898: the kernel kit, when the call's backends allow it, whose pre-integrated site kernel then forms the per-tap sums (`perTapSum`), and (#903)
+   * whose radiance site kernel forms a radiance scene's sites through the combined kernels: the same operations in the same order
+   * as the JavaScript loops, so the same bits. Absent: the JavaScript loops.
    */
   kernelKit?: KernelKit | undefined;
 }
@@ -630,6 +631,10 @@ export function createDisplayViewExpectedSignal(input: DisplayViewExpectedSignal
   const latticeU = (group: Group, p: number): number => (group.fx === 0 ? (p + 0.5 - W / 2) * g : (p + 0.5 + group.fx - W / 2) * g);
   const latticeV = (group: Group, q: number): number => (group.fy === 0 ? -(q + 0.5 - H / 2) * g : -(q + 0.5 + group.fy - H / 2) * g);
   const radianceScratch = new Float64Array(nodes);
+  // #903: with the kernel kit, a radiance scene's sites through the combined kernels (kernelSite), per window (`radianceKernel` is
+  // set while the window's caches fit the kit's share).
+  const radianceKit = scene.kind === "radiance" && input.kernels && input.kernelKit?.radiance(groups, nodes, R, (g) => kernelTaps(groups[g]!), radiancePoint);
+  let radianceKernel: RadianceSiteKernel | undefined;
   /** Material (or radiance at each node, into radianceScratch) of a group's lattice point, from the window cache when it holds it. */
   function latticeMaterial(group: Group, p: number, q: number): number {
     const i = p - group.cx0, j = q - group.cy0, cached = i >= 0 && j >= 0 && i < group.cpw && j < group.cph;
@@ -651,6 +656,8 @@ export function createDisplayViewExpectedSignal(input: DisplayViewExpectedSignal
   /** With diffraction: one site through the combined kernels on each group's lattice. */
   function kernelSite(x: number, y: number): number {
     const c = channelAt(x, y);
+    // #903: a site inside the window, by the kit's kernel.
+    if (radianceKernel && x >= sx0 && y >= sy0 && x < sx0 + sw && y < sy0 + sh) return radianceKernel.site(c, x, y);
     let sum = 0, t = 0;
     for (const group of groups) {
       const p0 = x + group.minIx - R, q0 = y + group.minIy - R, cw = group.cw, ch = group.ch;
@@ -659,7 +666,7 @@ export function createDisplayViewExpectedSignal(input: DisplayViewExpectedSignal
       } else {
         // #760: the channel's kernel per tap and node in one array (tap-major), and a cached point's radiance read where it is kept: the
         // same products, summed in the same order (taps row by row, nodes in order).
-        const k = (group.kt ??= [0, 1, 2].map((cc) => Float64Array.from({ length: cw * ch * nodes }, (_, e) => group.perNode[e % nodes]![cc]![(e - e % nodes) / nodes]!)))[c]!;
+        const k = kernelTaps(group)[c]!;
         const cache = group.cache as Float64Array, cpw = group.cpw;
         for (let dy = 0, e = 0; dy < ch; dy++) for (let dx = 0; dx < cw; dx++, e += nodes) {
           const i = p0 + dx - group.cx0, j = q0 + dy - group.cy0, at = (j * cpw + i) * nodes;
@@ -669,6 +676,18 @@ export function createDisplayViewExpectedSignal(input: DisplayViewExpectedSignal
       }
     }
     return scene.kind === "materials" ? tapsValue(c, x, y) : sum;
+  }
+  /**
+   * #903: a point of group g's window cache for the kit's radiance kernel, filled as kernelSite's read fills it (the same lookups).
+   */
+  function radiancePoint(g: number, index: number): Float64Array {
+    const group = groups[g]!, cache = group.cache as Float64Array;
+    if (Number.isNaN(cache[index * nodes]!)) latticeRadiance(group, group.cx0 + index % group.cpw, group.cy0 + Math.floor(index / group.cpw));
+    return cache;
+  }
+  /** #760: a group's kernels per channel, tap-major (each tap's `nodes` values in turn). */
+  function kernelTaps(group: Group): Float64Array[] {
+    return group.kt ??= [0, 1, 2].map((cc) => Float64Array.from({ length: group.cw * group.ch * nodes }, (_, e) => group.perNode[e % nodes]![cc]![(e - e % nodes) / nodes]!));
   }
   // Filled windows (chart materials with diffraction, every lattice point of the window cacheable): each group keeps a band of
   // looked-up lattice materials that covers the window's rows and grows to the right as the windows of a display row move
@@ -1001,6 +1020,7 @@ export function createDisplayViewExpectedSignal(input: DisplayViewExpectedSignal
         if (scene.kind === "materials") { if (group.cache.length < n || !(group.cache instanceof Int32Array)) group.cache = new Int32Array(n); group.cache.fill(-1, 0, n); }
         else { if (group.cache.length < n || !(group.cache instanceof Float64Array)) group.cache = new Float64Array(n); group.cache.fill(NaN, 0, n); }
       }
+      radianceKernel = radianceKit && radianceKit.window() ? radianceKit : undefined;
     },
     site(x: number, y: number): number {
       // The window's site cache first (with the ring: the sites read in this window, which its lookup count needs too).

@@ -87,6 +87,9 @@ describe("#653: the regrouped and combined inputs of the fine-detail scene", () 
     const run = await simulateDisplayViewWithInternals(fineRequest, { width: 750, height: 500, samplesPerAxis: 2, region: { x: 355, y: 240, width: 40, height: 20 } });
     const value = defocusOf(run.result)!;
     expect(value.convolution).toBe("runs");
+    // #898: the view loads the kernel kit (its other renders take the per-tap sum), but this render's regrouped defocus has no kernel.
+    expect(run.signalInput.kernelKit).toBeDefined();
+    expect(run.result.diagnostics.kernels).toEqual({ requested: "auto", backend: "js", reason: "no-kernel" });
     return { regrouped: run.setup.gpu!.reference!, combined: run.signalInput, Rc: value.kernelRadiusSites as number, Rf: value.diffractionKernelRadiusSites as number,
       N: run.signalInput.wavelengthsNm.length };
   };

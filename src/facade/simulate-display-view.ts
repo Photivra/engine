@@ -276,9 +276,11 @@ async function prepareView(context: DisplayViewRunContext, requested = context.k
   const layeredView = context.layered?.multi ? context.layered.view(context, { wavelengths, perNode, offsets, channelAt: built.signalInput.channelAt,
     diffraction: diffraction ? built.signalInput.kernels : undefined, white: Float64Array.from(wavelengths, (nm) => viewIrradianceScale * viewIlluminant.shape.evaluate(nm) / Math.PI) }) : undefined;
   const perTapSum = built.signalInput.kernels !== undefined && built.signalInput.scene.kind === "materials" && !context.lensPsf && !layeredView;
-  // #898: the per-tap sums have a kernel; a view without them has none ("require" is refused here).
-  const { kit: kernelKit, kernels: viewKernels } = perTapSum ? await loadKernels(requested.requested) : { kernels: resolveKernels(requested.requested) };
-  const signalInput: typeof built.signalInput = perTapSum ? { ...built.signalInput, perTapSum: true, kernelKit } : built.signalInput;
+  // #898, #903: the per-tap sums and a radiance scene's sites through the combined kernels have kernels; a view without either has
+  // none ("require" is refused here). A render that takes another path (the GPU, the regrouped defocus, #564's runs) reports none.
+  const radianceSites = built.signalInput.kernels !== undefined && built.signalInput.scene.kind === "radiance" && !context.lensPsf && !layeredView;
+  const { kit: kernelKit, kernels: viewKernels } = (perTapSum || radianceSites) && !built.signalInput.largeKernel ? await loadKernels(requested.requested) : { kernels: resolveKernels(requested.requested) };
+  const signalInput: typeof built.signalInput = perTapSum || radianceSites ? { ...built.signalInput, perTapSum, kernelKit } : built.signalInput;
   const kernels = signalInput.kernels, largeDefocus = signalInput.largeKernel;
   // #612 (2.25.0 a fast method; #670 win 1, 2.28.0: on every CPU render, fast and full quality, 2026-11-21): on the CPU, a
   // geometric disc much wider than the diffraction kernel is applied after each channel's in-focus signal, by runs (#564's path above
@@ -455,7 +457,8 @@ async function prepareView(context: DisplayViewRunContext, requested = context.k
       scene: { sceneId: chart ? "chart:" + chart.preset : callerScene!.sceneId, preset: scenePreset, parameters: (chart ?? callerScene as { parameters?: Readonly<Record<string, unknown>> }).parameters ?? {},
         illuminant: { id: illuminant.id, description: illuminant.description, illuminanceLux }, distanceM: subjectDistanceM,
         framedWidthM: context.framedWidthM, framedHeightM: context.framedWidthM * aspect, ...(chartReport ? { chart: chartReport } : {}), ...context.layered?.scene, sourceSha256 },
-      diagnostics: { sampleCount: rendered.sampleCount, siteEvaluations: rendered.siteCount, sceneLookups: signal.lookups, kernels: viewKernels, detailPixelCount: rendered.detailPixelCount,
+      diagnostics: { sampleCount: rendered.sampleCount, siteEvaluations: rendered.siteCount, sceneLookups: signal.lookups,
+        kernels: viewKernels.reason === null && (regrouped || execution.backend === "webgpu-f32") ? { ...viewKernels, backend: "js" as const, reason: "no-kernel" as const } : viewKernels, detailPixelCount: rendered.detailPixelCount,
         uniformPixelCount: rendered.uniformPixelCount, ahdCorrectedPixelCount: 0, timingsMs: { view: viewMs, total: Date.now() - started },
         fast: Object.freeze({ ...context.fastReport, assurance: execution.backend === "webgpu-f32" ? "approximation-with-a-priori-bound" as const : context.fastReport.assurance, execution }),
         highlight: Object.freeze({ saturatedPixelCount: rendered.saturatedPixelCount, statistic: "expected-value" as const }) },

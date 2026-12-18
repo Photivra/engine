@@ -9,7 +9,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { setBackends } from "../src/index.js";
 import { loadKernels } from "../src/core/backends.js";
-import type { CatalogueSiteKernel, KernelKit } from "../src/kernels/kernel-kit.js";
+import type { CatalogueSiteKernel, KernelKit, RadianceGroup } from "../src/kernels/kernel-kit.js";
 import { createSpectralLatticeTiles, type SpectralLatticeTiles } from "../src/facade/spectral-lattice-tiles.js";
 
 afterEach(() => { vi.unstubAllGlobals(); vi.doUnmock("../src/kernels/kernel-kit.js"); vi.resetModules(); setBackends({ wasm: true }); });
@@ -220,5 +220,67 @@ describe("the pre-integrated site kernel's slots (#898)", () => {
     sums(8, 8);
     for (let i = 0; i < 63; i++) sums(8, 40 + 16 * i);
     expect(sums(15, 8)).toEqual(reference(15, 8));
+  });
+});
+
+describe("the radiance site kernel (#903)", () => {
+  const kit = async (): Promise<KernelKit> => (await (await freshKit()).loadKernelKit()) as KernelKit;
+  /** Seeded groups (kernels per channel, tap-major) with window caches of cpw × cph points from (cx0, cy0). */
+  interface Groups { groups: RadianceGroup[]; taps: Float64Array[][]; caches: Float64Array[]; asked: number[]; point: (g: number, index: number) => Float64Array }
+  const setup = (seed: number, nodes: number, sizes: readonly (readonly [number, number])[], cpw: number, cph: number): Groups => {
+    let state = seed >>> 0;
+    const next = (): number => (state = (Math.imul(state, 1664525) + 1013904223) >>> 0) / 2 ** 32;
+    const groups: RadianceGroup[] = sizes.map(([w, h], g) => ({ cw: w, ch: h, minIx: g - 1, minIy: -g, cx0: -5, cy0: 3, cpw, cph }));
+    const taps = sizes.map(([w, h]) => [0, 1, 2].map(() => Float64Array.from({ length: w * h * nodes }, () => next() * 1e-3)));
+    const caches = sizes.map(() => Float64Array.from({ length: cpw * cph * nodes }, () => next() * 300));
+    const asked: number[] = [];
+    return { groups, taps, caches, asked, point: (g: number, index: number): Float64Array => { asked.push(g * 1e6 + index); return caches[g]!; } };
+  };
+  /** kernelSite's loop (expected-signal.ts) over the same caches. */
+  const reference = (d: Groups, nodes: number, radius: number, c: number, x: number, y: number): number => {
+    let sum = 0;
+    d.groups.forEach((group, g) => {
+      const k = d.taps[g]![c]!, i0 = x + group.minIx - radius - group.cx0, j0 = y + group.minIy - radius - group.cy0;
+      for (let dy = 0, e = 0; dy < group.ch; dy++) for (let dx = 0; dx < group.cw; dx++, e += nodes) {
+        const at = ((j0 + dy) * group.cpw + i0 + dx) * nodes;
+        for (let n = 0; n < nodes; n++) sum += k[e + n]! * d.caches[g]![at + n]!;
+      }
+    });
+    return sum;
+  };
+
+  it("gives the loop's sum, bit for bit, for each channel, group shape and node count, across windows", async () => {
+    const k = await kit();
+    const cases: [number, number, (readonly [number, number])[]][] = [[20, 3, [[8, 8], [8, 8], [8, 8], [8, 8]]], [1, 1, [[3, 3]]], [7, 2, [[5, 3], [4, 6]]], [16, 4, [[1, 1], [9, 9]]]];
+    for (const [nodes, radius, sizes] of cases) {
+      const d = setup(nodes * 7 + sizes.length, nodes, sizes, 40, 40), kernel = k.radiance(d.groups, nodes, radius, (g) => d.taps[g]!, d.point)!;
+      for (const pass of [0, 1]) {
+        // A second window over the same caches: the kit's copies are cleared and each point is asked for again, once.
+        expect(kernel.window()).toBe(true);
+        d.asked.length = 0;
+        for (const [x, y] of [[10, 14], [12, 15], [20, 20], [10 + pass, 14]] as const) {
+          for (const c of [0, 1, 2]) expect(Object.is(kernel.site(c, x, y), reference(d, nodes, radius, c, x, y)), `nodes ${nodes}, (${x}, ${y}), channel ${c}`).toBe(true);
+        }
+        expect(new Set(d.asked).size).toBe(d.asked.length);
+      }
+    }
+  });
+
+  it("copies the window again after another kernel used the memory, and is refused past the kit's share or with an empty cache", async () => {
+    const k = await kit(), nodes = 5, d = setup(3, nodes, [[3, 3]], 12, 12), kernel = k.radiance(d.groups, nodes, 1, (g) => d.taps[g]!, d.point)!;
+    kernel.window();
+    expect(kernel.site(1, 8, 3)).toBe(reference(d, nodes, 1, 1, 8, 3));
+    const e = inputs(8, 5, 3, 3, 600, 600), other = k.catalogue(5, 3 * 9 * 5);
+    other.window(e.material, e.factor, e.points, e.spectra); other.pair(e.first, e.second); other.site(0, 3 * 600 + 4, 600, 3, 3);
+    // The next site takes the memory back: its nine points are asked for again.
+    d.asked.length = 0;
+    expect(kernel.site(2, 8, 3)).toBe(reference(d, nodes, 1, 2, 8, 3));
+    expect(d.asked).toHaveLength(9);
+    d.groups[0]!.cpw = 1 << 15; d.groups[0]!.cph = 1 << 15;
+    expect(kernel.window()).toBe(false);
+    d.groups[0]!.cpw = 0;
+    expect(kernel.window()).toBe(false);
+    // Kernels of 3 × 2^24 values (384 MiB): refused before they are read.
+    expect(k.radiance([{ cw: 1 << 12, ch: 1 << 12, minIx: 0, minIy: 0, cx0: 0, cy0: 0, cpw: 0, cph: 0 }], 1, 0, () => [], d.point)).toBeUndefined();
   });
 });

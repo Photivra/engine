@@ -13,7 +13,7 @@ import { Buffer } from "node:buffer";
 import { TextDecoder } from "node:util";
 
 /** Exports the module may have. */
-export const KERNEL_EXPORTS = ["memory", "__heap_base", "catalogue_site", "preintegrated_site"];
+export const KERNEL_EXPORTS = ["memory", "__heap_base", "catalogue_site", "preintegrated_site", "radiance_site"];
 
 /** SIMD opcodes (after the 0xfd prefix) the kernels may use, with their immediates. */
 export const KERNEL_SIMD_OPCODES = new Map([

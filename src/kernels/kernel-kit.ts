@@ -40,6 +40,23 @@ export interface PreintegratedSiteKernel {
   site(x: number, y: number, rows: (tx: number, ty: number, r0: number, r1: number) => Float64Array): Float64Array;
 }
 
+/**
+ * A radiance scene's site through the combined kernels (`kernelSite`, expected-signal.ts, #903), for sites inside a window: the
+ * kit keeps a copy of each group's window cache, taking each point the first time a site of the window reads it.
+ */
+export interface RadianceSiteKernel {
+  /** A new window, read from the groups' caches. False when a cache is empty or they do not fit the kit's share (JavaScript then). */
+  window(): boolean;
+  /** Σ_t Σ_n K_c(t, n)·L(t)[n] of the site (x, y) of channel c, in the JavaScript loop's order. */
+  site(c: number, x: number, y: number): number;
+}
+
+/**
+ * A lattice group of expected-signal.ts as the radiance kernel reads it: its kernel's taps (cw × ch, from offset (minIx, minIy)
+ * less the radius) and its window cache, cpw × cph points from lattice point (cx0, cy0).
+ */
+export interface RadianceGroup { cw: number; ch: number; minIx: number; minIy: number; cx0: number; cy0: number; cpw: number; cph: number }
+
 export interface KernelKit {
   /** A catalogue `site` kernel for `nodes` spectral nodes and row tables of `tableSize` values. */
   catalogue(nodes: number, tableSize: number): CatalogueSiteKernel;
@@ -49,6 +66,12 @@ export interface KernelKit {
    * (the site then takes the JavaScript loop).
    */
   preintegrated(taps: Float64Array, nodes: number, radius: number, tile: number): PreintegratedSiteKernel | undefined;
+  /**
+   * A radiance site kernel over the groups, kernels of radius `radius`: `taps(g)` gives group g's kernels per channel (tap-major,
+   * `nodes` values a tap), and `point(g, index)` group g's cache with point `index` filled, called for each point the kit does
+   * not hold yet. Undefined when the kernels do not fit the kit's share of memory.
+   */
+  radiance(groups: readonly RadianceGroup[], nodes: number, radius: number, taps: (g: number) => readonly Float64Array[], point: (g: number, index: number) => Float64Array): RadianceSiteKernel | undefined;
 }
 
 /** Largest share of the kit's memory one window may take, in bytes (beyond it the window's sites take the JavaScript loop). */
@@ -61,6 +84,7 @@ interface Exports {
   catalogue_site(pair: number, base: number, material: number, factor: number, start: number, width: number, kernelWidth: number, kernelHeight: number,
     nodes: number, spectra: number, out: number): void;
   preintegrated_site(taps: number, nodes: number, radius: number, x: number, y: number, tile: number, slots: number, columns: number, sums: number): void;
+  radiance_site(taps: number, groups: number, count: number, nodes: number): number;
 }
 
 let loading: Promise<KernelKit | KernelKitFailure> | undefined;
@@ -185,6 +209,48 @@ export function createKit(exports: Exports): KernelKit {
           }
           exports.preintegrated_site(tapsAt, nodes, radius, x, y, tile, tableAt, columns, sumsAt);
           return sums;
+        }
+      };
+      return kernel;
+    },
+    radiance(groups, nodes, radius, taps, point): RadianceSiteKernel | undefined {
+      // Byte offsets: the three channels' taps (each the groups' in turn), the group table (six values a group), then each group's
+      // cache copy (`window`).
+      const count = groups.length, tapValues = groups.reduce((n, group) => n + group.cw * group.ch * nodes, 0);
+      const tapsAt = heap, tableAt = tapsAt + 24 * tapValues, cachesAt = (tableAt + 24 * count + 15) & ~15;
+      if (cachesAt - heap > KERNEL_WINDOW_BYTES) return undefined;
+      const bases: number[] = [];
+      let points = 0, present = new Uint8Array(0), buffer: ArrayBuffer | undefined, values = new Float64Array(0), table = new Uint32Array(0), stale = true;
+      const upload = (): void => {
+        buffer = reserve(cachesAt + 8 * points * nodes - heap);
+        values = new Float64Array(buffer); table = new Uint32Array(buffer, tableAt, 6 * count);
+        let at = tapsAt / 8;
+        for (let c = 0; c < 3; c++) for (let g = 0; g < count; g++) { const k = taps(g)[c]!; values.set(k, at); at += k.length; }
+        groups.forEach((group, g) => table.set([cachesAt + 8 * bases[g]! * nodes, group.cpw, group.cw, group.ch], 6 * g));
+        present.fill(0, 0, points);
+        active = kernel; stale = false;
+      };
+      const kernel: RadianceSiteKernel = {
+        window(): boolean {
+          points = 0;
+          groups.forEach((group, g) => { bases[g] = points; points += group.cpw * group.cph; });
+          if (groups.some((group) => group.cpw === 0) || cachesAt + 8 * points * nodes - heap > KERNEL_WINDOW_BYTES) return false;
+          if (present.length < points) present = new Uint8Array(points);
+          stale = true;
+          return true;
+        },
+        site(c, x, y): number {
+          if (stale || active !== kernel || buffer !== exports.memory.buffer) upload();
+          groups.forEach((group, g) => {
+            const i0 = x + group.minIx - radius - group.cx0, j0 = y + group.minIy - radius - group.cy0, base = bases[g]!;
+            table[6 * g + 4] = i0; table[6 * g + 5] = j0;
+            for (let dy = 0; dy < group.ch; dy++) for (let dx = 0, index = (j0 + dy) * group.cpw + i0; dx < group.cw; dx++, index++) {
+              if (present[base + index] === 1) continue;
+              values.set(point(g, index).subarray(index * nodes, (index + 1) * nodes), cachesAt / 8 + (base + index) * nodes);
+              present[base + index] = 1;
+            }
+          });
+          return exports.radiance_site(tapsAt + 8 * c * tapValues, tableAt, count, nodes);
         }
       };
       return kernel;

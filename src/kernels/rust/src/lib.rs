@@ -140,3 +140,37 @@ pub unsafe extern "C" fn preintegrated_site(
         q = q_end + 1;
     }
 }
+
+/// A radiance scene's site through the combined kernels (`kernelSite`, expected-signal.ts, #903): Σ_t Σ_n K_c(t, n)·L(t)[n], with
+/// L(t) the spectral radiance of tap t's lattice point read from its group's window cache, every group's taps in turn.
+///
+/// * `taps`: the channel's kernels, the groups' taps in order (row by row within a group), `nodes` values each.
+/// * `groups`: per group six values: the byte offset of its cache (row-major, `cpw` points a row, `nodes` values each), `cpw`,
+///   the kernel's width and height, and the cache column and row of the site's first tap.
+///
+/// The JavaScript loop's order: one accumulator from 0, taps in order, nodes in order, each sum + K·L in turn (no SIMD: a vector
+/// sum would add in another order and change the bits).
+///
+/// # Safety
+/// Every pointer and offset must lie inside the module's memory, as the loader lays them out.
+#[no_mangle]
+pub unsafe extern "C" fn radiance_site(taps: *const f64, groups: *const u32, count: usize, nodes: usize) -> f64 {
+    let mut sum = 0.0f64;
+    let mut k = taps;
+    for g in 0..count {
+        let e = groups.add(6 * g);
+        let cache = *e as usize as *const f64;
+        let (cpw, width, height, column, row) = (*e.add(1) as usize, *e.add(2) as usize, *e.add(3) as usize, *e.add(4) as usize, *e.add(5) as usize);
+        for dy in 0..height {
+            let mut source = cache.add(((row + dy) * cpw + column) * nodes);
+            for _ in 0..width {
+                for n in 0..nodes {
+                    sum += *k.add(n) * *source.add(n);
+                }
+                k = k.add(nodes);
+                source = source.add(nodes);
+            }
+        }
+    }
+    sum
+}
