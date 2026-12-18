@@ -387,6 +387,9 @@ jobs:
       - name: User-path profile, quick cases (#896; fails unless every case finishes)
         if: steps.proof.outputs.found != 'true'
         run: node scripts/profile-user-paths.mjs --quick
+      - name: Worker split measurement, quick cases (#954; fails unless every case finishes on 1 and 2 workers)
+        if: steps.proof.outputs.found != 'true'
+        run: node scripts/measure-worker-split.mjs --quick
       - name: Packed consumer acceptance
         if: steps.proof.outputs.found != 'true'
         run: npm run release:consumer-check
