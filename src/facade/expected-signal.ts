@@ -590,18 +590,22 @@ export function createDisplayViewExpectedSignal(input: DisplayViewExpectedSignal
    */
   // #735: a radiance scene's values at the nodes of a point: its spectrum form, or radianceAt per node (the same values).
   const spectrumScratch = new Float64Array(nodes), spectrumAt = scene.kind === "radiance" ? radianceSpectrum(scene, input.wavelengthsNm) : undefined;
+  // #947: each material's signal per channel (materialSpectrumSignal, the same operands and order), formed when first read.
+  const materialCount = spectra.length, channelSignals = new Float64Array(3 * materialCount).fill(NaN);
   function directSite(x: number, y: number): number {
     const c = channelAt(x, y);
-    let sum = 0, uniform = -1, lastM = -1, lastValue = 0;
+    let sum = 0, uniform = -1;
     for (let o = 0; o < offsets.length; o++) {
       input.queryPoint!(x, y, o, point);
       let value: number;
       if (scene.kind === "materials") {
         const m = scene.materialAt(point[0]!, point[1]!);
         uniform = o === 0 || uniform === m ? m : -2;
-        // Integrated from the material's spectrum against the site's channel, once per material change within the site.
-        if (m !== lastM) { lastValue = materialSpectrumSignal(A[c]!, spectra[m], nodes); lastM = m; }
-        value = lastValue; lookups++;
+        // Integrated from the material's spectrum against the site's channel, once per channel and material.
+        const at = m >= 0 && m < materialCount ? c * materialCount + m : -1;
+        value = at < 0 ? materialSpectrumSignal(A[c]!, spectra[m], nodes) : channelSignals[at]!;
+        if (value !== value) value = channelSignals[at] = materialSpectrumSignal(A[c]!, spectra[m], nodes);
+        lookups++;
       } else if (scene.signalAt) { value = scene.signalAt(point[0]!, point[1]!, c); lookups++; }
       else { spectrumAt!(point[0]!, point[1]!, spectrumScratch); value = 0; for (let n = 0; n < nodes; n++) value += A[c]![n]! * spectrumScratch[n]!; lookups += nodes; }
       sum += offsets[o]!.weight * value;

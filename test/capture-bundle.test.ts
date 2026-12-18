@@ -226,10 +226,11 @@ describe("the app's capture-worker shape", () => {
     // 2.32.0 (#942, the white balance measured through the capture's own channel response, after three rewrites: 338,644 B; #957,
     // the exact finite scan's Set: 338,647 B; #948, the backends setting's parser, the WebAssembly decision and diagnostics.kernels
     // after shortening its messages and sharing allowKeys: 339,026 B, +379 B; #950, the prepared camera rotation: 339,123 B, +97 B;
-    // #900, the batch resolver's kept brackets: 339,140 B, +17 B; #899, the pre-integrated fill's kept lattice rows: 339,233 B, +93 B):
+    // #900, the batch resolver's kept brackets: 339,140 B, +17 B; #899, the pre-integrated fill's kept lattice rows: 339,233 B, +93 B;
+    // #947, the direct path's per-channel material signals: 339,260 B, +27 B):
     // limit at the measured row while the release builds.
     // The maintainer decides the release's limit at integration with D8's measurement (docs/plans/2.32.0.md).
-    expect(sum(fast)).toBeLessThanOrEqual(339_233);
+    expect(sum(fast)).toBeLessThanOrEqual(339_260);
     // 2.26.0 (2026-11-16, "Raise to 49,400 B"): the on-demand row measured 49,382 B on release-2.26.0 after the
     // export kit moved out (flash #639 and hand-shake #641 in the opt-in kit, the record module from #646), limit rounded up to the
     // next 100 B. The fast limit stays 338,900 B.

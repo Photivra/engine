@@ -185,6 +185,7 @@
   "test/equivalent-focal-length.test.ts": 8,
   "test/error-class-consistency.test.ts": 6485,
   "test/exact-sum.test.ts": 7100,
+  "test/expected-signal-channel-signals.test.ts": 380,
   "test/expected-signal-lattice-rows.test.ts": 420,
   "test/expected-signal-lookup-count.test.ts": 9973,
   "test/expected-signal-table-cache.test.ts": 6667,
