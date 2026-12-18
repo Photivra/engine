@@ -225,10 +225,11 @@ describe("the app's capture-worker shape", () => {
     // 2.31.0 (#844, after the size pass and #908's refusal order): 338,641 B on the integration tree, limit lowered to the measured row.
     // 2.32.0 (#942, the white balance measured through the capture's own channel response, after three rewrites: 338,644 B; #957,
     // the exact finite scan's Set: 338,647 B; #948, the backends setting's parser, the WebAssembly decision and diagnostics.kernels
-    // after shortening its messages and sharing allowKeys: 339,026 B, +379 B; #950, the prepared camera rotation: 339,123 B, +97 B):
+    // after shortening its messages and sharing allowKeys: 339,026 B, +379 B; #950, the prepared camera rotation: 339,123 B, +97 B;
+    // #900, the batch resolver's kept brackets: 339,140 B, +17 B):
     // limit at the measured row while the release builds.
     // The maintainer decides the release's limit at integration with D8's measurement (docs/plans/2.32.0.md).
-    expect(sum(fast)).toBeLessThanOrEqual(339_123);
+    expect(sum(fast)).toBeLessThanOrEqual(339_140);
     // 2.26.0 (2026-11-16, "Raise to 49,400 B"): the on-demand row measured 49,382 B on release-2.26.0 after the
     // export kit moved out (flash #639 and hand-shake #641 in the opt-in kit, the record module from #646), limit rounded up to the
     // next 100 B. The fast limit stays 338,900 B.
@@ -253,9 +254,10 @@ describe("the app's capture-worker shape", () => {
     // charge, in the opt-in kit with the parser: 52,033 B on the branch (2.31.0: 51,970 B). The read-once copy itself is shared with the
     // lens record check in the entry chunk (the fast row stays within its limit). Limit set to the measured row; the #658 target stays 49,400 B.
     // 2.32.0 (#957, the exact finite scan's Set): 52,036 B; #948 (the GPU session reads the backends module's WebGPU field): 52,061 B;
-    // #950 (the prepared camera rotation, which the Quality chunks share): 52,135 B.
+    // #950 (the prepared camera rotation, which the Quality chunks share): 52,135 B; #900 (the kept blend buffers and
+    // brackets): 52,235 B.
     // Limit at the measured row until the release's size decision at integration.
-    expect(sum(onDemand)).toBeLessThanOrEqual(52_135);
+    expect(sum(onDemand)).toBeLessThanOrEqual(52_235);
     // 2.26.0 (2026-11-16, "Move export code out"): the export kit's row, measured at 10,403 B on release-2.26.0 (the JPEG
     // and PNG encoders, the export JPEG coder and the text-metadata writers), limit rounded up to the next 100 B. With it the fast row
     // measured 331,482 B (340,300 B before the move: the split costs 1,585 B in all, the kit compressing without the entry's dictionary
