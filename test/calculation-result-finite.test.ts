@@ -166,3 +166,22 @@ describe("typed arrays in a result value", () => {
     expect(viewsWalked).toEqual([]);
   });
 });
+
+// #957: the exact scan of a tree over the pre-scan's 65,536 visits keeps its visited objects
+// in a Set for the one scan: no WeakSet, whose cost for a large tree made a 2 × 2 capture with 320,000 queries take 77.8 s.
+describe("the exact non-finite scans (#957)", () => {
+  it("decide a tree over the pre-scan's budget without a WeakSet, with the same answers and path", () => {
+    const tree = (bad: boolean): unknown => ({ rows: Array.from({ length: 70_000 }, (_, i) => ({ v: bad && i === 69_999 ? Number.NaN : i })) });
+    const original = globalThis.WeakSet;
+    let constructed = 0;
+    globalThis.WeakSet = class extends original<object> { constructor() { super(); constructed++; } } as typeof WeakSet;
+    try {
+      expect(calculationValueContainsNonFiniteNumber(tree(false))).toBe(false);
+      expect(calculationValueContainsNonFiniteNumber(tree(true))).toBe(true);
+      expect(calculationValueContainsNonFiniteNumberExact(tree(true))).toBe(true);
+    } finally { globalThis.WeakSet = original; }
+    expect(constructed).toBe(0);
+    // The path walk after a finding is unchanged.
+    expect(() => calculatedResult(tree(true), "m", "1.0.0", [])).toThrow("value.rows[69999].v");
+  });
+});

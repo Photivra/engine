@@ -223,9 +223,10 @@ describe("the app's capture-worker shape", () => {
     // 2.30.0 (the release's last merge; #658's savings, #809, #810, #820, #800, #821 and the fixes): 338,893 B on the release tree
     // (2.29.0: 338,820 B), limit lowered to the measured row.
     // 2.31.0 (#844, after the size pass and #908's refusal order): 338,641 B on the integration tree, limit lowered to the measured row.
-    // 2.32.0 (#942, the white balance measured through the capture's own channel response, after three rewrites): 338,644 B, limit
-    // raised by the measured 3 B (the maintainer's decision is pending; see the release record).
-    expect(sum(fast)).toBeLessThanOrEqual(338_644);
+    // 2.32.0 (#942, the white balance measured through the capture's own channel response, after three rewrites: 338,644 B; #957,
+    // the exact finite scan's Set: 338,647 B): limit at the measured row while the release builds. The maintainer decides the
+    // release's limit at integration with D8's measurement (docs/plans/2.32.0.md).
+    expect(sum(fast)).toBeLessThanOrEqual(338_647);
     // 2.26.0 (2026-11-16, "Raise to 49,400 B"): the on-demand row measured 49,382 B on release-2.26.0 after the
     // export kit moved out (flash #639 and hand-shake #641 in the opt-in kit, the record module from #646), limit rounded up to the
     // next 100 B. The fast limit stays 338,900 B.
