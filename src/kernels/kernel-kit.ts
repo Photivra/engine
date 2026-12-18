@@ -97,9 +97,14 @@ export interface KernelKit {
 }
 
 
+/**
+ * The module's exports as the kit uses them. The memory and `__heap_base` are typed by the members the kit reads, not by the
+ * namespace's Memory and Global types: `createKit` is exported, so this type reaches the published declarations, which must
+ * type-check with lib es2022 alone, where that namespace does not exist (#960, `npm run release:consumer-check`).
+ */
 interface Exports {
-  memory: WebAssembly.Memory;
-  __heap_base: WebAssembly.Global;
+  memory: { readonly buffer: ArrayBuffer };
+  __heap_base: { readonly value: unknown };
   catalogue_site(pair: number, base: number, material: number, factor: number, start: number, width: number, kernelWidth: number, kernelHeight: number,
     nodes: number, spectra: number, out: number): void;
   preintegrated_site(taps: number, nodes: number, radius: number, x: number, y: number, tile: number, slots: number, columns: number, sums: number): void;

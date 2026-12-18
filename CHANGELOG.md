@@ -79,6 +79,10 @@ and a worker-split measurement (#896, #954). It is minor because it changes defa
   wall and CPU seconds, each worker's module load, setup and render, and the post-to-receipt time. Repository only; CI runs its
   `--quick` form. Results: `docs/benchmarks/worker-split-2.32.0.md`.
 - **Fixes, each with a test that fails without it (continued):**
+  - *Published declarations without the DOM lib (#960).* The kernel kit typed its module's exports with the `WebAssembly`
+    namespace, which only the DOM lib declares, and the type reached `dist/kernels/kernel-kit.d.ts`; a consumer compiling with lib
+    es2022 alone failed with "Cannot find namespace 'WebAssembly'". The exports are now typed by the members the kit reads. Not
+    in a published version (since #897).
   - *Scene-illuminant white balance (#942).* The white was integrated from the illuminant at 1 nm through the 3 × 3 camera matrix
     while the capture integrates at its spectral step; at the default 20 nm a neutral came out 0.6 % low in blue, up to 2 code
     values of warm cast in sRGB-8. The white is now the capture's own channel response to the illuminant, measured without
