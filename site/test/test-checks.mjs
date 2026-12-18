@@ -14,6 +14,7 @@ import { checkBudgets, pageKind } from "../checks/budgets.mjs";
 import { checkFonts, parseCharset } from "../checks/fonts.mjs";
 import { checkHtml } from "../checks/html.mjs";
 import { samplePages } from "../checks/browser.mjs";
+import { pageSocketUrl } from "../checks/chrome.mjs";
 import { checkPatches, checkTables } from "../checks/tables.mjs";
 
 const root = fileURLToPath(new URL("../../", import.meta.url));
@@ -140,4 +141,18 @@ ${rows.map((row) => `<tr><th scope="row"><span class="v">${row}</span></th><td>x
   assert.match(checkPatches(figure(["PV-N2", "PV-N1"], ["PV-N1", "PV-N2"])).failures.join("\n"), /or their order/u);
   assert.match(checkPatches(figure(["PV-N1", "PV-N2"], ["PV-N1", "PV-N2"], { count: 3 })).failures.join("\n"), /counts 3 patches/u);
   assert.match(checkPatches(figure(["PV-N1", "PV-N2"], ["PV-N1", "PV-N2"], { open: false })).failures.join("\n"), /not open/u);
+});
+
+test("chrome.mjs waits for Chromium's first page and fails clearly when none opens", async () => {
+  const lists = [[], [{ type: "browser" }, { type: "page" }], [{ type: "page", webSocketDebuggerUrl: "ws://127.0.0.1:9/devtools/page/A" }]];
+  const asked = [];
+  const fetchImpl = async (url) => {
+    asked.push(url);
+    const targets = lists[Math.min(asked.length - 1, lists.length - 1)];
+    return { json: async () => targets };
+  };
+  assert.equal(await pageSocketUrl(9, { fetchImpl, delayMs: 0 }), "ws://127.0.0.1:9/devtools/page/A");
+  assert.deepEqual(asked, Array(3).fill("http://127.0.0.1:9/json/list"));
+  const empty = async () => ({ json: async () => [] });
+  await assert.rejects(pageSocketUrl(9, { fetchImpl: empty, attempts: 2, delayMs: 0 }), /opened no page within 2 tries/u);
 });

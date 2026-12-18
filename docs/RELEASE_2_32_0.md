@@ -1,7 +1,7 @@
 # 2.32.0 release
 
-> **Prepared December 18, 2026; not published.** npm publishing runs only from the maintainer's `v2.32.0` tag
-> ([Release gates](#release-gates)).
+> **Published December 18, 2026 (22:42 UTC).** The `v2.32.0` tag is on `d4279f0` (`main` after #959); npm publishing ran
+> from the tag ([Publication](#publication)).
 
 ## At a glance
 
@@ -204,7 +204,24 @@ On `edbf7b7` (the commit after it changes only comments and documentation), a 4-
 ## Before the tag
 
 - [x] The maintainer's size decision ([Sizes](#sizes)): the measured rows, accepted December 18, 2026.
-- [ ] The pull request's CI run and the WebGPU conformance run on the release commit.
-- [ ] The maintainer's approval to tag `v2.32.0`, and publication.
-- [ ] After publication: npm version, dist-tag, integrity and provenance verified; GitHub release notes; publication dates in
-  `CHANGELOG.md`, `README.md`, `SECURITY.md`, `docs/DEVELOPERS.md` and this record.
+- [x] The pull request's CI run and the WebGPU conformance run on the release commit, with their run numbers: #959's CI
+  ([run 50365475321](https://github.com/Photivra/engine/actions/runs/50365475321)) and WebGPU conformance
+  ([run 50365475666](https://github.com/Photivra/engine/actions/runs/50365475666)) on `a37d117`, whose tree is `d4279f0`'s,
+  and `main`'s runs on `d4279f0` ([Publication](#publication)).
+- [x] The maintainer's approval to tag `v2.32.0` (AGENTS.md rule 3), and publication.
+- [x] After publication:
+  - [x] npm version, dist-tag, integrity and provenance verified;
+  - [x] GitHub release notes published;
+  - [x] publication dates updated in `CHANGELOG.md`, `README.md`, `SECURITY.md`, `docs/DEVELOPERS.md` and this record.
+
+## Publication
+
+| Fact | Value |
+| --- | --- |
+| Tag | `v2.32.0` (annotated, `73f64e0`) → `d4279f0` (#959 on `main`), created 22:33:54 UTC. #959's head `a37d117` has the same tree as `d4279f0`; its checks passed, from its CI ([run 50365475321](https://github.com/Photivra/engine/actions/runs/50365475321)), WebGPU ([50365475666](https://github.com/Photivra/engine/actions/runs/50365475666)), native performance ([50365475581](https://github.com/Photivra/engine/actions/runs/50365475581)) and Pages ([50365475421](https://github.com/Photivra/engine/actions/runs/50365475421)) runs, each on attempt 1. `main` on `d4279f0`: CI [50399193675](https://github.com/Photivra/engine/actions/runs/50399193675) (every Node.js line's four full test parts, #956), WebGPU [50399193630](https://github.com/Photivra/engine/actions/runs/50399193630), Pages [50399193653](https://github.com/Photivra/engine/actions/runs/50399193653) and native performance [50399193636](https://github.com/Photivra/engine/actions/runs/50399193636), each passed on attempt 1 |
+| Publish workflow | [Publish npm run 50402622504](https://github.com/Photivra/engine/actions/runs/50402622504), attempt 1 (started 22:33:59 UTC): the `WebGPU conformance proofs` job, `verify`, the twelve `lines` parts (each accepted `main`'s proof for the tagged tree), the ten coverage shards and the coverage gate passed; the publish step ran 22:38:43 to 22:38:51 UTC |
+| npm | `@photivra/engine@2.32.0`, dist-tag `latest`, registry time 22:42:59 UTC, December 18, 2026 |
+| Integrity | `sha512-I9gw8pzi8C8tt4ZV8vC6RwBIhe98F2YLeS6QjxbMkduPKqhIwxw5tm8NfznGvmPqxtq2PzAfimpF8F2eEtYfsA==` (shasum `8a093ef92bc68933ff67faafec4f72b45d092dd2`, 1,402 files) |
+| Provenance | SLSA provenance v1 attestation for `.github/workflows/publish.yml` at `refs/tags/v2.32.0`, commit `d4279f0`, recorded in the Sigstore transparency log (log index 4473800559) |
+| GitHub release | [`v2.32.0`](https://github.com/Photivra/engine/releases/tag/v2.32.0), "@photivra/engine 2.32.0", the changelog's summary of 2.32.0 |
+| Documentation site | The Pages run on the push of `d4279f0` ([50399193653](https://github.com/Photivra/engine/actions/runs/50399193653)) built and checked the site and deployed nothing: the changelog still read as prepared. The Pages run after the publish ([50403358596](https://github.com/Photivra/engine/actions/runs/50403358596)) failed in the browser check before it could deploy: Chromium's target list was read before its first page existed (#966, fixed in the pull request that records this publication, whose merge deploys the site) |
