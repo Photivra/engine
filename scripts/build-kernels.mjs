@@ -19,7 +19,7 @@ import { createHash } from "node:crypto";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir, homedir } from "node:os";
 import { join, resolve } from "node:path";
-import { kernelModuleProblems, kernelModuleSource } from "./lib/kernel-module.mjs";
+import { KERNEL_MEMORY_BYTES, kernelModuleProblems, kernelModuleSource } from "./lib/kernel-module.mjs";
 
 const crate = resolve("src/kernels/rust"), output = resolve("src/kernels/kernel-module.ts");
 
@@ -27,7 +27,8 @@ const crate = resolve("src/kernels/rust"), output = resolve("src/kernels/kernel-
 function build() {
   const target = mkdtempSync(join(tmpdir(), "photivra-kernels-"));
   try {
-    const flags = ["-C", "target-feature=+simd128", "-C", "link-arg=--export=__heap_base", `--remap-path-prefix=${crate}=kernels`, `--remap-path-prefix=${homedir()}=~`];
+    const flags = ["-C", "target-feature=+simd128", "-C", "link-arg=--export=__heap_base", "-C", `link-arg=--initial-memory=${KERNEL_MEMORY_BYTES}`,
+      "-C", `link-arg=--max-memory=${KERNEL_MEMORY_BYTES}`, `--remap-path-prefix=${crate}=kernels`, `--remap-path-prefix=${homedir()}=~`];
     execFileSync("cargo", ["build", "--release", "--quiet", "--locked", "--target", "wasm32-unknown-unknown", "--target-dir", target], {
       cwd: crate, stdio: ["ignore", "inherit", "inherit"], env: { ...process.env, CARGO_ENCODED_RUSTFLAGS: flags.join("\x1f") } });
     return readFileSync(join(target, "wasm32-unknown-unknown", "release", "photivra_kernels.wasm"));

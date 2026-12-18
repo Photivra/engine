@@ -276,12 +276,9 @@ async function prepareView(context: DisplayViewRunContext, requested = context.k
   const layeredView = context.layered?.multi ? context.layered.view(context, { wavelengths, perNode, offsets, channelAt: built.signalInput.channelAt,
     diffraction: diffraction ? built.signalInput.kernels : undefined, white: Float64Array.from(wavelengths, (nm) => viewIrradianceScale * viewIlluminant.shape.evaluate(nm) / Math.PI) }) : undefined;
   const perTapSum = built.signalInput.kernels !== undefined && built.signalInput.scene.kind === "materials" && !context.lensPsf && !layeredView;
-  // #898, #903: the per-tap sums and a radiance scene's sites through the combined kernels have kernels; a view without either has
-  // none ("require" is refused here). A render that takes another path (the GPU, the regrouped defocus, #564's runs) reports none.
+  // #898, #903: the per-tap sums, a radiance scene's sites through the combined kernels and a disc convolved by runs (below) have
+  // kernels; a view with none of them has none ("require" is refused here). A render on the GPU, or one that takes none of them, reports none.
   const radianceSites = built.signalInput.kernels !== undefined && built.signalInput.scene.kind === "radiance" && !context.lensPsf && !layeredView;
-  const { kit: kernelKit, kernels: viewKernels } = (perTapSum || radianceSites) && !built.signalInput.largeKernel ? await loadKernels(requested.requested) : { kernels: resolveKernels(requested.requested) };
-  const signalInput: typeof built.signalInput = perTapSum || radianceSites ? { ...built.signalInput, perTapSum, kernelKit } : built.signalInput;
-  const kernels = signalInput.kernels, largeDefocus = signalInput.largeKernel;
   // #612 (2.25.0 a fast method; #670 win 1, 2.28.0: on every CPU render, fast and full quality, 2026-11-21): on the CPU, a
   // geometric disc much wider than the diffraction kernel is applied after each channel's in-focus signal, by runs (#564's path above
   // 64 sites), instead of as each node's diffraction kernel convolved with it. Defocus of a plane is space-invariant and the same at
@@ -294,10 +291,15 @@ async function prepareView(context: DisplayViewRunContext, requested = context.k
   // #651: through the lens too (display-view-lens-regroup.ts); under a rolling shutter by row blocks (taken with fast: false too) for every
   // render whatever its size, so a request takes one method and a region equals the whole view (the cost rule acts under a global shutter only).
   const lensFactory = context.lens, lensRolling = lensFactory?.rolling;
-  const regroupEligible = defocusKernel !== null && !shaped && !largeDefocus && !context.lensPsf &&
+  const regroupEligible = defocusKernel !== null && !shaped && !built.signalInput.largeKernel && !context.lensPsf &&
     (lensRolling === undefined || lensFactory!.bandRows !== undefined) &&
     (2 * combinedRadius + 1) ** 2 > 4 * (2 * diffractionRadius + 1) ** 2;
-  const regroupedSignalInput = regroupEligible ? { ...buildExpectedSignalInput({ ...setupInput, largeDefocus: siteKernelRuns(defocusKernel!.weights, defocusKernel!.radius) }).signalInput, inFocusPerTap: true } : undefined;
+  // #903: a disc convolved by runs (#564's large kernel, the regrouped defocus) has a kernel too.
+  const runsPath = built.signalInput.largeKernel !== undefined || regroupEligible, sitesPath = (perTapSum || radianceSites) && !built.signalInput.largeKernel;
+  const { kit: kernelKit, kernels: viewKernels } = sitesPath || runsPath ? await loadKernels(requested.requested) : { kernels: resolveKernels(requested.requested) };
+  const signalInput: typeof built.signalInput = perTapSum || radianceSites || built.signalInput.largeKernel ? { ...built.signalInput, perTapSum, kernelKit } : built.signalInput;
+  const kernels = signalInput.kernels, largeDefocus = signalInput.largeKernel;
+  const regroupedSignalInput = regroupEligible ? { ...buildExpectedSignalInput({ ...setupInput, largeDefocus: siteKernelRuns(defocusKernel!.weights, defocusKernel!.radius) }).signalInput, inFocusPerTap: true, kernelKit } : undefined;
   // Readout moments per channel: normalized value k·e with variance k²·(e + σ_read²) plus the ADC quantization (1/12 code², times d² before a digital gain d).
   // #556: a development exposure push G multiplies the normalized value before the per-site clip at white: k → G·k and the constant variance → G²·(…).
   // Without a push G = 1, and x·1 = x exactly in IEEE 754 arithmetic, so the moments are bit-identical to those without the push.
@@ -458,7 +460,7 @@ async function prepareView(context: DisplayViewRunContext, requested = context.k
         illuminant: { id: illuminant.id, description: illuminant.description, illuminanceLux }, distanceM: subjectDistanceM,
         framedWidthM: context.framedWidthM, framedHeightM: context.framedWidthM * aspect, ...(chartReport ? { chart: chartReport } : {}), ...context.layered?.scene, sourceSha256 },
       diagnostics: { sampleCount: rendered.sampleCount, siteEvaluations: rendered.siteCount, sceneLookups: signal.lookups,
-        kernels: viewKernels.reason === null && (regrouped || execution.backend === "webgpu-f32") ? { ...viewKernels, backend: "js" as const, reason: "no-kernel" as const } : viewKernels, detailPixelCount: rendered.detailPixelCount,
+        kernels: viewKernels.reason === null && (execution.backend === "webgpu-f32" || !(regrouped || largeDefocus || sitesPath)) ? { ...viewKernels, backend: "js" as const, reason: "no-kernel" as const } : viewKernels, detailPixelCount: rendered.detailPixelCount,
         uniformPixelCount: rendered.uniformPixelCount, ahdCorrectedPixelCount: 0, timingsMs: { view: viewMs, total: Date.now() - started },
         fast: Object.freeze({ ...context.fastReport, assurance: execution.backend === "webgpu-f32" ? "approximation-with-a-priori-bound" as const : context.fastReport.assurance, execution }),
         highlight: Object.freeze({ saturatedPixelCount: rendered.saturatedPixelCount, statistic: "expected-value" as const }) },

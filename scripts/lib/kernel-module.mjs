@@ -12,8 +12,16 @@
 import { Buffer } from "node:buffer";
 import { TextDecoder } from "node:util";
 
+/**
+ * The module's memory, fixed: its initial and maximum size (#903). Growing a memory detaches its old buffer, and a detached
+ * ArrayBuffer anywhere in a realm makes V8 check every typed array access for detachment from then on, which measured about
+ * 20 % more CPU time in JavaScript that never touches the kit (dof-near-s1, Node.js 22). So the module never grows: a kernel whose
+ * inputs do not fit takes the JavaScript loop, and `memory.grow` is refused below.
+ */
+export const KERNEL_MEMORY_BYTES = 32 * 1048576;
+
 /** Exports the module may have. */
-export const KERNEL_EXPORTS = ["memory", "__heap_base", "catalogue_site", "preintegrated_site", "radiance_site"];
+export const KERNEL_EXPORTS = ["memory", "__heap_base", "catalogue_site", "preintegrated_site", "radiance_site", "runs_convolve"];
 
 /** SIMD opcodes (after the 0xfd prefix) the kernels may use, with their immediates. */
 export const KERNEL_SIMD_OPCODES = new Map([
@@ -50,7 +58,8 @@ function checkBody(r, problems, index) {
     if (op === 0x0e) { const n = r.u32(); for (let i = 0; i <= n; i++) r.u32(); continue; }
     if (op === 0x11) { r.u32(); r.u32(); continue; }
     if (op >= 0x28 && op <= 0x3e) { r.u32(); r.u32(); continue; }
-    if (op === 0x3f || op === 0x40) { r.byte(); continue; }
+    if (op === 0x3f) { r.byte(); continue; }
+    if (op === 0x40) { refuse("memory.grow (the memory is fixed)"); continue; }
     if (op === 0x41 || op === 0x42) { r.s(); continue; }
     if (op === 0x43) { r.skip(4); continue; }
     if (op === 0x44) { r.skip(8); continue; }
@@ -80,6 +89,11 @@ export function kernelModuleProblems(bytes) {
   while (r.at < bytes.length) {
     const id = r.byte(), size = r.u32(), end = r.at + size;
     if (id === 2 && reader(bytes, r.at, end).u32() > 0) problems.push("kernel module: it imports (it must import nothing)");
+    if (id === 5) {
+      const s = reader(bytes, r.at, end), n = s.u32(), flags = n === 1 ? s.byte() : -1, initial = flags === 1 ? s.u32() : -1, maximum = flags === 1 ? s.u32() : -1;
+      if (n !== 1 || flags !== 1 || initial !== KERNEL_MEMORY_BYTES / 65536 || maximum !== initial)
+        problems.push(`kernel module: its memory must be one fixed memory of ${KERNEL_MEMORY_BYTES / 65536} pages`);
+    }
     if (id === 7) {
       const s = reader(bytes, r.at, end), n = s.u32();
       for (let i = 0; i < n; i++) { const name = s.name(); s.byte(); s.u32(); if (!KERNEL_EXPORTS.includes(name)) problems.push(`kernel module: unexpected export "${name}"`); }

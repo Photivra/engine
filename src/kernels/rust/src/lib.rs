@@ -174,3 +174,99 @@ pub unsafe extern "C" fn radiance_site(taps: *const f64, groups: *const u32, cou
     }
     sum
 }
+
+/// The convolution of a source rectangle with a disc as runs (`convolveSiteKernelRuns`, site-kernel-runs.ts, #903): out(x, y) =
+/// Σ over the weight groups, in order, of the group weight times its runs' row prefix differences (runs in order), then the single
+/// taps in order, for 0 ≤ x < `width`, 0 ≤ y < `height`.
+///
+/// * `source`: (width + 2R) × (height + 2R) samples, row-major; `prefix` (width + 2R + 1) × (height + 2R) values, written.
+/// * `ints`: the run starts of each group (`groups` + 1), the runs' v, u0 and u1 (`runs` each), the taps' v and u (`taps` each).
+/// * `floats`: the group weights (`groups`), then the tap weights (`taps`).
+/// * `pattern`: per output row its first column and step (step 0: the row is skipped and stays 0).
+/// * `group`: `width` values, scratch; `out`: width × height values, written.
+///
+/// Returns 1, having written nothing to `out`, when a sample is not within [0, `maximum`] (the JavaScript loop then refuses it);
+/// otherwise 0. The JavaScript loop's operations in its order, so the same bits.
+///
+/// # Safety
+/// Every pointer must lie inside the module's memory, as the loader lays them out, and every run and tap within the radius.
+#[no_mangle]
+pub unsafe extern "C" fn runs_convolve(
+    source: *const f64,
+    width: usize,
+    height: usize,
+    radius: isize,
+    groups: usize,
+    runs: usize,
+    taps: usize,
+    ints: *const i32,
+    floats: *const f64,
+    pattern: *const i32,
+    prefix: *mut f64,
+    group: *mut f64,
+    out: *mut f64,
+    maximum: f64,
+) -> u32 {
+    let r = radius as usize;
+    let (sw, sh) = (width + 2 * r, height + 2 * r);
+    let pw = sw + 1;
+    for row in 0..sh {
+        let (s, p) = (source.add(row * sw), prefix.add(row * pw));
+        let mut sum = 0.0f64;
+        *p = 0.0;
+        for c in 0..sw {
+            let value = *s.add(c);
+            if !(value >= 0.0 && value <= maximum) {
+                return 1;
+            }
+            sum += value;
+            *p.add(c + 1) = sum;
+        }
+    }
+    for i in 0..width * height {
+        *out.add(i) = 0.0;
+    }
+    let starts = ints;
+    let (run_v, run_u0, run_u1) = (starts.add(groups + 1), starts.add(groups + 1 + runs), starts.add(groups + 1 + 2 * runs));
+    let (tap_v, tap_u) = (starts.add(groups + 1 + 3 * runs), starts.add(groups + 1 + 3 * runs + taps));
+    let tap_w = floats.add(groups);
+    for y in 0..height {
+        let step = *pattern.add(2 * y + 1) as usize;
+        if step == 0 {
+            continue;
+        }
+        let start = *pattern.add(2 * y) as usize;
+        let o = out.add(y * width);
+        for g in 0..groups {
+            for x in 0..width {
+                *group.add(x) = 0.0;
+            }
+            for k in *starts.add(g) as usize..*starts.add(g + 1) as usize {
+                let p = (y as isize + radius - *run_v.add(k) as isize) * pw as isize;
+                let hi = prefix.offset(p + radius - *run_u0.add(k) as isize + 1);
+                let lo = prefix.offset(p + radius - *run_u1.add(k) as isize);
+                let mut x = start;
+                while x < width {
+                    *group.add(x) += *hi.add(x) - *lo.add(x);
+                    x += step;
+                }
+            }
+            let w = *floats.add(g);
+            let mut x = start;
+            while x < width {
+                *o.add(x) += w * *group.add(x);
+                x += step;
+            }
+        }
+        for k in 0..taps {
+            let s = source.offset((y as isize + radius - *tap_v.add(k) as isize) * sw as isize + radius - *tap_u.add(k) as isize);
+            let w = *tap_w.add(k);
+            let mut x = start;
+            while x < width {
+                *o.add(x) += w * *s.add(x);
+                x += step;
+            }
+        }
+    }
+    0
+}

@@ -1235,7 +1235,7 @@ function prepareLargeKernel(input: DisplayViewExpectedSignalInput): LargeKernelS
   // Which sites of a tile row hold channel c: the CFA's 2 × 2 period, from channelAt (tile origins are even).
   const patternOf = cfaRowPatterns(input.channelAt), patterns = [0, 1, 2].map((c) => patternOf(c));
   // #653: output rows on demand, in fixed blocks of LARGE_OUTPUT_ROW_BLOCK rows; the in-focus rows they read are computed on demand too.
-  state.lattice = createSiteKernelRunsLattice({ runs: input.largeKernel!, tile: LARGE_OUTPUT_TILE, rowBlock: LARGE_OUTPUT_ROW_BLOCK, fields: 3, capacityBytes: LARGE_CACHE_BYTES,
+  state.lattice = createSiteKernelRunsLattice({ runs: input.largeKernel!, tile: LARGE_OUTPUT_TILE, rowBlock: LARGE_OUTPUT_ROW_BLOCK, fields: 3, capacityBytes: LARGE_CACHE_BYTES, ...(input.kernelKit ? { kernelKit: input.kernelKit } : {}),
     pattern: (c) => patterns[c], source: (x0, y0, width, height) => (c: number): Float64Array => {
       // Copied from the in-focus tiles the rectangle overlaps, tile by tile, row segment by row segment (the values are copies).
       const samples = new Float64Array(width * height), T = LARGE_E_TILE;

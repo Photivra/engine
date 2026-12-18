@@ -9,8 +9,9 @@
  * module: `"no-simd"`) and permission to compile (a Content Security Policy without `'wasm-unsafe-eval'` refuses it:
  * `"compile-refused"`). One compile per realm; a failure is kept too, so a refused compile is not retried.
  *
- * Memory. The kit owns one module instance and its memory. A kernel's inputs are copied into the memory above the module's
- * own data (`__heap_base`), which grows as needed. Several users (two captures that interleave at their yields, the spots of
+ * Memory. The kit owns one module instance and its memory, of a fixed size (32 MiB, scripts/lib/kernel-module.mjs): growing it
+ * would detach its buffer, and one detached ArrayBuffer slows every typed array access in the realm (#903). A kernel's inputs are
+ * copied into the memory above the module's own data (`__heap_base`); a window that does not fit takes the JavaScript loop. Several users (two captures that interleave at their yields, the spots of
  * one capture) share it: each user keeps its inputs, and the kit copies them again when another user ran in between.
  */
 import { KERNEL_MODULE_BASE64 } from "./kernel-module.js";
@@ -57,6 +58,12 @@ export interface RadianceSiteKernel {
  */
 export interface RadianceGroup { cw: number; ch: number; minIx: number; minIy: number; cx0: number; cy0: number; cpw: number; cph: number }
 
+/** The runs of a disc as `convolveSiteKernelRuns` reads them (site-kernel-runs.ts). */
+export interface KernelRuns {
+  radius: number; groupWeights: Float64Array; runStart: Int32Array; runV: Int32Array; runU0: Int32Array; runU1: Int32Array;
+  tapV: Int32Array; tapU: Int32Array; tapW: Float64Array;
+}
+
 export interface KernelKit {
   /** A catalogue `site` kernel for `nodes` spectral nodes and row tables of `tableSize` values. */
   catalogue(nodes: number, tableSize: number): CatalogueSiteKernel;
@@ -72,11 +79,14 @@ export interface KernelKit {
    * not hold yet. Undefined when the kernels do not fit the kit's share of memory.
    */
   radiance(groups: readonly RadianceGroup[], nodes: number, radius: number, taps: (g: number) => readonly Float64Array[], point: (g: number, index: number) => Float64Array): RadianceSiteKernel | undefined;
+  /**
+   * `convolveSiteKernelRuns` (#903): the source rectangle convolved with the runs, outputs of each row from `rows(y)` (null: none),
+   * a new array. Undefined when a sample is not within [0, `maximum`] or the rectangle does not fit the runs' share of memory (the
+   * JavaScript loop then refuses the sample or convolves it).
+   */
+  runs(source: Float64Array, width: number, height: number, runs: KernelRuns, rows: (y: number) => { start: number; step: number } | null, maximum: number): Float64Array | undefined;
 }
 
-/** Largest share of the kit's memory one window may take, in bytes (beyond it the window's sites take the JavaScript loop). */
-const KERNEL_WINDOW_BYTES = 1 << 28;
-const PAGE = 65536;
 
 interface Exports {
   memory: WebAssembly.Memory;
@@ -85,6 +95,8 @@ interface Exports {
     nodes: number, spectra: number, out: number): void;
   preintegrated_site(taps: number, nodes: number, radius: number, x: number, y: number, tile: number, slots: number, columns: number, sums: number): void;
   radiance_site(taps: number, groups: number, count: number, nodes: number): number;
+  runs_convolve(source: number, width: number, height: number, radius: number, groups: number, runs: number, taps: number, ints: number, floats: number,
+    pattern: number, prefix: number, group: number, out: number, maximum: number): number;
 }
 
 let loading: Promise<KernelKit | KernelKitFailure> | undefined;
@@ -110,16 +122,20 @@ async function load(): Promise<KernelKit | KernelKitFailure> {
   return createKit(instance.exports as unknown as Exports);
 }
 
+/** Bytes of the kit's memory the runs kernel keeps for itself, at its top. */
+const RUNS_BYTES = 4 << 20;
+
 /** The kit over one instance (exported for the tests, which make one from a compiled module). */
 export function createKit(exports: Exports): KernelKit {
   const heap = (exports.__heap_base.value as number + 15) & ~15;
   let active: object | undefined;
-  /** Bytes from the heap's start, growing the memory when it is short; the memory's current buffer. */
-  const reserve = (bytes: number): ArrayBuffer => {
-    const memory = exports.memory, short = heap + bytes - memory.buffer.byteLength;
-    if (short > 0) memory.grow(Math.ceil(short / PAGE));
-    return memory.buffer;
-  };
+  // The kit's share of the memory, in bytes from the heap's start (beyond it a window's sites take the JavaScript loop).
+  // The runs kernel keeps its inputs in the top RUNS_BYTES (`runsAt`), apart from the site kernels', so a lattice's in-focus sites and
+  // its disc, which run in turn, do not copy each other's inputs out; `runsOf` is the runs it holds.
+  const memoryBuffer = exports.memory.buffer, runsAt = memoryBuffer.byteLength - RUNS_BYTES, KERNEL_WINDOW_BYTES = runsAt - heap;
+  const f64 = new Float64Array(memoryBuffer), i32 = new Int32Array(memoryBuffer);
+  let runsOf: KernelRuns | undefined;
+
   return {
     catalogue(nodes, tableSize): CatalogueSiteKernel {
       let material: Int32Array = new Int32Array(0), factor: Float64Array = new Float64Array(0), points = 0, spectra: readonly Float64Array[] = [], first: Float64Array = new Float64Array(0), second = first;
@@ -129,7 +145,7 @@ export function createKit(exports: Exports): KernelKit {
       const upload = (): void => {
         const count = spectra.length;
         factorAt = spectraAt + 8 * count * nodes; materialAt = factorAt + 8 * points; outAt = (materialAt + 4 * points + 15) & ~15;
-        const buffer = reserve(outAt + 16 - heap), interleaved = new Float64Array(buffer, pairAt, 2 * tableSize), flat = new Float64Array(buffer, spectraAt, count * nodes);
+        const buffer = memoryBuffer, interleaved = new Float64Array(buffer, pairAt, 2 * tableSize), flat = new Float64Array(buffer, spectraAt, count * nodes);
         for (let e = 0; e < first.length; e++) { interleaved[2 * e] = first[e]!; interleaved[2 * e + 1] = second[e]!; }
         for (let m = 0; m < count; m++) flat.set(spectra[m]!.subarray(0, nodes), m * nodes);
         new Float64Array(buffer, factorAt, points).set(factor.subarray(0, points));
@@ -139,7 +155,7 @@ export function createKit(exports: Exports): KernelKit {
       };
       const kernel: CatalogueSiteKernel = {
         window(m, f, n, s): boolean {
-          if (16 * tableSize + 8 * s.length * nodes + 12 * n > KERNEL_WINDOW_BYTES) return false;
+          if (((spectraAt + 8 * s.length * nodes + 12 * n + 15) & ~15) + 16 - heap > KERNEL_WINDOW_BYTES) return false;
           material = m; factor = f; points = n; spectra = s;
           upload();
           return true;
@@ -171,7 +187,7 @@ export function createKit(exports: Exports): KernelKit {
       const slotTile: (Float64Array | undefined)[] = [], slotRows = new Uint32Array(slots), slotSite = new Float64Array(slots), slotOf = new Map<Float64Array, number>();
       let stamp = 0, next = 0, buffer: ArrayBuffer | undefined, sums = new Float64Array(0), table = new Uint32Array(0);
       const upload = (): void => {
-        buffer = reserve(bytes);
+        buffer = memoryBuffer;
         new Float64Array(buffer, tapsAt, taps.length).set(taps);
         sums = new Float64Array(buffer, sumsAt, nodes); table = new Uint32Array(buffer, tableAt, reads);
         slotOf.clear(); slotTile.length = 0; slotRows.fill(0); slotSite.fill(0);
@@ -199,7 +215,7 @@ export function createKit(exports: Exports): KernelKit {
       };
       const kernel: PreintegratedSiteKernel = {
         site(x, y, rows): Float64Array {
-          if (active !== kernel || buffer !== exports.memory.buffer) upload();
+          if (active !== kernel) upload();
           stamp++;
           const px0 = x - radius, txA = Math.floor(px0 / tile), txB = Math.floor((x + radius) / tile), tyA = Math.floor((y - radius) / tile), columns = txB - txA + 1;
           for (let q = y - radius; q <= y + radius;) {
@@ -222,7 +238,7 @@ export function createKit(exports: Exports): KernelKit {
       const bases: number[] = [];
       let points = 0, present = new Uint8Array(0), buffer: ArrayBuffer | undefined, values = new Float64Array(0), table = new Uint32Array(0), stale = true;
       const upload = (): void => {
-        buffer = reserve(cachesAt + 8 * points * nodes - heap);
+        buffer = memoryBuffer;
         values = new Float64Array(buffer); table = new Uint32Array(buffer, tableAt, 6 * count);
         let at = tapsAt / 8;
         for (let c = 0; c < 3; c++) for (let g = 0; g < count; g++) { const k = taps(g)[c]!; values.set(k, at); at += k.length; }
@@ -240,7 +256,7 @@ export function createKit(exports: Exports): KernelKit {
           return true;
         },
         site(c, x, y): number {
-          if (stale || active !== kernel || buffer !== exports.memory.buffer) upload();
+          if (stale || active !== kernel) upload();
           groups.forEach((group, g) => {
             const i0 = x + group.minIx - radius - group.cx0, j0 = y + group.minIy - radius - group.cy0, base = bases[g]!;
             table[6 * g + 4] = i0; table[6 * g + 5] = j0;
@@ -254,6 +270,24 @@ export function createKit(exports: Exports): KernelKit {
         }
       };
       return kernel;
+    },
+    runs(source, width, height, runs, rows, maximum): Float64Array | undefined {
+      const R = runs.radius, sw = width + 2 * R, sh = height + 2 * R, groups = runs.groupWeights.length, count = runs.runV.length, taps = runs.tapW.length;
+      // Byte offsets from runsAt: the weights, the run and tap offsets (kept while the same runs run in turn), then the call's row
+      // pattern, source, prefix sums, group sums and outputs.
+      const floatsAt = runsAt, intsAt = floatsAt + 8 * (groups + taps), patternAt = (intsAt + 4 * (groups + 1 + 3 * count + 2 * taps) + 7) & ~7;
+      const sourceAt = patternAt + 8 * height, prefixAt = sourceAt + 8 * sw * sh, groupAt = prefixAt + 8 * (sw + 1) * sh, outAt = groupAt + 8 * width;
+      if (outAt + 8 * width * height > memoryBuffer.byteLength) return undefined;
+      if (runsOf !== runs) {
+        f64.set(runs.groupWeights, floatsAt / 8); f64.set(runs.tapW, floatsAt / 8 + groups);
+        let at = intsAt / 4;
+        for (const part of [runs.runStart, runs.runV, runs.runU0, runs.runU1, runs.tapV, runs.tapU]) { i32.set(part, at); at += part.length; }
+        runsOf = runs;
+      }
+      for (let y = 0, p = patternAt / 4; y < height; y++) { const row = rows(y); i32[p + 2 * y] = row ? row.start : 0; i32[p + 2 * y + 1] = row ? row.step : 0; }
+      f64.set(source, sourceAt / 8);
+      if (exports.runs_convolve(sourceAt, width, height, R, groups, count, taps, intsAt, floatsAt, patternAt, prefixAt, groupAt, outAt, maximum) !== 0) return undefined;
+      return f64.slice(outAt / 8, outAt / 8 + width * height);
     }
   };
 }

@@ -4328,11 +4328,11 @@ async function runCaptureBody(options: SimulateCaptureOptions, run: CaptureRun,
     // per-tap sum of the pre-integrated spectral radiance (#643, #653), one set of (2R + 1)² taps per site instead of one per lattice
     // group (N² groups for an N × N box): the same sum regrouped, within the verification's 1e-9.
     perTapSum = signalInput.kernels !== undefined && signalInput.scene.kind === "materials" && !signalInput.largeKernel;
-    // #898, #903: the per-tap sums and a radiance scene's sites through the combined kernels have kernels.
-    const radianceSites = signalInput.kernels !== undefined && signalInput.scene.kind === "radiance" && !signalInput.largeKernel;
-    if (perTapSum || radianceSites) ({ kit: kernelKit, kernels } = await loadKernels(backends.wasm));
+    // #898, #903: the per-tap sums, a radiance scene's sites through the combined kernels and #564's disc by runs have kernels.
+    const radianceSites = signalInput.kernels !== undefined && signalInput.scene.kind === "radiance" && !signalInput.largeKernel, kernelPath = perTapSum || radianceSites || signalInput.largeKernel !== undefined;
+    if (kernelPath) ({ kit: kernelKit, kernels } = await loadKernels(backends.wasm));
     tabulated = await renderTabulatedNativeRaw({ input: environmentRaw, region: regionNative, siteInput, evaluateRadiance: sceneProvider.evaluateRadiance, frameChecks,
-      electrons: createDisplayViewExpectedSignal(perTapSum || radianceSites ? { ...signalInput, perTapSum, kernelKit } : signalInput), onTile: rawTick, tileWidth, yieldControl: () => yieldControl(), checkAbort });
+      electrons: createDisplayViewExpectedSignal(kernelPath ? { ...signalInput, perTapSum, kernelKit } : signalInput), onTile: rawTick, tileWidth, yieldControl: () => yieldControl(), checkAbort });
   }
   // #751: a layered scene's sites take the layered sum its provider answers with (layered-scene-setup.ts), checked per CFA phase against the chain.
   else if (layered?.multi && dngParts === undefined) tabulated = await renderTabulatedNativeRaw({ input: environmentRaw, region: regionNative, siteInput,

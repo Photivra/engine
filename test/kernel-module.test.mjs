@@ -7,7 +7,7 @@
 import { readFileSync } from "node:fs";
 import { Buffer } from "node:buffer";
 import { describe, expect, it } from "vitest";
-import { KERNEL_EXPORTS, KERNEL_SIMD_OPCODES, kernelModuleProblems, kernelModuleSource } from "../scripts/lib/kernel-module.mjs";
+import { KERNEL_EXPORTS, KERNEL_MEMORY_BYTES, KERNEL_SIMD_OPCODES, kernelModuleProblems, kernelModuleSource } from "../scripts/lib/kernel-module.mjs";
 
 const HEADER = [0x00, 0x61, 0x73, 0x6d, 0x01, 0x00, 0x00, 0x00];
 const leb = (n) => { const out = []; do { let b = n & 0x7f; n >>>= 7; if (n) b |= 0x80; out.push(b); } while (n); return out; };
@@ -49,7 +49,7 @@ describe("the kernel module's checks (#897)", () => {
     const code = [
       0x00, 0x01, 0x02, 0x40, 0x0b, 0x03, 0x7f, 0x0b, 0x04, 0x7c, 0x05, 0x0b, 0x02, 0x80, 0x01, 0x0b, // blocks: empty, valtype, typeidx (s33)
       0x0c, 0x00, 0x0d, 0x81, 0x01, 0x0e, 0x02, 0x00, 0x01, 0x00, 0x0f, 0x10, 0x05, 0x11, 0x01, 0x00, 0x1a, 0x1b, // branches, calls
-      0x20, 0x00, 0x21, 0x01, 0x22, 0x02, 0x23, 0x00, 0x24, 0x00, 0x28, 0x02, 0x08, 0x3e, 0x00, 0x00, 0x3f, 0x00, 0x40, 0x00, // locals, memory
+      0x20, 0x00, 0x21, 0x01, 0x22, 0x02, 0x23, 0x00, 0x24, 0x00, 0x28, 0x02, 0x08, 0x3e, 0x00, 0x00, 0x3f, 0x00, // locals, memory
       0x41, 0x7f, 0x42, 0x80, 0x7f, 0x43, 0, 0, 0, 0, 0x44, 0, 0, 0, 0, 0, 0, 0, 0, 0x45, 0xa0, 0xc4, // constants, numeric
       0xfc, 0x00, 0xfc, 0x07, 0xfc, 0x0a, 0x00, 0x00, 0xfc, 0x0b, 0x00, ...simd
     ];
@@ -65,6 +65,18 @@ describe("the kernel module's checks (#897)", () => {
     expect(refused([0xfc, 0x0c, 0x00, 0x00])[0]).toContain("instruction 0xfc 12 at");
     expect(refused([0xd0, 0x70])[0]).toContain("instruction 0xd0 at");
     expect(refused([0x1c, 0x01, 0x7c])[0]).toContain("instruction 0x1c at");
+    expect(refused([0x41, 0x01, 0x40, 0x00])).toEqual(["function 1: memory.grow (the memory is fixed) at byte 23"]);
+  });
+
+  it("accept one fixed memory of the kit's size and refuse any other (#903: a grown memory detaches its buffer)", () => {
+    const pages = KERNEL_MEMORY_BYTES / 65536, memory = (content) => kernelModuleProblems(Uint8Array.from([...HEADER, ...section(5, content)]));
+    const refusal = [`kernel module: its memory must be one fixed memory of ${pages} pages`];
+    expect(memory([1, 0x01, ...leb(pages), ...leb(pages)])).toEqual([]);
+    expect(memory([1, 0x00, ...leb(pages)])).toEqual(refusal);
+    expect(memory([1, 0x01, ...leb(pages), ...leb(pages + 1)])).toEqual(refusal);
+    expect(memory([1, 0x01, ...leb(pages - 1), ...leb(pages - 1)])).toEqual(refusal);
+    expect(memory([2, 0x01, ...leb(pages), ...leb(pages), 0x01, ...leb(pages), ...leb(pages)])).toEqual(refusal);
+    expect(new globalThis.WebAssembly.Module(committed()) && kernelModuleProblems(committed())).toEqual([]);
   });
 
   it("report a truncated body instead of reading past it", () => {

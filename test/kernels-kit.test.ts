@@ -3,7 +3,7 @@
  * #897: the kernel kit's loader and the backend decision on a path with a kernel (`loadKernels`). The kit loads in Node; without
  * `WebAssembly`, without SIMD (the module does not validate) and with compiling refused it reports the reason, and so does a kit
  * chunk that does not load; `"off"` and `setBackends({ wasm: false })` never import it; `"require"` throws each failure. The catalogue
- * kernel's memory: windows of growing size grow it, two users that interleave each read their own inputs, and a window over the
+ * kernel's memory: windows of several sizes fit its fixed memory, two users that interleave each read their own inputs, and a window over the
  * kit's share runs the JavaScript loop.
  */
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -11,6 +11,8 @@ import { setBackends } from "../src/index.js";
 import { loadKernels } from "../src/core/backends.js";
 import type { CatalogueSiteKernel, KernelKit, RadianceGroup } from "../src/kernels/kernel-kit.js";
 import { createSpectralLatticeTiles, type SpectralLatticeTiles } from "../src/facade/spectral-lattice-tiles.js";
+import { IRRADIANCE_SAMPLE_REFUSAL, convolveSiteKernelRuns, siteKernelRuns, type SiteKernelRuns, type SiteKernelRunsRowPattern } from "../src/optics/site-kernel-runs.js";
+import { createDefocusDiscSiteKernel } from "../src/optics/defocus-disc-kernel.js";
 
 afterEach(() => { vi.unstubAllGlobals(); vi.doUnmock("../src/kernels/kernel-kit.js"); vi.resetModules(); setBackends({ wasm: true }); });
 
@@ -55,6 +57,16 @@ describe("the kernel kit's loader (#897)", () => {
     expect(loaded.kernels).toEqual({ requested: "auto", backend: "wasm-simd128", reason: null });
     expect(typeof loaded.kit!.catalogue).toBe("function");
     expect((await loadKernels("require")).kernels.backend).toBe("wasm-simd128");
+  });
+
+  it("has one fixed 32 MiB memory that cannot grow, so no buffer is ever detached (#958)", async () => {
+    const { KERNEL_MODULE_BASE64 } = await import("../src/kernels/kernel-module.js");
+    const { instance } = await WebAssembly.instantiate(Uint8Array.from(atob(KERNEL_MODULE_BASE64), (c) => c.charCodeAt(0)));
+    const memory = instance.exports.memory as WebAssembly.Memory, buffer = memory.buffer;
+    expect(buffer.byteLength).toBe(32 * 1048576);
+    expect(() => memory.grow(1)).toThrow(RangeError);
+    expect(memory.buffer).toBe(buffer);
+    expect(buffer.byteLength).toBe(32 * 1048576);
   });
 
   it("reports no-webassembly, no-simd and compile-refused", async () => {
@@ -104,7 +116,7 @@ describe("the catalogue kernel's memory (#897)", () => {
     }
   };
 
-  it("gives the JavaScript loop's sums, bit for bit, through windows that grow the memory", async () => {
+  it("gives the JavaScript loop's sums, bit for bit, through windows of several sizes in its fixed memory", async () => {
     const k = await kit(), nodes = 9, kw = 7, kh = 5, kernel = k.catalogue(nodes, 3 * kw * kh * nodes);
     for (const [width, height, seed] of [[12, 9, 1], [300, 260, 2], [40, 30, 3]] as const) {
       const d = inputs(seed, nodes, kw, kh, width, height);
@@ -124,7 +136,7 @@ describe("the catalogue kernel's memory (#897)", () => {
     b.pair(db.first, db.second);
     expect(same(b.site(9 * 11, 3 * 50 + 4, 50, 3, 3), reference(db.first, db.second, 9 * 11, db.material, db.factor, 3 * 50 + 4, 50, 3, 3, 11, db.spectra))).toBe(true);
     expect(same(a.site(0, 5 * 20 + 7, 20, 3, 3), reference(da.first, da.second, 0, da.material, da.factor, 5 * 20 + 7, 20, 3, 3, 5, da.spectra))).toBe(true);
-    // A window whose inputs exceed the kit's share (256 MiB) is refused; its sites take the JavaScript loop.
+    // A window whose inputs exceed the kit's share (its fixed memory less the runs' part) is refused; its sites take the JavaScript loop.
     expect(a.window(new Int32Array(0), new Float64Array(0), 2 ** 25, [])).toBe(false);
   });
 
@@ -282,5 +294,41 @@ describe("the radiance site kernel (#903)", () => {
     expect(kernel.window()).toBe(false);
     // Kernels of 3 × 2^24 values (384 MiB): refused before they are read.
     expect(k.radiance([{ cw: 1 << 12, ch: 1 << 12, minIx: 0, minIy: 0, cx0: 0, cy0: 0, cpw: 0, cph: 0 }], 1, 0, () => [], d.point)).toBeUndefined();
+  });
+});
+
+describe("the disc-by-runs kernel (#903)", () => {
+  const kit = async (): Promise<KernelKit> => (await (await freshKit()).loadKernelKit()) as KernelKit;
+  /** A disc's runs: the geometric defocus disc of `diameter` sites, as the views build it. */
+  const discRuns = (diameter: number): SiteKernelRuns => { const disc = createDefocusDiscSiteKernel(diameter)!; return siteKernelRuns(disc.weights, disc.radius); };
+  /** A seeded source rectangle for a width × height output with the runs' radius. */
+  const source = (seed: number, width: number, height: number, radius: number): Float64Array => {
+    let state = seed >>> 0;
+    return Float64Array.from({ length: (width + 2 * radius) * (height + 2 * radius) }, () => (state = (Math.imul(state, 1664525) + 1013904223) >>> 0) / 2 ** 32 * 1e4);
+  };
+  const cfa: SiteKernelRunsRowPattern = (y) => (y % 4 === 3 ? null : { start: y % 2, step: 2 });
+
+  it("gives the JavaScript loop's outputs, bit for bit: every column or a CFA pattern, several discs, two runs in turn", async () => {
+    const k = await kit(), small = discRuns(9), large = discRuns(31);
+    for (const [runs, width, height, pattern, seed] of [[small, 16, 8, undefined, 1], [large, 33, 5, cfa, 2], [small, 7, 12, cfa, 3], [large, 24, 9, undefined, 4]] as const) {
+      const s = source(seed, width, height, runs.radius);
+      const want = convolveSiteKernelRuns(s, width, height, runs, pattern), got = convolveSiteKernelRuns(s, width, height, runs, pattern, k);
+      expect(same(got, want), `radius ${runs.radius}, ${width} × ${height}`).toBe(true);
+      expect(got).not.toBe(want);
+    }
+  });
+
+  it("keeps its inputs apart from a site kernel's, and leaves to the JavaScript loop a refused sample or a rectangle over its share", async () => {
+    const k = await kit(), runs = discRuns(9), s = source(5, 20, 6, runs.radius), want = convolveSiteKernelRuns(s, 20, 6, runs, cfa);
+    expect(same(k.runs(s, 20, 6, runs, cfa, 2 ** 100)!, want)).toBe(true);
+    // A catalogue window fills the site kernels' memory between two convolutions of the same runs.
+    const d = inputs(9, 5, 3, 3, 400, 400), other = k.catalogue(5, 3 * 9 * 5);
+    other.window(d.material, d.factor, d.points, d.spectra); other.pair(d.first, d.second); other.site(0, 3 * 400 + 4, 400, 3, 3);
+    expect(same(k.runs(s, 20, 6, runs, cfa, 2 ** 100)!, want)).toBe(true);
+    const bad = s.slice(); bad[7] = Number.NaN;
+    expect(k.runs(bad, 20, 6, runs, cfa, 2 ** 100)).toBeUndefined();
+    expect(() => convolveSiteKernelRuns(bad, 20, 6, runs, cfa, k)).toThrow(IRRADIANCE_SAMPLE_REFUSAL);
+    // 1,000 × 1,000 outputs need about 24 MB, over the runs' 4 MiB: the JavaScript loop convolves them.
+    expect(k.runs(new Float64Array(0), 1000, 1000, runs, cfa, 2 ** 100)).toBeUndefined();
   });
 });
