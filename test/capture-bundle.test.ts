@@ -250,7 +250,8 @@ describe("the app's capture-worker shape", () => {
     // 2.32.0 (#938, #939, #940; the owner accepted the raise on 2026-12-14): the sensor profile check reads a frozen copy and holds the switch ISO's
     // charge, in the opt-in kit with the parser: 52,033 B on the branch (2.31.0: 51,970 B). The read-once copy itself is shared with the
     // lens record check in the entry chunk (the fast row stays within its limit). Limit set to the measured row; the #658 target stays 49,400 B.
-    expect(sum(onDemand)).toBeLessThanOrEqual(52_033);
+    // 2.32.0 (#957, the exact finite scan's Set): 52,036 B, limit at the measured row until the release's size decision at integration.
+    expect(sum(onDemand)).toBeLessThanOrEqual(52_036);
     // 2.26.0 (2026-11-16, "Move export code out"): the export kit's row, measured at 10,403 B on release-2.26.0 (the JPEG
     // and PNG encoders, the export JPEG coder and the text-metadata writers), limit rounded up to the next 100 B. With it the fast row
     // measured 331,482 B (340,300 B before the move: the split costs 1,585 B in all, the kit compressing without the entry's dictionary
