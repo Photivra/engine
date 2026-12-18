@@ -3,8 +3,9 @@
  * #825: the catalogue lens's field grid with `sensor.antiAliasing`. The capture passes the filter's spots joined to the box aperture's
  * nodes as query offsets (each aperture node o and spot s as one offset o − s/p, weight w_s/N²). The reference is each offset's own
  * exact kernels and tap points (`exactKernels` with offsets), the exact method's sum. Fast requests only (2.31.0): the fast figures
- * (4 cells) 2e-3 of the peak and 3 % from 1/15 of the peak. An exact request with the filter keeps the exact method: its grid with the
- * spots (one kernel per site for all of them) is over 1e-3 of the peak for accepted values, and the edge check does not see it.
+ * (4 cells) 2e-3 of the peak and 3 % from 1/15 of the peak. #907: an exact request with the filter takes the exact grid with one
+ * kernel per spot (`spots`); with one kernel per site for all of them it was over 1e-3 of the peak for accepted values, and the edge
+ * check did not see it.
  *
  * #826: the veiling glare (`lens.catalogue.flare`) with the filter. Each case without the box aperture also reads the veiled values,
  * (1 − g)·μ + g·Σ A_c·Ē, the exact request's (each spot's exact kernels, the frame mean over every site's lattice point) against the
@@ -16,7 +17,7 @@ import { loadavg } from "node:os";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { GENERIC_LENS_CATALOGUE, resolveSensorProfile, type SimulateCaptureOptions } from "../src/index.js";
 import { catalogueFastAssumptions, createCatalogueLensSignal, setCatalogueLensSignalTestHook, type CatalogueLensSignalInput } from "../src/facade/catalogue-lens-signal.js";
-import { catalogueExactGrid } from "../src/facade/catalogue-lens-grid-exact.js";
+import { catalogueExactGrid, catalogueSpotSignals } from "../src/facade/catalogue-lens-grid-exact.js";
 import { scaledTimeout } from "./helpers/test-timeout.js";
 import { catalogueSignalInput, describeDifference, exactValues, exactValuesTogether, gridDifference, partSites } from "./helpers/catalogue-grid-bound.js";
 import { bound, CHARTS, glare, PARTS_768, request, WHOLE, withSpots } from "./helpers/catalogue-anti-aliasing-bound.js";
@@ -81,16 +82,40 @@ describe("#825, #826: the fast grid with the filter's spots holds the fast bound
   }, scaledTimeout(100_000));
 });
 
-describe("#825: why an exact request with the filter keeps the exact method (2.31.0)", () => {
-  it("PV 800 9 f/9 with comaWaves 2, whole 192 × 128, \"fine\": the exact grid with the spots is over 1e-3 of the peak; the edge check does not see it", async () => {
+/** #907: the four-spot filter's spots, each with its own grid kernel. */
+const FOUR = { count: 4, combine: catalogueSpotSignals };
+
+describe("#907: an exact request with the filter gives each spot its own grid kernel", () => {
+  it("PV 800 9 f/9 with comaWaves 2, whole 192 × 128, \"fine\": one kernel for every spot is over 1e-3 of the peak, one per spot far within it and within the edge check", async () => {
     const options = request("pv-800-9", 9, 192, CHARTS.fine, false, 1, 20);
     const input = withSpots(await catalogueSignalInput({ ...options, lens: { catalogue: { kind: "pv-800-9", fast: true, values: { comaWaves: 2 } }, fNumber: 9 } as never }));
-    const sites = partSites(WHOLE, input.nativeWidth, input.nativeHeight), d = gridDifference(input, sites, exactValues(input, sites), 0.2, { exactGrid: catalogueExactGrid });
-    const check = createCatalogueLensSignal({ ...input, exactGrid: catalogueExactGrid }).grid.exact!;
-    console.log(describeDifference("exact grid with spots, comaWaves 2", d) + `; edgeDifference ${check.value.edgeDifference.toExponential(2)}`);
-    expect(d.ofPeak).toBeGreaterThan(1e-3);
+    const sites = partSites(WHOLE, input.nativeWidth, input.nativeHeight), exact = exactValues(input, sites);
+    const one = gridDifference(input, sites, exact, 0.2, { exactGrid: catalogueExactGrid }), perSpot = gridDifference(input, sites, exact, 0.2, { exactGrid: catalogueExactGrid, spots: FOUR });
+    const signal = createCatalogueLensSignal({ ...input, exactGrid: catalogueExactGrid, spots: FOUR }), check = signal.grid.exact!;
+    console.log(describeDifference("exact grid, one kernel for the spots", one) + "; " + describeDifference("one kernel per spot", perSpot) + `; edgeDifference ${check.value.edgeDifference.toExponential(2)}`);
+    expect(one.ofPeak).toBeGreaterThan(1e-3);
+    expect(perSpot.ofPeak).toBeLessThan(1e-4);
+    // The edge check's figure now bounds the difference (it measures the grid's blend, the approximation left).
     expect(check.over).toBe(false);
+    expect(check.value.edgeDifference).toBeGreaterThan(perSpot.ofPeak);
+    // The spots share one grid: as many grid kernels as one spot's signal resolves, and every spot's lookups.
+    for (const [x, y] of [[0, 0], [96, 64], [191, 127]] as const) signal.site(x, y);
+    const single = createCatalogueLensSignal({ ...input, exactGrid: catalogueExactGrid, queryOffsets: input.queryOffsets!.filter((_, k) => k % 4 === 0) });
+    for (const [x, y] of [[0, 0], [96, 64], [191, 127]] as const) single.site(x, y);
+    expect(signal.grid.resolved).toBeGreaterThanOrEqual(single.grid.resolved);
+    expect(signal.grid.resolved).toBeLessThanOrEqual(2 * single.grid.resolved);
+    expect(signal.lookups).toBe(4 * single.lookups);
   }, scaledTimeout(120_000));
+
+  it("a window and a one-spot filter: the spots' sum reads the same values in a window as outside one, and one spot takes the plain grid", async () => {
+    const input = withSpots(await catalogueSignalInput(request("pv-50-1.8", 1.8, 48, CHARTS.check64, false, 1, 3)));
+    const a = createCatalogueLensSignal({ ...input, spots: FOUR }), b = createCatalogueLensSignal({ ...input, spots: FOUR });
+    b.window(4, 4, 20, 12);
+    for (const [x, y] of [[5, 5], [12, 8], [19, 11]] as const) expect(Object.is(a.site(x, y), b.site(x, y))).toBe(true);
+    const one = { ...input, queryOffsets: [{ x: 0.4, y: 0, weight: 1 }] };
+    // One spot: the plain grid with the kernel blended at the spot's point.
+    expect(Object.is(createCatalogueLensSignal({ ...one, spots: { count: 1, combine: catalogueSpotSignals } }).site(10, 10), createCatalogueLensSignal({ ...one, kernelShift: { x: 0.4, y: 0 } }).site(10, 10))).toBe(true);
+  }, scaledTimeout(60_000));
 });
 
 describe("#826: the veil with the filter against a brute-force reference", () => {
@@ -121,6 +146,10 @@ describe("#825: the assumption names the filter's spots", () => {
   it("adds the sentence only with spots", () => {
     const run = { columns: 5, rows: 5, resolved: 25, verificationRelativeDifference: 1e-4, subdivisions: 4 };
     expect(catalogueFastAssumptions({ ...run, spots: 4 })[1]!.explanation).toContain("With sensor.antiAliasing (#825) the filter's 4 spots join the aperture nodes");
+    expect(catalogueFastAssumptions({ ...run, spots: 4 })[1]!.explanation).toContain("each site's one kernel serves all of them");
+    // #907: an exact request (the exact grid's report) gives each spot its own kernel.
+    const exact = { value: { kinkLines: 0, edgeDifference: 1e-5, tolerance: 1e-3 }, over: false, text: "" };
+    expect(catalogueFastAssumptions({ ...run, spots: 4, exact })[1]!.explanation).toContain("each spot takes its own grid kernel (#907)");
     expect(catalogueFastAssumptions(run)[1]!.explanation).not.toContain("antiAliasing");
   });
 });

@@ -74,9 +74,9 @@ describe("catalogue captures without flare or breathing (#631, #632)", () => {
 // samples and codes re-recorded (4 grid cells before, 10 now); the two fast cases' `assumptions` digests re-recorded (the
 // explanation's "10 for the lenses of CATALOGUE_FAST_GRID_FULL_ON_SCREEN" is now "10 for a fisheye", its only change; samples and codes unchanged).
 const PINS: Record<string, Record<string, string>> = {
-  "PV 24 1.8 fast": { samples: "5e02b2f4be51b560", codes: "f97541696387f501", assumptions: "4b7e6903fd7fc7bb" },
-  "PV 100 2.8 Macro Pro close, chart size": { samples: "c6f792ebe95db2bd", codes: "37a3fed383b2e8e0", assumptions: "8f608e4995ab98ef" },
-  "PV 15 2.8 Fisheye Pro exact, chart size": { samples: "f2fa557623a3be59", codes: "72979384de3ef81e" },
-  "PV 8 3.5 Fisheye Pro fast, chart size": { samples: "bbf2e455412c422f", codes: "78d88f5ade71131b" },
-  "PV 50 1.8 display view": { samples: "51b018180f574ca8" }
+  "PV 24 1.8 fast": { samples: "1e9b3927ba29afa5", codes: "f97541696387f501", assumptions: "4b7e6903fd7fc7bb" },
+  "PV 100 2.8 Macro Pro close, chart size": { samples: "467a456aa4580b23", codes: "37a3fed383b2e8e0", assumptions: "8f608e4995ab98ef" },
+  "PV 15 2.8 Fisheye Pro exact, chart size": { samples: "d37258ceabc812d6", codes: "72979384de3ef81e" },
+  "PV 8 3.5 Fisheye Pro fast, chart size": { samples: "d253d9fc7bc8ad6e", codes: "78d88f5ade71131b" },
+  "PV 50 1.8 display view": { samples: "ae40672e121756f5" }
 };

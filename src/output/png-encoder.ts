@@ -179,23 +179,27 @@ export function deflateZlib(data: Uint8Array, mode: "stored" | "fixed-huffman"):
     // LSB-first bit accumulator; at most 7 bits stay pending, and no single write exceeds 18 bits.
     let accumulator = 0b011, bits = 3; // BFINAL = 1, BTYPE = 01 (fixed Huffman)
     const window = DEFLATE_WINDOW, mask = window - 1, head = new Int32Array(1 << 15).fill(-1), previous = new Int32Array(window).fill(-1);
+    // #901: the three bytes at each position in the window, so a chain entry whose bytes differ (a hash collision) is skipped
+    // with one read. Only a match of 3 or more bytes is ever written, and the longest match is still the first one in chain
+    // order, so skipping entries that cannot reach 3 bytes leaves every chosen match, and the bytes, unchanged.
+    const trigram = new Int32Array(window);
     // Hash of the 3 bytes at i: ((data[i] << 10) ^ (data[i + 1] << 5) ^ data[i + 2]) & 0x7fff. It rolls exactly as
     // h(i + 1) = ((h(i) << 5) ^ data[i + 3]) & 0x7fff, because the mask drops every bit of data[i] after the shift.
     const hashed = n - 2; // positions i < hashed have three bytes to hash
     let h = n >= 2 ? ((data[0]! << 5) ^ data[1]!) & 0x7fff : 0;
     for (let i = 0; i < n;) {
-      let bestLength = 0, bestDistance = 0;
+      let bestLength = 2, bestDistance = 0; // a match must beat 2 bytes
       if (i < hashed) {
         h = ((h << 5) ^ data[i + 2]!) & 0x7fff;
-        const limit = Math.min(258, n - i);
-        for (let candidate = head[h]!, probes = 0; candidate >= 0 && i - candidate <= window && probes < 64; candidate = previous[candidate & mask]!, probes++) {
-          if (candidate >= i) break;
-          // A candidate that differs at index bestLength cannot be longer than the current best.
-          if (data[candidate + bestLength] !== data[i + bestLength]) continue;
-          let length = 0; while (length < limit && data[candidate + length] === data[i + length]) length++;
+        const limit = Math.min(258, n - i), bytes = (data[i]! << 16) | (data[i + 1]! << 8) | data[i + 2]!, lowest = i > window ? i - window : 0;
+        // Chain entries are strictly older positions (each is inserted after its own search), so the window bound also ends the chain.
+        for (let candidate = head[h]!, probes = 0; candidate >= lowest && probes < 64; candidate = previous[candidate & mask]!, probes++) {
+          // A candidate whose first three bytes differ, or that differs at index bestLength, cannot be longer than the current best.
+          if (trigram[candidate & mask] !== bytes || data[candidate + bestLength] !== data[i + bestLength]) continue;
+          let length = 3; while (length < limit && data[candidate + length] === data[i + length]) length++;
           if (length > bestLength) { bestLength = length; bestDistance = i - candidate; if (length === limit) break; }
         }
-        previous[i & mask] = head[h]!; head[h] = i;
+        previous[i & mask] = head[h]!; trigram[i & mask] = bytes; head[h] = i;
       }
       if (bestLength >= 3) {
         accumulator |= lengthCode[bestLength]! << bits; bits += lengthBits[bestLength]!;
@@ -203,7 +207,7 @@ export function deflateZlib(data: Uint8Array, mode: "stored" | "fixed-huffman"):
         accumulator |= distanceCode[bestDistance]! << bits; bits += distanceBits[bestDistance]!;
         const end = i + bestLength;
         for (i++; i < end; i++) {
-          if (i < hashed) { h = ((h << 5) ^ data[i + 2]!) & 0x7fff; previous[i & mask] = head[h]!; head[h] = i; }
+          if (i < hashed) { h = ((h << 5) ^ data[i + 2]!) & 0x7fff; previous[i & mask] = head[h]!; trigram[i & mask] = (data[i]! << 16) | (data[i + 1]! << 8) | data[i + 2]!; head[h] = i; }
         }
       } else {
         const symbol = data[i++]!;

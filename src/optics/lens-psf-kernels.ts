@@ -227,10 +227,18 @@ function resolveKernels(input: LensPsfConvolutionKernelsInput, ownedProfile: obj
  */
 export function resolveLensSampledPsfKernelsAt(state: Omit<ResolveLensSampledPsfInput, "wavelengthNm">, wavelengthsNm: readonly number[]): readonly (readonly number[])[] {
   let first: ResolvedLensSampledPsfCore;
-  return wavelengthsNm.map((wavelengthNm, n) => (n ? LENS_PSF_RESOLVE_STEPS[1](first.profile, { coordinate: { ...first.query.coordinate,
-    wavelengthNm: requireInputFiniteAboveZero(wavelengthNm, "wavelengthNm") }, focus: first.query.focus }, keptBlend) :
-    first = LENS_PSF_RESOLVE_STEPS[0]({ ...state, wavelengthNm } as ResolveLensSampledPsfInput, keptBlend)).kernel.normalizedIntensity);
+  // #900: a later wavelength keeps the first's brackets on the other axes (the same coordinate there) and brackets its own
+  // wavelength as the resolver does (bracketAxis, the same value, path and errors).
+  return wavelengthsNm.map((wavelengthNm, n) => {
+    if (!n) return (first = LENS_PSF_RESOLVE_STEPS[0]({ ...state, wavelengthNm } as ResolveLensSampledPsfInput, keptBlend)).kernel.normalizedIntensity;
+    const coordinate = { ...first.query.coordinate, wavelengthNm: requireInputFiniteAboveZero(wavelengthNm, "wavelengthNm") };
+    return LENS_PSF_RESOLVE_STEPS[1](first.profile, { coordinate, focus: first.query.focus }, keptBlend,
+      { ...first.brackets, wavelengthNm: LENS_PSF_RESOLVE_STEPS[3](first.profile.axes.wavelengthNm, wavelengthNm, "wavelengthNm") }).kernel.normalizedIntensity;
+  });
 }
+
+/** #900: {@link keptBlend}'s buffers, kept between calls. */
+const BLEND = { values: [] as number[], x0s: new Int32Array(0), fxs: new Float64Array(0), kept: [] as Float64Array[] };
 
 /** Zero samples around each kept node kernel. */
 const PAD = 2;
@@ -248,8 +256,12 @@ const KEPT = new WeakMap<object, Float64Array>();
  * taking the floors and fractions once per column and per row.
  */
 function keptBlend(weighted: readonly WeightedNode[]): number[] {
-  const first = weighted[0]!.node.kernel, w = first.widthSamples, h = first.heightSamples, pw = w + 2 * PAD, values: number[] = new Array(w * h).fill(0);
-  const x0s = new Int32Array(w), fxs = new Float64Array(w), kept: Float64Array[] = [];
+  const first = weighted[0]!.node.kernel, w = first.widthSamples, h = first.heightSamples, pw = w + 2 * PAD;
+  // #900: the blend's buffers are kept between calls (it runs to completion, and its caller normalizes the values into a new array
+  // before the next blend); values starts from +0 as before.
+  if (BLEND.x0s.length < w) { BLEND.x0s = new Int32Array(w); BLEND.fxs = new Float64Array(w); }
+  const values = BLEND.values, x0s = BLEND.x0s, fxs = BLEND.fxs, kept = BLEND.kept;
+  values.length = w * h; values.fill(0); kept.length = 0;
   let targetX = 0, targetY = 0;
   for (const { node, weight } of weighted) {
     let k = KEPT.get(node);

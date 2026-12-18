@@ -8,8 +8,9 @@
  *    src/api/ (scripts/lib/browser-surface.mjs, #695).
  * 2. Every src/ module that package.json's `files` would publish must be reached by that walk, so no loading style can
  *    hide shipped code from step 1 (`capture-12`).
- * 3. #659: no file under src/ imports, fetches, compiles or instantiates WebAssembly, and only the files in
- *    WEBASSEMBLY_MENTION_ALLOWLIST mention it at all (scripts/lib/webassembly-boundary.mjs).
+ * 3. #659: no file under src/ imports, fetches, compiles or instantiates WebAssembly but the kernel kit's loader (#897,
+ *    WEBASSEMBLY_LOADERS, which compiles the embedded module), and only the files in WEBASSEMBLY_MENTION_ALLOWLIST mention it at all
+ *    (scripts/lib/webassembly-boundary.mjs).
  * 4. Type-check src/ (src/api/ excepted) without Node's type definitions (tsconfig.browser.json), so a Node global such
  *    as `process`, `Buffer` or `__dirname` fails here rather than in a browser.
  */
@@ -19,7 +20,7 @@ import path from "node:path";
 import { stdout } from "node:process";
 import ts from "typescript";
 import { unvisitedPublished, walkSourceGraph } from "./lib/browser-surface.mjs";
-import { WEBASSEMBLY_MENTION_ALLOWLIST, findWebAssemblyUse, mentionsWebAssembly } from "./lib/webassembly-boundary.mjs";
+import { WEBASSEMBLY_LOADERS, WEBASSEMBLY_MENTION_ALLOWLIST, findWebAssemblyUse, mentionsWebAssembly } from "./lib/webassembly-boundary.mjs";
 
 const sourceRoot = path.resolve("src");
 const { visited, violations } = walkSourceGraph(path.join(sourceRoot, "index.ts"), {
@@ -40,7 +41,7 @@ const mentions = [];
 for (const file of sources) {
   const relative = file.slice("src/".length);
   const text = readFileSync(file, "utf8");
-  for (const hit of findWebAssemblyUse(text, { allowNodeBuiltins: relative.startsWith("api/") })) {
+  for (const hit of findWebAssemblyUse(text, { allowNodeBuiltins: relative.startsWith("api/"), loader: WEBASSEMBLY_LOADERS.includes(relative) })) {
     violations.push(`${relative} ${hit}: engine modules must not import or instantiate WebAssembly (#659).`);
   }
   if (mentionsWebAssembly(text)) mentions.push(relative);

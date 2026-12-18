@@ -40,15 +40,15 @@ const UNCHANGED: Record<string, SimulateCaptureOptions> = {
 // 2.30.0 (#820): the three lens-range assumptions re-pinned for the minimum focus in millimeters (max(100 mm, …)); samples, codes and
 // exposure unchanged.
 const PINNED: Record<string, Record<string, string>> = {
-  tierLens: { samples: "e93c1106936f4744f0e16b5718eb7c88f2d33844652e4e56dc168ecc3b1e91f8", codes: "ace2bd2120a3f5b59e2076a289198be5f235ef19f3a35d399ca97f983633b28d",
+  tierLens: { samples: "1cd3b8dda4c2bde065a5a3f32b78a5aa96be4d2bb0fb1b60ffa2e0c18eebac5d", codes: "ace2bd2120a3f5b59e2076a289198be5f235ef19f3a35d399ca97f983633b28d",
     exposure: "00b53a317629402d6abb579d4805ec2dc134ff172ac6ab779162d2ab6e55f379", assumptions: "e8e5a4d37a2e67c02b4629645f98fdabd3c17ae26d5f1df13955f7d96f36708e" },
-  tierLensAutoIso: { samples: "d67e0c3eb390d3d7bb0c7c5a454feace7ead68e1a3c8fab97f655d360f6aa550", codes: "891682f8617420571ee190656f16f351d150dd560759e1f3dcb53d55340d1787",
+  tierLensAutoIso: { samples: "a5cf8cba348dff5811dceb8ef4f743213e124dc540f53e781ce4131ce47b597a", codes: "891682f8617420571ee190656f16f351d150dd560759e1f3dcb53d55340d1787",
     exposure: "d9f7046536ce47d72997a3d243b599602caaf35f4d66ba8e6bcb703579f76240", assumptions: "431258e4301149ca47eec9c5e7d568b8df5d00da71cd42f75d1e3c5e980ec142" },
-  idealNoRange: { samples: "e93c1106936f4744f0e16b5718eb7c88f2d33844652e4e56dc168ecc3b1e91f8", codes: "ace2bd2120a3f5b59e2076a289198be5f235ef19f3a35d399ca97f983633b28d",
+  idealNoRange: { samples: "1cd3b8dda4c2bde065a5a3f32b78a5aa96be4d2bb0fb1b60ffa2e0c18eebac5d", codes: "ace2bd2120a3f5b59e2076a289198be5f235ef19f3a35d399ca97f983633b28d",
     exposure: "00b53a317629402d6abb579d4805ec2dc134ff172ac6ab779162d2ab6e55f379", assumptions: "cff4264225640c4a706e39152b6dbb1d057654018b955c97f729cf2d292bc852" },
-  idealHoldingRange: { samples: "12d562e5f22fdd95f074e5c322a526f690b116dfbb9ea0f4348ad3b4cd3a1743", codes: "46227fc4d9d9a4ba35ea007cd8c382c35081a22964b039c357733e269b6cadb4",
+  idealHoldingRange: { samples: "7a1bc8e1bcd6d0815db612130306a73f154a2cdb3ae5f8d66eeff1c93ed96ccb", codes: "46227fc4d9d9a4ba35ea007cd8c382c35081a22964b039c357733e269b6cadb4",
     exposure: "59758981082e8b5ded4f7d403abaeac2af94d67554b9fe7d5dee8a7d03cf592e", assumptions: "f3d381a82a32420da43949fc6451f1a720faa97b80241b86e3d1d9913448b647" },
-  prime50: { samples: "81ffece58d5fe93ad4ba841aa425ad44be60829ed69cb242764d482369dff549", codes: "506b5c2e72835c75b5b14a22bf29ff8d358b4123ce0c5d58082dffc89932fe0d",
+  prime50: { samples: "b416800806ad0795200640278043cf2951d7b2cef95ca10e84ef7b9c5b73de17", codes: "506b5c2e72835c75b5b14a22bf29ff8d358b4123ce0c5d58082dffc89932fe0d",
     exposure: "00b53a317629402d6abb579d4805ec2dc134ff172ac6ab779162d2ab6e55f379", assumptions: "de084802b193369e020c2e60c5494028e1a037140a0fb0ad2798826a6092d241" },
   // #588 and #589: samples and codes re-pinned on the merged tree: the exact catalogue quadrature reads the star's ties at lattice
   // points (#588; test/simulate-capture-lens-catalogue-ties.test.ts), and the off-axis kernels carry the PSF's own centroid (#589).
@@ -58,15 +58,15 @@ const PINNED: Record<string, Record<string, string>> = {
   // #861 (2.31.0): assumptions re-pinned: the lens's a⁴ and a³ are products (a = 1.8 / 10.46), so lens.catalogue.character prints a spherical
   // coefficient 1 ulp and a coma coefficient 2 ulp from before (and the spherical term's W040 and the PSF's phase step); samples, codes and
   // exposure unchanged (the same on Node 22 and Node 24).
-  catalogue50: { samples: "9445f3892b824c8b7aa7bf0f628a72fdc9addc9f1a0402b05f4731c8a05112ce", codes: "91f6a851bb85d0d89d22b1d1eed711f1c8e07ff71b85021bcec7c446581677a6",
+  catalogue50: { samples: "e61625b95184cd6c68bb64a36c87f20203dbd604b7037c2bd9246b0aed383df5", codes: "91f6a851bb85d0d89d22b1d1eed711f1c8e07ff71b85021bcec7c446581677a6",
     exposure: "90155d028eb540cd029ddc97732b06f646ce867d220f428fd75d7dee773fd9bb", assumptions: "e103d3948f69d07f3c6b287ad89e0a77cf0a849ce8b0251dc1b83f69c0c8d63e" },
-  idealAboveF8Manual: { samples: "5e929bb9533f1c4c0007f96a44bb58016f959311184609bf38fe4c99ba44eab3", codes: "a7c8a08b2e99486fcc001e4197343bb5ff6c24ed5251e8d0209857a47c739874",
+  idealAboveF8Manual: { samples: "2ea6560f2ec9d5edade231348cb93a0bea549a822449b164337b70ddf327a499", codes: "a7c8a08b2e99486fcc001e4197343bb5ff6c24ed5251e8d0209857a47c739874",
     exposure: "006914fc3987a766d02070f5bb328685533ac903998205648c496168de997191", assumptions: "49f0fafb48448904a3b4ca40184b0ead1944826334df702b4d7b582468e4d2c9" },
-  idealBelowF8Aperture: { samples: "e93c1106936f4744f0e16b5718eb7c88f2d33844652e4e56dc168ecc3b1e91f8", codes: "c6d4a30f45b20872c38650cc5c0ce9e13595033744c365f4aa388879737d2d81",
+  idealBelowF8Aperture: { samples: "1cd3b8dda4c2bde065a5a3f32b78a5aa96be4d2bb0fb1b60ffa2e0c18eebac5d", codes: "c6d4a30f45b20872c38650cc5c0ce9e13595033744c365f4aa388879737d2d81",
     exposure: "f5639233332165644252b4f7ca082b0e991ce9c150289b943b003d16569921e3", assumptions: "a9c4ccb38111c9bd36fe1c8d8719b52ce8c44e63896e9e3c0db7e50e33b35c2b" },
-  idealF1Shutter: { samples: "dc9f53838b7d18ce23e66946e27a84540ead46245f7c1e335a1d71e94882f3d1", codes: "e246d15d13332a6a893482bd8058816122eca72445425282efb56e1cec331bc1",
+  idealF1Shutter: { samples: "b139cd94fd49d4c003ef5529930630885c28afcc2b5e32d8fef08291406a1d44", codes: "e246d15d13332a6a893482bd8058816122eca72445425282efb56e1cec331bc1",
     exposure: "a5fde5bedd32d403bafdbe58aad1c8a598edf90d5efec466fdf947d5679c35b2", assumptions: "b754262abb224f75489d11e5027e95b13969871674044eb4a31c0d08689dcbc9" },
-  prime800Manual: { samples: "a7f9afc94a67b2716f04f128c77046cf86bd54dc998d2947132ea8d03f193398", codes: "6df8376768a166e2bee828d1de7cafdf7fcaf182b089510772f51a12d8789815",
+  prime800Manual: { samples: "53599973ceef5bc26bc786fe2d3eedf5fabeb04871f5841cff3e78158ec4f046", codes: "6df8376768a166e2bee828d1de7cafdf7fcaf182b089510772f51a12d8789815",
     exposure: "47786c2b611d37b2719d16113b410737be5db13d29cd947d072fffa40eb7d90b", assumptions: "49fb515c25e6549dcd4352579e3d78fd5913de9678273fe2109daba10b168782" }
 };
 

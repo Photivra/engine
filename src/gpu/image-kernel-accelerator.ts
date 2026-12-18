@@ -9,10 +9,10 @@
  * A requested WebGPU backend falls back to the CPU only if the caller chose
  * `fallback: "cpu-reference"`. The result label then names the backend that actually ran, and why.
  * The simple form `{ webgpu: true | false }` chooses the backend with one boolean, and `setWebGpuEnabled(false)`
- * (webgpu-switch.ts) keeps the whole realm on the CPU whatever callers ask. See docs/WEBGPU.md.
+ * (setBackends / setWebGpuEnabled, src/core/backends.ts) keeps the whole realm on the CPU whatever callers ask. See docs/WEBGPU.md.
  */
 import { InvalidConfigurationError } from "../core/configuration-error.js";
-import { getWebGpuEnabled } from "./webgpu-switch.js";
+import { getWebGpuEnabled } from "../core/backends.js";
 import { InvalidScientificResultError } from "../core/validation.js";
 import { requireAllowlistedRecord } from "../core/record-validation.js";
 import { createHostYieldGate } from "../capture/host-yield-cadence.js";

@@ -237,9 +237,15 @@ export function matrixDrift({ ciText, publishText, supportText, enginesNode }, a
   if (!/node-version: \$\{\{ steps\.newest\.outputs\.version \|\| matrix\.node-version \}\}/.test(ciText))
     errors.push("The `test` job must set up the resolved newest stable release for the `node` leg, else its matrix value.");
 
-  // Every publish.yml job but `conformance` runs on the tooling major; that job only looks up webgpu.yml's proofs, which are
-  // named by webgpu.yml's Node.js release, so it uses webgpu.yml's selector (checked in workflowRuleErrors, #713).
-  const publishVersions = [...workflowJobs(publishText)].filter(([job]) => job !== "conformance")
+  // Every publish.yml job but `conformance` and `lines` runs on the tooling major; `conformance` only looks up webgpu.yml's
+  // proofs, which are named by webgpu.yml's Node.js release, so it uses webgpu.yml's selector (checked in workflowRuleErrors,
+  // #713); `lines` runs each line's full test parts (#956), so its matrix is the `test` matrix.
+  const lines = jobNodeVersions(publishText, "lines");
+  if (JSON.stringify(lines.matrix) !== JSON.stringify(legs))
+    errors.push(`publish.yml's \`lines\` job (${lines.matrix?.join(", ")}) must test every line of the \`test\` matrix (${legs.join(", ")}) (#956).`);
+  if (!/needs: \[[^\]]*\blines\b[^\]]*\]/.test(workflowJobs(publishText).get("publish") ?? ""))
+    errors.push("publish.yml's `publish` job must need `lines`: every line's full test parts on the published tree (#956).");
+  const publishVersions = [...workflowJobs(publishText)].filter(([job]) => job !== "conformance" && job !== "lines")
     .flatMap(([, block]) => [...block.matchAll(/^\s+node-version:\s*["']?([^"'\s]+)["']?\s*$/gm)].map((m) => m[1]));
   if (publishVersions.length === 0 || publishVersions.some((v) => v !== String(roles.toolingMajor)))
     errors.push(`publish.yml must pin tooling major ${roles.toolingMajor}; found ${publishVersions.join(", ") || "none"}.`);

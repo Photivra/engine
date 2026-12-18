@@ -270,7 +270,8 @@ test("it builds the site, serves it on 127.0.0.1 only, and serves the build's by
   assert.equal(lines[1], "Mode: as a pull request builds it. (Use --release to see what a tag would publish.)");
   assert.equal(lines[2], "Building the site ...");
   assert.match(lines[3], /^Built \d+ pages into .*_site\/ in \d+ s\.$/u);
-  assert.match(lines[4], new RegExp(`^Publication guard: a push to main would (not )?deploy \\(.*${version.replaceAll(".", "\\.")}.*\\)\\.$`, "u"));
+  // The guard names the package version, or (with an "Unreleased" changelog section on top, as between releases) that section.
+  assert.match(lines[4], new RegExp(`^Publication guard: a push to main would (not )?deploy \\((.*${version.replaceAll(".", "\\.")}.*|the newest changelog section, "Unreleased", is not a released version)\\)\\.$`, "u"));
   assert.equal(lines[5], `Serving ${relative(root, join(folder, "_site")).replaceAll("\\", "/")}/ at http://127.0.0.1:${port}/ (this computer only).`);
   assert.equal(lines.length, 6, "not a terminal: no Return line");
   assert.equal(handle.origin, `http://127.0.0.1:${port}`);

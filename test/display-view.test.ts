@@ -16,11 +16,12 @@ import { displayViewDigests } from "./helpers/display-view-digests.js";
 interface Lock { samples: string; internals: string }
 const ARM64_DISPLAY_VIEW_HASHES: Readonly<Record<string, string>> = {
   // #697: the internals locks whose bytes differ on arm64 (the samples locks are the same on both). Re-recorded for #732.
-  "bef9689c1c9c997368a3e9a2658df65584bd066bccefae0e604d37553d3eb0df": "0dc4b29c250bffca3cc437e5d343ab60cc01639d08200527c9870ea2ac148a13",
-  "8d827f27aff1812d9a61ac744177989944584feaedc91aa518225f19e5e52ee8": "7059af9c31ea3d5ed5964aab51c506b7991cd6503ad373a28c4e650173730353",
-  "f96c46a24ad84f23b4427e23a2be738bed9f29391b458cbb91f75673fec3649a": "1a025aff25f12ed65401e13d14cdc3d1e5beec24cb7bfee67552090dfb3515d5",
-  "a78e38b3f01b8c1fec1a7ce1a5f50464cae5e33c175749941e08afa21ef0b4b4": "127c1db2455806ee6c2e54ef8564055784de1eeb191d6633b24221d0c7f4eca5",
-  "4582f7bb71f2ea1cdca403ea042a7c3b9a8b3fa05c48914c798bad4aa3b23b27": "c7b6a96d6bbcb44f059e86b13a5843280c2230ebafcc0712c0b0229f4d08b2e5"
+  // #942 (2.32.0): re-recorded on Linux arm64 (Node 26.15.1 under QEMU user-mode emulation; it reproduced main's arm64 locks first).
+  "d486281f67dbb29cb9a297853dd85a57e99df8b2e12c9871a149491116c19b51": "46860728b9e2d181a17211dd3dd7f394a7c5c9534414b282fa84ee3c8e767649",
+  "93e1475a8ccda10fa0ff0701b54ace3ac142fe223c2a5ba613dee233f09414f1": "e1cd785e452218e670c6ba87d18dbe3339b79dd1a4d257b5c3cb791dab391dc6",
+  "aed822141bf5908488d5d23d122a81500870632ad99ae0b46077c6584ff878fe": "716087f942a8d2017dd1b355832774eee14dd07924addca2a880ba25456eed66",
+  "df9cb74dde2e647b24d00c5b901f0eefd3959ab0f0145c52f7be365017a16347": "9dcc7985b7e3f987e69c48352b7f644747727c5d39fe731a7e7f774b30adfc56",
+  "df7b3c1aede9a558df9acb85c6e364fed1ba97548f2bbca573b680a9e0cfdcfa": "0bbaee5685745a01b8f132d54b75b583bcdd33bcadc13cce279a0085b97d9aff"
 };
 
 const decode = (code: number, maximum: number): number => { const e = code / maximum; return e <= 0.04045 ? e / 12.92 : ((e + 0.055) / 1.055) ** 2.4; };
@@ -261,22 +262,22 @@ describe("simulateDisplayView", () => {
     const rings = (p: { u: number; v: number }): number => { const t = 20 * (p.u * p.u + p.v * p.v), f = t - Math.floor(t); return 0.1 + 0.6 * (f < 0.5 ? 2 * f : 2 - 2 * f); };
     const cases: [SimulateCaptureOptions, SimulateDisplayViewOptions, Lock][] = [
       [{ scene: { preset: "siemens-star" }, lens: { fNumber: 8, diffraction: "circular-aperture" }, sensor: { pixelPitchMicrometers: 1.4, antiAliasing: { kind: "four-spot" } },
-        output: { width: 400, height: 300 } }, { width: 20, height: 15 }, { samples: "5406d4f872753f1ed54e9f486114d7ce826e7658741686baaf09e281dc0ee749", internals: "bef9689c1c9c997368a3e9a2658df65584bd066bccefae0e604d37553d3eb0df" }],
+        output: { width: 400, height: 300 } }, { width: 20, height: 15 }, { samples: "39dec138429525f2ad73cb24ca0fa7b431db071b8d1cd331b5b8099e1ef1ccc2", internals: "d486281f67dbb29cb9a297853dd85a57e99df8b2e12c9871a149491116c19b51" }],
       [{ scene: { preset: "uniform", reflectance: 0.18 }, lens: { fNumber: 8, diffraction: "circular-aperture" }, exposure: { iso: 1600, shutterSeconds: 1 / 2000 },
-        sensor: { pixelPitchMicrometers: 1.4 }, output: { width: 200, height: 150, demosaic: "ahd" } }, { width: 10, height: 8 }, { samples: "e47ce7451de7dc9fc6d3e3e9e919f2c73f6211a4a867e44299752fc921bc36db", internals: "8d827f27aff1812d9a61ac744177989944584feaedc91aa518225f19e5e52ee8" }],
+        sensor: { pixelPitchMicrometers: 1.4 }, output: { width: 200, height: 150, demosaic: "ahd" } }, { width: 10, height: 8 }, { samples: "bc1d264dd44debeba66aca79a2c646b70c1cd6644a2c0351f36abeb0fc6c2719", internals: "93e1475a8ccda10fa0ff0701b54ace3ac142fe223c2a5ba613dee233f09414f1" }],
       [{ scene: { preset: "patches", patches: [{ patchId: "a", reflectance: red }, { patchId: "b", reflectance: 0.5 }], columns: 2 }, chartSize: { widthM: 0.002, surroundReflectance: 0.3 },
         lens: { diffraction: "circular-aperture" }, sensor: { pixelPitchMicrometers: 2 }, output: { width: 60, height: 40, borderHandling: "mirror" } }, { width: 12, height: 8 },
-      { samples: "b8f2304d4471d75bf4cc7e3f502fa88543ab6fe09e1584ec4258e774428d2d57", internals: "f96c46a24ad84f23b4427e23a2be738bed9f29391b458cbb91f75673fec3649a" }],
+      { samples: "3ec02bbaffbd8268c1aeaff7d9249dd5946bcc384fd2578a3938d611f518881e", internals: "aed822141bf5908488d5d23d122a81500870632ad99ae0b46077c6584ff878fe" }],
       [{ scene: { kind: "reflectance-function", sceneId: "rings", evaluate: rings }, lens: { diffraction: "circular-aperture" },
-        sensor: { pixelAperture: { kind: "box", samplesPerAxis: 2 } }, output: { width: 48, height: 32 } }, { width: 12, height: 8 }, { samples: "ac6f912cd0be6d58f7bde04a4150dde75752ab57734a1bb820a1120e279667c5", internals: "a78e38b3f01b8c1fec1a7ce1a5f50464cae5e33c175749941e08afa21ef0b4b4" }],
+        sensor: { pixelAperture: { kind: "box", samplesPerAxis: 2 } }, output: { width: 48, height: 32 } }, { width: 12, height: 8 }, { samples: "81f26a30d9bff8147f7483873873c6cee8cc3d2eb4e81a9a89d2eacc0a9bd150", internals: "df9cb74dde2e647b24d00c5b901f0eefd3959ab0f0145c52f7be365017a16347" }],
       [{ scene: { preset: "dead-leaves" }, lens: { fNumber: 11, diffraction: "circular-aperture" }, sensor: { pixelPitchMicrometers: 4 },
         output: { width: 300, height: 200, demosaic: "ahd", toneCurve: "positive-reinhard-per-channel" } }, { width: 30, height: 20, region: { x: 5, y: 4, width: 9, height: 7 }, format: "srgb-16" },
-      { samples: "df718aef04c925ebdb0dcef7ebe3780585c22948011f74ce0c212ece67dab7b4", internals: "4582f7bb71f2ea1cdca403ea042a7c3b9a8b3fa05c48914c798bad4aa3b23b27" }],
-      [{ scene: { preset: "dead-leaves" }, sensor: { pixelPitchMicrometers: 2 }, output: { width: 300, height: 200 } }, { width: 30, height: 20 }, { samples: "494a5750cead031184c5b56ece2f183f6ab62b2abc3eefc29fb6578259e26e41", internals: "61fb99997bb6c0fb46865e9c1378857ceded90f1a6e8a3bf4427f36238e32a7e" }]
+      { samples: "8f7d1ba3f0bbaff59575f45d4e35e35966fd63a599c73bc09a9a9006e41a192d", internals: "df7b3c1aede9a558df9acb85c6e364fed1ba97548f2bbca573b680a9e0cfdcfa" }],
+      [{ scene: { preset: "dead-leaves" }, sensor: { pixelPitchMicrometers: 2 }, output: { width: 300, height: 200 } }, { width: 30, height: 20 }, { samples: "ebcee09b3b6fb62de3ddf90c81851be65d7bdd1d04640308e54ce25316aa276a", internals: "eb94e4443724e7a5bd1ce650ee4e1f5bf60ff9d7eb8a1b7d230f2b28263c757e" }]
     ];
     const recorded: unknown[] = [];
     for (const [k, [options, view, lock]] of cases.entries()) {
-      const { result, internals } = await simulateDisplayViewWithInternals(options, view);
+      const { result, internals, signalInput } = await simulateDisplayViewWithInternals(options, view);
       const diagnostics: Partial<typeof result.diagnostics> = { ...result.diagnostics };
       delete diagnostics.timingsMs;
       // #395: diagnostics.fast is additive; it is checked on its own and left out of the recorded digests.
@@ -287,6 +288,10 @@ describe("simulateDisplayView", () => {
       // #533: diagnostics.highlight is additive too (it changes no sample); it is checked on its own and left out of the digests.
       expect(diagnostics.highlight).toEqual({ saturatedPixelCount: internals.saturatedPixelCount, statistic: "expected-value" });
       delete diagnostics.highlight;
+      // 2.32.0 (#948): diagnostics.kernels is additive too; checked on its own and left out of the digests. The kernel kit ran where the
+      // view's CPU signal had it (#898, #903): the same bytes either way (test/kernels-diffraction.test.ts).
+      expect(diagnostics.kernels).toEqual(signalInput.kernelKit ? { requested: "auto", backend: "wasm-simd128", reason: null } : { requested: "auto", backend: "js", reason: "no-kernel" });
+      delete diagnostics.kernels;
       const got = displayViewDigests(result.image.samples, [internals.expected, internals.noiseStd], JSON.stringify(diagnostics));
       if (process.env.RECORD_DISPLAY_VIEW_HASHES === "1") { recorded.push([k + 1, got]); continue; }
       for (const key of ["samples", "internals"] as const)

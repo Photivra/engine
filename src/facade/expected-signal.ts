@@ -10,6 +10,7 @@ import { InvalidConfigurationError } from "../core/configuration-error.js";
 import type { ImagePlaneSignalScene } from "./scene-radiance.js";
 import { createSiteKernelRunsLattice, type SiteKernelRuns, type SiteKernelRunsLattice, type SiteKernelRunsRowPattern } from "../optics/site-kernel-runs.js";
 import { createSpectralLatticeTiles, type SpectralLatticeTiles } from "./spectral-lattice-tiles.js";
+import type { KernelKit, PreintegratedSiteKernel, RadianceSiteKernel } from "../kernels/kernel-kit.js";
 
 /** A query offset from a site centre in sites (+x right, +y down) and its weight (pixel-aperture node × filter spot). */
 export interface DisplayViewQueryOffset { x: number; y: number; weight: number }
@@ -82,6 +83,12 @@ export interface DisplayViewExpectedSignalInput {
    * bit-identical to the whole frame. Absent: per-material sums.
    */
   perTapSum?: boolean;
+  /**
+   * #898: the kernel kit, when the call's backends allow it, whose pre-integrated site kernel then forms the per-tap sums (`perTapSum`), and (#903)
+   * whose radiance site kernel forms a radiance scene's sites through the combined kernels: the same operations in the same order
+   * as the JavaScript loops, so the same bits. Absent: the JavaScript loops.
+   */
+  kernelKit?: KernelKit | undefined;
 }
 
 /** Expected photo electrons of real native sites. */
@@ -410,6 +417,9 @@ function radianceSpectrum(scene: Extract<DisplayViewScene, { kind: "radiance" }>
  * and the positions' flags into `flags` when given; it returns the scene lookups it made.
  */
 export type SpectralRadianceFill = (x0: number, y0: number, w: number, h: number, out: Float64Array, flags?: Int32Array) => number;
+/** #899: window columns whose last lattice rows {@link spectralRadianceFill} keeps, per group. */
+const LATTICE_ROWS_KEPT = 4096;
+
 export function spectralRadianceFill(input: DisplayViewExpectedSignalInput, tables: SignalTables): SpectralRadianceFill {
   const scene = input.scene;
   if (scene.kind !== "materials") throw new InvalidConfigurationError("The pre-integrated spectral radiance needs chart materials.");
@@ -421,23 +431,35 @@ export function spectralRadianceFill(input: DisplayViewExpectedSignalInput, tabl
   const members = memberW.length;
   const lattice: Int32Array[] = groups.map(() => new Int32Array(0));
   const at = new Int32Array(members), widths = new Int32Array(groups.length);
+  // #899: each group's last lattice row of the previous fill at each window column, by x0, with its row index after it (the tiles
+  // fill a column's rows in turn, so a window's first lattice row is often the one above's last). A lattice point's material is a
+  // function of the point alone, so a kept row is the same materials; at most LATTICE_ROWS_KEPT columns, all dropped when full.
+  const lastRows = groups.map(() => new Map<number, Int32Array>());
   return (x0, y0, w, h, out, flags) => {
     let lookups = 0;
     // Each group's lattice points [x0 + minIx, x0 + w + maxIx) × [y0 + minIy, y0 + h + maxIy), looked up once.
     groups.forEach((group, k) => {
       const gw = w + group.maxIx - group.minIx, gh = h + group.maxIy - group.minIy;
       if (lattice[k]!.length < gw * gh) lattice[k] = new Int32Array(gw * gh);
-      const material = lattice[k]!;
+      const material = lattice[k]!, rows = lastRows[k]!, kept = rows.get(x0);
       widths[k] = gw;
       for (let j = 0; j < gh; j++) {
         const q = y0 + group.minIy + j, v = group.fy === 0 ? -(q + 0.5 - H / 2) * g : -(q + 0.5 + group.fy - H / 2) * g;
+        if (kept?.length === gw + 1 && kept[gw] === q) { material.set(kept.subarray(0, gw), j * gw); continue; }
         for (let i = 0; i < gw; i++) {
           const p = x0 + group.minIx + i, m = scene.materialAt(group.fx === 0 ? (p + 0.5 - W / 2) * g : (p + 0.5 + group.fx - W / 2) * g, v);
           if (spectra[m] === undefined) throw new InvalidConfigurationError("Unknown chart material.");
           material[j * gw + i] = m;
         }
+        lookups += gw;
       }
-      lookups += gw * gh;
+      if (gh) {
+        const row = kept?.length === gw + 1 ? kept : new Int32Array(gw + 1);
+        if (rows.size >= LATTICE_ROWS_KEPT) rows.clear();
+        row.set(material.subarray(gh * gw - gw, gh * gw));
+        row[gw] = y0 + group.minIy + gh - 1;
+        rows.set(x0, row);
+      }
     });
     for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
       let first = -1, uniform = true;
@@ -518,7 +540,7 @@ export function createDisplayViewExpectedSignal(input: DisplayViewExpectedSignal
    * the taps in row-major order of their positions. The same sum as the per-tap one (#643), in another order: (2R + 1)² taps of a
    * spectral value instead of one per lattice group and tap of a material.
    */
-  let preintegrated: SpectralLatticeTiles | undefined;
+  let preintegrated: SpectralLatticeTiles | undefined, kitSite: PreintegratedSiteKernel | null | undefined;
   const radianceSum = new Float64Array(perTap ? nodes : 0), preintegratedRow: Float64Array[] = [];
   // The tiles a site read last, with the rows known to be filled (bit r: row r), by tile position: a site reads its rows without
   // asking the store. A held array keeps its filled rows' values after the store drops the tile (spectral-lattice-tiles.ts).
@@ -536,7 +558,16 @@ export function createDisplayViewExpectedSignal(input: DisplayViewExpectedSignal
       const fill = spectralRadianceFill(input, prepared.tables);
       preintegrated = createSpectralLatticeTiles({ tile: PREINTEGRATED_TILE, nodes, capacityBytes: PREINTEGRATED_CACHE_BYTES, fill: (_key, x0, y0, w, h, out) => { fill(x0, y0, w, h, out); } });
     }
-    const T = PREINTEGRATED_TILE, K = prepared.tables.nodeTaps, size = 2 * R + 1, S = radianceSum, a = A[c]!;
+    const T = PREINTEGRATED_TILE, K = prepared.tables.nodeTaps, a = A[c]!;
+    kitSite ??= input.kernelKit?.preintegrated(K, nodes, R, T) ?? null;
+    const S = kitSite ? kitSite.site(x, y, preintegratedRows) : preintegratedSums(x, y);
+    let sum = 0;
+    for (let n = 0; n < nodes; n++) sum += a[n]! * S[n]!;
+    return sum;
+  }
+  /** The JavaScript loop of {@link preintegratedSite}: the site's spectral sums S[n] (the kernel kit's counterpart: #898). */
+  function preintegratedSums(x: number, y: number): Float64Array {
+    const T = PREINTEGRATED_TILE, K = prepared.tables.nodeTaps, size = 2 * R + 1, S = radianceSum;
     S.fill(0);
     const px0 = x - R, px1 = x + R, txA = Math.floor(px0 / T), txB = Math.floor(px1 / T);
     for (let q = y - R; q <= y + R;) {
@@ -564,9 +595,7 @@ export function createDisplayViewExpectedSignal(input: DisplayViewExpectedSignal
       }
       q = qEnd + 1;
     }
-    let sum = 0;
-    for (let n = 0; n < nodes; n++) sum += a[n]! * S[n]!;
-    return sum;
+    return S;
   }
   /**
    * Without diffraction: one site from the environment's own query points. Also sets lastMaterial: the chart material every
@@ -575,18 +604,22 @@ export function createDisplayViewExpectedSignal(input: DisplayViewExpectedSignal
    */
   // #735: a radiance scene's values at the nodes of a point: its spectrum form, or radianceAt per node (the same values).
   const spectrumScratch = new Float64Array(nodes), spectrumAt = scene.kind === "radiance" ? radianceSpectrum(scene, input.wavelengthsNm) : undefined;
+  // #947: each material's signal per channel (materialSpectrumSignal, the same operands and order), formed when first read.
+  const materialCount = spectra.length, channelSignals = new Float64Array(3 * materialCount).fill(NaN);
   function directSite(x: number, y: number): number {
     const c = channelAt(x, y);
-    let sum = 0, uniform = -1, lastM = -1, lastValue = 0;
+    let sum = 0, uniform = -1;
     for (let o = 0; o < offsets.length; o++) {
       input.queryPoint!(x, y, o, point);
       let value: number;
       if (scene.kind === "materials") {
         const m = scene.materialAt(point[0]!, point[1]!);
         uniform = o === 0 || uniform === m ? m : -2;
-        // Integrated from the material's spectrum against the site's channel, once per material change within the site.
-        if (m !== lastM) { lastValue = materialSpectrumSignal(A[c]!, spectra[m], nodes); lastM = m; }
-        value = lastValue; lookups++;
+        // Integrated from the material's spectrum against the site's channel, once per channel and material.
+        const at = m >= 0 && m < materialCount ? c * materialCount + m : -1;
+        value = at < 0 ? materialSpectrumSignal(A[c]!, spectra[m], nodes) : channelSignals[at]!;
+        if (value !== value) value = channelSignals[at] = materialSpectrumSignal(A[c]!, spectra[m], nodes);
+        lookups++;
       } else if (scene.signalAt) { value = scene.signalAt(point[0]!, point[1]!, c); lookups++; }
       else { spectrumAt!(point[0]!, point[1]!, spectrumScratch); value = 0; for (let n = 0; n < nodes; n++) value += A[c]![n]! * spectrumScratch[n]!; lookups += nodes; }
       sum += offsets[o]!.weight * value;
@@ -598,6 +631,10 @@ export function createDisplayViewExpectedSignal(input: DisplayViewExpectedSignal
   const latticeU = (group: Group, p: number): number => (group.fx === 0 ? (p + 0.5 - W / 2) * g : (p + 0.5 + group.fx - W / 2) * g);
   const latticeV = (group: Group, q: number): number => (group.fy === 0 ? -(q + 0.5 - H / 2) * g : -(q + 0.5 + group.fy - H / 2) * g);
   const radianceScratch = new Float64Array(nodes);
+  // #903: with the kernel kit, a radiance scene's sites through the combined kernels (kernelSite), per window (`radianceKernel` is
+  // set while the window's caches fit the kit's share).
+  const radianceKit = scene.kind === "radiance" && input.kernels && input.kernelKit?.radiance(groups, nodes, R, (g) => kernelTaps(groups[g]!), radiancePoint);
+  let radianceKernel: RadianceSiteKernel | undefined;
   /** Material (or radiance at each node, into radianceScratch) of a group's lattice point, from the window cache when it holds it. */
   function latticeMaterial(group: Group, p: number, q: number): number {
     const i = p - group.cx0, j = q - group.cy0, cached = i >= 0 && j >= 0 && i < group.cpw && j < group.cph;
@@ -619,6 +656,8 @@ export function createDisplayViewExpectedSignal(input: DisplayViewExpectedSignal
   /** With diffraction: one site through the combined kernels on each group's lattice. */
   function kernelSite(x: number, y: number): number {
     const c = channelAt(x, y);
+    // #903: a site inside the window, by the kit's kernel.
+    if (radianceKernel && x >= sx0 && y >= sy0 && x < sx0 + sw && y < sy0 + sh) return radianceKernel.site(c, x, y);
     let sum = 0, t = 0;
     for (const group of groups) {
       const p0 = x + group.minIx - R, q0 = y + group.minIy - R, cw = group.cw, ch = group.ch;
@@ -627,7 +666,7 @@ export function createDisplayViewExpectedSignal(input: DisplayViewExpectedSignal
       } else {
         // #760: the channel's kernel per tap and node in one array (tap-major), and a cached point's radiance read where it is kept: the
         // same products, summed in the same order (taps row by row, nodes in order).
-        const k = (group.kt ??= [0, 1, 2].map((cc) => Float64Array.from({ length: cw * ch * nodes }, (_, e) => group.perNode[e % nodes]![cc]![(e - e % nodes) / nodes]!)))[c]!;
+        const k = kernelTaps(group)[c]!;
         const cache = group.cache as Float64Array, cpw = group.cpw;
         for (let dy = 0, e = 0; dy < ch; dy++) for (let dx = 0; dx < cw; dx++, e += nodes) {
           const i = p0 + dx - group.cx0, j = q0 + dy - group.cy0, at = (j * cpw + i) * nodes;
@@ -637,6 +676,18 @@ export function createDisplayViewExpectedSignal(input: DisplayViewExpectedSignal
       }
     }
     return scene.kind === "materials" ? tapsValue(c, x, y) : sum;
+  }
+  /**
+   * #903: a point of group g's window cache for the kit's radiance kernel, filled as kernelSite's read fills it (the same lookups).
+   */
+  function radiancePoint(g: number, index: number): Float64Array {
+    const group = groups[g]!, cache = group.cache as Float64Array;
+    if (Number.isNaN(cache[index * nodes]!)) latticeRadiance(group, group.cx0 + index % group.cpw, group.cy0 + Math.floor(index / group.cpw));
+    return cache;
+  }
+  /** #760: a group's kernels per channel, tap-major (each tap's `nodes` values in turn). */
+  function kernelTaps(group: Group): Float64Array[] {
+    return group.kt ??= [0, 1, 2].map((cc) => Float64Array.from({ length: group.cw * group.ch * nodes }, (_, e) => group.perNode[e % nodes]![cc]![(e - e % nodes) / nodes]!));
   }
   // Filled windows (chart materials with diffraction, every lattice point of the window cacheable): each group keeps a band of
   // looked-up lattice materials that covers the window's rows and grows to the right as the windows of a display row move
@@ -969,6 +1020,7 @@ export function createDisplayViewExpectedSignal(input: DisplayViewExpectedSignal
         if (scene.kind === "materials") { if (group.cache.length < n || !(group.cache instanceof Int32Array)) group.cache = new Int32Array(n); group.cache.fill(-1, 0, n); }
         else { if (group.cache.length < n || !(group.cache instanceof Float64Array)) group.cache = new Float64Array(n); group.cache.fill(NaN, 0, n); }
       }
+      radianceKernel = radianceKit && radianceKit.window() ? radianceKit : undefined;
     },
     site(x: number, y: number): number {
       // The window's site cache first (with the ring: the sites read in this window, which its lookup count needs too).
@@ -1183,7 +1235,7 @@ function prepareLargeKernel(input: DisplayViewExpectedSignalInput): LargeKernelS
   // Which sites of a tile row hold channel c: the CFA's 2 × 2 period, from channelAt (tile origins are even).
   const patternOf = cfaRowPatterns(input.channelAt), patterns = [0, 1, 2].map((c) => patternOf(c));
   // #653: output rows on demand, in fixed blocks of LARGE_OUTPUT_ROW_BLOCK rows; the in-focus rows they read are computed on demand too.
-  state.lattice = createSiteKernelRunsLattice({ runs: input.largeKernel!, tile: LARGE_OUTPUT_TILE, rowBlock: LARGE_OUTPUT_ROW_BLOCK, fields: 3, capacityBytes: LARGE_CACHE_BYTES,
+  state.lattice = createSiteKernelRunsLattice({ runs: input.largeKernel!, tile: LARGE_OUTPUT_TILE, rowBlock: LARGE_OUTPUT_ROW_BLOCK, fields: 3, capacityBytes: LARGE_CACHE_BYTES, ...(input.kernelKit ? { kernelKit: input.kernelKit } : {}),
     pattern: (c) => patterns[c], source: (x0, y0, width, height) => (c: number): Float64Array => {
       // Copied from the in-focus tiles the rectangle overlaps, tile by tile, row segment by row segment (the values are copies).
       const samples = new Float64Array(width * height), T = LARGE_E_TILE;

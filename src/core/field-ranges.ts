@@ -7,7 +7,7 @@
  */
 
 import { InvalidConfigurationError } from "./configuration-error.js";
-import { requireInputObject } from "./record-validation.js";
+import { rejectUnknownFields, requireInputObject } from "./record-validation.js";
 
 /**
  * A field's check: [minimum, maximum] (a number), the values allowed, 0 (a nested record) or a predicate. #554 shares the checker
@@ -43,4 +43,23 @@ export function checkFieldRanges(record: Record<string, unknown>, keys: readonly
       }
     }
   }
+}
+
+/**
+ * #842, #940: `value` as plain data, frozen at every level, for a record parser to check: only its own enumerable fields, each read
+ * once (an inherited or non-enumerable field is missing, #882), kept as own data fields (a "__proto__" key stays a key). A record of
+ * `ranges` (`prefix` "" or "a." …; refusals name `path`) refuses an unknown field first, as the record parsers do
+ * (`<path> has unknown field "x".`), and its nested records of `ranges` are copied likewise; any other object or array in it is
+ * copied one level (a list of strings, a map of notes), its entries as read. The copy keeps the record's own field order.
+ */
+export function plainFieldsCopy(ranges: Readonly<Record<string, FieldRange>>, value: unknown, prefix: string | undefined, path: string): unknown {
+  if (typeof value !== "object" || value === null) return value;
+  const out: object = Array.isArray(value) ? [] : {};
+  if (prefix !== undefined) rejectUnknownFields(value, fieldsAt(ranges, prefix), path);
+  for (const key of Object.keys(value)) {
+    const child = (value as Record<string, unknown>)[key];
+    Object.defineProperty(out, key, { enumerable: true, value: prefix === undefined ? child :
+      plainFieldsCopy(ranges, child, ranges[prefix + key] === 0 ? prefix + key + "." : undefined, path + "." + key) });
+  }
+  return Object.freeze(out);
 }

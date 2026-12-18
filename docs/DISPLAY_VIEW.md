@@ -2080,12 +2080,16 @@ prepared.dispose(); // releases a device the view acquired
   `ImageKernelAccelerator` whose device the view shares and leaves to its owner (the app's design has one dedicated GPU
   worker own one device for the page, Photivra/apps#126). Without it, and only with `"auto"` or `"require"`, the engine
   acquires one device from `globalThis.navigator.gpu` for the prepared view. It is refused with `"off"`.
+- `backends: { webgpu?, wasm? }` (2.32.0, [#948](https://github.com/Photivra/engine/issues/948)): `backends.webgpu` is `gpu` under
+  the name the engine's backend setting uses (giving both is refused); `backends.wasm` chooses WebAssembly kernels for the view, read
+  when it is prepared, and `diagnostics.kernels` reports what ran (docs/USAGE.md, "Choosing the backends"). A view's request takes
+  no `backends`; they go here.
 - `simulateDisplayView` has no GPU option; it is the CPU reference.
 
 **Order of decisions** when the view is prepared, each a fallback reason for `"auto"` and an `ImageKernelExecutionError`
 with that reason for `"require"`:
 
-1. The realm's switch: `setWebGpuEnabled(false)` gives `webgpu-disabled`, and no adapter is requested. It is read again at every
+1. The realm's switch: `setBackends({ webgpu: false })` or its shorthand `setWebGpuEnabled(false)` gives `webgpu-disabled`, and no adapter is requested. It is read again at every
    render (`gpu-05` in [#702](https://github.com/Photivra/engine/issues/702)): a view prepared while it was on renders on the CPU,
    `webgpu-disabled`, while it is off.
 2. No GPU display-view renderer registered (this version): `unsupported-on-backend`, no adapter requested.

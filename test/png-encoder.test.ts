@@ -123,6 +123,15 @@ describe("PNG encoder", () => {
     expect(all.digest("hex")).toBe("7c64b64255a3d2a9acec97e78f590379d13b0a496cf6b5a5d8c30c8ea15a0141");
   }, 60_000);
 
+  it("keeps its zlib bytes where hash chains are full of collisions and short matches (#901 skips chain entries by their first three bytes)", () => {
+    // Digest of deflateZlib before #901, over inputs whose chains hold many entries that differ within three bytes.
+    let state = 901;
+    const next = (): number => (state = (Math.imul(state, 1664525) + 1013904223) >>> 0) / 4294967296;
+    const all = createHash("sha256");
+    for (const alphabet of [4, 16, 256]) all.update(deflateZlib(Uint8Array.from({ length: 120_000 }, () => Math.floor(next() * alphabet)), "fixed-huffman"));
+    expect(all.digest("hex")).toBe("e84ca621731ae0bc093cf269f65ee3eb6b0624583691c872b5ab8d9c3b973ae3");
+  }, 60_000);
+
   it("rejects Object.prototype names as code points and unknown colour-encoding or metadata fields", () => {
     const base: PngEncodeInput = { width: 1, height: 1, bitDepth: 8, samples: new Uint8Array(3), colourEncoding: { kind: "srgb", renderingIntent: "perceptual" } };
     const cicp = { kind: "cicp", primaries: "bt709", transfer: "srgb", fullRange: true } as const;

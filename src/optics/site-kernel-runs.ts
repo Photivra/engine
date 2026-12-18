@@ -41,6 +41,7 @@
  */
 
 import { InvalidConfigurationError } from "../core/configuration-error.js";
+import type { KernelKit } from "../kernels/kernel-kit.js";
 
 /**
  * Largest kernel radius convolved directly ((2R + 1)² taps per output, the method of 2.16.0 and earlier). Requests within it
@@ -126,15 +127,22 @@ const grouped = (value: number): string => String(value).replace(/\B(?=(\d{3})+$
 /** Which outputs of a tile row to compute: columns start, start + step, … (tile coordinates); null skips the row. */
 export type SiteKernelRunsRowPattern = (tileRow: number) => { start: number; step: number } | null;
 
+/** Every output of every row (no pattern). */
+const EVERY_COLUMN = { start: 0, step: 1 }, everyColumn: SiteKernelRunsRowPattern = () => EVERY_COLUMN;
+
 /**
  * Convolves a source rectangle with the runs: out(x, y) = Σ_t K(t)·source(x + R − t_u, y + R − t_v) for 0 ≤ x < width,
  * 0 ≤ y < height, the source holding (width + 2R) × (height + 2R) samples row-major. Each output is the sum over the weight
  * groups, in order, of the group weight times its runs' prefix differences (runs in order), then the single taps in order.
- * Outputs a `pattern` skips are 0. Samples are checked as `calculateIrradianceConvolution` checks them.
+ * Outputs a `pattern` skips are 0. Samples are checked as `calculateIrradianceConvolution` checks them. With `kit` (#903) the kit's
+ * kernel computes it, the same operations in the same order; this loop stays the reference, and convolves (or refuses) what the
+ * kit does not take.
  */
-export function convolveSiteKernelRuns(source: Float64Array, width: number, height: number, runs: SiteKernelRuns, pattern?: SiteKernelRunsRowPattern): Float64Array {
+export function convolveSiteKernelRuns(source: Float64Array, width: number, height: number, runs: SiteKernelRuns, pattern?: SiteKernelRunsRowPattern, kit?: KernelKit): Float64Array {
   const R = runs.radius, sw = width + 2 * R, sh = height + 2 * R, pw = sw + 1;
   if (source.length !== sw * sh) throw new InvalidConfigurationError("The run convolution's source must hold the tile and the kernel radius on every side.");
+  const fast = kit?.runs(source, width, height, runs, pattern ?? everyColumn, MAXIMUM_SAMPLE);
+  if (fast) return fast;
   // Row prefix sums from the source tile's left edge: P(r, k) = Σ_{c < k} source(c, r).
   const prefix = new Float64Array(pw * sh);
   for (let r = 0; r < sh; r++) {
@@ -150,7 +158,7 @@ export function convolveSiteKernelRuns(source: Float64Array, width: number, heig
   const out = new Float64Array(width * height), group = new Float64Array(width);
   const { groupWeights, runStart, runV, runU0, runU1, tapV, tapU, tapW } = runs;
   for (let y = 0; y < height; y++) {
-    const row = pattern ? pattern(y) : { start: 0, step: 1 };
+    const row = pattern ? pattern(y) : EVERY_COLUMN;
     if (!row) continue;
     const { start, step } = row, o = y * width;
     for (let g = 0; g < groupWeights.length; g++) {
@@ -196,6 +204,8 @@ export interface SiteKernelRunsLatticeInput {
   rowBlock?: number;
   /** Called with the duration in ms of each tile (diagnostics only). */
   onTile?: (milliseconds: number) => void;
+  /** #903: the kernel kit, which convolves the tiles (the same bits). */
+  kernelKit?: KernelKit;
 }
 
 /** Convolved fields on a lattice, by fixed tiles (see the module comment), computed on first use and kept within a byte budget. */
@@ -244,7 +254,7 @@ export function createSiteKernelRunsLattice(input: SiteKernelRunsLatticeInput): 
     const fieldSource = input.source(tx * T - R, ty * T + row0 - R, T + 2 * R, rows + 2 * R);
     for (let f = 0; f < fields; f++) {
       const pattern = input.pattern?.(f);
-      const out = convolveSiteKernelRuns(fieldSource(f), T, rows, runs, pattern && row0 !== 0 ? (row: number): ReturnType<SiteKernelRunsRowPattern> => pattern(row + row0) : pattern);
+      const out = convolveSiteKernelRuns(fieldSource(f), T, rows, runs, pattern && row0 !== 0 ? (row: number): ReturnType<SiteKernelRunsRowPattern> => pattern(row + row0) : pattern, input.kernelKit);
       t.values[f]!.set(out, row0 * T);
     }
     t.done.fill(1, b0, b1); t.missing -= b1 - b0; blocksComputed += b1 - b0;

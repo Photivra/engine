@@ -10,6 +10,7 @@
 import { requireInputObject } from "../core/record-validation.js";
 import { InvalidConfigurationError } from "../core/configuration-error.js";
 import { checkFieldRanges, type FieldRange } from "../sensor/sensor-characteristics.js";
+import { plainFieldsCopy } from "../core/field-ranges.js";
 import { GENERIC_THIRD_STOP_ISO_SETTINGS } from "./generic-iso-settings.js";
 
 /** How a profile value was obtained: copied from a source, calculated from sourced values, or Photivra's design value. */
@@ -64,29 +65,43 @@ const fail = (message: string): never => { throw new InvalidConfigurationError(m
 const isoMarking = (v: unknown): boolean => ISO_MARKINGS.includes(v as number);
 const text = (v: unknown): boolean => typeof v === "string" && v.length > 0 && v.length <= 400;
 const FRACTION = [0, 1] as const, ELECTRONS = [0, 100] as const;
+// #939: PRNU and DSNU have the fixed-pattern parser's limits (fixed-pattern-noise.ts: 0.5 and 5), which the capture applies to the body.
 /** The record's fields, by path (#555's range checker: [minimum, maximum], the values allowed, 0 a nested record, or a predicate). */
 const SCHEMA: Readonly<Record<string, FieldRange>> = { id: text, name: text, marketTag: ["consumer", "professional"], architecture: ["front-illuminated", "back-illuminated", "stacked"],
   sensorWidthMm: [1, 100], sensorHeightMm: [1, 100], pixelsWide: [1, 1e5], pixelsHigh: [1, 1e5], pixelPitchMicrometers: [0.5, 100], peakQuantumEfficiency: [0.05, 0.9],
   fullWellElectrons: [100, 1e10], readNoise: 0, "readNoise.lowGainElectrons": ELECTRONS, "readNoise.highGainElectrons": ELECTRONS, "readNoise.highGainFromIso": (v) => v === null || isoMarking(v),
   highGainFullWellElectrons: (v) => v === null || typeof v === "number" && v >= 1 && v <= 1e10, adcBitDepth: [12, 14, 16], baseIso: isoMarking, maximumIso: isoMarking,
-  maximumAnalogGain: [1, 1024], readoutSeconds: [1e-6, 1], fixedPattern: 0, "fixedPattern.prnu": FRACTION, "fixedPattern.dsnu": [0, 100], "fixedPattern.hotPixelFraction": FRACTION,
+  maximumAnalogGain: [1, 1024], readoutSeconds: [1e-6, 1], fixedPattern: 0, "fixedPattern.prnu": [0, 0.5], "fixedPattern.dsnu": [0, 5], "fixedPattern.hotPixelFraction": FRACTION,
   "fixedPattern.hotPixelMultiplier": [1, 1e4], "fixedPattern.rowElectrons": ELECTRONS, "fixedPattern.columnElectrons": ELECTRONS,
   goodFor: (v) => Array.isArray(v) && v.length <= 16 && v.every(text), description: text, fixedLenses: [null, "phone"],
   provenance: (v) => typeof v === "object" && v !== null && !Array.isArray(v) && Object.entries(v).every(([k, s]) => k.length <= 64 && text(s)) };
 /**
  * The profile record checked strictly: every field present, no unknown field, each value in range, base ISO no higher than
  * the maximum, and a dual-gain switch above base ISO with its storage limit (no switch: one read noise, no storage limit).
- * Fixed-pattern magnitudes and the ISO regimes are checked again by the engine's parsers when the body is built.
+ * 2.32.0 (#939): the record's ranges and rules are the ones the capture's body builder enforces, so a record accepted here is one
+ * `simulateCapture`'s `sensor.profile` accepts (rules about the rest of a request, such as a phone profile's lenses, stay with the
+ * capture): PRNU 0 to 0.5 and DSNU 0 to 5 (the fixed-pattern parser's limits), and with a switch at or below `maximumIso` a
+ * `highGainFullWellElectrons` that holds the charge of the switch ISO, full well / min(switch ISO / base ISO, maximumAnalogGain).
+ * Refusals are `InvalidConfigurationError`s naming the field (`path` and the field's path below it).
+ * 2.32.0 (#940): returns a plain-data copy of the record it checked, frozen all the way down: each of the record's own enumerable
+ * fields is read once, so a getter or a Proxy cannot give the check one value and the capture another, and a field that is
+ * inherited or not enumerable is missing, as in `parseGenericLensRecord` (#842, #882).
+ * Exported from the package root in 2.32.0 (#938), to check a caller's own record before a capture.
  */
 export function parseSensorProfile(value: unknown, path = "sensor.profile"): SensorProfile {
   requireInputObject(value, path);
-  checkFieldRanges(value as Record<string, unknown>, Object.keys(value as object), "", SCHEMA, path + ".", true);
-  const p = value as SensorProfile, n = p.readNoise;
+  const record = plainFieldsCopy(SCHEMA, value, "", path) as Record<string, unknown>;
+  checkFieldRanges(record, Object.keys(record), "", SCHEMA, path + ".", true);
+  const p = record as unknown as SensorProfile, n = p.readNoise;
   if (!Number.isInteger(p.pixelsWide) || !Number.isInteger(p.pixelsHigh)) fail(path + ".pixelsWide and pixelsHigh must be whole numbers.");
   if (p.baseIso > p.maximumIso) fail(path + ".baseIso must not exceed maximumIso.");
-  if (n.highGainFromIso === null ? p.highGainFullWellElectrons !== null || n.highGainElectrons !== n.lowGainElectrons :
-    p.highGainFullWellElectrons === null || n.highGainFromIso <= p.baseIso || p.highGainFullWellElectrons > p.fullWellElectrons)
-    fail(path + ": a dual-gain switch above baseIso needs highGainFullWellElectrons ≤ the full well; without one, equal read noises and null.");
+  // #939: with a switch at or below maximumIso, the storage must also hold the charge at the switch ISO, in the ISO gain builder's own
+  // arithmetic (iso-gain.ts: q0 / min(ISO / base, maximum analog gain)) against the limit the body gives it (sensor-profile-body.ts:
+  // × (1 + 1e-12)). Higher ISOs need no more (the gain only grows); a switch above maximumIso is never used (one conversion gain).
+  const h = p.highGainFullWellElectrons!;
+  if (n.highGainFromIso === null ? h !== null || n.highGainElectrons !== n.lowGainElectrons : h === null || n.highGainFromIso <= p.baseIso ||
+    h > p.fullWellElectrons || n.highGainFromIso <= p.maximumIso && p.fullWellElectrons / Math.min(n.highGainFromIso / p.baseIso, p.maximumAnalogGain) > h * (1 + 1e-12))
+    fail(path + ": a dual-gain switch above baseIso needs highGainFullWellElectrons from the charge at the switch ISO to the full well; without one, equal read noises and null.");
   return p;
 }
 

@@ -13,6 +13,7 @@
 
 import { InvalidConfigurationError } from "../core/configuration-error.js";
 import { requireInputObject } from "../core/record-validation.js";
+import type { BackendsOption } from "../core/backends.js";
 import type { DistanceErrorDetails } from "../core/distance-text.js";
 import type { GenericLensRecord } from "../equipment/generic-lens-record.js";
 import type { checkGenericLensRecord, mergeGenericLensValues } from "../equipment/generic-lens-record-check.js";
@@ -25,6 +26,12 @@ export function allowKeys(value: unknown, name: string, keys: readonly string[])
   requireInputObject(value, name);
   for (const key of Object.keys(value as object)) if (!keys.includes(key)) fail("Unknown " + name + " field: " + key + ".");
   return value as Record<string, unknown>;
+}
+/** Internal (#948): a call's `backends` (`name` is the caller's name for it): each field left out or `"off"`, `"auto"` or `"require"`. */
+export function parseBackendsOption(value: unknown, name: string): BackendsOption {
+  const record = allowKeys(value, name, ["webgpu", "wasm"]);
+  for (const key in record) if (![undefined, "off", "auto", "require"].includes(record[key] as string)) fail(name + "." + key + " must be \"off\", \"auto\" or \"require\".");
+  return record;
 }
 /** #395: the `fast` override of an option record (undefined when absent), which must be a Boolean. */
 export function fastOverride(record: Record<string, unknown>, path: string): boolean | undefined {

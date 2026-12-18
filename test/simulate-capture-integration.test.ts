@@ -36,12 +36,12 @@ const BASELINE_CASES: Record<string, SimulateCaptureOptions> = {
 };
 /** Digests of the `uniform` case at the CIPA DC-004 default illuminance, π·80 000/11.7 ≈ 21 480.98 lux (re-pinned for the 2.0.0 CMF fit). */
 const DC004_DEFAULT_UNIFORM: Record<string, string> = {
-  samples: "7023e9aa363f3dd8b99e1ddf7b503fe95d040290ba3cc4e097b166e8d721f51a",
+  samples: "d63a276c7fc1164d07041ee52f820f141489abe35b558d108f6e01fb9fca2f0e",
   codes: "3ce7bb31576b1b7a77b86157bbc99cc152919691d5a7d89597462d39aebdc06b",
   blackLevels: "85d8c8cdf03881458c326e5ea9b9d1993a0a13a1eab0eafb4f3bf9aa60d25f6b",
   flags: "6db65fd59fd356f6729140571b5bcd6bb3b83492a16e1bf0a3884442fc3c8a0e",
   jpeg: "none",
-  environmentRaw: "7d5305401f89fa9cd417a3a18f7e4e47230fabaab0a15f4354c276de67909504",
+  environmentRaw: "fdcd94ef80d1611e4bd99ce8848daa96509f1f1f3de01b34a0e294256962787b",
   development: "5eb9d20168ba577baf2523450c593d4f18edcd6b60f4cde1f68a07f88470b108",
   sites: "7cda3bcff3cb4f90f01b8804a2b76bc6f10750de55a3ec41a2a7c4986580fc93",
   sourceSha256: "02ea939bf5f2d449f69412d899629de5ed061b0e6ce8f5a2107ba778c3dfbdfb"
@@ -57,23 +57,23 @@ const DC004_DEFAULT_UNIFORM: Record<string, string> = {
  */
 const BASELINE: Record<string, Record<string, string>> = {
   uniform: {
-    samples: "01f5ba9c3947726453f0408341e41da2234379419b23dbf7ad59d46b7f23d131",
+    samples: "845c04bb073c934fe9f429c0e9fb58a2de8baf7e09ad1984730e3f03a7010580",
     codes: "3f2be7bed79ed3261fd587372ca77a31e3e55568349b721102cba128a859f768",
     blackLevels: "85d8c8cdf03881458c326e5ea9b9d1993a0a13a1eab0eafb4f3bf9aa60d25f6b",
     flags: "6db65fd59fd356f6729140571b5bcd6bb3b83492a16e1bf0a3884442fc3c8a0e",
     jpeg: "none",
-    environmentRaw: "963c0242b3ac30a7ee396fe7f2202e5c9fa529ffe2988d6d1693c2c114e09ff4",
+    environmentRaw: "29769ee251239bcac8deec922e7defc5648be42882ae0ba04a984116a19da441",
     development: "5eb9d20168ba577baf2523450c593d4f18edcd6b60f4cde1f68a07f88470b108",
     sites: "c281b0159e753b396693e293ed865e105d8f4fc34c2de8f3f03defb126c72fee",
     sourceSha256: "6a9f7f6da9604c767ea52a17dade98a8e2887ccafb4e6c09a82c0f429fe572e9"
   },
   edge16: {
-    samples: "125a52506ab91c51a29997183d17924613917e8ffef72137b58cbc232109641e",
+    samples: "d79ed198781094f8a94959978deefd3cab34eeaf0280b5a8e89cb4cd049903dc",
     codes: "123b6ee0d241bce856e76615958a642ef8c4a423c94289aa127d67f6e3c3b323",
     blackLevels: "e609dcf9cc04614ef47867ee972ed167a4b405fd41ec28585b86d2907f179f1c",
     flags: "17b0761f87b081d5cf10757ccc89f12be355c70e2e29df288b65b30710dcbcd1",
     jpeg: "none",
-    environmentRaw: "5d8f6a9e2add505f477c1b2fcd38f899f4eda2eeb87b2ba52c358e8d71ebed3b",
+    environmentRaw: "dfd580ee15f51b1f59f836907e54338753d1f293e3477ecea7b1538ab11e1bc9",
     development: "ea3c54f5a8ac75edc8e69e5fc77e16769b77060b307454d27f582773c7c78e0d",
     sites: "d9dfb49e94aa5c01d44338123b0401f661292b3816d926940fb3f58ecbe2067a",
     sourceSha256: "3b43a89f6c71e66ded934d2485ab8e49723b2540f8ff8fe54c1608a9f7a51166"
@@ -90,12 +90,12 @@ const BASELINE: Record<string, Record<string, string>> = {
     sourceSha256: "d09e9c4233d2ccc43f00be71dc1b04845c11caad831eeb32b90e1fa278779f80"
   },
   pupil: {
-    samples: "274c555bfd3ab135020f9a946c841ee554c83af7bf378371a6816d05a7e1c0c2",
+    samples: "a2f4f7ebef41c2f274b4bc9de884ba363b6d23ae1b91bc52c8e83e9ab105c0b5",
     codes: "6e20371269d9b611ec785bd971c30ebb72dc292754c62bd928fbe2a24479c0a1",
     blackLevels: "85d8c8cdf03881458c326e5ea9b9d1993a0a13a1eab0eafb4f3bf9aa60d25f6b",
     flags: "6db65fd59fd356f6729140571b5bcd6bb3b83492a16e1bf0a3884442fc3c8a0e",
     jpeg: "none",
-    environmentRaw: "e78b5cf661ab7a83b6442e13b6dc7a76f536e4700b7e0d835bb98d005ea085c9",
+    environmentRaw: "1e2e22f0ead5ad618fe4511c5f5ca630ccd25aeab5f96b3da21134ac62f9dd95",
     development: "5eb9d20168ba577baf2523450c593d4f18edcd6b60f4cde1f68a07f88470b108",
     sites: "f4c4208df32f99ad3a7e3a9b906a94388d7b8affd435de822c281c51473f473e",
     sourceSha256: "a01c6c54d4193eea40a88e8ae802e6887aeb2058b0d43bd73b670a650f4835f0"

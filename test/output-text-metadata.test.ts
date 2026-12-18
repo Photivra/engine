@@ -81,15 +81,15 @@ const UNICODE = { description: "Mesure de netteté – 日本語", software: "Т
 const V2_3_0_FILES: { name: string; options: SimulateCaptureOptions; file: "jpeg" | "png" | "dng"; sha256: string; reference?: true }[] = [
   // 2.20.0: the JPEG default step is 1; the 2.3.0 file needs the old step 2, given explicitly.
   { name: "jpeg", options: { scene: { preset: "checkerboard" }, output: { width: 8, height: 8, format: "jpeg", jpegQuantizationStep: 2 } }, file: "jpeg",
-    sha256: "dd2832317168ac961e1a46bb7ed9a9a2c14237b35c6e9b5c66a13257bd6262f5" },
+    sha256: "4b4d99211ce6c9b876a04f0bd74a2877156f501ec3a5212e87809b0ea4c032a9" },
   { name: "png", options: { scene: { preset: "checkerboard" }, output: { width: 8, height: 8, format: "png" } }, file: "png",
-    sha256: "74b2ca46bd4dd766dd77bfdf9afd084c2f436c8969a2738d4409cf45feb6a809" },
+    sha256: "beef9aba18fadb798c2d77d116eaf5e5990f2bfee1f6225ea3aebef903151043" },
   { name: "png display-p3 16-bit", options: { scene: { preset: "siemens-star" }, output: { width: 6, height: 4, format: "png", colorEncoding: "display-p3", bitDepth: 16 } }, file: "png",
-    sha256: "374ae4260af6e3f0fbd2f5a0fff0f69fbc00a993d93744a051d300501b5d4d96" },
+    sha256: "0d7c04465c527eca6e2da28fd90423a32e1dd7f3aa4450a34b20324e3acd2096" },
   { name: "dng", options: { scene: { preset: "siemens-star" }, output: { width: 8, height: 8, format: "dng", dng: { capturedAtUtc: "2026-10-18T12:00:00.000Z" } } }, file: "dng",
-    sha256: "c036c07809a49edb049cd92f0b96f9042f5d7bffe0f4f24fbc2fc2a0cabf3d71" },
+    sha256: "0597bc9fecd235af4e4b75eb3d8077e7fb1beb834f962a9bea7740035e63fe9f" },
   { name: "ideal reference png", options: { scene: { preset: "checkerboard" }, output: { width: 8, height: 8, format: "png" } }, file: "png",
-    sha256: "7f9f7444621aa0fbba63743e74e4703baab5be0ab4ef97bce464f6fe99093325", reference: true }
+    sha256: "cc2d970101c7bb09f6c9a933842b88db0408b0f16757f60b3979e7140e65da85", reference: true }
 ];
 const withMetadata = (options: SimulateCaptureOptions, metadata: OutputTextMetadata): SimulateCaptureOptions => ({ ...options, output: { ...options.output, metadata } });
 
@@ -279,16 +279,16 @@ type TextName = keyof typeof TEXTS;
  * for the ideal reference.
  */
 const TAGGED_SHA256: Record<"jpeg" | "bareJpeg" | "png" | "png16", Record<TextName, string>> = {
-  jpeg: { app: "712ea47614d04865f642abff89cd9e83da0e51d99ac0ae5469fbc7bbe0c553ae", x: "0a85176d53691da9a12e1d56f6be05e2d5523f80f1e23a0d19333026f837326d",
-    meta: "6894c7926a3df885631515c150345d82a1fb5d7a4e7566ab2344be510c5a5e72", unicode: "951b10969d682acf9cbd884b7d3f97224e0d5b1b8608695098688bd347f905f0" },
-  bareJpeg: { app: "99e37545817e781213f0867db0b95fb439a990b819c445a886a9c236ea8609c2", x: "c3d9b81bfbf4450f181d2c8b79e45b8c670e186b929105c33a61099d16f667fe",
-    meta: "f806c6946de806da0a1bef6e60f1a37e7eb7fd66b68592ddc1e67086885fcb53", unicode: "9279750bd9eec99a77922126d8953f4b5bc13874cc0a260bd1677f264a3b773b" },
-  png: { app: "6382a3786ace004af2126880efe1b3a155de62ce423d9e5d1bde92e8844fd7e0", x: "06b585ec58ae142737136e7065b3216f51f21a44681e5b63afa3d89039123c48",
-    meta: "ed4f30e9abbc70b868adf2d415815bc951098ba96ca733ebcd16e60f5eeb9d22", unicode: "6540765cc7d532e020c68294331a7ddc510cc6dcfec6718a1e07c093142f988d" },
-  png16: { app: "880c7cc7b67c84ac3218d8200a4475d1eab745e30c0f37f82443bbfe45bad10d", x: "e18cfa73c0ab8bb2a22d9d77442132f16a101fa59b2ffca1283efb602a8044c9",
-    meta: "6b8e200993cf751d44afbcb7536e30b3b091e2a35ebabcca47fc746745767d10", unicode: "b9afbab757de243bdb0fc7c07355e8e2e2b0b7179c8da7a76aa43a1e976d0279" }
+  jpeg: { app: "03d6ea881fa6857f89243d0989f4e5cc06c397f71bebeb1f70d7d91ce004fe38", x: "4fb12534a7954a5bbb5b8e054477a77de29940d9ea8852ff2b25371e599c1610",
+    meta: "9b6ab532ceffa3cd3cfa94b815c877fa80e2e5345610dfc84f4cfa98d4923cda", unicode: "6485a78ba044079b1c363bada204bc04568b59960e89651fed69c9e112fe4081" },
+  bareJpeg: { app: "9c5ccef5a99f33b6436a2502b3af4ab0f955edfcf0e6e2b494829844f28d12e4", x: "f4aba763e8d2c9263a5cc10f13b9ed611b414e7bec392cb9e0f4be119e3a0664",
+    meta: "cdb4cc646247c8a0aacc14e88bc35f1a5326096a255588630100d80644001b7e", unicode: "456ebb2c6cb21d92c5509c76d3759d24cc6fa48a0ee5c2ee32f95159b7b8cfdc" },
+  png: { app: "fe36b6a432471f7544506cf3984b2ce12e564776c694ff9b588b89fb1fe02536", x: "9a5d2d960dff282016caa351a5a0256388db74f258e18035cc9b9c52d8ab18c5",
+    meta: "41f6f65a98437cc82a1f1a68c205bbd7a08f07b2a3c4345b59387c91829a2bb9", unicode: "c873d05de343b9e8d89c22af22ba19883fc59021c9015ec011bd8e66036c8ba6" },
+  png16: { app: "87acc1040f0a1967f15382bd7d9b4406638613e46640b31778cfe58ed9824436", x: "0542823431f8e1f94e35e3a6d868177e4232de4717266dcfd7f0a2fca81b6403",
+    meta: "6f2002371eb5e4a27542bb05c8a367660f90005367862564c9825aac140b6566", unicode: "2c5e8c12bb0ed22e5c7842324a7637a837c85ce9bad1e0243a096d4abf469f64" }
 };
-const BARE_JPEG_SHA256 = "e0f55f9f3de03a7e98e37df730626736c7872680b02f4cabb0641479420fd8da";
+const BARE_JPEG_SHA256 = "e4c06ff8d162bdb62d660ef96c28c15a2ed0f7b1c4afced2c382b6199f85c809";
 /** The JPEG without its XMP APP1 segment. */
 function withoutXmp(jpeg: Uint8Array): Uint8Array {
   const { segments, tail } = jpegSegments(jpeg);

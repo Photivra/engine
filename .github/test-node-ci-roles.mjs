@@ -71,12 +71,23 @@ test("the leg compares its runtime's major with the primary leg's major, with no
 });
 test("at Node 22's end of life the minimum leg fails until engines.node rises", () => {
   assert.match(matrixDrift(files, afterNode22Eol).errors.join("\n"), /Leg 22\.13\.0 resolves to no supported/);
-  const raised = edit(({ ciText, supportText }) => ({
+  const raised = edit(({ ciText, publishText, supportText }) => ({
     enginesNode: ">=24.11.0",
     ciText: ciText.replaceAll('"22.13.0"', '"24.11.0"'),
+    publishText: publishText.replaceAll('"22.13.0"', '"24.11.0"'),
     supportText: supportText.replace("Node 22.13.0 minimum", "Node 24.11.0 minimum")
   }));
   assert.deepEqual(matrixDrift(raised, afterNode22Eol).errors, []);
+});
+
+test("a release that does not test every line in full fails (#956)", () => {
+  const drift = (change) => matrixDrift(edit(change)).errors.join("\n");
+  assert.match(drift(({ publishText }) => ({ publishText: publishText.replace('node-version: ["22.13.0", "lts/-1", "node"]\n        part:', 'node-version: ["lts/-1", "node"]\n        part:') })),
+    /`lines` job \(lts\/-1, node\) must test every line of the `test` matrix \(22\.13\.0, lts\/-1, node\)/);
+  assert.match(drift(({ publishText }) => ({ publishText: publishText.replace("needs: [verify, coverage, conformance, lines]", "needs: [verify, coverage, conformance]") })),
+    /`publish` job must need `lines`/);
+  // The lines run each line's own release, not the tooling major.
+  assert.deepEqual(matrixDrift(files).errors, []);
 });
 
 test("drift between the workflow and the policy fails", () => {
@@ -98,7 +109,7 @@ const ruleErrorsOf = (change) => workflowRuleErrors(edit(change)).join("\n");
 test("the workflow reader finds each job and the matrix jobs", () => {
   assert.deepEqual([...workflowJobs(files.publishText).keys()].slice(0, 3), ["verify", "coverage-shard", "coverage"]);
   assert.deepEqual(matrixJobs(files.ciText), ["test", "verify", "coverage-shard"]);
-  assert.deepEqual(matrixJobs(files.publishText), ["coverage-shard"]);
+  assert.deepEqual(matrixJobs(files.publishText), ["coverage-shard", "lines"]);
 });
 test("the rule reader skips comments: a commented job, matrix or output read is not one", () => {
   const text = "jobs:\n# a comment at column 0\n  a:\n    # strategy:\n    #   matrix:\n    runs-on: x\n  b:\n    strategy:\n      # fail-fast: false\n      matrix:\n        k: [1]\n";
@@ -130,7 +141,7 @@ test("a release that does not wait for every part of the WebGPU conformance suit
     [({ webgpuText }) => ({ webgpuText: webgpuText.replace('            files: "test/webgpu/display-view-neighbors"', '            files: "test/webgpu/display-view-neighbors"\n          - part: 4\n            files: "x"') }), /look up the proof of WebGPU conformance part 4/],
     [({ publishText }) => ({ publishText: publishText.replace(' ${{ steps.part-3.outputs.found }}', "") }), /must fail unless every proof lookup found its proof/],
     [({ publishText }) => ({ publishText: publishText.replace(/(Use Node\.js as webgpu\.yml does\n[\s\S]*?node-version: )"lts\/\*"/, '$1"24"') }), /must set up Node\.js as webgpu\.yml does/],
-    [({ publishText }) => ({ publishText: publishText.replace("needs: [verify, coverage, conformance]", "needs: [verify, coverage]") }), /`publish` job must need `conformance`/],
+    [({ publishText }) => ({ publishText: publishText.replace("needs: [verify, coverage, conformance, lines]", "needs: [verify, coverage, lines]") }), /`publish` job must need `conformance`/],
     [({ publishText }) => ({ publishText: publishText.replace(/dist\.integrity/g, "version") }), /Publish step must compare the registry's `dist\.integrity`/],
     [({ publishText }) => ({ publishText: publishText.replace("          check-latest: true\n", "") }), /publish\.yml: every setup-node step of job `conformance` must set `check-latest: true`/],
     [({ webgpuText }) => ({ webgpuText: webgpuText.replace("          check-latest: true\n", "") }), /webgpu\.yml: every setup-node step of job `webgpu-conformance` must set `check-latest: true`/]

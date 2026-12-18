@@ -96,7 +96,7 @@ describe("sensor profile records (#554)", () => {
       await expect(capture({ profile: profile as never })).rejects.toThrow(InvalidConfigurationError);
     };
     await bad("phone-50mp-stacked", "sensor.profile must be an object.");
-    await bad({ ...phone, maker: "x" }, "Unknown sensor.profile field: maker.");
+    await bad({ ...phone, maker: "x" }, 'sensor.profile has unknown field "maker".');
     const missing: Record<string, unknown> = { ...phone };
     delete missing.readoutSeconds;
     await bad(missing, "sensor.profile.readoutSeconds is required.");
@@ -106,7 +106,7 @@ describe("sensor profile records (#554)", () => {
     await bad({ ...phone, baseIso: 12800 }, "baseIso must not exceed maximumIso");
     await bad({ ...phone, pixelsWide: 8192.5 }, "whole numbers");
     await bad({ ...phone, adcBitDepth: 10 }, "sensor.profile.adcBitDepth");
-    await bad({ ...phone, readNoise: { ...phone.readNoise, extra: 1 } }, "Unknown sensor.profile.readNoise field: extra.");
+    await bad({ ...phone, readNoise: { ...phone.readNoise, extra: 1 } }, 'sensor.profile.readNoise has unknown field "extra".');
     await bad({ ...phone, highGainFullWellElectrons: null }, "dual-gain switch");
     await bad({ ...phone, readNoise: { ...phone.readNoise, highGainFromIso: 40 } }, "dual-gain switch");
     await bad({ ...phone, fixedPattern: { ...phone.fixedPattern, prnu: 2 } }, "sensor.profile.fixedPattern.prnu");
@@ -122,13 +122,13 @@ describe("sensor profile records (#554)", () => {
     const records: [string, unknown][] = extras.map(([k, v]) => [k, { ...full, [k]: v }]);
     records.push(["__proto__", JSON.parse(JSON.stringify({ ...full, x: 1 }).replace('"x":1', '"__proto__":1'))]);
     for (const [key, record] of records) {
-      const message = "Unknown sensor.profile field: " + key + ".";
+      const message = "sensor.profile has unknown field " + JSON.stringify(key) + ".";
       await expect(capture({ profile: record as never }), key).rejects.toThrow(message);
       await expect(capture({ profile: record as never }), key).rejects.toThrow(InvalidConfigurationError);
       expect(() => calculateSensorProfileFrame({ profile: record as never, width: 16, height: 16 }), key).toThrow(InvalidConfigurationError);
-      expect(() => calculateSensorProfileFrame({ profile: record as never, width: 16, height: 16 }), key).toThrow("Unknown profile field: " + key + ".");
+      expect(() => calculateSensorProfileFrame({ profile: record as never, width: 16, height: 16 }), key).toThrow("profile has unknown field " + JSON.stringify(key) + ".");
       expect(() => resolveSensorProfileIsoSettings(record as never), key).toThrow(InvalidConfigurationError);
-      expect(() => resolveSensorProfileIsoSettings(record as never), key).toThrow("Unknown profile field: " + key + ".");
+      expect(() => resolveSensorProfileIsoSettings(record as never), key).toThrow("profile has unknown field " + JSON.stringify(key) + ".");
     }
   }, scaledTimeout(60_000));
 

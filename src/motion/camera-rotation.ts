@@ -241,34 +241,25 @@ export function rotateVectorByAxisAngle(
   if (angleRad === 0) {
     return { ...vector };
   }
+  const cosine = Math.cos(angleRad), out = SCRATCH;
+  rotateComponents(axis.x, axis.y, axis.z, cosine, Math.sin(angleRad), 1 - cosine, vector.x, vector.y, vector.z, out);
+  return { x: out[0]!, y: out[1]!, z: out[2]! };
+}
 
-  const cosine = Math.cos(angleRad);
-  const sine = Math.sin(angleRad);
-  const oneMinusCosine = 1 - cosine;
-  const dot =
-    axis.x * vector.x +
-    axis.y * vector.y +
-    axis.z * vector.z;
-  const cross = {
-    x: axis.y * vector.z - axis.z * vector.y,
-    y: axis.z * vector.x - axis.x * vector.z,
-    z: axis.x * vector.y - axis.y * vector.x
-  };
+/** #950: the rotation functions' output, read before the next call (they run to completion; nothing else writes it). */
+const SCRATCH = new Float64Array(3);
 
-  return {
-    x:
-      vector.x * cosine +
-      cross.x * sine +
-      axis.x * dot * oneMinusCosine,
-    y:
-      vector.y * cosine +
-      cross.y * sine +
-      axis.y * dot * oneMinusCosine,
-    z:
-      vector.z * cosine +
-      cross.z * sine +
-      axis.z * dot * oneMinusCosine
-  };
+/**
+ * #950: the Rodrigues formula of {@link rotateVectorByAxisAngle} on plain numbers, written to `out`: the same operations in the same
+ * order (dot = kx·vx + ky·vy + kz·vz; each component v·cos + (k × v)·sin + k·dot·(1 − cos)), so the same bits, without the
+ * cross-product and result objects.
+ */
+function rotateComponents(kx: number, ky: number, kz: number, cosine: number, sine: number, oneMinusCosine: number,
+  vx: number, vy: number, vz: number, out: Float64Array): void {
+  const dot = kx * vx + ky * vy + kz * vz;
+  out[0] = vx * cosine + (ky * vz - kz * vy) * sine + kx * dot * oneMinusCosine;
+  out[1] = vy * cosine + (kz * vx - kx * vz) * sine + ky * dot * oneMinusCosine;
+  out[2] = vz * cosine + (kx * vy - ky * vx) * sine + kz * dot * oneMinusCosine;
 }
 
 /**
@@ -289,24 +280,36 @@ export function applyPhysicalCameraRotation(
   angularDisplacementRad: { pitch: number; yaw: number; roll: number },
   direction: "camera-to-reference" | "reference-to-camera"
 ): Vector3 {
-  const magnitude = Math.hypot(
-    angularDisplacementRad.pitch,
-    angularDisplacementRad.yaw,
-    angularDisplacementRad.roll
-  );
-  if (magnitude === 0) {
+  const rotation = preparePhysicalCameraRotation(angularDisplacementRad, direction), out = SCRATCH;
+  if (rotation.length === 0) {
     return { ...vector };
   }
-  const axis = {
-    x: angularDisplacementRad.pitch / magnitude,
-    y: angularDisplacementRad.yaw / magnitude,
-    z: angularDisplacementRad.roll / magnitude
-  };
-  return rotateVectorByAxisAngle(
-    vector,
-    axis,
-    direction === "camera-to-reference" ? -magnitude : magnitude
-  );
+  applyPreparedCameraRotation(rotation, vector.x, vector.y, vector.z, out);
+  return { x: out[0]!, y: out[1]!, z: out[2]! };
+}
+
+/**
+ * Internal (#950): the constants of {@link applyPhysicalCameraRotation} for one displacement and direction, computed as it computes
+ * them: the unit axis, cos, sin and 1 − cos of the signed angle; empty for a zero displacement (the identity). Prepare it once per
+ * instant and apply it to many vectors with {@link applyPreparedCameraRotation}: the same bits as calling the function per vector.
+ */
+export function preparePhysicalCameraRotation(
+  angularDisplacementRad: { pitch: number; yaw: number; roll: number },
+  direction: "camera-to-reference" | "reference-to-camera"
+): Float64Array {
+  const { pitch, yaw, roll } = angularDisplacementRad, magnitude = Math.hypot(pitch, yaw, roll);
+  if (magnitude === 0) return new Float64Array(0);
+  const angle = direction === "camera-to-reference" ? -magnitude : magnitude, cosine = Math.cos(angle);
+  return Float64Array.of(pitch / magnitude, yaw / magnitude, roll / magnitude, cosine, Math.sin(angle), 1 - cosine);
+}
+
+/** Internal (#950): applies a prepared rotation ({@link preparePhysicalCameraRotation}) to (x, y, z), written to `out`. */
+export function applyPreparedCameraRotation(rotation: Float64Array, x: number, y: number, z: number, out: Float64Array): void {
+  if (rotation.length === 0) {
+    out[0] = x; out[1] = y; out[2] = z;
+    return;
+  }
+  rotateComponents(rotation[0]!, rotation[1]!, rotation[2]!, rotation[3]!, rotation[4]!, rotation[5]!, x, y, z, out);
 }
 
 /** Internal: projection distance, shared with the lean native environment executor. Not exported from the package root. */

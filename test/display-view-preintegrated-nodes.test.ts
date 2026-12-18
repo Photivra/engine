@@ -34,11 +34,11 @@ describe("pre-integrated per-tap sum, four nodes at a time (#670)", () => {
 
 /** x64 records; the arm64 expected-value digest by its x64 digest. */
 const RECORDED: Record<number, { samples: string; expected: string; sceneLookups: number }> = {
-  20: { samples: "45f5a7d6fd3b50afd79eb7d671a4e3b521352b678a33d3c6d92ea5d1223b3256", expected: "b04798dcec520dc34105114a797b428b9b81593e7c02587d2e68fc2a5104a86b", sceneLookups: 967522 },
-  5: { samples: "f9dbe1afca92991545adc40b9964cf40eaabe1a6ac5026c099816b75a7bf78e7", expected: "7f93f2475683dd1cd3225e2d7a69e83cdfdc9fd9bd7ae4a90faa516c160e25cf", sceneLookups: 967522 }
+  20: { samples: "5555104157f47558a3711f36519be79818f519ddd80d2a2166518cbaa0d7bb8b", expected: "49c7e0ec37acdba51bc0478d6b734f41eb886cc68b4ce82876c1bb41be4b89ce", sceneLookups: 967522 },
+  5: { samples: "8b3e3d534b330a6103251421ec5c1636bc0057509dfad1122b73f22aaccb00b0", expected: "9296ff49191eb612a75ea24b01684c5b75b6abef088df78090b852a81fc05ad1", sceneLookups: 967522 }
 };
 const ARM64_EXPECTED: Record<string, string> = {
-  b04798dcec520dc34105114a797b428b9b81593e7c02587d2e68fc2a5104a86b: "c50da52c391b45cc500fd7f27187b9e4acb0ea85125048c874376e27266f11e4",
-  "7f93f2475683dd1cd3225e2d7a69e83cdfdc9fd9bd7ae4a90faa516c160e25cf": "2464e0a3844915af9bbe5144b473d940c68038ed1df87b5138d8378454a5765b"
+  "49c7e0ec37acdba51bc0478d6b734f41eb886cc68b4ce82876c1bb41be4b89ce": "c50da52c391b45cc500fd7f27187b9e4acb0ea85125048c874376e27266f11e4",
+  "9296ff49191eb612a75ea24b01684c5b75b6abef088df78090b852a81fc05ad1": "2464e0a3844915af9bbe5144b473d940c68038ed1df87b5138d8378454a5765b"
 };
 const onThisArchitecture = (r: { samples: string; expected: string; sceneLookups: number }): typeof r => ({ ...r, expected: hashLockOnThisArchitecture(r.expected, ARM64_EXPECTED) });

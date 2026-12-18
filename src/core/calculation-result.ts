@@ -370,7 +370,7 @@ export function assertFiniteNumbers(
  * each object once. The slower diagnostic walk runs only when this finds a non-finite
  * number, so the thrown error type and path message are unchanged.
  */
-function containsNonFiniteNumber(value: unknown, seen: WeakSet<object>): boolean {
+function containsNonFiniteNumber(value: unknown, seen: Set<object>): boolean {
   if (typeof value === "number") {
     return !Number.isFinite(value);
   }
@@ -457,7 +457,12 @@ function scanNonFiniteWithoutMemo(value: unknown, depth: number): number {
   return FAST_SCAN_FINITE;
 }
 
-/** Internal: exact answer of containsNonFiniteNumber, using the memo-free pre-scan when it decides. */
+/**
+ * Internal: exact answer of containsNonFiniteNumber, using the memo-free pre-scan when it decides.
+ * #957 (2.32.0): the exact scan keeps its visited objects in a Set, not a WeakSet. The set lives for one scan only, so it
+ * needs no weak references, and a WeakSet of a large tree is slow: a 2 × 2 capture with 320,000 scene queries (40 temporal
+ * samples, 10 × 10 box nodes) took 77.8 s, 91 % of it in this scan, and takes 10.7 s with a Set (Node 22, 4 CPUs).
+ */
 export function calculationValueContainsNonFiniteNumber(value: unknown): boolean {
   const saved = fastFiniteScanBudget;
   fastFiniteScanBudget = FAST_FINITE_SCAN_MAX_OBJECT_VISITS;
@@ -467,12 +472,12 @@ export function calculationValueContainsNonFiniteNumber(value: unknown): boolean
   } finally {
     fastFiniteScanBudget = saved;
   }
-  return result === FAST_SCAN_UNDECIDED ? containsNonFiniteNumber(value, new WeakSet<object>()) : result === FAST_SCAN_NON_FINITE;
+  return result === FAST_SCAN_UNDECIDED ? containsNonFiniteNumber(value, new Set<object>()) : result === FAST_SCAN_NON_FINITE;
 }
 
 /** Internal: the exact visited-set scan, exposed for equivalence tests only. */
 export function calculationValueContainsNonFiniteNumberExact(value: unknown): boolean {
-  return containsNonFiniteNumber(value, new WeakSet<object>());
+  return containsNonFiniteNumber(value, new Set<object>());
 }
 
 function assertFiniteCalculationValue(value: unknown): void {

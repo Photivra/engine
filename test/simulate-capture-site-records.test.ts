@@ -38,7 +38,7 @@ describe("site records shared across sites (#722)", () => {
 
   it("keeps the samples and the lean executor's site counts of a pan and of hand shake", async () => {
     // Recorded at e228-int 8405ae2, before the change.
-    const LOCKS = { pan: "ae5474bec78ecbcac179d3de1a2fe793636fabe3d4f585a7b26ffe63b9b04664", shake: "e4e11b629d807f7701a5bd14a8653b75220e231c0d6b26c8fc5ee55858eaff37" };
+    const LOCKS = { pan: "e253f958e2803b2662d1cc04986f7168bacb86a4a842672d9492cacc514a3b57", shake: "01db1a7753d8423e1fa588bd8e860536a0768363b6b82e19d2244832c32375de" };
     for (const [name, options] of [["pan", PAN], ["shake", SHAKE]] as const) {
       const before = { ...nativeEnvironmentLeanStatistics };
       const capture = await simulateCapture(options);

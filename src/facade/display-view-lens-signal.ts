@@ -761,7 +761,7 @@ function createLargeLensSignal(input: DisplayViewExpectedSignalInput, inFocusTil
   };
   // Which sites of a tile row hold channel c: the CFA's 2 × 2 period (tile origins are even).
   const patternOf = cfaRowPatterns(channelAt), patterns = [0, 1, 2].map((c) => patternOf(c));
-  const lattice = createSiteKernelRunsLattice({ runs, tile: LARGE_OUTPUT_TILE, fields: 3, capacityBytes: LARGE_CACHE_BYTES, pattern: (c) => patterns[c],
+  const lattice = createSiteKernelRunsLattice({ runs, tile: LARGE_OUTPUT_TILE, fields: 3, capacityBytes: LARGE_CACHE_BYTES, pattern: (c) => patterns[c], ...(input.kernelKit ? { kernelKit: input.kernelKit } : {}),
     source: (x0, y0, width, height) => (c: number): Float64Array => {
       const samples = new Float64Array(width * height);
       for (let ty = Math.floor(y0 / TE); ty * TE < y0 + height; ty++) for (let tx = Math.floor(x0 / TE); tx * TE < x0 + width; tx++) {

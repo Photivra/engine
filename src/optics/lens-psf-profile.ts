@@ -1613,6 +1613,8 @@ export interface ResolvedLensSampledPsfCore {
   kernel: LensPsfKernel;
   bestFocus: number;
   throughput: number;
+  /** #900: the query's bracket on each grid axis (for the batch resolver's other wavelengths). */
+  brackets: Record<AxisKey, AxisBracket>;
 }
 
 function resolveLensSampledPsfCore(
@@ -1628,7 +1630,10 @@ function resolveLensSampledPsfCore(
 function resolveParsed(
   profile: LensSampledPsfProfile,
   query: ReturnType<typeof queryCoordinate>,
-  blend?: LensPsfBlend
+  blend?: LensPsfBlend,
+  // #900: the brackets of this query when the caller has them (the batch resolver: another wavelength of a resolved query, its
+  // other axes' brackets kept and the wavelength's bracketed as here); computed here otherwise.
+  given?: Record<AxisKey, AxisBracket>
 ): ResolvedLensSampledPsfCore {
   const rotational =
     profile.interpolation ===
@@ -1640,7 +1645,7 @@ function resolveParsed(
   const fieldAngleRadians = rotational
     ? Math.atan2(query.coordinate.fieldYmm, query.coordinate.fieldXmm)
     : 0;
-  const brackets =
+  const brackets = given ??
     bracketCoordinate(
       profile.axes,
       rotational
@@ -1708,15 +1713,15 @@ function resolveParsed(
     );
   }
 
-  return { profile, query, rotational, exact, weighted, kernel, bestFocus, throughput };
+  return { profile, query, rotational, exact, weighted, kernel, bestFocus, throughput, brackets };
 }
 
 /**
  * @internal #760: for the Quality kit's batch resolver (`resolveLensSampledPsfKernelsAt`, lens-psf-kernels.ts), by position: the
  * checked resolve and the resolve after its checks, each taking a centroid-aligned blend in place of the module's, and the
- * module's blend. Not exported from the package.
+ * module's blend; #900: and the bracket of one axis. Not exported from the package.
  */
-export const LENS_PSF_RESOLVE_STEPS = [resolveLensSampledPsfCore, resolveParsed, centroidAlignedValues] as const;
+export const LENS_PSF_RESOLVE_STEPS = [resolveLensSampledPsfCore, resolveParsed, centroidAlignedValues, bracketAxis] as const;
 
 /**
  * Internal (2.0 performance): the kernel resolveLensSampledPsf returns for the same input, computed by

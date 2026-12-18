@@ -38,7 +38,10 @@
  * The anti-aliasing filter (#825). `sensor.antiAliasing` adds its spots to the query offsets: the capture passes each aperture node o
  * and spot s as one offset o − s/p with weight w_s/N², so the filter folds into B the same way (four-spot: N² × 4 offsets) and a site
  * still costs the point method's taps. The further approximation is the same: one kernel per site for all its offsets, here across the
- * spots' separation (half a site each way for the default four-spot filter). With `exactKernels` and offsets, each offset takes its own
+ * spots' separation (half a site each way for the default four-spot filter). #907: on an exact request (`spots`) each spot takes its own
+ * grid kernel, blended at the spot's point, and folds only its own aperture nodes: a site costs the point method's taps once per spot,
+ * and the one-kernel approximation is left across the box's nodes alone (measured: 1.05e-3 to 1.54e-3 of the peak with one kernel for
+ * every spot, 9.9e-6 to 4.2e-5 with one per spot; docs/LENS_CATALOGUE.md). With `exactKernels` and offsets, each offset takes its own
  * kernels and tap points, the exact method's sum, which is the reference the tests compare with.
  *
  * The scene points. The mapping is the environment's (`undistortedImagePoint`, `lensProjectionDirectionValue`, the planar
@@ -53,6 +56,7 @@ import { resolveProjectionDistanceMm } from "../motion/camera-rotation.js";
 import { prepareIlluminationVignettingThroughput, type IlluminationVignettingProfile } from "../optics/illumination-vignetting.js";
 import { kernelCentroid, resolveLensSampledPsfKernel, type ResolveLensSampledPsfInput } from "../optics/lens-psf-profile.js";
 import type { DisplayViewScene } from "./expected-signal.js";
+import type { KernelKit } from "../kernels/kernel-kit.js";
 
 /**
  * Fewest grid cells between neighboring profile field nodes for a fisheye on a fast request (10 since #589: with 4, 0.4 % of quick frames
@@ -145,7 +149,25 @@ export interface CatalogueLensSignalInput {
    * `loadCatalogueExactGrid`): it adds the kink lines to the regular axes and reports the edge check's figure. Absent on a fast request.
    */
   exactGrid?: CatalogueExactGrid;
+  /**
+   * #907: the query offsets are the box's nodes times the filter's `count` spots, offset k belonging to spot k mod `count` (as the
+   * capture lists them). With the grid (not `exactKernels`), `combine` (the exact-grid chunk's `catalogueSpotSignals`) gives each spot
+   * its own grid kernel, blended at its offsets' weighted mean, instead of one kernel per site for every spot. Not with `veil`.
+   */
+  spots?: { count: number; combine: CatalogueSpotSignals } | undefined;
+  /**
+   * #897: the kernel kit, when the request may use it and it loaded: the grid's sites inside the cache window take its `site`
+   * kernel, the same sums in the same order (the same bits); every other site, and `exactKernels`, the loop below.
+   */
+  kernels?: KernelKit | undefined;
+  /** #907: internal, a spot's signal: the field point of its grid kernel, in sites from the site centre (+x right, +y down). */
+  kernelShift?: { x: number; y: number };
+  /** #907: internal, the grid the spots' signals share: its axes (with the exact grid's report) and its resolved kernels. */
+  sharedGrid?: { axes?: { x: number[]; y: number[]; exact?: CatalogueExactGridReport }; tables: (Float64Array | undefined)[]; resolved: number };
 }
+
+/** #907: the spots' signals (catalogue-lens-grid-exact.ts), made with the signal's own constructor. */
+export type CatalogueSpotSignals = (input: CatalogueLensSignalInput, create: (input: CatalogueLensSignalInput) => CatalogueLensSignal) => CatalogueLensSignal;
 
 /** #855: loads the exact-grid chunk (src/facade/catalogue-lens-grid-exact.ts), which only an exact request with the field grid needs. */
 export const loadCatalogueExactGrid = (): Promise<typeof import("./catalogue-lens-grid-exact.js")> => import("./catalogue-lens-grid-exact.js");
@@ -229,6 +251,7 @@ export function setCatalogueLensSignalTestHook(hook: CatalogueLensSignalTestHook
 export function createCatalogueLensSignal(given: CatalogueLensSignalInput): CatalogueLensSignal {
   testHook?.onInput?.(given);
   const input = testHook?.exactKernels ? { ...given, exactKernels: true } : given;
+  if (input.spots && !input.exactKernels) return input.spots.combine(input, createCatalogueLensSignal);
   const { nativeWidth: W, nativeHeight: H, psf, wavelengthsNm, electronsPerRadiance: A, scene, channelAt } = input;
   const mmPerSite = input.pitch / 1000, nodes = wavelengthsNm.length;
   const first = psf.profile.nodes[0];
@@ -258,20 +281,20 @@ export function createCatalogueLensSignal(given: CatalogueLensSignalInput): Cata
   };
   // The field grid, resolved lazily (a region render resolves only the grid points around it).
   // #855: an exact request's grid adds the kink lines and reports the edge check (the exact-grid chunk).
-  const regular = catalogueFastGridAxes(psf, input.gridSubdivisions), axes: { x: number[]; y: number[]; exact?: CatalogueExactGridReport } = input.exactGrid?.(regular, input, foldKernels) ?? regular,
-    gx = axes.x, gy = axes.y, GX = gx.length;
-  const tables: (Float64Array | undefined)[] = new Array(GX * gy.length);
-  let resolved = 0;
+  // #907: a spot's signal shares the axes and kernels of its siblings' grid.
+  const grid = input.sharedGrid ?? { tables: [], resolved: 0 };
+  const axes = grid.axes ??= input.exactGrid?.(catalogueFastGridAxes(psf, input.gridSubdivisions), input, foldKernels) ?? catalogueFastGridAxes(psf, input.gridSubdivisions),
+    gx = axes.x, gy = axes.y, GX = gx.length, tables = grid.tables;
   const tableAt = (i: number, j: number): Float64Array => {
     const k = j * GX + i;
     let t = tables[k];
-    if (!t) { t = foldKernels(gx[i]!, gy[j]!); tables[k] = t; resolved++; }
+    if (!t) { t = foldKernels(gx[i]!, gy[j]!); tables[k] = t; grid.resolved++; }
     return t;
   };
-  // Each native column's and row's grid cell and blend weight (field +Y up: row y sits at −(y + ½ − H/2)·p).
-  const cellX = new Int32Array(W), weightX = new Float64Array(W), cellY = new Int32Array(H), weightY = new Float64Array(H);
-  for (let x = 0; x < W; x++) { const c = cellOf(gx, (x + 0.5 - W / 2) * mmPerSite); cellX[x] = c.i; weightX[x] = c.f; }
-  for (let y = 0; y < H; y++) { const c = cellOf(gy, -(y + 0.5 - H / 2) * mmPerSite); cellY[y] = c.i; weightY[y] = c.f; }
+  // Each native column's and row's grid cell and blend weight (field +Y up: row y sits at −(y + ½ − H/2)·p); #907: at a spot's point.
+  const cellX = new Int32Array(W), weightX = new Float64Array(W), cellY = new Int32Array(H), weightY = new Float64Array(H), shift = input.kernelShift ?? { x: 0, y: 0 };
+  for (let x = 0; x < W; x++) { const c = cellOf(gx, (x + 0.5 + shift.x - W / 2) * mmPerSite); cellX[x] = c.i; weightX[x] = c.f; }
+  for (let y = 0; y < H; y++) { const c = cellOf(gy, -(y + 0.5 + shift.y - H / 2) * mmPerSite); cellY[y] = c.i; weightY[y] = c.f; }
 
   // The scene point and field factor of a native sensor point (mm, +Y down); factor 0 where the scene radiance is zero.
   const pd = resolveProjectionDistanceMm(input.focalLengthMm, input.focusDistanceM).projectionDistanceMm;
@@ -352,10 +375,12 @@ export function createCatalogueLensSignal(given: CatalogueLensSignalInput): Cata
     if (windowFilling) { all.push(spectrum); lm = all.length - 1; } else { all[M] = spectrum; lm = M; }
     lf = 1;
   };
-  // The window's lattice: points [wx0, wx0 + ww) × [wy0, wy0 + wh).
-  let wx0 = 0, wy0 = 0, ww = 0, wh = 0, winMaterial = new Int32Array(0), winFactor = new Float64Array(0);
+  // The window's lattice: points [wx0, wx0 + ww) × [wy0, wy0 + wh). #897: the kernel's copy of it (`kernelWindow`) and the row pair it holds.
+  let wx0 = 0, wy0 = 0, ww = 0, wh = 0, winMaterial = new Int32Array(0), winFactor = new Float64Array(0), kernelWindow = false, kernelPair = -1;
+  const kernel = input.exactKernels ? undefined : input.kernels?.catalogue(nodes, tableSize);
   const window = (x0: number, y0: number, x1: number, y1: number): void => {
     const w = x1 - x0 + reachLeft + reachRight, h = y1 - y0 + reachUp + reachDown;
+    kernelWindow = false;
     if (!(w > 0 && h > 0) || w * h > WINDOW_LIMIT) { ww = 0; wh = 0; return; }
     wx0 = x0 - reachLeft; wy0 = y0 - reachUp; ww = w; wh = h;
     if (winMaterial.length < w * h) { winMaterial = new Int32Array(w * h); winFactor = new Float64Array(w * h); }
@@ -363,6 +388,7 @@ export function createCatalogueLensSignal(given: CatalogueLensSignalInput): Cata
     all.length = M + 1; all[M] = scratch; windowFilling = true;
     for (let q = 0; q < h; q++) for (let p = 0; p < w; p++) { lattice(wx0 + p, wy0 + q); winMaterial[q * w + p] = lm; winFactor[q * w + p] = lf; }
     windowFilling = false;
+    kernelWindow = kernel?.window(winMaterial, winFactor, w * h, all) === true; kernelPair = -1;
   };
   // A site's kernel is the bilinear blend of its cell's four grid kernels. Blended along y first, once per grid column and native
   // row (every site of a row has the same fy): R_i(y) = (1 − fy)·T(i, j) + fy·T(i, j + 1), kept for the row the sites are on.
@@ -396,15 +422,20 @@ export function createCatalogueLensSignal(given: CatalogueLensSignalInput): Cata
       }
       return s;
     }
-    let r0: Float64Array, r1: Float64Array, fx: number;
+    let r0: Float64Array, r1: Float64Array, fx: number, i = 0;
     if (input.exactKernels) { r0 = r1 = foldKernels((x + 0.5 - W / 2) * mmPerSite, -(y + 0.5 - H / 2) * mmPerSite); fx = 0; }
-    else { const i = cellX[x]!; r0 = rowTable(i, y); r1 = rowTable(i + 1, y); fx = weightX[x]!; }
+    else { i = cellX[x]!; r0 = rowTable(i, y); r1 = rowTable(i + 1, y); fx = weightX[x]!; }
     const inside = ww > 0 && x - reachLeft >= wx0 && y - reachUp >= wy0 && x + reachRight < wx0 + ww && y + reachDown < wy0 + wh;
     const channelBase = c * taps * nodes;
     // Each tap's signal is integrated from its material's spectrum against the two row-blended kernels per node; the blend along x
     // is linear, so it is applied to the two sums.
     let s0 = 0, s1 = 0;
-    for (let ky = 0, k = 0; ky < kh; ky++) {
+    // #897: inside the kernel's window, the kit's kernel (both sums at once, the loop's order); the pair changes with (i, y).
+    if (kernelWindow && inside) {
+      if (kernelPair !== i * H + y) { kernel!.pair(r0, r1); kernelPair = i * H + y; }
+      const sums = kernel!.site(channelBase, (y - cy - wy0) * ww + x + cx - wx0, ww, kw, kh);
+      s0 = sums[0]!; s1 = sums[1]!;
+    } else for (let ky = 0, k = 0; ky < kh; ky++) {
       const q = y + ky - cy;
       for (let kx = 0; kx < kw; kx++, k++) {
         const p = x + cx - kx;
@@ -448,7 +479,7 @@ export function createCatalogueLensSignal(given: CatalogueLensSignalInput): Cata
       return (1 - g) * electrons + g * v;
     } } : {}),
     get lookups(): number { return lookups; },
-    get grid(): { columns: number; rows: number; resolved: number; exact?: CatalogueExactGridReport | undefined } { return { columns: GX, rows: gy.length, resolved, exact: axes.exact }; }
+    get grid(): { columns: number; rows: number; resolved: number; exact?: CatalogueExactGridReport | undefined } { return { columns: GX, rows: gy.length, resolved: grid.resolved, exact: axes.exact }; }
   };
 }
 
@@ -471,5 +502,6 @@ export function catalogueFastAssumptions(run: { columns: number; rows: number; r
     "records it measured against the exact method. Distortion, vignetting and projection are the exact method's (the radial inverse by Newton's method, equal to rounding)." + (run.exact?.text ?? "") +
     (run.boxSamples !== undefined && run.boxSamples > 1 ? " With the box pixel aperture (#629, " + run.boxSamples + " × " + run.boxSamples + " nodes) each lattice point carries its box-integrated spectral radiance " +
       "(the nodes' materials and field factors), and each site's one kernel serves all its nodes instead of one resolved at each node (the PSF's change across half a site)." : "") +
-    (run.spots ? " With sensor.antiAliasing (#825) the filter's " + run.spots + " spots join the aperture nodes in each lattice point's spectral radiance, weighted, and each site's one kernel serves all of them." : "") }];
+    (run.spots ? " With sensor.antiAliasing (#825) the filter's " + run.spots + " spots join the aperture nodes in each lattice point's spectral radiance, weighted, and " +
+      (run.exact ? "each spot takes its own grid kernel (#907)." : "each site's one kernel serves all of them.") : "") }];
 }

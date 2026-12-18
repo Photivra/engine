@@ -1864,7 +1864,8 @@ export type { ImageKernelBackend, ImageKernelFallbackReason, ImageKernelFailureR
   ImageKernelRelativeErrorBound, ImageKernelSeededRealizationBound, ImageKernelAdapterDescription,
   ChartCompositeProbeComponent, ChartCompositeProbeMismatch, ChartCompositeProbeRecord } from "./gpu/image-kernel-execution.js";
 export { createImageKernelAccelerator } from "./gpu/image-kernel-accelerator.js";
-export { getWebGpuEnabled, setWebGpuEnabled } from "./gpu/webgpu-switch.js";
+export { getBackends, getWebGpuEnabled, setBackends, setWebGpuEnabled } from "./core/backends.js";
+export type { Backends, BackendMode, BackendsOption, KernelFallbackReason, KernelsDiagnostics } from "./core/backends.js";
 export type { ImageKernelAccelerator, ImageKernelAcceleratorOptions, ImageKernelAcceleratorState, ImageKernelRunOptions,
   AcceleratedNativeCaptureSdrOutput, AcceleratedNativeRawDevelopmentOutput, IrradianceConvolutionResult, AcceleratedPackedSensorRawResult,
   TemporalExposureSumResult, ChartRadianceResult } from "./gpu/image-kernel-accelerator.js";
@@ -1909,7 +1910,9 @@ export { EXPOSURE_BUILD_UP_MAXIMUM_FRACTIONS, EXPOSURE_BUILD_UP_STREAM_BASE, sim
   type SimulateExposureBuildUpResult } from "./facade/exposure-build-up.js";
 export type { SimulateCaptureSensorCharacteristics, SimulateCaptureSensorReport, SimulateCaptureNoiseComponents, SimulateCaptureNativeSensorReport, SimulateCaptureMidGreyFigure } from "./sensor/sensor-characteristics.js";
 export { SENSOR_PROFILES, SENSOR_PROFILE_IDS, resolveSensorProfile } from "./equipment/sensor-profiles.js";
-export { SENSOR_PROFILE_ISO_ANCHOR, SENSOR_PROFILE_ISO_MARKINGS, resolveSensorProfileIsoSettings, type SensorProfile, type SensorProfileValueKind } from "./equipment/sensor-profile-body.js";
+export { SENSOR_PROFILE_ISO_ANCHOR, SENSOR_PROFILE_ISO_MARKINGS, resolveSensorProfileIsoSettings, type SensorProfile, type SensorProfileValueKind,
+  // 2.32.0 (#938): a caller's profile record checked as a capture checks it, before any capture.
+  parseSensorProfile } from "./equipment/sensor-profile-body.js";
 export { calculateSensorProfileFrame, type CalculateSensorProfileFrameInput, type SensorProfileFrame } from "./equipment/sensor-profile-frame.js";
 export type { SimulateCaptureSubjectMotion } from "./motion/subject-motion.js";
 // #641: the hand-shake trajectory of `motion.handheld`.
@@ -1944,6 +1947,7 @@ export { calculateLateralColorFringe, type CalculateLateralColorFringeInput, typ
 export { calculateChartFraming, calculateSubjectDistanceForFraming, type CalculateChartFramingInput, type CalculateSubjectDistanceForFramingInput, type ChartFraming,
   type SubjectFraming, type SubjectFramingCatalogueLens, type SubjectFramingFit, type SubjectFramingLens, type SubjectFramingSensorProfile } from "./facade/subject-framing.js";
 export { calculateThinLensChartFraming, calculateThinLensSubjectDistanceForFraming, type ThinLensChartFramingInput, type ThinLensSubjectDistanceForFramingInput } from "./facade/subject-framing-thin-lens.js";
+export { calculateChartFramingById, calculateSubjectDistanceForFramingById } from "./facade/subject-framing-by-id.js";
 export { CHART_SCENE_PRESETS, CHART_SCENE_DEFAULTS, CHART_SPECTRAL_RANGE_NANOMETERS, resolveChartScene, calculateStepWedgeReflectances,
   calculatePointGridCenters, type ChartScene, type ChartScenePresetId, type ChartReflectance, type ResolvedChartScene, type UniformChartScene,
   type SlantedEdgeChartScene, type SiemensStarChartScene, type StepWedgeChartScene, type GreyRampChartScene, type CheckerboardChartScene,
