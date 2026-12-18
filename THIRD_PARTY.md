@@ -20,16 +20,22 @@ This file records direct development and CI dependencies intentionally used by t
 | actions/setup-node | v7 / `820762786026740c76f36085b0efc47a31fe5020` | CI Node setup | MIT |
 | actions/upload-artifact | v7.0.1 / `043fb46d1a93c77aae656e7c1c64a875d1fc6a0a` | Verified release artifact transfer | MIT |
 | actions/download-artifact | v8.0.1 / `3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c` | Verified release artifact retrieval | MIT |
+| Rust compiler and standard library (`rustc`, `cargo`, `core`) | 1.97.0, pinned in `rust-toolchain.toml`, target `wasm32-unknown-unknown` | Builds the WebAssembly kernels (`src/kernels/rust/`, `npm run build:kernels`); see [WebAssembly kernels](#webassembly-kernels-2320) | MIT OR Apache-2.0 |
 
 ## JPEG XL (2.22.0)
 
 DNG 1.7 phone files may store their raw data as JPEG XL (Compression 52546; #598). The jxl-oxide decoder is used, as its prebuilt WebAssembly package from npm, `jxl-oxide-wasm` 0.12.6 (<https://github.com/tirr-c/jxl-oxide>), dual-licensed MIT OR Apache-2.0. **Chosen licence: Apache-2.0** (by the licence check's rule that an SPDX `OR` expression passes when one choice is allowed). It is a **devDependency only**: the published package declares no runtime dependency and does not import it. `createJxlOxideDngDecoder` takes the module the application loaded (structurally typed), so an application that opens JPEG XL DNGs installs and lazily loads jxl-oxide-wasm itself, and its licence then applies to that application. No jxl-oxide source is vendored or copied. `scripts/check-license-policy.mjs` accepts an SPDX `OR` expression when one of its choices is on the allowlist (here Apache-2.0 and MIT both are).
 
-Where WebAssembly may appear (2.28.0, #659): only in an application that loads a JPEG XL decoder and passes it to the engine, and in this repository's JPEG XL DNG tests (`test/dng-import-phone.test.ts`). The engine never fetches, compiles or instantiates WebAssembly itself; `npm run check:browser-surface` and `test/webassembly-boundary.test.ts` fail if an engine module does.
+Where WebAssembly may appear (2.28.0, #659; 2.32.0, #897): in an application that loads a JPEG XL decoder and passes it to the engine, in this repository's JPEG XL DNG tests (`test/dng-import-phone.test.ts`), and in the engine's own kernel kit (`src/kernels/kernel-kit.ts`, below). The engine never fetches WebAssembly: the kit compiles the module embedded in the package. `npm run check:browser-surface` and `test/webassembly-boundary.test.ts` fail if any other engine module touches WebAssembly.
 
 JPEG XL is ISO/IEC 18181. The engine itself contains no JPEG XL coding: its tests carry a small test-only lossless encoder (`test/helpers/phone-dng-fixtures.ts`, written from ISO/IEC 18181-1:2022, modular mode with the zero predictor and prefix codes) to build fixtures, never shipped.
 
 The 2.22.0 DNG opcode, ProfileGainTableMap and RGBTables readers (`src/capture/dng-opcodes.ts`, `dng-profile-maps.ts`) were written from the DNG specification's tag descriptions; because the 1.7.1.0 PDF could not be downloaded (HTTP 403), their byte layouts and evaluation order were only checked by reading the Adobe DNG SDK 1.7.1 source. No code was copied from the DNG SDK (layouts and behaviour checked only; the engine's code is written independently); checking them against the PDF is pending; the Adobe DNG notice in `NOTICE` covers the DNG technology.
+
+
+## WebAssembly kernels (2.32.0)
+
+The engine's WebAssembly kernels (#897) are the project's own code, written in Rust (`src/kernels/rust/src/lib.rs`, Apache-2.0) with `#![no_std]`: no crate is downloaded and `Cargo.lock` lists the kernel crate alone. The compiler's `core` library is linked into the module; Rust and its standard library are dual-licensed MIT OR Apache-2.0 (<https://github.com/rust-lang/rust/blob/master/COPYRIGHT>). **Chosen licence: Apache-2.0.** The module's bytes are committed as base64 in `src/kernels/kernel-module.ts`, built by `npm run build:kernels` with the compiler pinned in `rust-toolchain.toml`; CI rebuilds it and fails unless the bytes are the same. The SIMD instructions are WebAssembly's fixed-width SIMD (128-bit), a W3C standard (WebAssembly Core Specification 2.0), free to use.
 
 Node built-in modules are used only by development tooling and the repository-local POC API; that API is excluded from the published package and the built-ins are not third-party dependencies.
 

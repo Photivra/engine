@@ -200,12 +200,14 @@ const isLens = (chunk: Bundle["chunks"][number]): boolean => chunk.modules.has("
  * for an exact catalogue request. It is its own measured row ("exact grid"), not part of the fast row, with its measured size as its limit.
  */
 const isExactGrid = (chunk: Bundle["chunks"][number]): boolean => chunk.modules.has("facade/catalogue-lens-grid-exact.ts");
+/** #897: the kernel kit (its loader and embedded WebAssembly module), one chunk loaded only on a path with a kernel: its own "kernels" row. */
+const isKernels = (chunk: Bundle["chunks"][number]): boolean => chunk.modules.has("kernels/kernel-kit.ts");
 describe("the app's capture-worker shape", () => {
   it("keeps the fast worker, the on-demand Quality chunks and the export kit within their measured sizes", async () => {
     const worker = await bundle(WORKER_SHAPE);
     const onDemand = worker.chunks.filter(isOnDemand), exportKit = worker.chunks.filter(isExport), lensKit = worker.chunks.filter(isLens);
-    const exactGrid = worker.chunks.filter(isExactGrid);
-    const fast = worker.chunks.filter((c) => !isOnDemand(c) && !isExport(c) && !isLens(c) && !isExactGrid(c));
+    const exactGrid = worker.chunks.filter(isExactGrid), kernels = worker.chunks.filter(isKernels);
+    const fast = worker.chunks.filter((c) => !isOnDemand(c) && !isExport(c) && !isLens(c) && !isExactGrid(c) && !isKernels(c));
     const sum = (chunks: Bundle["chunks"]): number => chunks.reduce((total, c) => total + c.gzip, 0);
     // 2026-11-16 ("Raise limits slightly"), for 2.25.0's named-lens work (#628-#633): measured
     // 338,815 B fast and 47,358 B on demand, limits set to those rounded up to the next 100 B.
@@ -228,10 +230,10 @@ describe("the app's capture-worker shape", () => {
     // after shortening its messages and sharing allowKeys: 339,026 B, +379 B; #950, the prepared camera rotation: 339,123 B, +97 B;
     // #900, the batch resolver's kept brackets: 339,140 B, +17 B; #899, the pre-integrated fill's kept lattice rows: 339,233 B, +93 B;
     // #947, the direct path's per-channel material signals: 339,260 B, +27 B; #907, a grid kernel per spot on exact requests: 339,405 B,
-    // +145 B):
+    // +145 B; #897, the kernel kit's loading (loadKernels and its dynamic import) and the catalogue grid's call site: 339,750 B, +345 B):
     // limit at the measured row while the release builds.
     // The maintainer decides the release's limit at integration with D8's measurement (docs/plans/2.32.0.md).
-    expect(sum(fast)).toBeLessThanOrEqual(339_405);
+    expect(sum(fast)).toBeLessThanOrEqual(339_750);
     // 2.26.0 (2026-11-16, "Raise to 49,400 B"): the on-demand row measured 49,382 B on release-2.26.0 after the
     // export kit moved out (flash #639 and hand-shake #641 in the opt-in kit, the record module from #646), limit rounded up to the
     // next 100 B. The fast limit stays 338,900 B.
@@ -275,8 +277,13 @@ describe("the app's capture-worker shape", () => {
     // decision at integration.
     expect(exactGrid).toHaveLength(1);
     expect(sum(exactGrid)).toBeLessThanOrEqual(1_998);
+    // #897 (2.32.0): the kernels row (the kit's loader and its module as base64), measured at 1,460 B, limit at the measured row;
+    // loaded only by the backend decision's dynamic import, never statically.
+    expect(kernels).toHaveLength(1);
+    expect(sum(kernels)).toBeLessThanOrEqual(1_460);
+    expect(worker.chunks.filter((c) => c.imports.includes(kernels[0]!.fileName))).toEqual([]);
     expect(worker.chunks.filter((c) => c.imports.includes(exactGrid[0]!.fileName))).toEqual([]);
-    expect(sum(fast) + sum(onDemand) + sum(exportKit) + sum(lensKit) + sum(exactGrid)).toBe(worker.totalGzip);
+    expect(sum(fast) + sum(onDemand) + sum(exportKit) + sum(lensKit) + sum(exactGrid) + sum(kernels)).toBe(worker.totalGzip);
     // 2.31.0 (size pass): the RAW readout and its fixed-pattern noise are in the entry chunk, not in a chunk of their own that only the
     // entry imports (1,390 to 1,514 B more on five trees measured). src/index.ts keeps them there by exporting
     // ./sensor/capture-color-sampling-binding.js and ./facade/sensor-figures.js first; if this fails after the exports were reordered,

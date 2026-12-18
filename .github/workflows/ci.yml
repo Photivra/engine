@@ -376,6 +376,11 @@ jobs:
       - name: Generated documentation and navigation
         if: steps.proof.outputs.found != 'true'
         run: npm run docs:check
+      - name: WebAssembly kernels are the build of their Rust source (#897)
+        # rust-toolchain.toml pins the compiler and the wasm32 target; rustup on the runner installs them. Two builds must give the same
+        # bytes, and the committed src/kernels/kernel-module.ts must be that build.
+        if: steps.proof.outputs.found != 'true'
+        run: npm run check:kernels
       - name: Layered scenes benchmark, quick case (#822; fails unless it finishes on the CPU reference)
         if: steps.proof.outputs.found != 'true'
         run: node scripts/benchmark-layered-scenes.mjs --quick

@@ -126,6 +126,16 @@ Use [native-only Print planning](PRINT_PLANNING.md) when you have an independent
 
 The [regional Print detail diagnostic](PRINT_DETAIL_ASSESSMENT.md) measures one declared, coherent sinusoidal fundamental in a selected linear-luminance ROI (region of interest), and records the exact pipeline stage it was measured at. Its [validation protocol](PRINT_DETAIL_VALIDATION.md) and [capability ledger](validation/print-detail-capabilities.json) separate mathematical conformance from the still-blocked qualification of acquired images, renderers and perceived quality.
 
+## The WebAssembly kernels
+
+This section is for contributors to this repository. The engine's WebAssembly kernels ([#897](https://github.com/Photivra/engine/issues/897)) are written in Rust in [`src/kernels/rust/`](../src/kernels/rust/), with no crate dependencies. Their compiled module is committed, base64-encoded, in `src/kernels/kernel-module.ts`, so installing, testing and building the package need no Rust. Only a change to the Rust sources does:
+
+1. Install [rustup](https://rustup.rs) (free; MIT OR Apache-2.0). [`rust-toolchain.toml`](../rust-toolchain.toml) pins the compiler, and rustup installs it with the `wasm32-unknown-unknown` target on first use.
+2. Run `npm run build:kernels`. It builds the module with 128-bit SIMD, checks its exports and that it uses no instruction outside its allowlist (`scripts/lib/kernel-module.mjs`), and rewrites `src/kernels/kernel-module.ts`.
+3. Commit both. `npm run check:kernels` (run in CI) builds twice and fails unless both builds and the committed module are the same bytes.
+
+Every kernel has a JavaScript reference that gives the same bytes; tests compare the two.
+
 ## Licence and copyright scan
 
 This section is for contributors to this repository. The `licence scan` job in [CI](../.github/workflows/ci.yml) scans every file in the repository with [ScanCode Toolkit](https://github.com/aboutcode-org/scancode-toolkit) (Apache-2.0, free). It then runs [`scripts/check-scancode-policy.mjs`](../scripts/check-scancode-policy.mjs) on the JSON report. The check fails when:

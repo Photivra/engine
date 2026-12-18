@@ -457,7 +457,7 @@ CI checks the root dependency graph, so Node-only modules and the repository-loc
 
 ### WebAssembly
 
-The published package contains no WebAssembly and has no runtime dependency. No engine module imports, fetches, compiles or instantiates WebAssembly. WebAssembly may appear in two places only:
+The published package has no runtime dependency. From 2.32.0 (#897) it carries one WebAssembly module of its own, the kernel kit: built from the Rust sources in `src/kernels/rust` and embedded as base64 in a JavaScript module, so nothing is fetched. Only the kit's loader compiles it, on the first call that has a kernel to run, and only when `backends.wasm` allows it; with `"off"`, `setBackends({ wasm: false })`, no WebAssembly or no SIMD support, the JavaScript reference runs and gives the same bytes (`diagnostics.kernels` says which ran and why). A page whose Content Security Policy sets `script-src` needs `'wasm-unsafe-eval'` for the kernels; without it the engine falls back to JavaScript (`reason: "compile-refused"`). Otherwise WebAssembly appears in two places only:
 
 - In an application that opens JPEG XL-compressed DNG files. The application installs and loads a decoder itself and passes it to `importDngRawImage` as `jpegXlDecoder`, optionally through `createJxlOxideDngDecoder` for the `jxl-oxide-wasm` package. Without a decoder such a file is refused with `InvalidConfigurationError`. See [Phone RAW files](https://github.com/Photivra/engine/blob/main/docs/IMPORT_AND_PNG.md#phone-raw-files-2220).
 - In this repository's tests: `jxl-oxide-wasm` is a devDependency, loaded only by `test/dng-import-phone.test.ts`.

@@ -15,6 +15,7 @@
  */
 import { InvalidConfigurationError } from "./configuration-error.js";
 import { ImageKernelExecutionError } from "./execution-error.js";
+import type { KernelKit } from "../kernels/kernel-kit.js";
 
 /** The engine-wide backend setting (#948): whether this realm may use WebGPU and WebAssembly. Both `true` by default. */
 export interface Backends {
@@ -44,9 +45,12 @@ export interface BackendsOption {
 
 /**
  * Why a call ran the JavaScript loops instead of WebAssembly (#948): `"disabled"` (`setBackends({ wasm: false })` in this realm),
- * `"off"` (the call's `backends.wasm: "off"`), `"no-kernel"` (the request took no path that has a kernel).
+ * `"off"` (the call's `backends.wasm: "off"`), `"no-kernel"` (the request took no path that has a kernel). #897, the kernel kit did
+ * not load here: `"no-webassembly"` (no `WebAssembly` in this runtime), `"no-simd"` (the runtime lacks fixed-width SIMD),
+ * `"compile-refused"` (compiling was refused, as by a Content Security Policy without `'wasm-unsafe-eval'`), `"kit-load-failed"`
+ * (the kit's code did not load, as on a failed chunk download; the next call tries again).
  */
-export type KernelFallbackReason = "disabled" | "off" | "no-kernel";
+export type KernelFallbackReason = "disabled" | "off" | "no-kernel" | "no-webassembly" | "no-simd" | "compile-refused" | "kit-load-failed";
 
 /** `diagnostics.kernels` of a capture or a display view (#948): the WebAssembly side of the backend choice. */
 export interface KernelsDiagnostics {
@@ -90,11 +94,31 @@ export function setWebGpuEnabled(enabled: boolean): void {
 }
 
 /**
- * Internal (#948): the WebAssembly decision of a call, read once at its start. 2.32.0 before the kernel kit (#897): no path has a
- * kernel, so `"auto"` runs JavaScript with the reason (`"off"`, `"disabled"` or `"no-kernel"`) and `"require"` throws it.
+ * Internal (#948): the WebAssembly decision of a call, read once at its start, before it knows its path: `"auto"` gives the reason
+ * (`"off"`, `"disabled"` or `"no-kernel"`) and `"require"` throws it; with `pending` (#897, a capture that may take a path with a
+ * kernel) `"require"` throws only `"off"` and `"disabled"`, and the capture asks {@link loadKernels} on that path.
  */
-export function resolveKernels(requested: BackendMode = "auto"): KernelsDiagnostics {
+export function resolveKernels(requested: BackendMode = "auto", pending = false): KernelsDiagnostics {
   const reason = requested === "off" ? "off" : state.wasm ? "no-kernel" : "disabled";
-  if (requested === "require") throw new ImageKernelExecutionError(reason as "no-kernel", "backends { wasm: \"require\" }: " + reason + ".");
+  if (requested === "require" && !(pending && reason === "no-kernel")) refuse(reason);
   return { requested, backend: "js", reason };
+}
+
+/** `backends.wasm: "require"` without WebAssembly: the reason as an {@link ImageKernelExecutionError}. */
+function refuse(reason: KernelFallbackReason): never {
+  throw new ImageKernelExecutionError(reason as "no-kernel", "backends { wasm: \"require\" }: " + reason + ".");
+}
+
+/**
+ * Internal (#897): on a path with a kernel, the kernel kit when the call and the realm allow it and it loads here, with the
+ * result's `diagnostics.kernels`; otherwise the reason, which `"require"` throws. The kit is an on-demand chunk, never imported
+ * when WebAssembly is off.
+ */
+export async function loadKernels(requested: BackendMode = "auto"): Promise<{ kit?: KernelKit; kernels: KernelsDiagnostics }> {
+  const kernels = resolveKernels(requested, true);
+  if (kernels.reason !== "no-kernel") return { kernels };
+  const kit = await import("../kernels/kernel-kit.js").then((m) => m.loadKernelKit(), (): "kit-load-failed" => "kit-load-failed");
+  if (typeof kit !== "string") return { kit, kernels: { requested, backend: "wasm-simd128", reason: null } };
+  if (requested === "require") refuse(kit);
+  return { kernels: { requested, backend: "js", reason: kit } };
 }

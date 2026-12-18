@@ -64,10 +64,13 @@ This call is synchronous; any supplied provider must follow its explicit synchro
 ## KernelFallbackReason
 
 Why a call ran the JavaScript loops instead of WebAssembly (#948): `"disabled"` (`setBackends({ wasm: false })` in this realm),
-`"off"` (the call's `backends.wasm: "off"`), `"no-kernel"` (the request took no path that has a kernel).
+`"off"` (the call's `backends.wasm: "off"`), `"no-kernel"` (the request took no path that has a kernel). #897, the kernel kit did
+not load here: `"no-webassembly"` (no `WebAssembly` in this runtime), `"no-simd"` (the runtime lacks fixed-width SIMD),
+`"compile-refused"` (compiling was refused, as by a Content Security Policy without `'wasm-unsafe-eval'`), `"kit-load-failed"`
+(the kit's code did not load, as on a failed chunk download; the next call tries again).
 
 ```ts
-export type KernelFallbackReason = "disabled" | "off" | "no-kernel";
+export type KernelFallbackReason = "disabled" | "off" | "no-kernel" | "no-webassembly" | "no-simd" | "compile-refused" | "kit-load-failed";
 ```
 
 ## KernelsDiagnostics

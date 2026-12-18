@@ -56,6 +56,7 @@ import { resolveProjectionDistanceMm } from "../motion/camera-rotation.js";
 import { prepareIlluminationVignettingThroughput, type IlluminationVignettingProfile } from "../optics/illumination-vignetting.js";
 import { kernelCentroid, resolveLensSampledPsfKernel, type ResolveLensSampledPsfInput } from "../optics/lens-psf-profile.js";
 import type { DisplayViewScene } from "./expected-signal.js";
+import type { KernelKit } from "../kernels/kernel-kit.js";
 
 /**
  * Fewest grid cells between neighboring profile field nodes for a fisheye on a fast request (10 since #589: with 4, 0.4 % of quick frames
@@ -154,6 +155,11 @@ export interface CatalogueLensSignalInput {
    * its own grid kernel, blended at its offsets' weighted mean, instead of one kernel per site for every spot. Not with `veil`.
    */
   spots?: { count: number; combine: CatalogueSpotSignals } | undefined;
+  /**
+   * #897: the kernel kit, when the request may use it and it loaded: the grid's sites inside the cache window take its `site`
+   * kernel, the same sums in the same order (the same bits); every other site, and `exactKernels`, the loop below.
+   */
+  kernels?: KernelKit | undefined;
   /** #907: internal, a spot's signal: the field point of its grid kernel, in sites from the site centre (+x right, +y down). */
   kernelShift?: { x: number; y: number };
   /** #907: internal, the grid the spots' signals share: its axes (with the exact grid's report) and its resolved kernels. */
@@ -369,10 +375,12 @@ export function createCatalogueLensSignal(given: CatalogueLensSignalInput): Cata
     if (windowFilling) { all.push(spectrum); lm = all.length - 1; } else { all[M] = spectrum; lm = M; }
     lf = 1;
   };
-  // The window's lattice: points [wx0, wx0 + ww) × [wy0, wy0 + wh).
-  let wx0 = 0, wy0 = 0, ww = 0, wh = 0, winMaterial = new Int32Array(0), winFactor = new Float64Array(0);
+  // The window's lattice: points [wx0, wx0 + ww) × [wy0, wy0 + wh). #897: the kernel's copy of it (`kernelWindow`) and the row pair it holds.
+  let wx0 = 0, wy0 = 0, ww = 0, wh = 0, winMaterial = new Int32Array(0), winFactor = new Float64Array(0), kernelWindow = false, kernelPair = -1;
+  const kernel = input.exactKernels ? undefined : input.kernels?.catalogue(nodes, tableSize);
   const window = (x0: number, y0: number, x1: number, y1: number): void => {
     const w = x1 - x0 + reachLeft + reachRight, h = y1 - y0 + reachUp + reachDown;
+    kernelWindow = false;
     if (!(w > 0 && h > 0) || w * h > WINDOW_LIMIT) { ww = 0; wh = 0; return; }
     wx0 = x0 - reachLeft; wy0 = y0 - reachUp; ww = w; wh = h;
     if (winMaterial.length < w * h) { winMaterial = new Int32Array(w * h); winFactor = new Float64Array(w * h); }
@@ -380,6 +388,7 @@ export function createCatalogueLensSignal(given: CatalogueLensSignalInput): Cata
     all.length = M + 1; all[M] = scratch; windowFilling = true;
     for (let q = 0; q < h; q++) for (let p = 0; p < w; p++) { lattice(wx0 + p, wy0 + q); winMaterial[q * w + p] = lm; winFactor[q * w + p] = lf; }
     windowFilling = false;
+    kernelWindow = kernel?.window(winMaterial, winFactor, w * h, all) === true; kernelPair = -1;
   };
   // A site's kernel is the bilinear blend of its cell's four grid kernels. Blended along y first, once per grid column and native
   // row (every site of a row has the same fy): R_i(y) = (1 − fy)·T(i, j) + fy·T(i, j + 1), kept for the row the sites are on.
@@ -413,15 +422,20 @@ export function createCatalogueLensSignal(given: CatalogueLensSignalInput): Cata
       }
       return s;
     }
-    let r0: Float64Array, r1: Float64Array, fx: number;
+    let r0: Float64Array, r1: Float64Array, fx: number, i = 0;
     if (input.exactKernels) { r0 = r1 = foldKernels((x + 0.5 - W / 2) * mmPerSite, -(y + 0.5 - H / 2) * mmPerSite); fx = 0; }
-    else { const i = cellX[x]!; r0 = rowTable(i, y); r1 = rowTable(i + 1, y); fx = weightX[x]!; }
+    else { i = cellX[x]!; r0 = rowTable(i, y); r1 = rowTable(i + 1, y); fx = weightX[x]!; }
     const inside = ww > 0 && x - reachLeft >= wx0 && y - reachUp >= wy0 && x + reachRight < wx0 + ww && y + reachDown < wy0 + wh;
     const channelBase = c * taps * nodes;
     // Each tap's signal is integrated from its material's spectrum against the two row-blended kernels per node; the blend along x
     // is linear, so it is applied to the two sums.
     let s0 = 0, s1 = 0;
-    for (let ky = 0, k = 0; ky < kh; ky++) {
+    // #897: inside the kernel's window, the kit's kernel (both sums at once, the loop's order); the pair changes with (i, y).
+    if (kernelWindow && inside) {
+      if (kernelPair !== i * H + y) { kernel!.pair(r0, r1); kernelPair = i * H + y; }
+      const sums = kernel!.site(channelBase, (y - cy - wy0) * ww + x + cx - wx0, ww, kw, kh);
+      s0 = sums[0]!; s1 = sums[1]!;
+    } else for (let ky = 0, k = 0; ky < kh; ky++) {
       const q = y + ky - cy;
       for (let kx = 0; kx < kw; kx++, k++) {
         const p = x + cx - kx;

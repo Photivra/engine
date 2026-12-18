@@ -32,7 +32,8 @@
 
 import { markInternalNativeTileReader, markInternalSceneRadianceEvaluator, registerInternalRadianceAccess } from "../core/internal-radiance-evaluator.js";
 import { InvalidConfigurationError } from "../core/configuration-error.js";
-import { resolveKernels, type BackendsOption, type KernelsDiagnostics } from "../core/backends.js";
+import { loadKernels, resolveKernels, type BackendsOption, type KernelsDiagnostics } from "../core/backends.js";
+import type { KernelKit } from "../kernels/kernel-kit.js";
 import { formatDistance } from "../core/distance-text.js";
 import { InvalidScientificResultError } from "../core/validation.js";
 import { requireInputObject } from "../core/record-validation.js";
@@ -2090,7 +2091,8 @@ async function runCaptureBody(options: SimulateCaptureOptions, run: CaptureRun,
   if (displayView && top.backends !== undefined) fail("A display view takes backends in prepareDisplayView's options.");
   const backends = parseBackendsOption(top.backends, "backends");
   if (backends.webgpu === "require") fail("backends.webgpu \"require\": captures and exports run on the CPU.");
-  const kernels: KernelsDiagnostics = resolveKernels(backends.wasm);
+  // #897: a capture may take the catalogue grid, which has a kernel: "require" is settled there (loadKernels) or at the end.
+  let kernels: KernelsDiagnostics = resolveKernels(backends.wasm, true), kernelKit: KernelKit | undefined;
   const signal = top.signal as AbortSignal | undefined, callerProgress = top.onProgress as SimulateCaptureOptions["onProgress"];
   if (signal !== undefined && (typeof signal !== "object" || signal === null || typeof (signal as AbortSignal).aborted !== "boolean")) fail("signal must be an AbortSignal.");
   if (callerProgress !== undefined && typeof callerProgress !== "function") fail("onProgress must be a function.");
@@ -4255,6 +4257,7 @@ async function runCaptureBody(options: SimulateCaptureOptions, run: CaptureRun,
           ...(chartSize ? [{ neutral: chartSize.surroundReflectance }] : [])] } };
   };
   if (catalogueFastEligible) {
+    ({ kit: kernelKit, kernels } = await loadKernels(backends.wasm));
     const { wavelengths, perNode, materials } = tabulatedTables();
     const { signalInput } = buildExpectedSignalInput({ nativeWidth, nativeHeight, width, wavelengths, perNode, apertureNodes: apertureNodeOffsets(1), boxSamples: 1, antiAliasing: undefined, pitch,
       materials, radianceAt: provider.radianceAt, imagingArea, focalLengthMm, focusDistanceM, subjectDistanceM: planeDistanceM, metresPerFrameUnit, caller: "simulateCapture" });
@@ -4283,7 +4286,7 @@ async function runCaptureBody(options: SimulateCaptureOptions, run: CaptureRun,
         scene: signalInput.scene as Extract<typeof signalInput.scene, { kind: "materials" }>, channelAt: signalInput.channelAt,
         distortion: { normalizationRadiusMm: radial.normalizationRadiusMm, coefficients: { k1: radial.coefficients.k1, k2: radial.coefficients.k2 ?? 0, k3: radial.coefficients.k3 ?? 0 } },
         ...(vignetting ? { vignetting } : {}), projection: projection === "fisheye-equisolid-angle" ? projection : "rectilinear", outsideImageCircleSeesNothing: catalogue!.kind === "fisheye",
-        focalLengthMm, focusDistanceM, distanceM: planeDistanceM, metresPerFrameUnit, ...(exactKernels ? { exactKernels } : fastTop ? {} : await exactGrid()), ...(veil ? { veil: { ...veil, key: veilKey() } } : {}),
+        focalLengthMm, focusDistanceM, distanceM: planeDistanceM, metresPerFrameUnit, kernels: kernelKit, ...(exactKernels ? { exactKernels } : fastTop ? {} : await exactGrid()), ...(veil ? { veil: { ...veil, key: veilKey() } } : {}),
         // #629: the box pixel aperture's N × N nodes (midpoint rule, equal weights) and #825 the filter's spots (their weights), folded into each
         // lattice point's scene value. #855: an exact request's grid takes the kink lines and the edge check; over its tolerance, the exact chain.
         ...(antiAliasing || boxSamples > 1 ? { queryOffsets: queryOffsetsSites.map((o, k) => ({ ...o, weight: (antiAliasing ? antiAliasing.components[k % antiAliasing.components.length]!.normalizedWeight : 1) / (boxSamples * boxSamples) })) } : {}) });
@@ -4643,7 +4646,7 @@ async function runCaptureBody(options: SimulateCaptureOptions, run: CaptureRun,
     scene: { sceneId: chart ? "chart:" + chart.preset : callerScene!.sceneId, preset: scenePreset, parameters: (chart ?? callerScene as { parameters?: Readonly<Record<string, unknown>> }).parameters ?? {},
       illuminant: { id: illuminant.id, description: illuminant.description, illuminanceLux }, distanceM: subjectDistanceM,
       framedWidthM, framedHeightM: framedWidthM * aspect, ...(chartReport ? { chart: chartReport } : {}), ...layered?.scene, sourceSha256 },
-    diagnostics: { providerEvaluationCount, kernels, highlight: developed.highlight, rendering: developed.diagnostics, ...(gamutMappingDiagnostics ? { gamutMapping: gamutMappingDiagnostics } : {}),
+    diagnostics: { providerEvaluationCount, kernels: kernels.reason === "no-kernel" ? resolveKernels(backends.wasm) : kernels, highlight: developed.highlight, rendering: developed.diagnostics, ...(gamutMappingDiagnostics ? { gamutMapping: gamutMappingDiagnostics } : {}),
       ...(detailRequested ? { detail: Object.freeze(detailDiagnostics) } : {}),
       timingsMs: { raw: rawMs, whiteBalance: wbMs, development: devMs, jpeg: jpegMs, total: Date.now() - started,
         ...(diffraction && diffractionObjectSpace && !defocusSiteKernels ? { diffraction: diffractionMs } : {}), ...(defocusSiteKernels ? { defocus: defocusMs } : {}), ...(demosaicMs === undefined ? {} : { demosaic: demosaicMs }),
