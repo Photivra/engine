@@ -379,6 +379,9 @@ jobs:
       - name: Layered scenes benchmark, quick case (#822; fails unless it finishes on the CPU reference)
         if: steps.proof.outputs.found != 'true'
         run: node scripts/benchmark-layered-scenes.mjs --quick
+      - name: User-path profile, quick cases (#896; fails unless every case finishes)
+        if: steps.proof.outputs.found != 'true'
+        run: node scripts/profile-user-paths.mjs --quick
       - name: Packed consumer acceptance
         if: steps.proof.outputs.found != 'true'
         run: npm run release:consumer-check
