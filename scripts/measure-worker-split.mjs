@@ -17,7 +17,7 @@ import process from "node:process";
 import { writeFileSync } from "node:fs";
 import { cpus } from "node:os";
 import { resolve } from "node:path";
-import { pathToFileURL } from "node:url";
+import { URL, pathToFileURL } from "node:url";
 import { Worker, isMainThread, parentPort, workerData } from "node:worker_threads";
 import { PROFILE_CASES } from "./lib/profile-user-paths.mjs";
 import { caseRegion, parseArguments, processCpuSeconds, renderParts, runRecord, sharedNow, splitRows, summaryLines } from "./lib/worker-split.mjs";

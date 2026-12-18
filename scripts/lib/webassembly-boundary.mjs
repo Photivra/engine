@@ -20,10 +20,10 @@ import { importedModules } from "./browser-surface.mjs";
 /**
  * The src/ files (relative to src/) whose text may mention WebAssembly at all, comments included. 2.32.0 (#948): the backend
  * setting's files name its `wasm` field (the setting, the call's option and `diagnostics.kernels`); they load no WebAssembly, and
- * `findWebAssemblyUse` still holds for them. #897: the kernel kit's loader and its embedded module.
+ * `findWebAssemblyUse` still holds for them. #897: the kernel kit's loader and its embedded module. #902: the GPU view session passes the view's `wasm` setting to the kit.
  */
 export const WEBASSEMBLY_MENTION_ALLOWLIST = ["capture/jpeg-xl-tiles.ts", "core/backends.ts", "core/execution-error.ts", "facade/catalogue-lens-option.ts",
-  "facade/display-view-gpu.ts", "facade/simulate-capture.ts", "facade/simulate-display-view.ts", "kernels/kernel-kit.ts", "kernels/kernel-module.ts"];
+  "facade/display-view-gpu-session.ts", "facade/display-view-gpu.ts", "facade/simulate-capture.ts", "facade/simulate-display-view.ts", "kernels/kernel-kit.ts", "kernels/kernel-module.ts"];
 
 /** #897: the src/ files that may name the `WebAssembly` global to compile and instantiate the engine's embedded kernel module. */
 export const WEBASSEMBLY_LOADERS = ["kernels/kernel-kit.ts"];

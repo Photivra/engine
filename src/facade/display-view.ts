@@ -62,7 +62,7 @@ import type { ResolvedChartMaterialLayers } from "./chart-material-layers.js";
  */
 export interface DisplayViewGpuSetup {
   signalInput: DisplayViewExpectedSignalInput;
-  /** #902: the kernel kit for the host finishing of a GPU render, set by the GPU session when WebAssembly is allowed and loads. */
+  /** #902: the kernel kit for the host finishing of a GPU render, set by the GPU session when the backends setting allows the kit and it loads. */
   kernelKit?: KernelKit;
   /** The resolved chart (portable), or null for a caller scene or a declared `material-layers` scene. */
   chart: ResolvedChartScene | null;
@@ -253,7 +253,7 @@ export interface DisplayViewCorrection {
 }
 
 export interface DisplayViewRenderResult {
-  /** #902: on the GPU, the host finishing's WebAssembly decision (the view reports it as its kernels diagnostics). */
+  /** #902: on the GPU, the host finishing's kernel-kit decision (the view reports it as its kernels diagnostics). */
   kernels?: KernelsDiagnostics;
   samples: Uint8Array | Uint16Array;
   /** Mean linear-light value of each display pixel before the noise draw (diagnostics and validation). */

@@ -76,7 +76,8 @@ describe("the kernel module's checks (#897)", () => {
     expect(memory([1, 0x01, ...leb(pages), ...leb(pages + 1)])).toEqual(refusal);
     expect(memory([1, 0x01, ...leb(pages - 1), ...leb(pages - 1)])).toEqual(refusal);
     expect(memory([2, 0x01, ...leb(pages), ...leb(pages), 0x01, ...leb(pages), ...leb(pages)])).toEqual(refusal);
-    expect(new globalThis.WebAssembly.Module(committed()) && kernelModuleProblems(committed())).toEqual([]);
+    expect(new globalThis.WebAssembly.Module(committed())).toBeInstanceOf(globalThis.WebAssembly.Module);
+    expect(kernelModuleProblems(committed())).toEqual([]);
   });
 
   it("report a truncated body instead of reading past it", () => {

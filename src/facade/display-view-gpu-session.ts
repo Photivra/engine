@@ -268,7 +268,7 @@ function createSession(options: ParsedPrepareDisplayViewOptions & { wasm?: Backe
         throw error;
       }
       if (!check.passed) return fallback("conformance-failed", "the device failed conformance case \"" + check.failedCase + "\": " + check.detail, cpu);
-      // #902: the kernel kit for the host's float64 finishing, loaded once per session when the view's WebAssembly setting allows it.
+      // #902: the kernel kit for the host's float64 finishing, loaded once per session when the view's backends setting allows it.
       const finishing = await (kernels ??= loadKernels(options.wasm));
       const kitSetup = finishing.kit && setup.gpu ? { ...setup, gpu: { ...setup.gpu, kernelKit: finishing.kit } } : setup;
       const turn = tail.then(async () => {
