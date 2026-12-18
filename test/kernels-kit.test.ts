@@ -10,6 +10,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { setBackends } from "../src/index.js";
 import { loadKernels } from "../src/core/backends.js";
 import type { CatalogueSiteKernel, KernelKit } from "../src/kernels/kernel-kit.js";
+import { createSpectralLatticeTiles, type SpectralLatticeTiles } from "../src/facade/spectral-lattice-tiles.js";
 
 afterEach(() => { vi.unstubAllGlobals(); vi.doUnmock("../src/kernels/kernel-kit.js"); vi.resetModules(); setBackends({ wasm: true }); });
 
@@ -134,5 +135,90 @@ describe("the catalogue kernel's memory (#897)", () => {
     kernel.window(d.material, d.factor, d.points, d.spectra);
     kernel.pair(d.first, d.second);
     for (let x = 2; x < 10; x++) expect(Array.from(kernel.site(0, 3 * 10 + x, 10, 3, 3)).every(Number.isFinite)).toBe(true);
+  });
+});
+
+describe("the pre-integrated site kernel (#898)", () => {
+  const kit = async (): Promise<KernelKit> => (await (await freshKit()).loadKernelKit()) as KernelKit;
+  /** Seeded tap weights and a tile store whose values are a function of the point and node alone. */
+  const setup = (seed: number, nodes: number, radius: number, tile: number): { taps: Float64Array; tiles: SpectralLatticeTiles } => {
+    let state = seed >>> 0;
+    const next = (): number => (state = (Math.imul(state, 1664525) + 1013904223) >>> 0) / 2 ** 32;
+    const taps = Float64Array.from({ length: (2 * radius + 1) ** 2 * nodes }, () => next() * 1e-2);
+    const value = (x: number, y: number, n: number): number => Math.sin(x * 12.9898 + y * 78.233 + n * 3.1) * 43758.5453 % 1 * 300;
+    const tiles = createSpectralLatticeTiles({ tile, nodes, capacityBytes: 1 << 24, fill: (_key, x0, y0, w, h, out) => {
+      for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) for (let n = 0; n < nodes; n++) out[(y * w + x) * nodes + n] = value(x0 + x, y0 + y, n);
+    } });
+    return { taps, tiles };
+  };
+  /** expected-signal.ts's preintegratedSums, on the same tiles. */
+  const reference = (taps: Float64Array, tiles: SpectralLatticeTiles, nodes: number, R: number, T: number, x: number, y: number): Float64Array => {
+    const S = new Float64Array(nodes), size = 2 * R + 1, px0 = x - R, px1 = x + R, txA = Math.floor(px0 / T), txB = Math.floor(px1 / T);
+    for (let q = y - R; q <= y + R;) {
+      const ty = Math.floor(q / T), qEnd = Math.min(y + R, ty * T + T - 1);
+      for (let qq = q; qq <= qEnd; qq++) {
+        const rowAt = (qq - ty * T) * T, tapRow = (y - qq + R) * size + R + x;
+        for (let tx = txA; tx <= txB; tx++) {
+          const tile = tiles.rows(0, tx, ty, q - ty * T, qEnd - ty * T + 1), pa = Math.max(px0, tx * T), pb = Math.min(px1, tx * T + T - 1);
+          for (let n = 0; n < nodes; n++) for (let p = pa, b = (rowAt + pa - tx * T) * nodes + n, k = (tapRow - pa) * nodes + n; p <= pb; p++, b += nodes, k -= nodes) S[n] = S[n]! + taps[k]! * tile[b]!;
+        }
+      }
+      q = qEnd + 1;
+    }
+    return S;
+  };
+  const rowsOf = (tiles: SpectralLatticeTiles) => (tx: number, ty: number, r0: number, r1: number): Float64Array => tiles.rows(0, tx, ty, r0, r1);
+
+  it("gives the JavaScript loop's sums, bit for bit: one, two and four tiles, node counts 1, 5, 7, 9 and 16, negative positions", async () => {
+    const k = await kit();
+    for (const [nodes, radius, tile] of [[1, 2, 16], [5, 3, 16], [7, 4, 16], [9, 7, 8], [16, 2, 16], [7, 20, 16], [3, 1, 32]] as const) {
+      const { taps, tiles } = setup(nodes * 31 + radius, nodes, radius, tile), kernel = k.preintegrated(taps, nodes, radius, tile)!;
+      // Sites inside one tile, across a vertical or horizontal edge (two tiles), across a corner (four), and at negative positions.
+      for (const [x, y] of [[8, 8], [tile - 1, 5], [5, tile], [tile, tile], [0, 0], [-3, -tile - 1], [3 * tile + 1, 2 * tile - 2], [40, 41], [41, 40]] as const) {
+        expect(same(kernel.site(x, y, rowsOf(tiles)), reference(taps, tiles, nodes, radius, tile, x, y)), `nodes ${nodes}, R ${radius}, T ${tile}, (${x}, ${y})`).toBe(true);
+      }
+    }
+  });
+
+  it("copies rows as they are asked for, reuses slots past its count, and re-uploads after another kernel ran", async () => {
+    const k = await kit(), nodes = 6, radius = 3, tile = 16, { taps, tiles } = setup(7, nodes, radius, tile), kernel = k.preintegrated(taps, nodes, radius, tile)!;
+    // Row by row down one column of tiles (each band asks for more rows of a tile already in a slot), then across 200 tiles
+    // (more than the 64 slots), then back to the first tiles, now evicted.
+    const sites: [number, number][] = [...Array.from({ length: 40 }, (_, y) => [5, y] as [number, number]), ...Array.from({ length: 200 }, (_, i) => [i * 16 + 8, 100] as [number, number]), [5, 0], [5, 20]];
+    for (const [x, y] of sites) expect(same(kernel.site(x, y, rowsOf(tiles)), reference(taps, tiles, nodes, radius, tile, x, y)), `(${x}, ${y})`).toBe(true);
+    // A catalogue kernel takes the memory (and grows it) in between: the next site uploads the taps and its tiles again.
+    const d = inputs(8, 5, 3, 3, 600, 600), other = k.catalogue(5, 3 * 9 * 5);
+    other.window(d.material, d.factor, d.points, d.spectra); other.pair(d.first, d.second); other.site(0, 3 * 600 + 4, 600, 3, 3);
+    expect(same(kernel.site(17, 17, rowsOf(tiles)), reference(taps, tiles, nodes, radius, tile, 17, 17))).toBe(true);
+    other.site(0, 3 * 600 + 4, 600, 3, 3);
+    expect(same(kernel.site(18, 17, rowsOf(tiles)), reference(taps, tiles, nodes, radius, tile, 18, 17))).toBe(true);
+  });
+
+  it("is refused for tiles over 32 rows or more memory than the kit's share", async () => {
+    const k = await kit();
+    expect(k.preintegrated(new Float64Array(25), 1, 2, 64)).toBeUndefined();
+    expect(k.preintegrated(new Float64Array(9 * 4096), 4096, 1, 32)).toBeUndefined();
+  });
+});
+
+describe("the pre-integrated site kernel's slots (#898)", () => {
+  it("never reuses a slot the same site reads: a tile kept since long ago and a new tile in one site", async () => {
+    // Tile (0, 0) takes slot 0; 63 sites of one new tile each fill slots 1 to 63; the next site reads tile (0, 0) (in slot 0)
+    // and the new tile (1, 0), which must not take slot 0. Found by the #605 GPU emulation test (band 2 of the Quality case).
+    const k = (await (await freshKit()).loadKernelKit()) as KernelKit, nodes = 4, radius = 2, tile = 16;
+    let state = 9;
+    const next = (): number => (state = (Math.imul(state, 1664525) + 1013904223) >>> 0) / 2 ** 32;
+    const taps = Float64Array.from({ length: 25 * nodes }, () => next());
+    const tiles = createSpectralLatticeTiles({ tile, nodes, capacityBytes: 1 << 24, fill: (_key, x0, y0, w, h, out) => {
+      for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) for (let n = 0; n < nodes; n++) out[(y * w + x) * nodes + n] = (x0 + x) * 1000 + (y0 + y) * 10 + n + 1;
+    } });
+    const rows = (tx: number, ty: number, r0: number, r1: number): Float64Array => tiles.rows(0, tx, ty, r0, r1);
+    const kernel = k.preintegrated(taps, nodes, radius, tile)!;
+    const sums = (x: number, y: number): number[] => Array.from(kernel.site(x, y, rows));
+    // Another kernel, fresh for the site (its slots from 0): the same sums without reuse.
+    const reference = (x: number, y: number): number[] => Array.from(k.preintegrated(taps, nodes, radius, tile)!.site(x, y, rows));
+    sums(8, 8);
+    for (let i = 0; i < 63; i++) sums(8, 40 + 16 * i);
+    expect(sums(15, 8)).toEqual(reference(15, 8));
   });
 });

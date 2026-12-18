@@ -31,9 +31,24 @@ export interface CatalogueSiteKernel {
   site(base: number, start: number, width: number, kernelWidth: number, kernelHeight: number): Float64Array;
 }
 
+/** The diffraction path's pre-integrated per-tap sum of a site (`preintegratedSite`, expected-signal.ts, #898). */
+export interface PreintegratedSiteKernel {
+  /**
+   * The `nodes` spectral sums S[n] of the site at (x, y), read before the next call. `rows(tx, ty, r0, r1)` returns tile (tx, ty)'s
+   * values with rows [r0, r1) filled (the spectral lattice tile store's `rows`; a returned array's filled rows never change).
+   */
+  site(x: number, y: number, rows: (tx: number, ty: number, r0: number, r1: number) => Float64Array): Float64Array;
+}
+
 export interface KernelKit {
   /** A catalogue `site` kernel for `nodes` spectral nodes and row tables of `tableSize` values. */
   catalogue(nodes: number, tableSize: number): CatalogueSiteKernel;
+  /**
+   * A pre-integrated site kernel over the per-node tap weights `taps` ((2·radius + 1)² taps of `nodes` values) and tiles of
+   * `tile` × `tile` points; undefined when its tiles and taps do not fit the kit's share of memory or a tile has more than 32 rows
+   * (the site then takes the JavaScript loop).
+   */
+  preintegrated(taps: Float64Array, nodes: number, radius: number, tile: number): PreintegratedSiteKernel | undefined;
 }
 
 /** Largest share of the kit's memory one window may take, in bytes (beyond it the window's sites take the JavaScript loop). */
@@ -45,6 +60,7 @@ interface Exports {
   __heap_base: WebAssembly.Global;
   catalogue_site(pair: number, base: number, material: number, factor: number, start: number, width: number, kernelWidth: number, kernelHeight: number,
     nodes: number, spectra: number, out: number): void;
+  preintegrated_site(taps: number, nodes: number, radius: number, x: number, y: number, tile: number, slots: number, columns: number, sums: number): void;
 }
 
 let loading: Promise<KernelKit | KernelKitFailure> | undefined;
@@ -114,6 +130,61 @@ export function createKit(exports: Exports): KernelKit {
           if (active !== kernel) upload();
           exports.catalogue_site(pairAt, base, materialAt, factorAt, start, width, kernelWidth, kernelHeight, nodes, spectraAt, outAt);
           return out;
+        }
+      };
+      return kernel;
+    },
+    preintegrated(taps, nodes, radius, tile): PreintegratedSiteKernel | undefined {
+      // The tiles one site reads, and four times as many slots (at least 64): a site's tiles are never evicted while it reads them.
+      const span = Math.ceil(2 * radius / tile) + 1, reads = span * span, slots = Math.max(64, 4 * reads), tileValues = tile * tile * nodes;
+      // Byte offsets: the taps, the sums, the site's slot table, then the slots.
+      const tapsAt = heap, sumsAt = (tapsAt + 8 * taps.length + 15) & ~15, tableAt = (sumsAt + 8 * nodes + 15) & ~15, slotsAt = (tableAt + 4 * reads + 15) & ~15;
+      const bytes = slotsAt + 8 * slots * tileValues - heap;
+      if (tile > 32 || bytes > KERNEL_WINDOW_BYTES) return undefined;
+      // The tile each slot holds and its rows copied so far (bit r: row r), by slot; the slot of each tile; the next slot to reuse.
+      // A slot's last site (`stamp`): the next slot to reuse skips the current site's, so a tile the site reads stays (#898: a tile
+      // kept since long ago, met again with a new one, took the round's next slot and lost its values to it).
+      const slotTile: (Float64Array | undefined)[] = [], slotRows = new Uint32Array(slots), slotSite = new Float64Array(slots), slotOf = new Map<Float64Array, number>();
+      let stamp = 0, next = 0, buffer: ArrayBuffer | undefined, sums = new Float64Array(0), table = new Uint32Array(0);
+      const upload = (): void => {
+        buffer = reserve(bytes);
+        new Float64Array(buffer, tapsAt, taps.length).set(taps);
+        sums = new Float64Array(buffer, sumsAt, nodes); table = new Uint32Array(buffer, tableAt, reads);
+        slotOf.clear(); slotTile.length = 0; slotRows.fill(0); slotSite.fill(0);
+        active = kernel;
+      };
+      /** The byte offset of a slot holding rows [r0, r1) of `values`, copying the rows it lacks. */
+      const slotFor = (values: Float64Array, r0: number, r1: number): number => {
+        let slot = slotOf.get(values);
+        if (slot === undefined) {
+          while (slotSite[next] === stamp) next = (next + 1) % slots;
+          slot = next; next = (next + 1) % slots;
+          const old = slotTile[slot];
+          if (old) slotOf.delete(old);
+          slotTile[slot] = values; slotRows[slot] = 0; slotOf.set(values, slot);
+        }
+        const want = (r1 === 32 ? 0xffffffff : (1 << r1) - 1) & ~((1 << r0) - 1), missing = (want & ~slotRows[slot]!) >>> 0;
+        if (missing !== 0) {
+          // Rows lowest to highest missing: all inside [r0, r1), so filled; a row copied again holds the same values.
+          const first = 31 - Math.clz32(missing & -missing), last = 31 - Math.clz32(missing), stride = tile * nodes;
+          new Float64Array(buffer!, slotsAt + 8 * slot * tileValues + 8 * first * stride, (last + 1 - first) * stride).set(values.subarray(first * stride, (last + 1) * stride));
+          slotRows[slot] = slotRows[slot]! | missing;
+        }
+        slotSite[slot] = stamp;
+        return slotsAt + 8 * slot * tileValues;
+      };
+      const kernel: PreintegratedSiteKernel = {
+        site(x, y, rows): Float64Array {
+          if (active !== kernel || buffer !== exports.memory.buffer) upload();
+          stamp++;
+          const px0 = x - radius, txA = Math.floor(px0 / tile), txB = Math.floor((x + radius) / tile), tyA = Math.floor((y - radius) / tile), columns = txB - txA + 1;
+          for (let q = y - radius; q <= y + radius;) {
+            const ty = Math.floor(q / tile), qEnd = Math.min(y + radius, ty * tile + tile - 1), r0 = q - ty * tile, r1 = qEnd - ty * tile + 1;
+            for (let tx = txA; tx <= txB; tx++) table[(ty - tyA) * columns + tx - txA] = slotFor(rows(tx, ty, r0, r1), r0, r1);
+            q = qEnd + 1;
+          }
+          exports.preintegrated_site(tapsAt, nodes, radius, x, y, tile, tableAt, columns, sumsAt);
+          return sums;
         }
       };
       return kernel;

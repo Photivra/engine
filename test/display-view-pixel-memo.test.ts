@@ -45,7 +45,7 @@ describe("display view per-real-pixel memo (#392)", () => {
     ];
     const recorded: unknown[] = [];
     for (const [k, [options, view, lock]] of cases.entries()) {
-      const { result, internals } = await simulateDisplayViewWithInternals(options, view);
+      const { result, internals, signalInput } = await simulateDisplayViewWithInternals(options, view);
       const diagnostics: Partial<typeof result.diagnostics> = { ...result.diagnostics };
       delete diagnostics.timingsMs;
       // #395: diagnostics.fast is additive; it is checked on its own and left out of the recorded digests.
@@ -56,8 +56,9 @@ describe("display view per-real-pixel memo (#392)", () => {
       // #533: diagnostics.highlight is additive too (it changes no sample); it is checked on its own and left out of the digests.
       expect(diagnostics.highlight).toEqual({ saturatedPixelCount: internals.saturatedPixelCount, statistic: "expected-value" });
       delete diagnostics.highlight;
-      // 2.32.0 (#948): diagnostics.kernels is additive too; checked on its own and left out of the digests.
-      expect(diagnostics.kernels).toEqual({ requested: "auto", backend: "js", reason: "no-kernel" });
+      // 2.32.0 (#948): diagnostics.kernels is additive too; checked on its own and left out of the digests. The kernel kit ran where the
+      // view's CPU signal had it (#898, #903): the same bytes either way (test/kernels-diffraction.test.ts).
+      expect(diagnostics.kernels).toEqual(signalInput.kernelKit ? { requested: "auto", backend: "wasm-simd128", reason: null } : { requested: "auto", backend: "js", reason: "no-kernel" });
       delete diagnostics.kernels;
       const got = displayViewDigests(result.image.samples, [internals.expected, internals.noiseStd], JSON.stringify(diagnostics));
       if (process.env.RECORD_DISPLAY_VIEW_HASHES === "1") { recorded.push([k + 1, got]); continue; }

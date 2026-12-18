@@ -134,7 +134,9 @@ describe("#653: the regrouped and combined inputs of the fine-detail scene", () 
       // The region's native footprint (8 sites per pixel) and a reach of 13 sites on each side, as the facade's input to the model.
       const w = pw * 8 + 26, h = ph * 8 + 26, x0 = 2900 - (w >> 1), y0 = 1950 - (h >> 1);
       const sites = Math.ceil(w / stride) * Math.ceil(h / stride), cheaper = regroupedDefocusCheaper(w, h, sites, Rc, Rf, N);
-      const ratio = time(regrouped, x0, y0, w, h, stride) / time(combined, x0, y0, w, h, stride);
+      // The model is fitted to the JavaScript loops, and the choice may not depend on the backend (the two paths round differently,
+      // and WebAssembly and JavaScript give the same bytes): the combined path is timed without the kernel kit (#898).
+      const ratio = time(regrouped, x0, y0, w, h, stride) / time({ ...combined, kernelKit: undefined }, x0, y0, w, h, stride);
       rows.push(`${pw}×${ph} stride ${stride}: ${sites} sites, model ${cheaper ? "regrouped" : "combined"}, measured ratio ${ratio.toFixed(2)}`);
       // On the model's side of 1, with a margin for timing noise on a loaded machine.
       if (cheaper) expect(ratio, rows.join("; ")).toBeLessThan(1.25); else expect(ratio, rows.join("; ")).toBeGreaterThan(0.8);

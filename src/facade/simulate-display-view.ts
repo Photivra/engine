@@ -31,7 +31,7 @@ import { createDefocusDiscSiteKernel } from "../optics/defocus-disc-kernel.js";
 import { calculateDefocusCircle } from "../optics/depth-of-field.js";
 import { FOCUS_MASK_LABEL, focusMaskScore, type DisplayViewFocusMask } from "./focus-mask.js";
 import { siteKernelRuns } from "../optics/site-kernel-runs.js";
-import { resolveKernels } from "../core/backends.js";
+import { loadKernels, resolveKernels } from "../core/backends.js";
 import { cpuDisplayViewExecution, parsePrepareDisplayViewOptions, type DisplayViewExecution, type DisplayViewGpuRequest, type PrepareDisplayViewOptions } from "./display-view-gpu.js";
 import type { DisplayViewGpuSession } from "./display-view-gpu-session.js";
 
@@ -121,7 +121,7 @@ export async function prepareDisplayView(options: SimulateCaptureOptions, prepar
   // 2.20.0: the GPU follows the request's fast (the display view's default is fast): "auto" when fast, "off" when exact.
   const gpuOptions = parsePrepareDisplayViewOptions(prepareOptions, (options as { fast?: unknown } | null | undefined)?.fast !== false);
   // #948: the view's WebAssembly decision, read once when it is prepared.
-  const kernels = resolveKernels(gpuOptions.wasm);
+  const kernels = resolveKernels(gpuOptions.wasm, true);
   let frameWidth = 0, frameHeight = 0;
   const prepared = await runCapture(options, "display-view", DISPLAY_VIEW_WITHOUT_VIEW, (context) => {
     frameWidth = context.width; frameHeight = context.height;
@@ -232,7 +232,7 @@ async function renderDisplayViewResult(context: DisplayViewRunContext, viewInter
  * matrix). The returned function renders one view from it; it keeps no state between renders (each has its own expected-
  * signal caches, lookup count and assumptions), so its results are those of separate calls.
  */
-async function prepareView(context: DisplayViewRunContext, viewKernels = context.kernels): Promise<PreparedViewParts> {
+async function prepareView(context: DisplayViewRunContext, requested = context.kernels): Promise<PreparedViewParts> {
   const { ahd, antiAliasing, aspect, axisChannelResponse, boxSamples, buildProvider, callerScene, chart, materialLayers, chartReport, chartSize, diffraction, diffractionPsf, fNumber, focalLengthMm, focusDistanceM, height, highlightMode, exposureGain, illuminanceLux, illuminant, illuminantOption, imagingArea, intentOf, metresPerFrameUnit, noiseSeed, outputOptions, pitch, preset, provider, regimeByChannel, resolvedIso, isoReport, standardExposureDeviationStops, standardExposureIlluminanceLux, greyCardDeviationStops, metering, sceneOption, scenePreset, shutterSeconds, subjectDistanceM, toneCurve, whiteBalanceOption, whiteBalanceState, width, margin, mode, nativeHeight, nativeWidth, sourceSha256, lensGpu } = context;
   const kelvinInput = context.kelvinWhiteBalanceInput;
   // The engine's illuminant formulas (Planckian, CIE A, daylight locus) evaluated with the portable power and e^x − 1, so
@@ -276,7 +276,9 @@ async function prepareView(context: DisplayViewRunContext, viewKernels = context
   const layeredView = context.layered?.multi ? context.layered.view(context, { wavelengths, perNode, offsets, channelAt: built.signalInput.channelAt,
     diffraction: diffraction ? built.signalInput.kernels : undefined, white: Float64Array.from(wavelengths, (nm) => viewIrradianceScale * viewIlluminant.shape.evaluate(nm) / Math.PI) }) : undefined;
   const perTapSum = built.signalInput.kernels !== undefined && built.signalInput.scene.kind === "materials" && !context.lensPsf && !layeredView;
-  const signalInput: typeof built.signalInput = perTapSum ? { ...built.signalInput, perTapSum: true } : built.signalInput;
+  // #898: the per-tap sums have a kernel; a view without them has none ("require" is refused here).
+  const { kit: kernelKit, kernels: viewKernels } = perTapSum ? await loadKernels(requested.requested) : { kernels: resolveKernels(requested.requested) };
+  const signalInput: typeof built.signalInput = perTapSum ? { ...built.signalInput, perTapSum: true, kernelKit } : built.signalInput;
   const kernels = signalInput.kernels, largeDefocus = signalInput.largeKernel;
   // #612 (2.25.0 a fast method; #670 win 1, 2.28.0: on every CPU render, fast and full quality, 2026-11-21): on the CPU, a
   // geometric disc much wider than the diffraction kernel is applied after each channel's in-focus signal, by runs (#564's path above

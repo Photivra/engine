@@ -4328,8 +4328,10 @@ async function runCaptureBody(options: SimulateCaptureOptions, run: CaptureRun,
     // per-tap sum of the pre-integrated spectral radiance (#643, #653), one set of (2R + 1)² taps per site instead of one per lattice
     // group (N² groups for an N × N box): the same sum regrouped, within the verification's 1e-9.
     perTapSum = signalInput.kernels !== undefined && signalInput.scene.kind === "materials" && !signalInput.largeKernel;
+    // #898: the per-tap sums have a kernel.
+    if (perTapSum) ({ kit: kernelKit, kernels } = await loadKernels(backends.wasm));
     tabulated = await renderTabulatedNativeRaw({ input: environmentRaw, region: regionNative, siteInput, evaluateRadiance: sceneProvider.evaluateRadiance, frameChecks,
-      electrons: createDisplayViewExpectedSignal(perTapSum ? { ...signalInput, perTapSum } : signalInput), onTile: rawTick, tileWidth, yieldControl: () => yieldControl(), checkAbort });
+      electrons: createDisplayViewExpectedSignal(perTapSum ? { ...signalInput, perTapSum, kernelKit } : signalInput), onTile: rawTick, tileWidth, yieldControl: () => yieldControl(), checkAbort });
   }
   // #751: a layered scene's sites take the layered sum its provider answers with (layered-scene-setup.ts), checked per CFA phase against the chain.
   else if (layered?.multi && dngParts === undefined) tabulated = await renderTabulatedNativeRaw({ input: environmentRaw, region: regionNative, siteInput,

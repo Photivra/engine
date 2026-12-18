@@ -230,10 +230,11 @@ describe("the app's capture-worker shape", () => {
     // after shortening its messages and sharing allowKeys: 339,026 B, +379 B; #950, the prepared camera rotation: 339,123 B, +97 B;
     // #900, the batch resolver's kept brackets: 339,140 B, +17 B; #899, the pre-integrated fill's kept lattice rows: 339,233 B, +93 B;
     // #947, the direct path's per-channel material signals: 339,260 B, +27 B; #907, a grid kernel per spot on exact requests: 339,405 B,
-    // +145 B; #897, the kernel kit's loading (loadKernels and its dynamic import) and the catalogue grid's call site: 339,750 B, +345 B):
+    // +145 B; #897, the kernel kit's loading (loadKernels and its dynamic import) and the catalogue grid's call site: 339,750 B, +345 B;
+    // #898, the diffraction per-tap sum's call site in captures and views: 339,837 B, +87 B):
     // limit at the measured row while the release builds.
     // The maintainer decides the release's limit at integration with D8's measurement (docs/plans/2.32.0.md).
-    expect(sum(fast)).toBeLessThanOrEqual(339_750);
+    expect(sum(fast)).toBeLessThanOrEqual(339_837);
     // 2.26.0 (2026-11-16, "Raise to 49,400 B"): the on-demand row measured 49,382 B on release-2.26.0 after the
     // export kit moved out (flash #639 and hand-shake #641 in the opt-in kit, the record module from #646), limit rounded up to the
     // next 100 B. The fast limit stays 338,900 B.
@@ -278,9 +279,10 @@ describe("the app's capture-worker shape", () => {
     expect(exactGrid).toHaveLength(1);
     expect(sum(exactGrid)).toBeLessThanOrEqual(1_998);
     // #897 (2.32.0): the kernels row (the kit's loader and its module as base64), measured at 1,460 B, limit at the measured row;
-    // loaded only by the backend decision's dynamic import, never statically.
+    // loaded only by the backend decision's dynamic import, never statically. #898, the pre-integrated site kernel (the module built
+    // for size, opt-level "s", which measured as fast as opt-level 3): 2,666 B.
     expect(kernels).toHaveLength(1);
-    expect(sum(kernels)).toBeLessThanOrEqual(1_460);
+    expect(sum(kernels)).toBeLessThanOrEqual(2_666);
     expect(worker.chunks.filter((c) => c.imports.includes(kernels[0]!.fileName))).toEqual([]);
     expect(worker.chunks.filter((c) => c.imports.includes(exactGrid[0]!.fileName))).toEqual([]);
     expect(sum(fast) + sum(onDemand) + sum(exportKit) + sum(lensKit) + sum(exactGrid) + sum(kernels)).toBe(worker.totalGzip);

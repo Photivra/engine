@@ -62,3 +62,81 @@ pub unsafe extern "C" fn catalogue_site(
     }
     v128_store(out as *mut v128, s);
 }
+
+/// The diffraction path's pre-integrated per-tap sum of one site (`preintegratedSite`, expected-signal.ts, #898): the spectral sums
+/// S[n] = Σ_t K_n(t)·B(x − t)[n] over the (2R + 1)² taps, with B in fixed spectral lattice tiles of `tile` × `tile` points.
+///
+/// * `taps`: the per-node tap weights K, `size`² taps of `nodes` values, size = 2R + 1; tap (tu, tv) at (tv·size + tu)·nodes.
+/// * `slots`: the byte offset of each tile's values in the module's memory, for the tiles the site reads, row-major from tile
+///   (⌊(x − R)/tile⌋, ⌊(y − R)/tile⌋), `columns` tiles a row. A tile's values are row-major, point by point, node by node.
+/// * `sums`: the `nodes` sums, written.
+///
+/// The JavaScript loop's order: rows of positions top to bottom, tiles left to right, and for each node the taps of a row's
+/// segment from left to right, each S[n] + K·B in turn from S[n] = 0. Two nodes a lane pair, four at a time.
+///
+/// # Safety
+/// Every pointer and offset must lie inside the module's memory, as the loader lays them out; `x − R`, `y − R` and the tiles they
+/// reach must be the loader's.
+#[no_mangle]
+pub unsafe extern "C" fn preintegrated_site(
+    taps: *const f64,
+    nodes: usize,
+    radius: i32,
+    x: i32,
+    y: i32,
+    tile: i32,
+    slots: *const u32,
+    columns: usize,
+    sums: *mut f64,
+) {
+    for n in 0..nodes {
+        *sums.add(n) = 0.0;
+    }
+    let size = (2 * radius + 1) as usize;
+    let (px0, px1) = (x - radius, x + radius);
+    let (tx_a, tx_b, ty_a) = (px0.div_euclid(tile), px1.div_euclid(tile), (y - radius).div_euclid(tile));
+    let mut q = y - radius;
+    while q <= y + radius {
+        let ty = q.div_euclid(tile);
+        let q_end = core::cmp::min(y + radius, ty * tile + tile - 1);
+        for qq in q..=q_end {
+            let row_at = ((qq - ty * tile) * tile) as isize;
+            let tap_row = ((y - qq + radius) as usize * size) as isize + radius as isize + x as isize;
+            for tx in tx_a..=tx_b {
+                let values = *slots.add((ty - ty_a) as usize * columns + (tx - tx_a) as usize) as usize as *const f64;
+                let pa = core::cmp::max(px0, tx * tile);
+                let pb = core::cmp::min(px1, tx * tile + tile - 1);
+                let count = (pb - pa + 1) as usize;
+                let b0 = (row_at + (pa - tx * tile) as isize) as usize * nodes;
+                let k0 = (tap_row - pa as isize) as usize * nodes;
+                let mut n = 0usize;
+                while n + 4 <= nodes {
+                    let mut s0 = v128_load(sums.add(n) as *const v128);
+                    let mut s1 = v128_load(sums.add(n + 2) as *const v128);
+                    let (mut b, mut k) = (values.add(b0 + n), taps.add(k0 + n));
+                    for _ in 0..count {
+                        s0 = f64x2_add(s0, f64x2_mul(v128_load(k as *const v128), v128_load(b as *const v128)));
+                        s1 = f64x2_add(s1, f64x2_mul(v128_load(k.add(2) as *const v128), v128_load(b.add(2) as *const v128)));
+                        b = b.add(nodes);
+                        k = k.wrapping_sub(nodes);
+                    }
+                    v128_store(sums.add(n) as *mut v128, s0);
+                    v128_store(sums.add(n + 2) as *mut v128, s1);
+                    n += 4;
+                }
+                while n < nodes {
+                    let mut s = *sums.add(n);
+                    let (mut b, mut k) = (values.add(b0 + n), taps.add(k0 + n));
+                    for _ in 0..count {
+                        s += *k * *b;
+                        b = b.add(nodes);
+                        k = k.wrapping_sub(nodes);
+                    }
+                    *sums.add(n) = s;
+                    n += 1;
+                }
+            }
+        }
+        q = q_end + 1;
+    }
+}

@@ -10,6 +10,7 @@ import { InvalidConfigurationError } from "../core/configuration-error.js";
 import type { ImagePlaneSignalScene } from "./scene-radiance.js";
 import { createSiteKernelRunsLattice, type SiteKernelRuns, type SiteKernelRunsLattice, type SiteKernelRunsRowPattern } from "../optics/site-kernel-runs.js";
 import { createSpectralLatticeTiles, type SpectralLatticeTiles } from "./spectral-lattice-tiles.js";
+import type { KernelKit, PreintegratedSiteKernel } from "../kernels/kernel-kit.js";
 
 /** A query offset from a site centre in sites (+x right, +y down) and its weight (pixel-aperture node × filter spot). */
 export interface DisplayViewQueryOffset { x: number; y: number; weight: number }
@@ -82,6 +83,11 @@ export interface DisplayViewExpectedSignalInput {
    * bit-identical to the whole frame. Absent: per-material sums.
    */
   perTapSum?: boolean;
+  /**
+   * #898: the kernel kit, when the call's backends allow it, whose pre-integrated site kernel then forms the per-tap sums (`perTapSum`): the same
+   * operations in the same order as the JavaScript loop, so the same bits. Absent: the JavaScript loop.
+   */
+  kernelKit?: KernelKit | undefined;
 }
 
 /** Expected photo electrons of real native sites. */
@@ -533,7 +539,7 @@ export function createDisplayViewExpectedSignal(input: DisplayViewExpectedSignal
    * the taps in row-major order of their positions. The same sum as the per-tap one (#643), in another order: (2R + 1)² taps of a
    * spectral value instead of one per lattice group and tap of a material.
    */
-  let preintegrated: SpectralLatticeTiles | undefined;
+  let preintegrated: SpectralLatticeTiles | undefined, kitSite: PreintegratedSiteKernel | null | undefined;
   const radianceSum = new Float64Array(perTap ? nodes : 0), preintegratedRow: Float64Array[] = [];
   // The tiles a site read last, with the rows known to be filled (bit r: row r), by tile position: a site reads its rows without
   // asking the store. A held array keeps its filled rows' values after the store drops the tile (spectral-lattice-tiles.ts).
@@ -551,7 +557,16 @@ export function createDisplayViewExpectedSignal(input: DisplayViewExpectedSignal
       const fill = spectralRadianceFill(input, prepared.tables);
       preintegrated = createSpectralLatticeTiles({ tile: PREINTEGRATED_TILE, nodes, capacityBytes: PREINTEGRATED_CACHE_BYTES, fill: (_key, x0, y0, w, h, out) => { fill(x0, y0, w, h, out); } });
     }
-    const T = PREINTEGRATED_TILE, K = prepared.tables.nodeTaps, size = 2 * R + 1, S = radianceSum, a = A[c]!;
+    const T = PREINTEGRATED_TILE, K = prepared.tables.nodeTaps, a = A[c]!;
+    kitSite ??= input.kernelKit?.preintegrated(K, nodes, R, T) ?? null;
+    const S = kitSite ? kitSite.site(x, y, preintegratedRows) : preintegratedSums(x, y);
+    let sum = 0;
+    for (let n = 0; n < nodes; n++) sum += a[n]! * S[n]!;
+    return sum;
+  }
+  /** The JavaScript loop of {@link preintegratedSite}: the site's spectral sums S[n] (the kernel kit's counterpart: #898). */
+  function preintegratedSums(x: number, y: number): Float64Array {
+    const T = PREINTEGRATED_TILE, K = prepared.tables.nodeTaps, size = 2 * R + 1, S = radianceSum;
     S.fill(0);
     const px0 = x - R, px1 = x + R, txA = Math.floor(px0 / T), txB = Math.floor(px1 / T);
     for (let q = y - R; q <= y + R;) {
@@ -579,9 +594,7 @@ export function createDisplayViewExpectedSignal(input: DisplayViewExpectedSignal
       }
       q = qEnd + 1;
     }
-    let sum = 0;
-    for (let n = 0; n < nodes; n++) sum += a[n]! * S[n]!;
-    return sum;
+    return S;
   }
   /**
    * Without diffraction: one site from the environment's own query points. Also sets lastMaterial: the chart material every
