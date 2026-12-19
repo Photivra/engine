@@ -1,6 +1,6 @@
 # Developer guide
 
-This is the entry point for **@photivra/engine 2.32.1**, root API contract **2.32.1**. 2.32.1 was prepared on December 19, 2026; npm publishing runs only from the maintainer's `v2.32.1` tag, and the [2.32.1 release record](RELEASE_2_32_1.md) states whether that has happened. The latest published release is 2.32.0 (December 18, 2026, [record](RELEASE_2_32_0.md)).
+This is the entry point for **@photivra/engine 2.32.1**, root API contract **2.32.1**. 2.32.1 was published on December 19, 2026 ([2.32.1 release record](RELEASE_2_32_1.md)).
 
 Repository `main` may later describe newer development. For the stable contract, use a published release's packaged docs or its exact tag. [Release notes and migration](RELEASE_1_3_0.md) explain why the package version and the root API version are now the same number.
 
