@@ -77,6 +77,14 @@ test("meta.mjs passes consistent metadata and fails a repeated title, a missing 
   for (const expected of ["is used 2 times", "canonical is not", "SoftwareSourceCode differs", "robots.txt"]) assert.match(failures, new RegExp(expected, "u"), expected);
 });
 
+test("meta.mjs: home text from the README matches through a Markdown link and fails text the README lacks", () => {
+  const context = { files: [], read: () => "", sources, config, readme: "See [the guide](https://example.org/guide#x) for **more**.", llms: "llms", manifest: [] };
+  const home = (paragraph) => [{ url: "/", path: "/index.html", html: `<section class="hero"><p>${paragraph}</p></section>` }];
+  const homeFailures = (paragraph) => checkMeta(home(paragraph), context).failures.filter((f) => f.includes("home text"));
+  assert.deepEqual(homeFailures('See <a href="/guide/#x">the guide</a> for <strong>more</strong>.'), []);
+  assert.match(homeFailures("Text the README does not hold.").join("\n"), /home text that is not in the README/u);
+});
+
 test("budgets.mjs passes small files and fails an oversized page, CSS and font", () => {
   const budgets = JSON.parse(readFileSync(join(root, "site/checks/budgets.json"), "utf8"));
   const bytes = { "/assets/site.0123456789.css": Buffer.from("a{}"), "/assets/inter-400.0123456789.woff2": Buffer.alloc(20_000), "/favicon.ico": Buffer.alloc(600), "/social.png": Buffer.alloc(50_000) };

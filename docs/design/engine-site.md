@@ -92,7 +92,7 @@ Rules:
 
 ### 4.1 Site-only text (drafts)
 
-Home, under the README's own sentences:
+Home, under the README's own sentences (the title, lead, pronunciation, capability list, principles and, from 2.32.0, the paragraph on WebAssembly and WebGPU):
 
 > **Documentation.** Quick start: `simulateCapture()`: inputs, defaults, chart presets and output formats. Guides: usage by area, the display view and layered chart scenes, with examples rendered by the engine. API reference: 2,110 root exports in 246 modules, with a task index and search. Release notes: every version from the changelog. The current release is 2.27.0.
 >

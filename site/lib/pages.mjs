@@ -122,7 +122,8 @@ export function buildPages(site) {
   const lead = paragraphs[0];
   const afterList = paragraphs.filter((token) => homeTokens.indexOf(token) > homeTokens.indexOf(list));
   const principles = afterList[0];
-  if (!title || !lead || !pronunciation || !list || !principles) throw new Error("README.md: the opening must hold a title, a lead sentence, the pronunciation, the capability list and the principles paragraph");
+  const backends = afterList.find((token) => /WebAssembly/u.test(token.raw) && /WebGPU/u.test(token.raw));
+  if (!title || !lead || !pronunciation || !list || !principles || !backends) throw new Error("README.md: the opening must hold a title, a lead sentence, the pronunciation, the capability list, the principles paragraph and the WebAssembly and WebGPU paragraph");
   const quickStart = readme.sections.find((section) => section.title === "Quick start");
   const install = quickStart?.tokens.find((token) => token.type === "code" && token.lang === "sh");
   const firstExample = quickStart?.tokens.find((token) => token.type === "code" && token.lang === "ts");
@@ -140,6 +141,7 @@ export function buildPages(site) {
 <p class="ipa">${escapeHtml(plainInline(pronunciation.tokens))}</p>
 <p class="lead">${inline(lead.tokens)}</p>
 <p>${inline(principles.tokens)}</p>
+<p>${inline(backends.tokens)}</p>
 <div class="actions"><a class="button" href="/quick-start/">Quick start</a><a class="button quiet" href="/api/">API reference</a></div>
 <p class="small muted">${escapeHtml(versionLine)}</p>
 </div>
