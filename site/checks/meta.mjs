@@ -102,7 +102,8 @@ export function checkMeta(pages, site) {
   // Home text from the README
   const home = pages.find((page) => page.url === "/");
   if (home) {
-    const readmeText = site.readme.replace(/\*\*|`/gu, "").replace(/\s+/gu, " ");
+    // A Markdown link's text is what the page shows.
+    const readmeText = site.readme.replace(/\[([^\]]*)\]\([^)]*\)/gu, "$1").replace(/\*\*|`/gu, "").replace(/\s+/gu, " ");
     const hero = inner(home.html, /<section class="hero"/u, "</section>") ?? "";
     for (const match of hero.matchAll(/<p class="(?:lead|ipa)">([\s\S]*?)<\/p>|<p>([\s\S]*?)<\/p>/gu)) {
       const text = textOf(match[1] ?? match[2]);

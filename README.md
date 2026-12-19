@@ -18,6 +18,8 @@ Photivra gives you a reusable, tested API for:
 
 Every calculation uses explicit units, documented assumptions, validation and provenance (a record of how the result was produced). Approximations are clearly labelled. Results are reproducible, and their limits are written down.
 
+It runs in JavaScript everywhere. Where the platform supports them, it also uses WebAssembly (with 128-bit SIMD) for some image kernels and WebGPU for fast previews. The JavaScript reference is always the fallback, and one setting turns either off: see [Choosing the backends](https://github.com/Photivra/engine/blob/main/docs/USAGE.md#choosing-the-backends-webgpu-and-webassembly-2320).
+
 The source is licensed under Apache-2.0.
 
 ### Related foundations

@@ -184,6 +184,17 @@ test("the built pages: no breadcrumb on a top-level page, one on a nested page (
   assert.ok(page("/guides/usage/").body.includes('<ol class="chapters">'), "the list of sections is not Tailwind's display: contents class");
 });
 
+test("the home page names WebAssembly and WebGPU and links to the backends section, which exists", () => {
+  const sources = readSources(root);
+  const { pages } = buildPages({ root, config, sources, examples: [], exampleUrls: {}, assets: { "search.js": "/assets/search.0000000000.js" }, placeholders: {} });
+  const home = pages.find((p) => p.url === "/");
+  const target = "/guides/usage/choosing-the-backends-webgpu-and-webassembly-2320/";
+  assert.match(home.body, /WebAssembly \(with 128-bit SIMD\)/u);
+  assert.match(home.body, /WebGPU for fast previews/u);
+  assert.ok(home.body.includes(`<a href="${target}">Choosing the backends</a>`));
+  assert.ok(pages.some((p) => p.url === target), target);
+});
+
 test("a formula fence is a formula block: one equation a line aligned at \"=\", variables from the where list, plain text (#806)", () => {
   const md = "```formula\nH = f² ÷ (N × c) + f\nnear limit = s(H − f) ÷ (H + s − 2f)\n  = s × 2\nwhen s ≥ H\n\nH: hyperfocal distance\nf: focal length\nN: f-number\nc: circle of confusion\ns: focus distance\n```\n\n```formula\na <= b = c\n```\n";
   const html = renderTokens(loadDocument("x.md", md).tokens, { from: "x.md", links: new LinkMap({ root, repository: REPO }) });
