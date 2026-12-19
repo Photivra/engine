@@ -60,9 +60,7 @@ export async function launchChrome(extraFlags = []) {
   return {
     port,
     async connect() {
-      const targets = await (await fetch(`http://127.0.0.1:${port}/json/list`)).json();
-      const page = targets.find((target) => target.type === "page");
-      return Session.open(page.webSocketDebuggerUrl);
+      return Session.open(await pageSocketUrl(port));
     },
     async close() {
       child.kill();
@@ -70,6 +68,24 @@ export async function launchChrome(extraFlags = []) {
       rmSync(profile, { recursive: true, force: true });
     }
   };
+}
+
+/**
+ * The DevTools address of the first page target. Chromium prints "DevTools listening" before it has opened its first
+ * page, so the target list can still be empty on a busy machine (the Pages run after the 2.32.0 publish failed so):
+ * ask again until a page appears.
+ * @param {number} port
+ * @param {{ fetchImpl?: typeof fetch, attempts?: number, delayMs?: number }} [options]
+ * @returns {Promise<string>}
+ */
+export async function pageSocketUrl(port, { fetchImpl = fetch, attempts = 50, delayMs = 100 } = {}) {
+  for (let attempt = 1; attempt <= attempts; attempt += 1) {
+    const targets = await (await fetchImpl(`http://127.0.0.1:${port}/json/list`)).json();
+    const page = targets.find((target) => target.type === "page" && target.webSocketDebuggerUrl);
+    if (page) return page.webSocketDebuggerUrl;
+    if (attempt < attempts) await new Promise((resolve) => setTimeout(resolve, delayMs));
+  }
+  throw new Error(`Chromium opened no page within ${attempts} tries of its target list`);
 }
 
 /** One DevTools protocol connection to a page. */

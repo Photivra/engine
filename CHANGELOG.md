@@ -1,6 +1,6 @@
 # Changelog
 
-## 2.32.0 — unreleased (prepared December 18, 2026)
+## 2.32.0 — published December 18, 2026
 
 A minor release: one setting for WebGPU and WebAssembly, on the engine and per call (#948); the first WebAssembly kernels, the
 catalogue grid, the diffraction per-tap sum, a radiance scene's sites, the defocus disc by runs and the GPU view's host finishing,
