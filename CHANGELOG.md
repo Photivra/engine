@@ -14,7 +14,9 @@ runtime exports 743), and captures, views, files and assumptions are the same.
   lens name from the module that defines it. A test bundles a page that imports the by-id resolver, the catalogue and the ranges
   and a lazy chunk that parses a record, with code splitting, and checks that no chunk the page loads holds the check; it fails
   on 2.32.0.
-- **Sizes.** The capture worker's rows are unchanged; the opt-in kit lists the ranges module beside the check.
+- **Sizes.** The fast worker measures 340,357 B gzip, 2 B over 2.32.0's 340,355 B from the version number alone (with "2.32.0" the
+  row is unchanged); the maintainer raised its limit to the measured row. The other rows are unchanged; the opt-in kit lists the
+  ranges module beside the check.
 
 ## 2.32.0 — published December 18, 2026
 

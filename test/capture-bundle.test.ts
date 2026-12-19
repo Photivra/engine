@@ -242,7 +242,9 @@ describe("the app's capture-worker shape", () => {
     // the kit and the session's kit loading: 340,355 B, +188 B):
     // limit at the measured row while the release builds.
     // The maintainer decides the release's limit at integration with D8's measurement (docs/plans/2.32.0.md).
-    expect(sum(fast)).toBeLessThanOrEqual(340_355);
+    // 2.32.1 (#968): the version 2.32.1 compresses 2 B larger than 2.32.0 (with 2.32.0 the row is 340,355 B; #968's split adds
+    // nothing to this row): 340,357 B, the limit raised to it by the maintainer on 2026-12-19.
+    expect(sum(fast)).toBeLessThanOrEqual(340_357);
     // 2.26.0 (2026-11-16, "Raise to 49,400 B"): the on-demand row measured 49,382 B on release-2.26.0 after the
     // export kit moved out (flash #639 and hand-shake #641 in the opt-in kit, the record module from #646), limit rounded up to the
     // next 100 B. The fast limit stays 338,900 B.

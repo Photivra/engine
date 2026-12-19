@@ -47,6 +47,12 @@ resolution and `resolveGenericLensFromRecord`, which imports `parseGenericLensRe
   the check's text; the lazy chunk does. The test fails on 2.32.0's modules (`page.js` holds the check) and passes on 2.32.1's.
 - `test/capture-bundle.test.ts`: the capture worker's shape is the same; the opt-in kit lists the new ranges module beside the check.
 
+## Sizes
+
+The fast worker row measures 340,357 B gzip (2.32.0: 340,355 B). The 2 B come from the version string: with
+`ENGINE_API_VERSION = "2.32.0"` the same tree measures 340,355 B. The maintainer raised the limit to the measured row on
+December 19, 2026. The on-demand, exact grid, kernels and display view rows are unchanged.
+
 ## Release gates
 
 1. **GitHub CI** on the exact commit that is tagged (the `main` commit that merges this record). Tag it only when its CI is green.
