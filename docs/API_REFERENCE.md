@@ -1,6 +1,6 @@
 # Public API reference
 
-Generated from the exact root exports for **@photivra/engine 2.32.0 / root contract 2.32.0** by `node scripts/generate-api-reference.mjs`. No module deep import is supported.
+Generated from the exact root exports for **@photivra/engine 2.32.1 / root contract 2.32.1** by `node scripts/generate-api-reference.mjs`. No module deep import is supported.
 
 Use [the developer guide](https://github.com/Photivra/engine/blob/main/docs/DEVELOPERS.md) for executable paths and scientific boundaries. Types are contracts, not runtime validation: parse untrusted data, preserve units/reference frames, read assessment blockers, and retain evidence/limitations. Optional properties do not imply a universal default. Model/schema IDs remain independent of the distribution.
 
@@ -1146,15 +1146,31 @@ Start here to find a function by task. [Using Photivra from an agent](AGENT_GUID
 | [`simulateGenericLensFocusError`](api/equipment-generic-lens-catalogue.md#simulategenericlensfocuserror) | Runtime |
 | [`SimulateGenericLensFocusErrorInput`](api/equipment-generic-lens-catalogue.md#simulategenericlensfocuserrorinput) | Type |
 
+## equipment/generic-lens-from-record.ts
+
+[Detailed contracts](api/equipment-generic-lens-from-record.md) · [Source](https://github.com/Photivra/engine/blob/main/src/equipment/generic-lens-from-record.ts)
+
+| Export | Kind |
+| --- | --- |
+| [`resolveGenericLensFromRecord`](api/equipment-generic-lens-from-record.md#resolvegenericlensfromrecord) | Runtime |
+| [`ResolveGenericLensFromRecordInput`](api/equipment-generic-lens-from-record.md#resolvegenericlensfromrecordinput) | Type |
+
 ## equipment/generic-lens-record-check.ts
 
 [Detailed contracts](api/equipment-generic-lens-record-check.md) · [Source](https://github.com/Photivra/engine/blob/main/src/equipment/generic-lens-record-check.ts)
 
 | Export | Kind |
 | --- | --- |
-| [`GENERIC_LENS_RECORD_RANGES`](api/equipment-generic-lens-record-check.md#generic_lens_record_ranges) | Runtime |
 | [`GenericLensValues`](api/equipment-generic-lens-record-check.md#genericlensvalues) | Type |
 | [`parseGenericLensRecord`](api/equipment-generic-lens-record-check.md#parsegenericlensrecord) | Runtime |
+
+## equipment/generic-lens-record-ranges.ts
+
+[Detailed contracts](api/equipment-generic-lens-record-ranges.md) · [Source](https://github.com/Photivra/engine/blob/main/src/equipment/generic-lens-record-ranges.ts)
+
+| Export | Kind |
+| --- | --- |
+| [`GENERIC_LENS_RECORD_RANGES`](api/equipment-generic-lens-record-ranges.md#generic_lens_record_ranges) | Runtime |
 
 ## equipment/generic-lens-record.ts
 
@@ -1169,8 +1185,6 @@ Start here to find a function by task. [Using Photivra from an agent](AGENT_GUID
 | [`GenericLensRecord`](api/equipment-generic-lens-record.md#genericlensrecord) | Type |
 | [`GenericLensSet`](api/equipment-generic-lens-record.md#genericlensset) | Type |
 | [`ResolvedGenericLens`](api/equipment-generic-lens-record.md#resolvedgenericlens) | Type |
-| [`resolveGenericLensFromRecord`](api/equipment-generic-lens-record.md#resolvegenericlensfromrecord) | Runtime |
-| [`ResolveGenericLensFromRecordInput`](api/equipment-generic-lens-record.md#resolvegenericlensfromrecordinput) | Type |
 
 ## equipment/generic-prime-lenses.ts
 
