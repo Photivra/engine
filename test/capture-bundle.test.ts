@@ -183,9 +183,10 @@ const CPU_QUALITY_KIT_MODULES = ["facade/quality-kit.ts", "optics/diffraction-ps
   "facade/defocus-bokeh-zones.ts", "facade/large-defocus-lattice.ts", "facade/defocus-image-space-provider.ts", "facade/display-view-rendering.ts", "color/neighbor-highlight-reconstruction.ts",
   "facade/display-view-offset-expansion.ts"];
 // #628: the display view's lens corrections and sharpening (display-view-detail.ts) are opt-in features too; #641: motion.handheld (hand-shake.ts);
-// #646: the sensor-profile record and parser (sensor-profile-record.ts).
+// #646: the sensor-profile record and parser (sensor-profile-record.ts); #968: the lens record's ranges, now their own module beside the check.
 const OPT_IN_KIT_MODULES = ["facade/opt-in-kit.ts", "facade/catalogue-lens-optics.ts", "equipment/sensor-profile-body.ts", "equipment/sensor-profile-record.ts", "facade/lens-filter.ts", "facade/mixed-illumination.ts", "motion/subject-motion.ts",
-  "facade/display-view-detail.ts", "motion/hand-shake.ts", "equipment/generic-lens-record-check.ts"];
+  "facade/display-view-detail.ts", "motion/hand-shake.ts", "equipment/generic-lens-record-check.ts",
+  "equipment/generic-lens-record-ranges.ts"];
 /**
  * 2.26.0 (2026-11-16, "Move export code out"): the JPEG and PNG writers and their text metadata are the export kit
  * (src/facade/export-kit.ts), one chunk that loads only for output.format "jpeg" or "png". It is its own measured row ("export"),

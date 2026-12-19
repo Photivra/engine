@@ -398,7 +398,7 @@ describe("lens records (#809)", () => {
     const dir = mkdtempSync(join(tmpdir(), "photivra-lens-record-"));
     try {
       const entry = join(dir, "entry.mjs");
-      writeFileSync(entry, `import { resolveGenericLensFromRecord } from ${JSON.stringify(resolve("src/equipment/generic-lens-record.ts"))};\nglobalThis.keep = resolveGenericLensFromRecord;\n`);
+      writeFileSync(entry, `import { resolveGenericLensFromRecord } from ${JSON.stringify(resolve("src/equipment/generic-lens-from-record.ts"))};\nglobalThis.keep = resolveGenericLensFromRecord;\n`);
       const build = await rolldown({ input: entry, logLevel: "silent", resolve: { extensionAlias: { ".js": [".ts", ".js"] } } });
       const { output } = await build.generate({ format: "esm", minify: true });
       await build.close();
@@ -406,6 +406,37 @@ describe("lens records (#809)", () => {
       expect(modules).toContain("equipment/generic-lens-record.ts");
       expect(modules).toContain("equipment/generic-lens-record-check.ts");
       expect(modules.filter((id) => /generic-lens-catalogue/u.test(id))).toEqual([]);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  }, testTimeout(120_000));
+});
+
+describe("the by-id path apart from the lens record check (#968)", () => {
+  // An application that resolves catalogue lenses by id on its page and checks its own lenses in a chunk loaded later (Photivra/apps'
+  // camera): bundled with code splitting from the package root, the page's chunks must hold no copy of the check.
+  it("leaves the check out of a page's chunks when only a lazy chunk parses a record", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "photivra-lens-by-id-"));
+    try {
+      const root = JSON.stringify(resolve("src/index.ts"));
+      const page = join(dir, "page.mjs"), own = join(dir, "own.mjs");
+      writeFileSync(page, `import { GENERIC_LENS_CATALOGUE, GENERIC_LENS_RECORD_RANGES, resolveGenericLensById } from ${root};\nglobalThis.keep = [GENERIC_LENS_CATALOGUE, GENERIC_LENS_RECORD_RANGES, resolveGenericLensById];\nglobalThis.later = () => import("./own.mjs");\n`);
+      writeFileSync(own, `import { parseGenericLensRecord, resolveGenericLensFromRecord } from ${root};\nglobalThis.own = [parseGenericLensRecord, resolveGenericLensFromRecord];\n`);
+      const build = await rolldown({ input: page, logLevel: "silent", resolve: { extensionAlias: { ".js": [".ts", ".js"] } } });
+      const { output } = await build.generate({ format: "esm", minify: true });
+      await build.close();
+      const chunks = output.flatMap((c) => (c.type === "chunk" ? [c] : []));
+      const byName = new Map(chunks.map((c) => [c.fileName, c]));
+      const loaded = new Set<string>();
+      const visit = (file: string): void => {
+        if (loaded.has(file)) return;
+        loaded.add(file);
+        for (const next of byName.get(file)?.imports ?? []) visit(next);
+      };
+      visit(chunks.find((c) => c.isEntry)!.fileName);
+      const CHECK = "naturalVignettingStops + opticalVignettingStops must not exceed 2.5";
+      expect(chunks.some((c) => c.code.includes(CHECK))).toBe(true);
+      for (const file of loaded) expect(byName.get(file)!.code.includes(CHECK), file).toBe(false);
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
