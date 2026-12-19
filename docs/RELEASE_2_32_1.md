@@ -66,9 +66,9 @@ December 19, 2026. The on-demand, exact grid, kernels and display view rows are 
   and `main`'s runs on `ee0fd68` ([Publication](#publication)).
 - [x] The maintainer's approval to tag `v2.32.1` (AGENTS.md rule 3), December 19, 2026.
 - [x] The `v2.32.1` tag on the `main` commit that merges this record (`ee0fd68`).
-- [ ] After publication:
+- [x] After publication:
   - [x] npm version, dist-tag, integrity and provenance verified;
-  - [ ] GitHub release notes published;
+  - [x] GitHub release notes published;
   - [x] publication dates updated in `CHANGELOG.md`, `README.md`, `SECURITY.md`, `docs/DEVELOPERS.md` and this record.
 
 ## Publication
@@ -80,4 +80,5 @@ December 19, 2026. The on-demand, exact grid, kernels and display view rows are 
 | npm | `@photivra/engine@2.32.1`, dist-tag `latest`, registry time 04:31:19 UTC, December 19, 2026 |
 | Integrity | `sha512-bTo7PWPFehh0J1Kle3KYidXpimkVW4yU8osn7a8PnrflqIG6AYmSXM5dk1AOxX+T2dD52ZQa/Y9aZ2FcWQaLQQ==` (shasum `1a90f5a8cc82577eaa780509ecdd6d4a7f4a01df`, 1,410 files) |
 | Provenance | SLSA provenance v1 attestation, listed by the registry for `@photivra/engine@2.32.1` |
+| GitHub release | [`v2.32.1`](https://github.com/Photivra/engine/releases/tag/v2.32.1), "@photivra/engine 2.32.1", the changelog's summary of 2.32.1, published 05:13:51 UTC |
 | Documentation site | The Pages run after the publish ([50443334680](https://github.com/Photivra/engine/actions/runs/50443334680)) built, checked and deployed the site |
