@@ -1,6 +1,6 @@
 # Changelog
 
-## 2.32.1 — release candidate prepared December 19, 2026; not yet published
+## 2.32.1 — published December 19, 2026
 
 A patch release that moves code between modules so an application's page can resolve catalogue lenses by id without carrying the
 lens record check (#968). **No API, behavior or value change from 2.32.0:** the root's names and kinds are unchanged (2,161;

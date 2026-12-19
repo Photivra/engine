@@ -1,7 +1,7 @@
 # 2.32.1 release
 
-> **Release candidate prepared December 19, 2026; not yet published.** npm publishing runs only from the maintainer's `v2.32.1`
-> tag.
+> **Published December 19, 2026 (04:31 UTC).** The `v2.32.1` tag is on `ee0fd68` (`main` after #970); npm publishing ran
+> from the tag ([Publication](#publication)).
 
 ## At a glance
 
@@ -61,8 +61,24 @@ December 19, 2026. The on-demand, exact grid, kernels and display view rows are 
 ## Remaining release checklist
 
 - [x] Version surfaces aligned at 2.32.1 (`npm run release:prepare -- 2.32.1`). Root exports 2,161.
-- [ ] Green CI on this pull request, then on `main` after merge.
-- [ ] The maintainer's approval to tag `v2.32.1`.
-- [ ] The `v2.32.1` tag on the `main` commit that merges this record.
-- [ ] After publication: npm version, dist-tag, integrity and provenance verified; GitHub release notes published; publication
-      dates updated in `CHANGELOG.md`, `README.md`, `SECURITY.md`, `docs/DEVELOPERS.md` and this record.
+- [x] Green CI on this pull request, then on `main` after merge: #970's CI
+  ([run 50436334955](https://github.com/Photivra/engine/actions/runs/50436334955)) on `3c6691c`, whose tree is `ee0fd68`'s,
+  and `main`'s runs on `ee0fd68` ([Publication](#publication)).
+- [x] The maintainer's approval to tag `v2.32.1` (AGENTS.md rule 3), December 19, 2026.
+- [x] The `v2.32.1` tag on the `main` commit that merges this record (`ee0fd68`).
+- [x] After publication:
+  - [x] npm version, dist-tag, integrity and provenance verified;
+  - [x] GitHub release notes published;
+  - [x] publication dates updated in `CHANGELOG.md`, `README.md`, `SECURITY.md`, `docs/DEVELOPERS.md` and this record.
+
+## Publication
+
+| Fact | Value |
+| --- | --- |
+| Tag | `v2.32.1` (annotated, `4a710cd`) → `ee0fd68` (#970 on `main`). #970's head `3c6691c` has the same tree as `ee0fd68`; its CI ([run 50436334955](https://github.com/Photivra/engine/actions/runs/50436334955)), native performance ([50436334951](https://github.com/Photivra/engine/actions/runs/50436334951)) and Pages ([50436334978](https://github.com/Photivra/engine/actions/runs/50436334978)) runs passed on attempt 1. `main` on `ee0fd68`: CI [50439261161](https://github.com/Photivra/engine/actions/runs/50439261161) (every Node.js line's four full test parts, #956), WebGPU [50439261466](https://github.com/Photivra/engine/actions/runs/50439261466), Pages [50439261219](https://github.com/Photivra/engine/actions/runs/50439261219) and native performance [50439261107](https://github.com/Photivra/engine/actions/runs/50439261107), each passed on attempt 1 |
+| Publish workflow | [Publish npm run 50442859522](https://github.com/Photivra/engine/actions/runs/50442859522), attempt 1 (started 04:22:12 UTC): the `WebGPU conformance proofs` job, `verify`, the twelve `lines` parts, the ten coverage shards and the coverage gate passed; the publish step ran 04:27:00 to 04:27:09 UTC |
+| npm | `@photivra/engine@2.32.1`, dist-tag `latest`, registry time 04:31:19 UTC, December 19, 2026 |
+| Integrity | `sha512-bTo7PWPFehh0J1Kle3KYidXpimkVW4yU8osn7a8PnrflqIG6AYmSXM5dk1AOxX+T2dD52ZQa/Y9aZ2FcWQaLQQ==` (shasum `1a90f5a8cc82577eaa780509ecdd6d4a7f4a01df`, 1,410 files) |
+| Provenance | SLSA provenance v1 attestation, listed by the registry for `@photivra/engine@2.32.1` |
+| GitHub release | [`v2.32.1`](https://github.com/Photivra/engine/releases/tag/v2.32.1), "@photivra/engine 2.32.1", the changelog's summary of 2.32.1, published 05:13:51 UTC |
+| Documentation site | The Pages run after the publish ([50443334680](https://github.com/Photivra/engine/actions/runs/50443334680)) built, checked and deployed the site |
