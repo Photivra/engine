@@ -5,13 +5,15 @@
  * (`sensor-profile-record.ts`), and the resolution of a record for a sensor, an f-number and a focus distance. This module
  * imports none of the catalogue's data: a catalogue id resolves to a record (`resolveGenericLensRecord`, in
  * `generic-lens-catalogue-record.ts`) and then takes the same path, so a catalogue lens and a caller's record are one code path, and a
- * caller that resolves only its own records (`resolveGenericLensFromRecord`) does not carry the 33 entries or the set baselines.
+ * caller that resolves only its own records (`resolveGenericLensFromRecord`, in `generic-lens-from-record.ts`) does not carry the 33
+ * entries or the set baselines. #968: this module does not import the record check (`generic-lens-record-check.ts`), so a page that
+ * resolves catalogue lenses by id does not carry it.
  * The models are the catalogue's (see `generic-lens-catalogue.ts` and docs/LENS_CATALOGUE.md): every value is an approximation.
  */
 
 import { InvalidScientificInputError, InvalidScientificResultError } from "../core/validation.js";
 import { formatDistance } from "../core/distance-text.js";
-import { requireInputKeys, requireInputObject } from "../core/record-validation.js";
+import { requireInputObject } from "../core/record-validation.js";
 import type { EvidenceProvenance } from "../core/evidence-provenance.js";
 import { imagingAreaCropFactor35Mm } from "../sensor/sensor-geometry.js";
 import type { LensProjectionModel } from "../camera/lens-projection.js";
@@ -99,9 +101,9 @@ export interface GenericLensRecord {
 }
 
 // #809: the record check (its ranges and parser) is its own module, so the capture loads it with the opt-in kit only when a record is
-// given (generic-lens-record-check.ts); re-exported here unchanged.
-export { GENERIC_LENS_RECORD_RANGES, parseGenericLensRecord } from "./generic-lens-record-check.js";
-import { parseGenericLensRecord } from "./generic-lens-record-check.js";
+// given (generic-lens-record-check.ts). 2.32.1 (#968): this module neither imports nor re-exports it, and resolveGenericLensFromRecord,
+// which checks a record, is generic-lens-from-record.ts, so the by-id path (generic-lens-by-id.ts, which reaches this module) carries no
+// copy of the check.
 
 /** A catalogue lens's or a lens record's character resolved for a sensor, an f-number and a focus distance. Aberrations in waves at 550 nm. */
 export interface GenericLensCharacter {
@@ -289,28 +291,6 @@ export function callerLensRecord(lens: ResolvedGenericLens): ResolvedGenericLens
 export function callerLensValues(lens: ResolvedGenericLens, given: readonly string[]): ResolvedGenericLens {
   return given.length ? Object.freeze({ ...lens, limitations: Object.freeze(["A catalogue lens with the caller's values for " + given.join(", ") +
     "; its other values are Photivra's choices, not measurements.", ...lens.limitations.slice(1)]) }) : lens;
-}
-
-/** The input of {@link resolveGenericLensFromRecord}: a lens record in place of `resolveGenericLens`'s `lensId`. */
-export interface ResolveGenericLensFromRecordInput {
-  /** A lens record ({@link GenericLensRecord}), checked by {@link parseGenericLensRecord}. */
-  record: GenericLensRecord;
-  /** The sensor's active capture area, mm. */
-  activeImagingArea: { widthMm: number; heightMm: number };
-  /** Default: the widest aperture. Must lie in the lens's range. */
-  fNumber?: number;
-  /** Default: infinity. At least the minimum focus distance. */
-  focusDistanceM?: number;
-}
-
-/**
- * #809: resolves a caller's lens record as `resolveGenericLens` resolves a catalogue id, without the catalogue's data (a bundle that
- * calls only this does not carry the 33 entries). `resolveGenericLens({ record, ... })` gives the same result.
- */
-export function resolveGenericLensFromRecord(input: ResolveGenericLensFromRecordInput): ResolvedGenericLens {
-  requireInputObject(input, "resolveGenericLensFromRecord input");
-  requireInputKeys(input, "resolveGenericLensFromRecord", ["record", "activeImagingArea", "fNumber", "focusDistanceM"]);
-  return callerLensRecord(resolveGenericLensRecordFor(parseGenericLensRecord(input.record), input.activeImagingArea, input.fNumber, input.focusDistanceM));
 }
 
 export interface GenericLensFocusError {

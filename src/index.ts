@@ -1930,16 +1930,19 @@ export { GENERIC_THIRD_STOP_ISO_SETTINGS, GENERIC_THIRD_STOP_SHUTTER_SECONDS, GE
 export { GENERIC_PRIME_EQUIVALENT_FOCAL_LENGTHS_MM, GENERIC_PRIME_THIRD_STOP_F_NUMBERS, GENERIC_PRIME_MINIMUM_FOCUS, resolveGenericPrimeLens,
   calculateGenericPrimeMinimumFocusDistanceM, type GenericPrimeLens, type GenericPrimeEquivalentFocalLengthMm } from "./equipment/generic-prime-lenses.js";
 export { IDEAL_LENS_LIMITS } from "./equipment/ideal-lens.js";
-export { GENERIC_LENS_CATALOGUE, GENERIC_LENS_IDS, GENERIC_LENS_SET_BASELINES, resolveGenericLens, simulateGenericLensFocusError, type GenericLensCatalogueEntry,
-  type GenericLensSet, type GenericLensKind, type GenericLensCharacterValues, type GenericLensAdjustments, type GenericLensCharacter, type ResolvedGenericLens,
-  type ResolveGenericLensInput, type SimulateGenericLensFocusErrorInput, type GenericLensFocusError,
-  // 2.30.0 (#809): lens records, checked strictly; an id and its record resolve to the same lens.
-  GENERIC_LENS_RECORD_RANGES, parseGenericLensRecord, resolveGenericLensRecord, resolveGenericLensFromRecord, type GenericLensRecord,
-  type ResolveGenericLensFromRecordInput,
-  // 2.30.0 (#810): a request's values merged over the lens's own record.
-  type GenericLensValues,
-  // 2.31.0 (#854): a catalogue lens resolved by its id alone, without the lens record check.
-  resolveGenericLensById, type ResolveGenericLensByIdInput } from "./equipment/generic-lens-catalogue.js";
+// 2.32.1 (#968): each generic lens name from the module that defines it, so a bundle that uses the by-id path, the catalogue's data or the
+// record ranges reaches no module holding the lens record check (generic-lens-record-check.ts), even when another of its chunks does.
+export { resolveGenericLens, simulateGenericLensFocusError, type ResolveGenericLensInput, type SimulateGenericLensFocusErrorInput } from "./equipment/generic-lens-catalogue.js";
+export { GENERIC_LENS_CATALOGUE, GENERIC_LENS_IDS, GENERIC_LENS_SET_BASELINES, type GenericLensCatalogueEntry, type GenericLensAdjustments } from "./equipment/generic-lens-catalogue-data.js";
+export type { GenericLensSet, GenericLensKind, GenericLensCharacterValues, GenericLensCharacter, ResolvedGenericLens, GenericLensFocusError,
+  GenericLensRecord } from "./equipment/generic-lens-record.js";
+// 2.30.0 (#809): lens records, checked strictly; an id and its record resolve to the same lens.
+export { GENERIC_LENS_RECORD_RANGES } from "./equipment/generic-lens-record-ranges.js";
+export { parseGenericLensRecord, type GenericLensValues } from "./equipment/generic-lens-record-check.js";
+export { resolveGenericLensRecord } from "./equipment/generic-lens-catalogue-record.js";
+export { resolveGenericLensFromRecord, type ResolveGenericLensFromRecordInput } from "./equipment/generic-lens-from-record.js";
+// 2.31.0 (#854): a catalogue lens resolved by its id alone, without the lens record check.
+export { resolveGenericLensById, type ResolveGenericLensByIdInput } from "./equipment/generic-lens-by-id.js";
 export { calculateCameraChannelResponse, type CalculateCameraChannelResponseInput, type CameraChannelResponse } from "./output/camera-channel-response.js";
 export { calculateChannelEffectiveDispersion, createGenericLensCorrectionProfile, GENERIC_LENS_CORRECTION_CHANNEL_WAVELENGTHS_NM, type CalculateChannelEffectiveDispersionInput, type ChannelDispersion,
   type CreateGenericLensCorrectionProfileInput } from "./output/generic-lens-corrections.js";

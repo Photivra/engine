@@ -183,9 +183,10 @@ const CPU_QUALITY_KIT_MODULES = ["facade/quality-kit.ts", "optics/diffraction-ps
   "facade/defocus-bokeh-zones.ts", "facade/large-defocus-lattice.ts", "facade/defocus-image-space-provider.ts", "facade/display-view-rendering.ts", "color/neighbor-highlight-reconstruction.ts",
   "facade/display-view-offset-expansion.ts"];
 // #628: the display view's lens corrections and sharpening (display-view-detail.ts) are opt-in features too; #641: motion.handheld (hand-shake.ts);
-// #646: the sensor-profile record and parser (sensor-profile-record.ts).
+// #646: the sensor-profile record and parser (sensor-profile-record.ts); #968: the lens record's ranges, now their own module beside the check.
 const OPT_IN_KIT_MODULES = ["facade/opt-in-kit.ts", "facade/catalogue-lens-optics.ts", "equipment/sensor-profile-body.ts", "equipment/sensor-profile-record.ts", "facade/lens-filter.ts", "facade/mixed-illumination.ts", "motion/subject-motion.ts",
-  "facade/display-view-detail.ts", "motion/hand-shake.ts", "equipment/generic-lens-record-check.ts"];
+  "facade/display-view-detail.ts", "motion/hand-shake.ts", "equipment/generic-lens-record-check.ts",
+  "equipment/generic-lens-record-ranges.ts"];
 /**
  * 2.26.0 (2026-11-16, "Move export code out"): the JPEG and PNG writers and their text metadata are the export kit
  * (src/facade/export-kit.ts), one chunk that loads only for output.format "jpeg" or "png". It is its own measured row ("export"),
@@ -241,7 +242,9 @@ describe("the app's capture-worker shape", () => {
     // the kit and the session's kit loading: 340,355 B, +188 B):
     // limit at the measured row while the release builds.
     // The maintainer decides the release's limit at integration with D8's measurement (docs/plans/2.32.0.md).
-    expect(sum(fast)).toBeLessThanOrEqual(340_355);
+    // 2.32.1 (#968): the version 2.32.1 compresses 2 B larger than 2.32.0 (with 2.32.0 the row is 340,355 B; #968's split adds
+    // nothing to this row): 340,357 B, the limit raised to it by the maintainer on 2026-12-19.
+    expect(sum(fast)).toBeLessThanOrEqual(340_357);
     // 2.26.0 (2026-11-16, "Raise to 49,400 B"): the on-demand row measured 49,382 B on release-2.26.0 after the
     // export kit moved out (flash #639 and hand-shake #641 in the opt-in kit, the record module from #646), limit rounded up to the
     // next 100 B. The fast limit stays 338,900 B.

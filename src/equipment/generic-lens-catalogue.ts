@@ -41,8 +41,8 @@
 import { InvalidConfigurationError } from "../core/configuration-error.js";
 import { requireInputKeys, requireInputObject } from "../core/record-validation.js";
 import { catalogueRecord, resolveCatalogueLens, resolveGenericLensRecord } from "./generic-lens-catalogue-record.js";
-import { mergeGenericLensValues, type GenericLensValues } from "./generic-lens-record-check.js";
-import { callerLensRecord, callerLensValues, genericLensFocusErrorFor, parseGenericLensRecord, positiveFinite, resolveGenericLensRecordFor, type GenericLensFocusError,
+import { mergeGenericLensValues, parseGenericLensRecord, type GenericLensValues } from "./generic-lens-record-check.js";
+import { callerLensRecord, callerLensValues, genericLensFocusErrorFor, positiveFinite, resolveGenericLensRecordFor, type GenericLensFocusError,
   type GenericLensRecord, type ResolvedGenericLens } from "./generic-lens-record.js";
 
 export { GENERIC_LENS_CATALOGUE, GENERIC_LENS_IDS, GENERIC_LENS_SET_BASELINES, type GenericLensAdjustments, type GenericLensCatalogueEntry } from "./generic-lens-catalogue-data.js";
@@ -50,11 +50,13 @@ export { GENERIC_LENS_CATALOGUE, GENERIC_LENS_IDS, GENERIC_LENS_SET_BASELINES, t
 export { genericLensAdjustedValues, genericLensEntry, resolveCatalogueLens, resolveGenericLensRecord } from "./generic-lens-catalogue-record.js";
 // #809: the record, the resolution and the types shared with it live in generic-lens-record.ts, which imports none of the catalogue's data;
 // the record check and (#810) the merge of a request's values in generic-lens-record-check.ts.
-export type { GenericLensCharacter, GenericLensCharacterValues, GenericLensFocusError, GenericLensKind, GenericLensRecord, GenericLensSet, ResolvedGenericLens,
-  ResolveGenericLensFromRecordInput } from "./generic-lens-record.js";
+export type { GenericLensCharacter, GenericLensCharacterValues, GenericLensFocusError, GenericLensKind, GenericLensRecord, GenericLensSet, ResolvedGenericLens } from "./generic-lens-record.js";
 export type { GenericLensValues } from "./generic-lens-record-check.js";
-export { GENERIC_LENS_EVIDENCE, GENERIC_LENS_RECORD_RANGES, GENERIC_LENS_RESOLVED_PROFILE_REACH, genericLensDistortionProfile, genericLensVignettingProfile, parseGenericLensRecord,
-  resolveGenericLensFromRecord } from "./generic-lens-record.js";
+export { GENERIC_LENS_EVIDENCE, GENERIC_LENS_RESOLVED_PROFILE_REACH, genericLensDistortionProfile, genericLensVignettingProfile } from "./generic-lens-record.js";
+// 2.32.1 (#968): the ranges, the parser and the resolution from a record each from the module that defines it.
+export { GENERIC_LENS_RECORD_RANGES } from "./generic-lens-record-ranges.js";
+export { parseGenericLensRecord } from "./generic-lens-record-check.js";
+export { resolveGenericLensFromRecord, type ResolveGenericLensFromRecordInput } from "./generic-lens-from-record.js";
 
 // #854: a catalogue lens resolved by id without the record check; its own module, so a bundle that calls only it carries no record parser.
 export { resolveGenericLensById, type ResolveGenericLensByIdInput } from "./generic-lens-by-id.js";

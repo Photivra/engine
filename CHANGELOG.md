@@ -1,5 +1,23 @@
 # Changelog
 
+## 2.32.1 — release candidate prepared December 19, 2026; not yet published
+
+A patch release that moves code between modules so an application's page can resolve catalogue lenses by id without carrying the
+lens record check (#968). **No API, behavior or value change from 2.32.0:** the root's names and kinds are unchanged (2,161;
+runtime exports 743), and captures, views, files and assumptions are the same.
+
+- **The by-id path no longer imports the lens record check (#968).** `generic-lens-record.js` held
+  `resolveGenericLensFromRecord`, which imports `parseGenericLensRecord`, and the root exported every generic lens name through
+  the catalogue facade, so a bundler that keeps modules whole put the check into any chunk that resolved a catalogue lens by id
+  (Photivra/apps' camera page). `resolveGenericLensFromRecord` and its input type move to `generic-lens-from-record.js`,
+  `GENERIC_LENS_RECORD_RANGES` to `generic-lens-record-ranges.js` (the check re-exports it), and the root exports each generic
+  lens name from the module that defines it. A test bundles a page that imports the by-id resolver, the catalogue and the ranges
+  and a lazy chunk that parses a record, with code splitting, and checks that no chunk the page loads holds the check; it fails
+  on 2.32.0.
+- **Sizes.** The fast worker measures 340,357 B gzip, 2 B over 2.32.0's 340,355 B from the version number alone (with "2.32.0" the
+  row is unchanged); the maintainer raised its limit to the measured row. The other rows are unchanged; the opt-in kit lists the
+  ranges module beside the check.
+
 ## 2.32.0 — published December 18, 2026
 
 A minor release: one setting for WebGPU and WebAssembly, on the engine and per call (#948); the first WebAssembly kernels, the
