@@ -46,6 +46,14 @@ npm run docs:check    # verify docs, links and examples
 
 Run the relevant tests while working and the full set above before merging.
 
+**Resume a failed run; never restart it** (the maintainer's decision of 2026-12-20; faster
+testing is a project goal). When a run, in CI or locally, stops on a bug in a test rather than
+in the code under test, fix the test, then run only the fixed tests and the tests the fix
+changed, then only the tests that never ran. Keep every result that already passed, even when a
+shared test helper changed; the branch's notes name the tests that passed only with the old
+helper, so the next full run covers them. This is not a retry: a failing test is fixed, never
+rerun unchanged.
+
 ## Where things live
 
 - `src/facade/`: `simulateCapture()`, its chart scenes and scene radiance; the one-call entry point.
